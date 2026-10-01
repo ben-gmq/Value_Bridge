@@ -189,6 +189,8 @@ def test_merge_never_retires(db, w):
     _violates(db, "ck_ib_retire_needs_replace",
               lambda: w.batch("PROCESS_FLOW", row_count=1, retire_count=1))
     w.batch("WBS_ITEM", import_mode="REPLACE", row_count=1, retire_count=1)
+    # a sheet target has no mode: a NULL mode must not let retires through (S4-7, build fix)
+    _violates(db, "ck_ib_retire_needs_replace", lambda: w.batch(row_count=1, retire_count=1))
 
 
 def test_mode_and_anchor_belong_to_their_targets(db, w):

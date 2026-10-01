@@ -79,7 +79,7 @@ is its status, not `is_active`.
 - `ck_ib_flow_anchor ((target_entity = 'PROCESS_FLOW') = (anchor_bfc_node_id IS NOT NULL))` (D-25)
 - `ck_ib_counts_nonneg (least(row_count, error_count, warning_count, insert_count, update_count, retire_count) >= 0)`
 - `ck_ib_counts_bounded (error_count <= row_count AND warning_count <= row_count AND insert_count + update_count + retire_count <= row_count)` **[Q-10]**
-- **`ck_ib_retire_needs_replace (retire_count = 0 OR import_mode = 'REPLACE')`**. "Merge never retires" (§7.2b rule 7, §7.11a) is now held by the database.
+- **`ck_ib_retire_needs_replace (retire_count = 0 OR import_mode IS NOT DISTINCT FROM 'REPLACE')`**. *(Tightened at build: with `= 'REPLACE'` a NULL mode let the CHECK pass.)* "Merge never retires" (§7.2b rule 7, §7.11a) is now held by the database.
 - `ck_ib_committed_pair ((committed_at IS NULL) = (committed_by_user_id IS NULL))` **[Q-8]**
 - `ck_ib_commit_after_upload (committed_at IS NULL OR committed_at >= uploaded_at)` and `ck_ib_purge_after_upload (rows_purged_at IS NULL OR rows_purged_at >= uploaded_at)`
 - `ck_ib_file_name (btrim(file_name) <> '')` and `ck_ib_source_format (btrim(source_format) <> '')`

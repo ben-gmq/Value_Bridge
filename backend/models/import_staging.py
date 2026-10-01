@@ -93,7 +93,7 @@ class ImportBatch(Base):
                         "AND insert_count + update_count + retire_count <= row_count",
                         name="ck_ib_counts_bounded"),
         # "Merge never retires" (§7.2b rule 7, §7.11a).
-        CheckConstraint("retire_count = 0 OR import_mode = 'REPLACE'", name="ck_ib_retire_needs_replace"),
+        CheckConstraint("retire_count = 0 OR import_mode IS NOT DISTINCT FROM 'REPLACE'", name="ck_ib_retire_needs_replace"),
         CheckConstraint("(committed_at IS NULL) = (committed_by_user_id IS NULL)",
                         name="ck_ib_committed_pair"),
         CheckConstraint("committed_at IS NULL OR committed_at >= uploaded_at",

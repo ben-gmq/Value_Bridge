@@ -71,7 +71,7 @@ def upgrade() -> None:
         sa.CheckConstraint("error_count <= row_count AND warning_count <= row_count "
                            "AND insert_count + update_count + retire_count <= row_count",
                            name="ck_ib_counts_bounded"),
-        sa.CheckConstraint("retire_count = 0 OR import_mode = 'REPLACE'", name="ck_ib_retire_needs_replace"),
+        sa.CheckConstraint("retire_count = 0 OR import_mode IS NOT DISTINCT FROM 'REPLACE'", name="ck_ib_retire_needs_replace"),
         sa.CheckConstraint("(committed_at IS NULL) = (committed_by_user_id IS NULL)",
                            name="ck_ib_committed_pair"),
         sa.CheckConstraint("committed_at IS NULL OR committed_at >= uploaded_at",
