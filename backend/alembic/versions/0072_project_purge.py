@@ -163,7 +163,7 @@ def upgrade() -> None:
           END IF;
           IF OLD.executed_at IS NOT NULL THEN
             IF {_changed(tuple(c for c in EMPTY_AT_INSERT if c not in ("files_deleted_at", "files_deleted_count")))}
-               OR OLD.files_deleted_at IS NOT NULL AND {_changed(("files_deleted_at", "files_deleted_count"))}
+               OR (OLD.files_deleted_at IS NOT NULL AND ({_changed(("files_deleted_at", "files_deleted_count"))}))
                OR (NEW.files_deleted_at IS DISTINCT FROM OLD.files_deleted_at AND session_user <> 'vb_owner') THEN
               RAISE EXCEPTION 'an executed purge request is closed' USING ERRCODE = 'restrict_violation';
             END IF;

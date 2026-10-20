@@ -1,8 +1,8 @@
 # Value Bridge — BUGLOG
 
-**Id prefix:** `VB-###` · **Next id:** VB-011 *(derive it, never trust this line — see the
+**Id prefix:** `VB-###` · **Next id:** VB-015 *(derive it, never trust this line — see the
 `buglog` skill Step 0b)*
-**Open: VB-006, VB-008 and VB-005 (the standing backlog); VB-007, VB-009 and VB-010 closed 2026-10-17 · 44 unworked lines in VB-005 (8 more fixed, awaiting Ben's close) — measured 2026-10-09.**
+**Open: VB-006, VB-008, VB-011–VB-014 and VB-005 (the standing backlog); VB-007, VB-009 and VB-010 closed 2026-10-17 · 44 unworked lines in VB-005 (8 more fixed, awaiting Ben's close) — measured 2026-10-09.**
 **Archives:** none yet.
 
 **Status of the app:** design signed off 2026-09-28; foundation, Slice 1 (chart, requirements,
@@ -46,6 +46,44 @@ place.
 - **closed:** 2026-10-11, slice 7b. Every control on both pages goes through `useCanEdit`, which now reads
   the project's `my_access_level`. Found again by `ui-verifier` (7b UAT check 1) together with the same
   gap on the BR page, Client organisation and External parties — all fixed in the same commit.
+
+### VB-011 | The purge tests plant rows in only some tables, so a wrong predicate elsewhere would pass | OPEN
+
+- **type:** TEST GAP · **found:** 2026-10-21 by `sara` (slice 16 step 10, M3) · **depends-on:** — · **grade:** 1
+- `tests/test_purge_run.py` purges a project holding chart, data and requirement rows; the other project holds only a
+  baseline. Code overrides (the one key cycle), import batches and rows (the one derived predicate), issues, waves,
+  solutions, FRs, interfaces, stakeholders and diagram layouts never hold a row for either project, so the "other
+  project byte-identical" proof compares mostly empty tables.
+- **Fix:** plant at least one row per DELETE table in both projects, with a self-check that fails naming any table
+  left empty (so the next slice's table cannot slip through); add the missing refusals — a NO_PROJECT_DATA table given
+  a `project_id`, a purge setting already present, a key under another instance left outstanding, a deliberately wrong
+  predicate refused by `fn_purge_scope`. Before slice 16 merges.
+
+### VB-012 | A DELETE_ARCHIVE destroys keys before the database re-checks four eyes (U6 not built) | OPEN
+
+- **type:** SECURITY GAP · **found:** 2026-10-21 by `sara` (slice 16 step 10, M5; spec §19 U6) · **depends-on:** — · **grade:** 1
+- The script checks the approval, the 24 h and both admins before touching a key (interim fix, built), but the
+  database checks four eyes only when the request is marked executed — after the keys are gone. A cancel or a demotion
+  in that window leaves the archive destroyed while the request reads cancelled.
+- **Fix:** U6's guarded `destroy_started_at` transition on `project_purge`, committed before the vault is touched (a
+  migration). Acceptable while VB is local; **must be built before cloud** (the gate in lilly.md).
+
+### VB-013 | Migration 0072 was corrected in place after databases had applied it | OPEN
+
+- **type:** DEPLOY NOTE · **found:** 2026-10-21 by Lilly (slice 16 step 10) · **depends-on:** —
+- 0072's `fn_project_purge_guard` had `OR a AND b OR c` where `OR (a AND (b OR c))` was meant, so an executed
+  DELETE_ARCHIVE could never record its deleted files. 0072 is not on `main`, so it was corrected in place (sara M6:
+  acceptable). Any database that applied the branch's 0072 before the fix keeps the old function and still reads as
+  head: this worktree's spare and worker test databases (the harness re-steps them each run). **Close** when slice 16
+  merges with no other database having applied it; if one has, a `CREATE OR REPLACE` migration instead (re-applying
+  0074's search path).
+
+### VB-014 | The restore runbook's re-purge (Q-85) and sequence move (S3) are not built | OPEN
+
+- **type:** GAP · **found:** 2026-10-21 by `sara` (slice 16 step 10, known gaps) · **depends-on:** — · **grade:** 1
+- The database side exists (`repurge_of_purge_id` + `repurge_tombstone_at`, 0074), but no script reads the
+  tombstones after a restore, re-purges the projects they name, or moves `project_purge`'s id past every id they hold.
+- **Fix:** a `scripts/after_restore.py` with the drill; **before cloud** (restores only happen there).
 
 ---
 
@@ -487,3 +525,10 @@ place.
   `updated_by` / `row_version` alone, and an insert carry `last_error` / `last_attempt_at` — harmless churn. (L6) the
   archive file is written inside the freeze and approval requests (best effort) — move to a background task if
   freezes slow down.
+- **2026-10-21 · slice 16 step 10, the purge script (`sara`; H1, H2, M1, M2, M4, L2, L5, L6, L8, L9 fixed; M3, M5, M6
+  have ids VB-011…VB-013):** (L1) catalog table and column names go into the purge SQL unquoted — only the owner can
+  create tables, so assert `[a-z_][a-z0-9_]*` in `classify` as defence in depth. (L3) the NO_PROJECT_DATA check looks
+  at direct keys onto `project` / `baseline` only; spec S8 says any path (fails safe today: every key is NO ACTION).
+  (L4) `regclass::text` would read `public.x` off a search path without `public` and empty the key graph (fails safe) —
+  read `pg_class.relname`. (L7) files under a prior instance's folder are not listed by DELETE_ARCHIVE. (L10) the Azure
+  store's `names(prefix)` must honour the trailing `/`, or project 1 would match 10–19.

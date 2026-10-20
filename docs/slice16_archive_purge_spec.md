@@ -538,3 +538,15 @@ is one check in the approval path.
   project's creation (P2); the 0072/0073 guards get a pinned search path (S1).
 - **0075 adds `ck_audit_kept_no_project`** (design-auditor D2): a kept purge event written with a project id is refused
   at once rather than wedging that project's purge later.
+- `ASSUMPTION` **A-16-10** (U6, interim) — the guarded `destroy_started_at` transition is not built: the DELETE_ARCHIVE
+  run re-checks the approval, the 24 h and that both parties are still live platform admins before touching a key,
+  and the 0073 key guard re-checks on record. Tracked as VB-012, to build before cloud.
+- `ASSUMPTION` **A-16-11** — no `archive_checked_at` / `archive_check_error` columns on `project_purge` (U1 said
+  "schema at build"): a held project file's failed check is an `ARCHIVE_CHECK_FAILED` audit row against the request,
+  and every weekly run is one `ARCHIVE_WEEKLY_CHECK` row, which `/admin` reads. Reverse: add the columns in a migration.
+- `ASSUMPTION` **A-16-12** — "alerts every platform admin" is the `/admin` warnings (stale check, needs attention,
+  failing files, fewer than two admins), the printed report and a non-zero exit for cron to mail; VB sends no e-mail
+  yet. Reverse: send the report when mail exists (with D-35).
+- **Step 10 as built:** `scripts/purge_project.py` previews the counts before asking for the typed code; exit 3 means
+  the project is removed but a step after the commit stopped, and `--finish` completes it (sara H1). The weekly check
+  reads a reopening from `PROJECT_STATUS_CHANGED`'s new `from_behaviour`.
