@@ -5,6 +5,7 @@ import { DataGrid } from '@mui/x-data-grid';
 import { api } from '../../api/vb';
 import { errorText } from '../../api/client';
 import { keys } from '../../app/links';
+import { useAuth } from '../../app/AuthContext';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { Card, Status, Tile } from '../../components/kit';
 import { fmtDate, fmtDateTime } from '../baselines/baselineKit';
@@ -67,9 +68,9 @@ function RequestDialog({ open, kind, target, approving, onClose, notify }) {
           </FormControl>)}
         {!approving && (
           <TextField label={t('archive.dialog.reason')} value={reason} onChange={(e) => setReason(e.target.value)}
-            multiline minRows={2} size="small" fullWidth inputProps={{ maxLength: 2000 }} />)}
+            multiline minRows={2} size="small" fullWidth slotProps={{ htmlInput: { maxLength: 2000 } }} />)}
         <TextField label={t('archive.dialog.confirm', { code: code || '…' })} value={confirm}
-          onChange={(e) => setConfirm(e.target.value)} size="small" fullWidth inputProps={{ maxLength: 80 }} />
+          onChange={(e) => setConfirm(e.target.value)} size="small" fullWidth slotProps={{ htmlInput: { maxLength: 80 } }} />
       </Stack>
     </ConfirmDialog>
   );
@@ -88,6 +89,7 @@ function Warnings({ s }) {
 export default function ArchiveTab({ notify }) {
   const admin = useQuery({ queryKey: keys.archiveAdmin(), queryFn: api.archiveAdmin });
   const reqs = useQuery({ queryKey: keys.purgeRequests(), queryFn: api.purgeRequests });
+  const myId = useAuth().me?.user?.app_user_id;
   const [dialog, setDialog] = useState(null);       // { kind, target, approving }
   const [cancelling, setCancelling] = useState(null);
   const cancel = useAct((r) => api.cancelPurge(r.project_purge_id, { row_version: r.row_version }),
@@ -124,15 +126,16 @@ export default function ArchiveTab({ notify }) {
           <DataGrid {...grid} rows={reqs.data} getRowId={(r) => r.project_purge_id}
             columns={[{ field: 'project_purge_id', headerName: t('archive.col.id'), width: 70 },
               { field: 'purge_kind', headerName: t('archive.col.kind'), width: 140, valueFormatter: (v) => t(`archive.kind.${v}`) },
-              { field: 'project_code', headerName: t('archive.col.project'), flex: 1, valueGetter: (_, r) => codeOf(r) },
+              { field: 'project_code', headerName: t('archive.col.project'), flex: 1, minWidth: 140, valueGetter: (_, r) => codeOf(r) },
               { field: 'state', headerName: t('archive.col.state'), width: 220,
                 renderCell: ({ row }) => <Status size="sm" tone={STATE_TONE[row.state]}>{t(`archive.state.${row.state}`)}</Status> },
               { field: 'runnable_from', headerName: t('archive.col.runnableFrom'), width: 170, valueFormatter: (v) => fmtDateTime(v) },
               { field: 'backups_age_out_on', headerName: t('archive.col.backups'), width: 150, valueFormatter: (v) => fmtDate(v) },
-              { field: 'actions', headerName: t('archive.col.actions'), width: 260, sortable: false,
+              { field: 'actions', headerName: '', width: 260, sortable: false,
                 renderCell: ({ row }) => (
                   <Stack direction="row" spacing={1} sx={{ alignItems: 'center', height: '100%' }}>
-                    {row.state === 'requested' && (
+                    {/* the requester never approves their own request (four eyes) — the server refuses it too */}
+                    {row.state === 'requested' && row.requested_by_user_id !== myId && (
                       <Button size="small" onClick={() => setDialog({ target: row, approving: true })}>{t('archive.approve')}</Button>)}
                     {['requested', 'approved'].includes(row.state) && (
                       <Button size="small" color="warning" onClick={() => setCancelling(row)}>{t('archive.cancel')}</Button>)}
@@ -144,8 +147,9 @@ export default function ArchiveTab({ notify }) {
       </Card>
       {dialog && <RequestDialog open kind={dialog.kind} target={dialog.target} approving={dialog.approving}
         onClose={() => setDialog(null)} notify={notify} />}
-      <ConfirmDialog open={Boolean(cancelling)} title={t('archive.cancel')} body={cancelling ? codeOf(cancelling) : ''}
-        confirmLabel={t('archive.cancel')} busy={cancel.m.isPending} onConfirm={() => cancel.m.mutate(cancelling)}
+      <ConfirmDialog open={Boolean(cancelling)} title={t('archive.cancel.title')}
+        body={cancelling ? t('archive.cancel.body', { kind: t(`archive.kind.${cancelling.purge_kind}`), code: codeOf(cancelling) }) : ''}
+        confirmLabel={t('archive.cancel.confirm')} busy={cancel.m.isPending} onConfirm={() => cancel.m.mutate(cancelling)}
         onClose={() => setCancelling(null)}>
         {cancel.error && <Alert severity="error">{cancel.error}</Alert>}
       </ConfirmDialog>
