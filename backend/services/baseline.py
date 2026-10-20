@@ -121,13 +121,15 @@ def freeze(user: AppUser, project_id: int, note: str | None, bump: str, confirm_
         try:
             out = _freeze(tx, user, project_id, note, bump, confirm_text, preview_digest)
             tx.commit()
-            return out
         except (IntegrityError, OperationalError) as exc:
             tx.rollback()
             # sara L1: only a concurrent freeze (unique) or a concurrent edit (serialization, deadlock) is "again"
             if getattr(exc.orig, "sqlstate", None) in ("23505", "40001", "40P01"):
                 raise HTTPException(409, RETRY) from exc
             raise
+    from services import archive                       # slice 16: after the commit, best effort (spec §7)
+    archive.write_soon(out["baseline"]["baseline_id"])
+    return out
 
 
 def _freeze(tx: Session, user: AppUser, project_id: int, note, bump: str, confirm_text: str,
@@ -262,6 +264,8 @@ def approve(db: Session, user: AppUser, b: Baseline, approver: str, approved_on:
     db.add(BaselineArchive(baseline_id=b.baseline_id, archive_part="SIGNOFF", file_seq=1, project_id=b.project_id,
                            format_version=ARCHIVE_FORMAT_VERSION, created_by=user.app_user_id))
     db.commit()
+    from services import archive                       # slice 16: after the commit, best effort (spec §7)
+    archive.write_soon(b.baseline_id)
     db.refresh(b)
     return header(db, b)
 
