@@ -5,6 +5,7 @@ import { links } from '../../app/links';
 import { useComponents } from '../../app/useComponents';
 import { useCanAdmin } from '../../app/useCanEdit';
 import { t } from '../../i18n/t';
+import { ProjectStatusCard } from './ProjectStatusCard';
 
 // Settings holds configuration and master data other screens pick from (Ben, 2026-09-29, S1-9). The organisation
 // and the systems are rail items under Scope since D-56.
@@ -28,6 +29,7 @@ export default function SettingsPage() {
           </Box>
         ))}
       </Box>
+      <Box sx={{ mt: 2 }}><ProjectStatusCard projectId={projectId} /></Box>
     </Page>
   );
 }

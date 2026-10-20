@@ -15,6 +15,7 @@ import { Page } from '../../components/Page';
 import { t } from '../../i18n/t';
 import { AgreedChip, StatusChip, entityLabel, fieldLabel, fmtDate, fmtDateTime, fmtValue } from './baselineKit';
 import { detailText } from './FreezeDialog';
+import { ArchiveFilesCard } from './ArchiveFilesCard';
 
 const PAGE = 100;
 
@@ -150,6 +151,7 @@ export default function BaselinePage() {
               ) : <Typography sx={{ fontSize: 13.5, color: 'text.secondary' }}>{t('baselines.view.noApproval')}</Typography>}
             </Card>
           </Box>
+          <ArchiveFilesCard baselineId={b.baseline_id} />
           <Card title={t('baselines.view.contents')} bodySx={{ px: 0, gap: 1.5 }}>
             <Box sx={{ px: 2.5 }}>
               <Segmented size="sm" label={t('baselines.view.contents')} value={entity} onChange={setEntity}

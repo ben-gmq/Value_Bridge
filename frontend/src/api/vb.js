@@ -15,6 +15,14 @@ export const api = {
   setPlatformAdmin: (id, body) => d(http.patch(`/api/v1/users/${id}/platform-admin`, body)),
   setUserKind: (id, body) => d(http.patch(`/api/v1/users/${id}/kind`, body)),
   accessChangePreview: (id, body) => d(http.post(`/api/v1/users/${id}/access-change-preview`, body)),
+  // Slice 16: archive and removal requests (platform admins only; the purge itself is a script, never a route).
+  archiveAdmin: () => d(http.get('/api/v1/admin/archive')),
+  purgeRequests: () => d(http.get('/api/v1/purge-requests')),
+  requestPurge: (projectId, body) => d(http.post(`/api/v1/projects/${projectId}/purge-requests`, body)),
+  requestDeleteArchive: (id, body) => d(http.post(`/api/v1/purge-requests/${id}/delete-archive`, body)),
+  approvePurge: (id, body) => d(http.post(`/api/v1/purge-requests/${id}/approve`, body)),
+  cancelPurge: (id, body) => d(http.post(`/api/v1/purge-requests/${id}/cancel`, body)),
+  baselineArchive: (baselineId) => d(http.get(`/api/v1/baselines/${baselineId}/archive`)),
   clients: () => d(http.get('/api/v1/clients')),
   createClient: (body) => d(http.post('/api/v1/clients', body)),
 
