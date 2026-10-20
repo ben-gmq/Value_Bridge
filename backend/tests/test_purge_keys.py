@@ -14,7 +14,13 @@ from tests.test_scope_api import ed  # noqa: F401 — ed is a fixture
 
 
 def _key(i, name="vb-test-proj-1"):
-    owner_exec(f"INSERT INTO project_purge_key (project_purge_id, key_name, key_refs) "
+    """Inside the purge of the request's project (0074): the setting names it, and a re-purge link waives the 24 h."""
+    owner_exec(f"UPDATE project_purge SET repurge_of_purge_id = 999999, repurge_tombstone_at = now() "
+               f"WHERE project_purge_id = {i} "
+               f"AND repurge_of_purge_id IS NULL; "
+               f"SELECT set_config('vb.purge_project_id', (SELECT project_id::text FROM project_purge "
+               f"WHERE project_purge_id = {i}), true); "
+               f"INSERT INTO project_purge_key (project_purge_id, key_name, key_refs) "
                f"VALUES ({i}, '{name}', ARRAY['{name}@1'])")
 
 
@@ -23,7 +29,7 @@ def test_keys_are_recorded_only_by_the_owner_for_an_approved_open_removal(client
     pp = req(client, admins["a"], ed["p"], c)
     i = pp["project_purge_id"]
     with pytest.raises(Exception, match="only inside an approved ARCHIVE or DELETE"):
-        _key(i)                                                              # not yet approved
+        _key(i)       # not yet approved; the guard trigger fires before ..._in_purge (name order), hence its message
     approve(client, admins["b"], pp, c)
     with pytest.raises(Exception, match="not yet destroyed"):                 # born destroyed
         owner_exec(f"INSERT INTO project_purge_key (project_purge_id, key_name, destroyed_at, was_present, "
@@ -75,6 +81,8 @@ def test_an_archive_never_marks_its_own_keys_destroyed(client, world, ed, admins
     assert r.status_code == 200, r.text
     pp = approve(client, admins["b"], req(client, admins["a"], ed["p"], c, kind="ARCHIVE"), c)
     i = pp["project_purge_id"]
+    owner_exec(f"UPDATE project_purge SET archive_object_name = 'i/{ed['p']}/project-{i}.json.enc', archive_sha256 = "
+               f"repeat('a', 64), archive_byte_size = 10, archive_key_ref = 'k@1' WHERE project_purge_id = {i}")
     _key(i)
     with pytest.raises(Exception, match="its own executed DELETE"):
         owner_exec(f"UPDATE project_purge_key SET destroyed_at = now(), was_present = true, "

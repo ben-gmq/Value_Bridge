@@ -528,3 +528,13 @@ is one check in the approval path.
   only platform admins hold); a DELETE_ARCHIVE is requested from its ARCHIVE, `POST /purge-requests/{id}/delete-archive`
   (the project row is gone by then); `/admin` reads `GET /admin/archive` (due list, two-admin status, archive backlog);
   a baseline's files are `GET /baselines/{id}/archive`.
+- **0074 as built (sara L1):** the DELETE branches of `fn_baseline_header_guard` and `fn_baseline_archive_guard` are not
+  rewritten; their triggers stop firing on DELETE and a separate BEFORE DELETE trigger (`fn_reject_delete_purgeable`)
+  asks `fn_purge_allows`, so no frozen-column list is restated (schema §4 and §12.8 read as "replace the guard").
+- **0074 narrowed beyond the schema (design-auditor 2026-10-20):** `trg_purge_scope` on every table with a `project_id`
+  refuses, while the purge setting is set, any row of another project or of none (D1); the deferred
+  `trg_purge_must_finish` refuses to commit a DELETE made under the setting unless the project row is gone and its
+  request executed (P1); `project_purge.repurge_tombstone_at` makes the Q-85 waiver need a removal later than the
+  project's creation (P2); the 0072/0073 guards get a pinned search path (S1).
+- **0075 adds `ck_audit_kept_no_project`** (design-auditor D2): a kept purge event written with a project id is refused
+  at once rather than wedging that project's purge later.

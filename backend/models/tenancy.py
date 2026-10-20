@@ -211,6 +211,7 @@ class ProjectPurge(Base):
     archive_purge_kind: Mapped[str | None] = mapped_column(
         String(15), Computed("CASE WHEN archive_purge_id IS NOT NULL THEN 'ARCHIVE' END", persisted=True))
     repurge_of_purge_id: Mapped[int | None] = mapped_column(BigInteger)
+    repurge_tombstone_at = mapped_column(DateTime(timezone=True))   # 0074: when the tombstone's removal ran
     reason: Mapped[str] = mapped_column(Text, nullable=False)
     requested_at = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
     requested_by_user_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("app_user.app_user_id"), nullable=False)
@@ -245,6 +246,7 @@ class ProjectPurge(Base):
                         name="ck_pp_backups"),
         CheckConstraint("(purge_kind = 'DELETE_ARCHIVE') = (archive_purge_id IS NOT NULL)", name="ck_pp_archive_ref"),
         CheckConstraint("purge_kind <> 'DELETE_ARCHIVE' OR repurge_of_purge_id IS NULL", name="ck_pp_repurge_kind"),
+        CheckConstraint("(repurge_of_purge_id IS NULL) = (repurge_tombstone_at IS NULL)", name="ck_pp_repurge_pair"),
         CheckConstraint("num_nonnulls(archive_object_name, archive_sha256, archive_byte_size, archive_key_ref) IN (0, 4)",
                         name="ck_pp_archive_set"),
         CheckConstraint("purge_kind = 'ARCHIVE' OR archive_object_name IS NULL", name="ck_pp_archive_kind"),

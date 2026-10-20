@@ -98,8 +98,10 @@ only; once Ben decides, it moves to history §3 and the spec is rewritten to the
    DELETE grant, so this fails at the database, not in review.
    Nothing cascades except a process step: `services/step_retire.OWNED_BY_STEP` / `OWNED_BY_BR` are the only lists
    of rows that retire with something else; a new table that points at a step or a BR blocks until added to one.
-2. **Baselines are immutable** — every `baseline_*` table gets the `fn_reject_modification()`
-   trigger and the insert guard (`vb_ops.immutable_guards`), and shadows are **generated** by
+2. **Baselines are immutable** — every `baseline_*` shadow gets `fn_reject_modification_purgeable()` and the
+   insert guard (`vb_ops.immutable_guards_v2`; migration 0074): UPDATE always refused, DELETE only inside one
+   approved, aged purge of its project (`fn_purge_allows`, AR-4/Q-75). A new table with a `project_id` also gets
+   0074's `trg_purge_scope` and `trg_purge_must_finish` (`tests/test_purge_bypass.py` fails otherwise). Shadows are **generated** by
    `services/baseline_shadow.py`, never hand-written. Migration 0048 froze them as literal DDL: a migration
    that adds a column to a shadowed live table adds the shadow column **in the same migration** (the parity
    test in `tests/test_baseline.py` reads the database), and a shadow column's type is **never** ALTERed
@@ -145,7 +147,8 @@ only; once Ben decides, it moves to history §3 and the spec is rewritten to the
 1. `TRUNCATE app_user … CASCADE` also empties `code_master` (its audit columns reference
    `app_user`) — the test harness copies the library back from its `vb_test_snapshot` schema after a wipe; a script
    must re-seed.
-2. `audit_event` is append-only by grant **and** trigger; even the owner role cannot UPDATE it.
+2. `audit_event` is append-only by grant **and** trigger; even the owner role cannot UPDATE it. Only a purge of its
+   own project deletes its rows, and never the seven kept purge events (0075, Q-69 b), which carry `project_id` NULL.
 3. `request.client.host` is not always an IP — `services/audit.py` stores only valid addresses.
 4. `code_master.created_by` is nullable **only** because seeded library rows have no author.
 5. Start Vite with the frontend folder as root (`npm run dev` from `frontend/`); run from the repo

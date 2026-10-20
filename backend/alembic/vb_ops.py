@@ -78,3 +78,14 @@ def immutable_guards(table: str) -> None:
 def drop_immutable_guards(table: str) -> None:
     op.execute(f"DROP TRIGGER IF EXISTS trg_{table}_insert_guard ON {table}")
     op.execute(f"DROP TRIGGER IF EXISTS trg_{table}_immutable ON {table}")
+
+
+def immutable_guards_v2(table: str) -> None:
+    """Slice 16 (migration 0074) onward: as `immutable_guards`, but the row trigger calls
+    fn_reject_modification_purgeable — UPDATE always refused, DELETE only inside one approved, aged purge of the
+    baseline's project (fn_purge_allows). A shadow made with the old helper makes a purge fail loudly, never skip."""
+    op.execute(f"CREATE TRIGGER trg_{table}_immutable BEFORE UPDATE OR DELETE ON {table} "
+               f"FOR EACH ROW EXECUTE FUNCTION fn_reject_modification_purgeable()")
+    op.execute(f"CREATE TRIGGER trg_{table}_insert_guard AFTER INSERT ON {table} "
+               f"REFERENCING NEW TABLE AS new_rows FOR EACH STATEMENT EXECUTE FUNCTION fn_shadow_insert_guard()")
+    op.execute(f"REVOKE UPDATE ON {table} FROM vb_app")
