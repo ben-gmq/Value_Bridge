@@ -505,3 +505,10 @@ verifies. **30.** An ARCHIVE request for a project not yet due is refused.
 
 **Size.** Unchanged at about 3.5 days: migration 0070 and the backfill were already in the schema, and the interim rule
 is one check in the approval path.
+
+## 21. Build assumptions (decided at build, Ben 2026-10-20: "decide on your own recommendation"; each cheap to reverse)
+
+- `ASSUMPTION` **A-16-7** — the instance check (`services/instance.require`) guards the archive writer and the purge
+  script, **not app start-up** (schema §3.4 said the app refuses to start). Reason: a missing `VB_INSTANCE_ID` must not
+  take the whole app down in every worktree and on Ben's machine at the merge; the names it protects (archive files,
+  keys, tombstones) are used by those two tools only. Reverse: call `require` from `main.py`'s start-up.

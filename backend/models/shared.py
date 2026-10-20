@@ -1,7 +1,9 @@
 """Shared (§5.3): CODE_MASTER (two-tier, with behaviour) and PROJECT_SEQUENCE."""
+from datetime import datetime
+
 from sqlalchemy import (
-    BigInteger, Boolean, CheckConstraint, ForeignKey, Identity, Index, Integer, String,
-    UniqueConstraint,
+    ARRAY, BigInteger, Boolean, CheckConstraint, DateTime, ForeignKey, Identity, Index, Integer, String, Text,
+    UniqueConstraint, func, text,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -91,4 +93,24 @@ class ProjectSequence(Base):
 
     __table_args__ = (
         CheckConstraint(f"sequence_code IN ({_in(SEQUENCE_CODES)})", name="ck_sequence_code"),
+    )
+
+
+class VbInstance(Base):
+    """This database's identity (slice16_schema §3.4, §12.7; spec §17 R8, §18 S3/S6). One row, stamped once by the
+    owner-run `scripts/stamp_instance.py`; every archive file and key name starts with it, so two environments or a
+    restored copy never write over each other's names. A re-stamp (a restored database) appends the old id to
+    prior_instance_ids, so the writer and the restore runbook still find its tombstones. An ops table, not a business
+    table: no AuditMixin (recorded with Q-68). vb_app reads it only."""
+
+    __tablename__ = "vb_instance"
+
+    one_row: Mapped[bool] = mapped_column(Boolean, primary_key=True, server_default=text("true"))
+    instance_id: Mapped[str] = mapped_column(String(40), nullable=False)
+    stamped_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    prior_instance_ids: Mapped[list[str]] = mapped_column(ARRAY(Text), nullable=False, server_default=text("'{}'"))
+
+    __table_args__ = (
+        CheckConstraint("one_row", name="ck_vb_instance_one_row"),
+        CheckConstraint("instance_id ~ '^[a-z0-9][a-z0-9-]{2,39}$'", name="ck_vb_instance_id"),
     )

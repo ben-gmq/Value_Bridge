@@ -165,6 +165,11 @@ def _delete_order(c, tables: set[str]) -> list[str] | None:
     return order
 
 
+# Tables whose own guard refuses DELETE, so the wipe TRUNCATEs them (no row trigger fires) — slice 16 adds the instance
+# stamp and the two purge tables, which a purge record must outlive.
+TRUNCATE_ONLY = frozenset({"audit_event", "vb_instance", "project_purge", "project_purge_key"})
+
+
 @pytest.fixture(autouse=True)
 def clean():
     """Wipe data between tests as the owner (the app role cannot TRUNCATE or DELETE everywhere, by design).
@@ -179,7 +184,7 @@ def clean():
         dirty = _dirty_tables(c)
         if not dirty:
             return
-        frozen = {t for t in dirty if t == "audit_event" or t == "baseline" or t.startswith("baseline_")}
+        frozen = {t for t in dirty if t in TRUNCATE_ONLY or t == "baseline" or t.startswith("baseline_")}
         if frozen - {"audit_event"}:
             frozen |= {r[0] for r in c.execute(text(
                 "SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename LIKE 'baseline%'"))}

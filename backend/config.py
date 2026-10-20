@@ -21,6 +21,11 @@ class Settings(BaseSettings):
     # Cloud environments create the first admin with `python -m seeds.create_admin`.
     allow_first_run_setup: bool = False
     enable_api_docs: bool = False          # M9: /docs, /redoc, /openapi.json off by default
+    # Slice 16 (spec §7, schema §3.4): the archive writer and the purge script refuse to run unless this names the
+    # database's stamped instance; the folders are outside the repo, the key folder never in a backup of the files.
+    vb_instance_id: str | None = None
+    vb_archive_dir: str | None = None
+    vb_archive_key_dir: str | None = None
 
     @property
     def email_domains(self) -> set[str]:

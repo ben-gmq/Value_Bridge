@@ -34,5 +34,6 @@ JWT_SECRET_KEY=${JWT}
 ROW_TOKEN_KEY=${ROWKEY}
 FRONTEND_URL=http://localhost:5180
 ALLOWED_EMAIL_DOMAINS=${VB_EMAIL_DOMAINS}
+VB_INSTANCE_ID=local-$(python3 -c 'import secrets; print(secrets.token_hex(4))')
 ENV
 echo "Created roles vb_owner, vb_app; databases vb_db, vb_test_db; wrote $ENV_FILE (mode 600)."
