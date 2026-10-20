@@ -67,6 +67,9 @@ class ArchiveAdminOut(BaseModel):
     archive_owed: int
     archive_failing: int
     archive_oldest_owed: datetime | None
+    weekly_check_last_run: datetime | None
+    weekly_check_stale: bool                # never ran, or over 8 days ago (U5)
+    weekly_check_needs_attention: bool
 
 
 class BaselineArchiveOut(BaseModel):

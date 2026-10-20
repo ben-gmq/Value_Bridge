@@ -137,7 +137,7 @@ def _set_status(db: Session, actor: AppUser, project: Project, code: str) -> Non
         project.closed_on = None
     audit.record(db, "PROJECT_STATUS_CHANGED", actor_id=actor.app_user_id, project_id=project.project_id,
                  target_table="project", target_id=project.project_id,
-                 detail={"status_code": row.code, "behaviour": now,
+                 detail={"status_code": row.code, "behaviour": now, "from_behaviour": was,
                          "closed_on": project.closed_on.isoformat() if project.closed_on else None})
 
 

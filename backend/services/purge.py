@@ -226,6 +226,7 @@ def due_projects(db: Session) -> list[dict]:
 
 
 def admin_status(db: Session) -> dict:
-    """For /admin: whether four eyes is possible at all (AR-5)."""
+    """For /admin: whether four eyes is possible at all (AR-5), and the weekly check's last run (U5)."""
+    from services import archive_check
     n = _live_admins(db)
-    return {"live_platform_admins": n, "four_eyes_possible": n >= 2}
+    return {"live_platform_admins": n, "four_eyes_possible": n >= 2, **archive_check.status(db)}
