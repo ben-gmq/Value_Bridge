@@ -512,3 +512,11 @@ is one check in the approval path.
   script, **not app start-up** (schema §3.4 said the app refuses to start). Reason: a missing `VB_INSTANCE_ID` must not
   take the whole app down in every worktree and on Ben's machine at the merge; the names it protects (archive files,
   keys, tombstones) are used by those two tools only. Reverse: call `require` from `main.py`'s start-up.
+- `ASSUMPTION` **A-16-8** — VB has no action that retires a project, so AR-10 ("retiring a project closes it first")
+  is held in the data: `ck_project_retired_closed` (migration 0071) refuses a retired project that is not closed, and
+  0071 closes any retired, never-closed project on the migration day. Whatever retires a project later must close it
+  first. Reverse: drop the CHECK and close inside that future retire action instead.
+- **Schema §12.8 tightened (0071 downgrade):** it refuses while any project carries a closing date, not only one set
+  after the migration day — the database cannot tell a backfilled date from one a person set.
+- **Project status change** rides on `PATCH /projects/{id}` (`status_code`): closing is an EDIT action, reopening is
+  PLATFORM (spec §19 U2); there was no status route before this slice.

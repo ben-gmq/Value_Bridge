@@ -81,6 +81,7 @@ def create_project(db: Session, actor: AppUser, client_id: int, project_code: st
     p = Project(client_id=client_id, program_id=program_id,
                 project_code=project_code.strip().upper(), project_name=project_name.strip(),
                 start_date=start_date, end_date=end_date, status_code_id=status.code_id,
+                status_behaviour=status.behaviour_code,
                 data_model_depth=data_model_depth, is_restricted=is_restricted,
                 created_by=actor.app_user_id)
     db.add(p)
@@ -110,9 +111,34 @@ def update_project(db: Session, actor: AppUser, project: Project, row_version: i
     for k in ("project_name", "start_date", "end_date"):   # program_id is not PATCHable (§9)
         if k in fields:
             setattr(project, k, fields[k])
+    if fields.get("status_code") is not None:
+        _set_status(db, actor, project, fields["status_code"])
     project.updated_by = actor.app_user_id
     db.commit()
     return project
+
+
+def _set_status(db: Session, actor: AppUser, project: Project, code: str) -> None:
+    """Slice 16 (AR-8, AR-10, spec §19 U2). Entering a closed status starts the two-year clock (closed_on = today,
+    ICT); leaving one clears it and is a platform-admin setting, because reopening is the weekly reminder's only
+    off-switch. A move between two closed statuses keeps the date. Branches on the status's behaviour, never its code
+    (law 5); PROJECT_STATUS is company-only, so the project tier is never consulted."""
+    from services.baseline import local_today
+    row = validate_required_code(db, None, "PROJECT_STATUS", code, "status_code")
+    was, now = project.status_behaviour, row.behaviour_code
+    if row.code_id == project.status_code_id:
+        return
+    if was == "CLOSED" and now != "CLOSED" and not actor.is_platform_admin:
+        raise HTTPException(403, "Only an FTC platform admin can reopen a closed project")
+    project.status_code_id, project.status_behaviour = row.code_id, now
+    if now == "CLOSED" and was != "CLOSED":
+        project.closed_on = local_today()
+    elif now != "CLOSED":
+        project.closed_on = None
+    audit.record(db, "PROJECT_STATUS_CHANGED", actor_id=actor.app_user_id, project_id=project.project_id,
+                 target_table="project", target_id=project.project_id,
+                 detail={"status_code": row.code, "behaviour": now,
+                         "closed_on": project.closed_on.isoformat() if project.closed_on else None})
 
 
 # ---- members and restriction (OR-6, slice7_schema §8.3–§8.4; D-71, D-73) ----

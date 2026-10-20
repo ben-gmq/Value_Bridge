@@ -56,10 +56,13 @@ class Project(AuditMixin, Base):
     project_name: Mapped[str] = mapped_column(String(200), nullable=False)
     start_date: Mapped[date | None] = mapped_column(Date)
     end_date: Mapped[date | None] = mapped_column(Date)
-    status_code_id: Mapped[int] = mapped_column(
-        BigInteger, ForeignKey("code_master.code_id", use_alter=True, name="fk_project_status"),
-        nullable=False,
-    )
+    status_code_id: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    # AR-10 (Q-89 b, migration 0071): the status's open / closed behaviour, carried through the composite FK, so the
+    # database holds "closed_on is set exactly when the status is closed" without reading a code (law 5).
+    status_category: Mapped[str] = mapped_column(String(40), Computed("'PROJECT_STATUS'", persisted=True))
+    status_behaviour: Mapped[str] = mapped_column(String(20), nullable=False)
+    # AR-8: the day the status became closed (ICT); cleared when it leaves closed; set by the project service only.
+    closed_on: Mapped[date | None] = mapped_column(Date)
     # D-39: KEYS_ONLY or FULL. Read only through services.components.depth().
     data_model_depth: Mapped[str] = mapped_column(String(10), nullable=False, server_default="FULL")
     # OR-6: visible only to admins and live project_member rows. Read per request.
@@ -68,7 +71,15 @@ class Project(AuditMixin, Base):
     working_days_per_year: Mapped[int] = mapped_column(SmallInteger, nullable=False, server_default="240")
     hours_per_working_day = mapped_column(Numeric(4, 2), nullable=False, server_default="8.00")
 
+    # Loaded on demand, not joined: code that locks a project row (FOR UPDATE) must not drag an outer join along.
+    status_code_row = relationship("CodeMaster", viewonly=True,
+                                   primaryjoin="foreign(Project.status_code_id) == CodeMaster.code_id")
     client = relationship("Client")
+
+    @property
+    def status_code(self) -> str | None:
+        return self.status_code_row.code if self.status_code_row is not None else None
+
     program = relationship("Program", viewonly=True,
                            primaryjoin="foreign(Project.program_id) == Program.program_id")
 
@@ -88,6 +99,13 @@ class Project(AuditMixin, Base):
         CheckConstraint("end_date IS NULL OR start_date IS NULL OR end_date >= start_date",
                         name="ck_project_dates"),
         CheckConstraint("data_model_depth IN ('KEYS_ONLY', 'FULL')", name="ck_project_depth"),
+        ForeignKeyConstraint(["status_code_id", "status_category", "status_behaviour"],
+                             ["code_master.code_id", "code_master.category", "code_master.behaviour_code"],
+                             name="fk_project_status", onupdate="NO ACTION", use_alter=True),
+        CheckConstraint("(status_behaviour = 'CLOSED') = (closed_on IS NOT NULL)", name="ck_project_closed_on"),
+        # A-16-8 (AR-10): a retired project is a closed one, so whatever retires a project closes it first.
+        CheckConstraint("is_active OR status_behaviour = 'CLOSED'", name="ck_project_retired_closed"),
+        Index("ix_project_closed_on", "closed_on", postgresql_where=text("closed_on IS NOT NULL")),
     )
 
     def owning_project_id(self) -> int:

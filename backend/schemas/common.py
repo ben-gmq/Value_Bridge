@@ -159,6 +159,7 @@ class ProjectPatch(BaseModel):
     project_name: str | None = Field(default=None, min_length=1, max_length=200)
     start_date: date | None = None
     end_date: date | None = None
+    status_code: str | None = Field(default=None, min_length=1, max_length=40)   # slice 16 (AR-8, U2)
 
     @field_validator("project_name")
     @classmethod
@@ -182,6 +183,9 @@ class ProjectOut(Orm):
     hours_per_working_day: float = 8.0
     row_version: int
     my_access_level: str | None = None   # VIEW / EDIT / ADMIN / PLATFORM, single-project read (§8.6, D-71)
+    status_code: str | None = None       # slice 16: open / closed (AR-10); closing starts the two-year clock
+    status_behaviour: str | None = None
+    closed_on: date | None = None
 
 
 class ComponentOut(BaseModel):
