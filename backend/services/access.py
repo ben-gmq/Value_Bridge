@@ -18,12 +18,13 @@ from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from models import AppUser, Program, ProgramMember, Project, ProjectMember
+from models import AppUser, Program, ProgramMember, Project, ProjectMember, ProjectPurge
 
 LEVEL_RANK = {"VIEW": 1, "EDIT": 2, "ADMIN": 3, "PLATFORM": 4}
 KIND_BASE = {"USER": "EDIT", "VIEWER": "VIEW"}       # what staff get on an open project (D-40)
 KIND_CAP = {"USER": "ADMIN", "VIEWER": "VIEW"}       # the most any source lifts a kind to (D-71); + CLIENT_VIEWER: VIEW
 NOT_FOUND = "Not found"
+PURGE_PENDING = {"X-VB-Error": "PURGE_PENDING"}
 
 
 @dataclass(frozen=True)
@@ -166,6 +167,8 @@ def require_project(db: Session, user: AppUser, project_id: int, min_level: str,
         raise HTTPException(404, NOT_FOUND)
     if not rank_ok(eff.level, min_level):
         raise HTTPException(403, "Your access to this project does not allow that")
+    if rank_ok(min_level, "EDIT"):                       # slice 16 (Q-73, R17): every write, admins and freeze included
+        refuse_if_purge_pending(db, project_id)
     if share_lock and min_level in ("EDIT", "ADMIN"):
         # wave 1g N3: every project write holds the project row FOR KEY SHARE before any row lock or code lookup, so a
         # code-list re-point (FOR UPDATE, services/code_lists) never interleaves with a save that picked a code.
@@ -178,6 +181,19 @@ def require_project(db: Session, user: AppUser, project_id: int, min_level: str,
         from services import components
         components.require_on(db, project_id, component)
     return eff
+
+
+def refuse_if_purge_pending(db: Session, project_id: int) -> None:
+    """Slice 16 (Q-73, spec §19 R17): while a request to archive or delete a project is open, every write to it is
+    refused — 409 PURGE_PENDING — so the project file and the removal cover exactly what was there at request time.
+    Reads still work. Called by the write guards through require_project, and by the platform-admin write services
+    that reach a project without that guard (moving it between programs)."""
+    open_ = db.scalar(select(ProjectPurge.project_purge_id).where(
+        ProjectPurge.project_id == project_id, ProjectPurge.executed_at.is_(None),
+        ProjectPurge.cancelled_at.is_(None), ProjectPurge.purge_kind.in_(("ARCHIVE", "DELETE"))).limit(1))
+    if open_ is not None:
+        raise HTTPException(409, "This project has an open request to archive or delete it, so it cannot be changed "
+                                 "until that request is cancelled", headers=PURGE_PENDING)
 
 
 def visible_program_ids(db: Session, user: AppUser) -> set[int] | None:

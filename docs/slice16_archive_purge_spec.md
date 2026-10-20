@@ -520,3 +520,11 @@ is one check in the approval path.
   after the migration day — the database cannot tell a backfilled date from one a person set.
 - **Project status change** rides on `PATCH /projects/{id}` (`status_code`): closing is an EDIT action, reopening is
   PLATFORM (spec §19 U2); there was no status route before this slice.
+- `ASSUMPTION` **A-16-9** (AR-13 interim rule) — an approver's standing as platform admin dates from their latest
+  admin event: `PLATFORM_ADMIN_GRANTED` naming them, `FIRST_ADMIN_CREATED` or `ADMIN_CREATED_BY_CLI` by them. The
+  approval is refused when that event was made by the requester, is under 30 days old, or does not exist. So the first
+  admin (created at setup) can approve 30 days after setup. Reverse: change `services/purge.independent`.
+- **Routes as built:** the request is `POST /projects/{project_id}/purge-requests` (project guard at PLATFORM, which
+  only platform admins hold); a DELETE_ARCHIVE is requested from its ARCHIVE, `POST /purge-requests/{id}/delete-archive`
+  (the project row is gone by then); `/admin` reads `GET /admin/archive` (due list, two-admin status, archive backlog);
+  a baseline's files are `GET /baselines/{id}/archive`.
