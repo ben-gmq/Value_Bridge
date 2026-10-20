@@ -10,6 +10,7 @@ replaced (R16), so two writers racing on a first freeze end up with the same ver
 the database or a log; a ref (`<key name>@<version>`) is all that is recorded. Both folders sit outside the repo."""
 import base64
 import os
+import uuid
 from pathlib import Path
 
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
@@ -33,6 +34,29 @@ class Tombstoned(RuntimeError):
     """The project was removed from VB: no key is created and no file written for it again (R4)."""
 
 
+def _write_new(final: Path, data: bytes) -> None:
+    """sara M1: the final name only ever holds complete bytes. Write a temporary file in the same folder (every byte,
+    fsynced, read-only), then link it to the final name — link fails if the name exists, which is the write-once
+    test — and remove the temporary one. Raises FileExistsError when the name is taken."""
+    final.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    tmp = final.with_name(f".{final.name}.tmp-{uuid.uuid4().hex}")
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    try:
+        view = memoryview(data)
+        while view:
+            view = view[os.write(fd, view):]
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+    os.chmod(tmp, 0o400)
+    try:
+        os.link(tmp, final)
+    finally:
+        os.chmod(tmp, 0o600)
+        tmp.unlink()
+    _fsync_dir(final.parent)
+
+
 def _fsync_dir(path: Path) -> None:
     fd = os.open(path, os.O_RDONLY)
     try:
@@ -54,19 +78,10 @@ class ArchiveStore:
         return self.root.joinpath(*parts)
 
     def put_once(self, name: str, data: bytes) -> None:
-        p = self._path(name)
-        p.parent.mkdir(parents=True, exist_ok=True)
         try:
-            fd = os.open(p, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+            _write_new(self._path(name), data)
         except FileExistsError:
             raise ObjectExists(name) from None
-        try:
-            os.write(fd, data)
-            os.fsync(fd)
-        finally:
-            os.close(fd)
-        os.chmod(p, 0o400)
-        _fsync_dir(p.parent)
 
     def get(self, name: str) -> bytes:
         return self._path(name).read_bytes()
@@ -78,7 +93,8 @@ class ArchiveStore:
         base = self._path(prefix.rstrip("/"))
         if not base.exists():
             return []
-        return sorted(str(p.relative_to(self.root)).replace(os.sep, "/") for p in base.rglob("*") if p.is_file())
+        return sorted(str(p.relative_to(self.root)).replace(os.sep, "/") for p in base.rglob("*")
+                      if p.is_file() and not p.name.startswith("."))
 
     def delete(self, name: str) -> None:
         """Only the DELETE_ARCHIVE run deletes (AR-9); the writer and the check never do."""
@@ -101,7 +117,8 @@ class ProjectKeys:
         return self.root / f"{name}@{version}"
 
     def _current(self, name: str) -> tuple[int, bytes] | None:
-        versions = sorted(int(p.name.rsplit("@", 1)[1]) for p in self.root.glob(f"{name}@*")) if self.root.exists() else []
+        versions = sorted(int(p.name.rsplit("@", 1)[1]) for p in self.root.glob(f"{name}@*")
+                          if not p.name.startswith(".")) if self.root.exists() else []
         if not versions:
             return None
         v = versions[-1]
@@ -112,19 +129,10 @@ class ProjectKeys:
         name = self.key_name(project_id)
         cur = self._current(name)
         if cur is None:
-            self.root.mkdir(parents=True, exist_ok=True)
-            p = self._version_path(name, 1)
             try:
-                fd = os.open(p, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-                try:
-                    os.write(fd, AESGCM.generate_key(bit_length=256))
-                    os.fsync(fd)
-                finally:
-                    os.close(fd)
-                os.chmod(p, 0o400)
-                _fsync_dir(self.root)
+                _write_new(self._version_path(name, 1), AESGCM.generate_key(bit_length=256))
             except FileExistsError:
-                pass
+                pass                                                    # a racing writer won: read its key
             cur = self._current(name)
         version, key = cur
         return f"{name}@{version}", key
@@ -167,6 +175,11 @@ def open_local(instance_id: str) -> tuple[ArchiveStore, ProjectKeys]:
     s = get_settings()
     if not s.vb_archive_dir or not s.vb_archive_key_dir:
         raise ArchiveConfigError("VB_ARCHIVE_DIR and VB_ARCHIVE_KEY_DIR must both be set")
-    if Path(s.vb_archive_dir).resolve() == Path(s.vb_archive_key_dir).resolve():
-        raise ArchiveConfigError("the archive folder and the key folder must differ")
+    files, keys = Path(s.vb_archive_dir).resolve(), Path(s.vb_archive_key_dir).resolve()
+    repo = Path(__file__).resolve().parents[2]
+    for a, b in ((files, keys), (keys, files)):                         # sara L2: apart, and neither in the repo
+        if a == b or b in a.parents:
+            raise ArchiveConfigError("the archive folder and the key folder must be separate, neither inside the other")
+    if repo in files.parents or repo in keys.parents or files == repo or keys == repo:
+        raise ArchiveConfigError("the archive folders must be outside the repository")
     return ArchiveStore(s.vb_archive_dir), ProjectKeys(s.vb_archive_key_dir, instance_id)

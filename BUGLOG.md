@@ -481,3 +481,9 @@ place.
   the remedy is to remove the splits (the shared lifecycle wording). (L9) the comparison's Object column is empty for
   wave rows (their code, e.g. "W2", does not match the label splitter). (L10) the "Add wave" button and the split row
   buttons lack an accessible name in some states.
+- **2026-10-20 · slice 16 steps 1–3 (`sara`; no critical or high; M1–M3, L1, L2, L5, L7 fixed):** (L3) `file_seq` is not
+  in the archive file's associated data, so a `.r1` file copied to the `.r2` name still verifies (same content) — add it
+  with format v2 if the format is ever bumped. (L4) the `baseline_archive` guard lets a written row change
+  `updated_by` / `row_version` alone, and an insert carry `last_error` / `last_attempt_at` — harmless churn. (L6) the
+  archive file is written inside the freeze and approval requests (best effort) — move to a background task if
+  freezes slow down.

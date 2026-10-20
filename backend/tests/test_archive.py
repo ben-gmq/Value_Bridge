@@ -54,7 +54,11 @@ def test_a_freeze_writes_its_file_and_the_file_verifies_on_its_own(client, ed, d
     stored = db.execute(text("SELECT content_digest FROM baseline WHERE baseline_id = :b"), {"b": b}).scalar()
     assert plain["content_digest"] == stored and archive.digest_of(plain["tables"]) == stored
     assert [t["table"] for t in plain["tables"]] == [e.table for e in freeze_set.at_spec(plain["hash_spec_version"])]
-    assert "Approval matrix" not in env["key_ref"] and b"Take order" not in blob     # names outside, text inside sealed
+    # ids only outside the ciphertext: every envelope field but the sealed ones is an id, a format or a key ref
+    outside = {k: v for k, v in env.items() if k not in ("ciphertext", "wrapped_data_key", "nonce")}
+    assert outside == {"format": archive.FORMAT, "instance_id": INSTANCE, "project_id": ed["p"], "baseline_id": b,
+                       "part": "SCOPE", "key_ref": f"vb-{INSTANCE}-proj-{ed['p']}@1"}
+    assert b"Order to cash" not in blob and b"Take order" not in blob
 
 
 def test_the_python_hash_equals_the_sql_hash_for_every_shadow_column_type(db):
@@ -197,3 +201,80 @@ def test_an_approval_writes_the_signoff_file_and_a_tombstone_stops_the_writer(cl
     r2 = row(db, b2)
     assert r2.written_at is None and r2.last_error == "Tombstoned: " + archive.ERRORS["Tombstoned"]
     assert not store.exists(archive.object_name(INSTANCE, ed["p"], b2, "SCOPE", 1))
+
+
+def test_a_torn_write_never_occupies_the_name(tmp_path, monkeypatch):
+    """sara M1: a crash between writing and placing the file leaves the final name free, so the retry succeeds; a
+    crash while creating a key leaves no empty key file behind."""
+    import os
+    store = ArchiveStore(tmp_path / "files")
+    real_link = os.link
+
+    def crash(*a, **k):
+        raise OSError("power cut")
+    monkeypatch.setattr(os, "link", crash)
+    with pytest.raises(OSError):
+        store.put_once("i/1/1.json.enc", b"complete bytes")
+    assert not store.exists("i/1/1.json.enc") and store.names("i") == []
+    keys = ProjectKeys(tmp_path / "keys", INSTANCE)
+    with pytest.raises(OSError):
+        keys.wrap(9, b"x" * 32)
+    assert not keys.exists(9)
+    monkeypatch.setattr(os, "link", real_link)
+    store.put_once("i/1/1.json.enc", b"complete bytes")
+    assert store.get("i/1/1.json.enc") == b"complete bytes"
+    assert keys.wrap(9, b"x" * 32)[0] == f"vb-{INSTANCE}-proj-9@1"
+
+
+def test_a_different_file_under_the_name_is_refused_not_adopted(client, ed, db, arch, monkeypatch):
+    """R9 / sara L7: adoption needs the stored file to verify and hold this baseline's content."""
+    store, keys = arch
+    monkeypatch.setattr(get_settings(), "vb_archive_dir", None)
+    scope(client, ed)
+    b = bid(freeze(client, ed))
+    store.put_once(archive.object_name(INSTANCE, ed["p"], b, "SCOPE", 1), b'{"not": "a file"}')
+    archive.write_pending(db, store, keys, instance.require(db))
+    r = row(db, b)
+    assert r.written_at is None and r.last_error == "NameTaken: " + archive.ERRORS["NameTaken"]
+
+
+def test_an_unexpected_error_stores_only_its_class(client, ed, db, arch, monkeypatch):
+    """R19 / sara L7: never an exception's own text, which could echo row content."""
+    store, keys = arch
+    monkeypatch.setattr(get_settings(), "vb_archive_dir", None)
+    scope(client, ed)
+    b = bid(freeze(client, ed))
+
+    def boom(*a, **k):
+        raise ValueError("secret row text Take order")
+    monkeypatch.setattr(archive, "seal", boom)
+    archive.write_pending(db, store, keys, instance.require(db))
+    assert row(db, b).last_error == "ValueError: unexpected"
+
+
+def test_a_tombstone_under_an_earlier_instance_id_still_stops_the_writer(client, ed, db, arch, monkeypatch):
+    """S6 / sara L7: a re-stamped copy keeps finding the tombstones written under its earlier ids."""
+    from scripts import stamp_instance
+    store, keys = arch
+    monkeypatch.setattr(get_settings(), "vb_archive_dir", None)
+    store.put_once(tombstone_name(INSTANCE, ed["p"]), b"{}")
+    assert stamp_instance.main(["--restamp", "test-archive-two"]) == 0
+    monkeypatch.setattr(get_settings(), "vb_instance_id", "test-archive-two")
+    scope(client, ed)
+    b = bid(freeze(client, ed))
+    archive.write_pending(db, store, ProjectKeys(keys.root, "test-archive-two"), instance.require(db))
+    assert row(db, b).last_error == "Tombstoned: " + archive.ERRORS["Tombstoned"]
+
+
+def test_the_archive_folders_must_be_apart_and_outside_the_repo(tmp_path, monkeypatch):
+    """sara L2."""
+    from pathlib import Path
+    from services.archive_store import ArchiveConfigError, open_local
+    s = get_settings()
+    repo = Path(__file__).resolve().parents[2]
+    for files, keys in ((tmp_path / "a", tmp_path / "a"), (tmp_path / "a", tmp_path / "a" / "keys"),
+                        (repo / "tmp-archive", tmp_path / "keys")):
+        monkeypatch.setattr(s, "vb_archive_dir", str(files))
+        monkeypatch.setattr(s, "vb_archive_key_dir", str(keys))
+        with pytest.raises(ArchiveConfigError):
+            open_local(INSTANCE)

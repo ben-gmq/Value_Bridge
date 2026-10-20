@@ -4,7 +4,7 @@
 One row (`one_row` is the key and must be true). Stamped by the owner-run `scripts/stamp_instance.py`; empty until
 then. fn_vb_instance_guard: DELETE refused; UPDATE only by the owner role, only to re-stamp — a new instance_id with
 the old one appended to prior_instance_ids and stamped_at moved to now() — so a restored copy keeps the trail of every
-id it was written under. vb_app may only read it.
+id it was written under, and an id used before is refused (sara L5). vb_app may only read it.
 
 Downgrade: refuses while the table is stamped (the restore identity would be lost).
 
@@ -40,7 +40,7 @@ def upgrade() -> None:
           IF session_user <> 'vb_owner' THEN
             RAISE EXCEPTION 'only the owner re-stamps the instance' USING ERRCODE = 'insufficient_privilege';
           END IF;
-          IF NEW.instance_id = OLD.instance_id
+          IF NEW.instance_id = OLD.instance_id OR NEW.instance_id = ANY(OLD.prior_instance_ids)
              OR NEW.prior_instance_ids IS DISTINCT FROM OLD.prior_instance_ids || OLD.instance_id::text THEN
             RAISE EXCEPTION 'a re-stamp sets a new instance id and appends the old one to prior_instance_ids'
               USING ERRCODE = 'restrict_violation';

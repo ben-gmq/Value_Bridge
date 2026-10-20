@@ -40,6 +40,10 @@ def test_the_guard_refuses_a_delete_an_edit_and_a_lost_trail(world, setting):
         owner_exec("UPDATE vb_instance SET stamped_at = now()")
     with pytest.raises(Exception, match="re-stamp sets a new instance id"):
         owner_exec("UPDATE vb_instance SET instance_id = 'test-gamma'")      # the old id not kept
+    owner_exec("UPDATE vb_instance SET instance_id = 'test-beta', prior_instance_ids = ARRAY['test-alpha']")
+    with pytest.raises(Exception, match="re-stamp sets a new instance id"):   # sara L5: an id used before
+        owner_exec("UPDATE vb_instance SET instance_id = 'test-alpha', "
+                   "prior_instance_ids = prior_instance_ids || instance_id::text")
     with pytest.raises(Exception, match="ck_vb_instance_one_row|duplicate key"):
         owner_exec("INSERT INTO vb_instance (one_row, instance_id) VALUES (false, 'test-two')")
 

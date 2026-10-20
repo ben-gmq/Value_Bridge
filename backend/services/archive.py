@@ -245,7 +245,16 @@ def write_pending(db: Session, store: ArchiveStore, keys: ProjectKeys, inst, lim
         except Exception as exc:                                        # noqa: BLE001 — every failure is recorded
             db.rollback()
             text_ = error_text(exc)
-            row = db.get(BaselineArchive, (row.baseline_id, row.archive_part, row.file_seq), with_for_update=True)
+            if not isinstance(exc, ArchiveError):                       # sara L1: diagnosable, never into the row
+                log.warning("archive write failed unexpectedly", exc_info=True)
+            key = (row.baseline_id, row.archive_part, row.file_seq)
+            row = db.scalars(select(BaselineArchive).where(       # sara M2: only while still owed
+                BaselineArchive.baseline_id == key[0], BaselineArchive.archive_part == key[1],
+                BaselineArchive.file_seq == key[2], BaselineArchive.written_at.is_(None))
+                .with_for_update(skip_locked=True)).one_or_none()
+            if row is None:                                             # another writer took or wrote it meanwhile
+                db.rollback()
+                continue
             changed = row.last_error != text_
             row.attempt_count += 1
             row.last_attempt_at = datetime.now(timezone.utc)
@@ -266,8 +275,9 @@ def write_soon(baseline_id: int) -> None:
             inst = instance.require(db)
             store, keys = open_local(inst.instance_id)
             write_pending(db, store, keys, inst, limit=5, baseline_id=baseline_id)
-    except (instance.InstanceMismatch, ArchiveConfigError) as exc:
-        log.info("archive not written now (%s); the backlog command will write it", type(exc).__name__)
+    except (instance.InstanceMismatch, ArchiveConfigError) as exc:      # sara M3: a missed setup is visible
+        log.warning("archive not written (%s: %s); the row stays owed for scripts.write_archives",
+                    type(exc).__name__, exc)
     except Exception:                                                   # noqa: BLE001
         log.exception("archive writer failed after commit; the row stays owed")
 
