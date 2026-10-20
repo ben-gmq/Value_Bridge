@@ -17,7 +17,8 @@ from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlalchemy.orm import Session
 
 from database import SessionLocal
-from models import AppUser, Baseline, BusinessRequirement, Project, Stakeholder
+from models import AppUser, Baseline, BaselineArchive, BusinessRequirement, Project, Stakeholder
+from models.baseline import ARCHIVE_FORMAT_VERSION
 from services import access, audit, components, dfd_rule, freeze_set
 from services.code_master import resolve
 from services.consistency import FREEZE_BLOCKING_WARNINGS, INFORMATIONAL, WARNINGS, consistency_check
@@ -176,6 +177,9 @@ def _freeze(tx: Session, user: AppUser, project_id: int, note, bump: str, confir
                .values(status_code_id=baselined, updated_by=user.app_user_id,
                        row_version=BusinessRequirement.row_version + 1)
                .execution_options(synchronize_session=False))
+    # slice 16 (spec §4, AR-2): the archive file this baseline owes, in the freeze transaction — the outbox row
+    tx.add(BaselineArchive(baseline_id=b.baseline_id, archive_part="SCOPE", file_seq=1, project_id=project_id,
+                           format_version=ARCHIVE_FORMAT_VERSION, created_by=user.app_user_id))
     if prior is not None:
         prior.status_code_id = _code_id(tx, project_id, "BASELINE_STATUS", "SUPERSEDED")
         prior.updated_by = user.app_user_id
@@ -253,6 +257,10 @@ def approve(db: Session, user: AppUser, b: Baseline, approver: str, approved_on:
                  target_table="baseline", target_id=b.baseline_id,
                  detail={"version_label": b.version_label, "client_approver_name": approver,
                          "client_approved_on": approved_on.isoformat(), "reference": b.approval_reference})
+    db.flush()                                    # the guard reads the recorded approval before the owed row goes in
+    # slice 16 (Q-79, AR-4): the client sign-off gets its own archive file, owed from the moment it is recorded
+    db.add(BaselineArchive(baseline_id=b.baseline_id, archive_part="SIGNOFF", file_seq=1, project_id=b.project_id,
+                           format_version=ARCHIVE_FORMAT_VERSION, created_by=user.app_user_id))
     db.commit()
     db.refresh(b)
     return header(db, b)

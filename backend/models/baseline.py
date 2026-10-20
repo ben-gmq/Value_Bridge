@@ -110,6 +110,63 @@ class Baseline(Base):
         return self.project_id
 
 
+ARCHIVE_PARTS = ("SCOPE", "SIGNOFF")          # a CHECK list, not code_master: the writer branches on it (schema §12.3)
+ARCHIVE_FORMAT_VERSION = 1                    # the archive file layout a row is owed in (spec §7)
+
+
+class BaselineArchive(Base):
+    """The archive file owed or written for one part of one frozen baseline (slice16_schema §3.1, §12.3; AR-2, Q-79):
+    SCOPE at the freeze, SIGNOFF at the client approval, and a replacement (file_seq + 1) when the weekly check fails a
+    written file (spec §18 S5). The outbox that makes "every freeze writes a file" provable: an owed row is a visible
+    gap, never a silent one. No soft delete (Q-68): the row goes only with its baseline, in a purge.
+    State is derived (Q-67): owed = written_at IS NULL; failing = owed with last_error; check failed = check_failed_at."""
+
+    __tablename__ = "baseline_archive"
+
+    baseline_id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    archive_part: Mapped[str] = mapped_column(String(10), primary_key=True)
+    file_seq: Mapped[int] = mapped_column(SmallInteger, primary_key=True, server_default="1")
+    project_id: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    format_version: Mapped[int] = mapped_column(SmallInteger, nullable=False)
+    object_name: Mapped[str | None] = mapped_column(String(400), unique=True)
+    file_sha256: Mapped[str | None] = mapped_column(CHAR(64))
+    byte_size: Mapped[int | None] = mapped_column(BigInteger)
+    key_ref: Mapped[str | None] = mapped_column(String(400))
+    written_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    attempt_count: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
+    last_attempt_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_error: Mapped[str | None] = mapped_column(String(2000))
+    check_failed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_check_error: Mapped[str | None] = mapped_column(String(2000))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    created_by: Mapped[int] = mapped_column(BigInteger, ForeignKey("app_user.app_user_id"), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    updated_by: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("app_user.app_user_id"))
+    row_version: Mapped[int] = mapped_column(Integer, nullable=False, server_default="1")
+
+    __mapper_args__ = {"version_id_col": row_version}
+    __table_args__ = (
+        ForeignKeyConstraint(["baseline_id", "project_id"], ["baseline.baseline_id", "baseline.project_id"],
+                             name="fk_ba_baseline"),
+        CheckConstraint("archive_part IN ('SCOPE', 'SIGNOFF')", name="ck_ba_part"),
+        CheckConstraint("file_seq >= 1", name="ck_ba_file_seq"),
+        CheckConstraint("format_version >= 1", name="ck_ba_format"),
+        CheckConstraint("file_sha256 ~ '^[0-9a-f]{64}$'", name="ck_ba_sha256"),
+        CheckConstraint("byte_size > 0", name="ck_ba_size"),
+        CheckConstraint("attempt_count >= 0", name="ck_ba_attempts"),
+        CheckConstraint("num_nonnulls(object_name, file_sha256, byte_size, key_ref, written_at) IN (0, 5)",
+                        name="ck_ba_written_set"),
+        CheckConstraint("num_nonnulls(check_failed_at, last_check_error) IN (0, 2)", name="ck_ba_check_pair"),
+        CheckConstraint("check_failed_at IS NULL OR written_at IS NOT NULL", name="ck_ba_check_written"),
+        Index("uq_ba_owed", "baseline_id", "archive_part", unique=True, postgresql_where=text("written_at IS NULL")),
+        Index("ix_ba_owed", "created_at", postgresql_where=text("written_at IS NULL")),
+        Index("ix_ba_project", "project_id"),
+    )
+
+    def owning_project_id(self) -> int:
+        return self.project_id
+
+
 # The live tables a baseline freezes, in freeze (FK) order (§6.1 less the unbuilt tables; slice8 §3.1).
 # br_function_requirement joined at hash spec 2 (slice10b §5.2), right after function_requirement.
 # services/freeze_set.FREEZE_SET carries the rest of each entry; a test asserts the two agree.
