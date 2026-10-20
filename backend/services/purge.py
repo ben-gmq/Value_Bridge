@@ -26,6 +26,9 @@ from services.baseline import local_today
 KINDS = ("ARCHIVE", "DELETE", "DELETE_ARCHIVE")
 INDEPENDENCE = timedelta(days=30)
 ADMIN_EVENTS = ("PLATFORM_ADMIN_GRANTED", "FIRST_ADMIN_CREATED", "ADMIN_CREATED_BY_CLI")
+# The purge record a purge never deletes (S8; migration 0075 names the same seven in its trigger function).
+KEPT_EVENTS = ("PURGE_REQUESTED", "PURGE_APPROVED", "PURGE_CANCELLED", "PURGE_ARCHIVE_WRITTEN", "PROJECT_PURGED",
+               "PURGE_KEYS_DESTROYED", "PURGE_ARCHIVE_DELETED")
 
 
 def _live_admins(db: Session) -> int:

@@ -166,4 +166,9 @@ class AuditEvent(Base):
     source_ip: Mapped[str | None] = mapped_column(INET)
     detail: Mapped[dict | None] = mapped_column(JSONB)
 
-    __table_args__ = (Index("ix_audit_event_project", "project_id", "occurred_at"),)
+    __table_args__ = (
+        Index("ix_audit_event_project", "project_id", "occurred_at"),
+        CheckConstraint("event_type NOT IN ('PURGE_REQUESTED', 'PURGE_APPROVED', 'PURGE_CANCELLED', "
+                        "'PURGE_ARCHIVE_WRITTEN', 'PROJECT_PURGED', 'PURGE_KEYS_DESTROYED', "
+                        "'PURGE_ARCHIVE_DELETED') OR project_id IS NULL", name="ck_audit_kept_no_project"),
+    )
