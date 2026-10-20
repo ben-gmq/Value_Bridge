@@ -2,8 +2,8 @@
 from datetime import date
 
 from sqlalchemy import (
-    CHAR, BigInteger, Boolean, CheckConstraint, Computed, Date, DateTime, ForeignKey, ForeignKeyConstraint,
-    Identity, Index, Integer, Numeric, SmallInteger, String, Text, UniqueConstraint, func, text,
+    ARRAY, CHAR, BigInteger, Boolean, CheckConstraint, Computed, Date, DateTime, ForeignKey, ForeignKeyConstraint,
+    Identity, Index, Integer, Numeric, PrimaryKeyConstraint, SmallInteger, String, Text, UniqueConstraint, func, text,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -221,7 +221,7 @@ class ProjectPurge(Base):
     executed_at = mapped_column(DateTime(timezone=True))
     executed_by_user_id: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("app_user.app_user_id"))
     backups_age_out_on = mapped_column(Date)
-    archive_object_name: Mapped[str | None] = mapped_column(String(400), unique=True)
+    archive_object_name: Mapped[str | None] = mapped_column(String(400))
     archive_sha256: Mapped[str | None] = mapped_column(CHAR(64))
     archive_byte_size: Mapped[int | None] = mapped_column(BigInteger)
     archive_key_ref: Mapped[str | None] = mapped_column(String(400))
@@ -256,6 +256,7 @@ class ProjectPurge(Base):
         CheckConstraint("num_nonnulls(files_deleted_at, files_deleted_count) IN (0, 2) AND (files_deleted_at IS NULL OR "
                         "(purge_kind = 'DELETE_ARCHIVE' AND executed_at IS NOT NULL))", name="ck_pp_files_deleted"),
         UniqueConstraint("project_purge_id", "project_id", "purge_kind", name="uq_pp_id_project_kind"),
+        UniqueConstraint("archive_object_name", name="uq_pp_archive_object_name"),
         ForeignKeyConstraint(["archive_purge_id", "project_id", "archive_purge_kind"],
                              ["project_purge.project_purge_id", "project_purge.project_id", "project_purge.purge_kind"],
                              name="fk_pp_archive"),
@@ -264,5 +265,33 @@ class ProjectPurge(Base):
         Index("uq_pp_removed", "project_id", unique=True,
               postgresql_where=text("executed_at IS NOT NULL AND purge_kind IN ('ARCHIVE', 'DELETE')")),
         Index("uq_pp_archive_deleted", "archive_purge_id", unique=True, postgresql_where=text("executed_at IS NOT NULL")),
+    )
+
+
+class ProjectPurgeKey(Base):
+    """A project key a removal recorded (slice16_schema §3.3, §12.6; Q-71, AR-9, S2): every ARCHIVE or DELETE records
+    the project's key names (the computed one always, plus every name its files used). A DELETE destroys them after
+    its commit; an ARCHIVE keeps them ("held for the archive") until a later DELETE_ARCHIVE destroys them. The proof is
+    a stored file that no longer decrypts. Written only by the owner-run purge script; vb_app reads only."""
+
+    __tablename__ = "project_purge_key"
+
+    project_purge_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("project_purge.project_purge_id"),
+                                                  primary_key=True)
+    key_name: Mapped[str] = mapped_column(String(200), primary_key=True)
+    key_refs: Mapped[list[str]] = mapped_column(ARRAY(Text), nullable=False, server_default=text("'{}'"))
+    destroyed_at = mapped_column(DateTime(timezone=True))
+    was_present: Mapped[bool | None] = mapped_column(Boolean)
+    destroyed_by_purge_id: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("project_purge.project_purge_id"))
+    proof_object_name: Mapped[str | None] = mapped_column(String(400))
+    created_at = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    updated_at = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    row_version: Mapped[int] = mapped_column(Integer, nullable=False, server_default="1")
+
+    __table_args__ = (
+        CheckConstraint("num_nonnulls(destroyed_at, was_present, destroyed_by_purge_id) IN (0, 3)",
+                        name="ck_ppk_destroyed"),
+        CheckConstraint("proof_object_name IS NULL OR destroyed_at IS NOT NULL", name="ck_ppk_proof"),
+        PrimaryKeyConstraint("project_purge_id", "key_name", name="pk_project_purge_key"),
     )
 

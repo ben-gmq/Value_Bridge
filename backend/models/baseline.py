@@ -9,7 +9,7 @@ services/baseline.freeze with INSERT … SELECT."""
 from datetime import date, datetime
 
 from sqlalchemy import (ARRAY, CHAR, BigInteger, CheckConstraint, Computed, Date, DateTime, ForeignKey, ForeignKeyConstraint,
-                        Identity, Index, Integer, Numeric, SmallInteger, String, Text, UniqueConstraint, func, text)
+                        Identity, Index, Integer, Numeric, PrimaryKeyConstraint, SmallInteger, String, Text, UniqueConstraint, func, text)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from models.base import Base
@@ -128,7 +128,7 @@ class BaselineArchive(Base):
     file_seq: Mapped[int] = mapped_column(SmallInteger, primary_key=True, server_default="1")
     project_id: Mapped[int] = mapped_column(BigInteger, nullable=False)
     format_version: Mapped[int] = mapped_column(SmallInteger, nullable=False)
-    object_name: Mapped[str | None] = mapped_column(String(400), unique=True)
+    object_name: Mapped[str | None] = mapped_column(String(400))
     file_sha256: Mapped[str | None] = mapped_column(CHAR(64))
     byte_size: Mapped[int | None] = mapped_column(BigInteger)
     key_ref: Mapped[str | None] = mapped_column(String(400))
@@ -158,6 +158,8 @@ class BaselineArchive(Base):
                         name="ck_ba_written_set"),
         CheckConstraint("num_nonnulls(check_failed_at, last_check_error) IN (0, 2)", name="ck_ba_check_pair"),
         CheckConstraint("check_failed_at IS NULL OR written_at IS NOT NULL", name="ck_ba_check_written"),
+        PrimaryKeyConstraint("baseline_id", "archive_part", "file_seq", name="pk_baseline_archive"),
+        UniqueConstraint("object_name", name="uq_ba_object_name"),
         Index("uq_ba_owed", "baseline_id", "archive_part", unique=True, postgresql_where=text("written_at IS NULL")),
         Index("ix_ba_owed", "created_at", postgresql_where=text("written_at IS NULL")),
         Index("ix_ba_project", "project_id"),

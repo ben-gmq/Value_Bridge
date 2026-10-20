@@ -22,6 +22,7 @@ def test_models_match_the_migrated_database():
     in_models = {(t.name, ix.name) for t in Base.metadata.tables.values() for ix in t.indexes} | {
         (t.name, c.name) for t in Base.metadata.tables.values() for c in t.constraints
         if isinstance(c, UniqueConstraint) and c.name} | {
+        (t.name, t.primary_key.name) for t in Base.metadata.tables.values() if t.primary_key.name} | {
         (t.name, f"{t.name}_{col.name}_key") for t in Base.metadata.tables.values()   # column unique=True
         for col in t.columns if col.unique}
     assert sorted(in_db - in_models) == [], "index in a migration but not its model"
