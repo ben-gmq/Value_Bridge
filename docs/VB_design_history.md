@@ -653,6 +653,7 @@ round 1 in its §11). No migration.
 | CB-4 | **`data_migration_map` counts the to-be entities needing a data-ownership decision** — seen on as-is steps with no supporting system, or held by two or more systems today. **Flag > 0, escalate > 5.** Entities never seen on as-is (new data) and as-is entities no to-be BR uses (retiring) are listed, not counted; NOT MEASURED until any in-scope entity is mapped on as-is | §7.9 "entities with no source, or with >1 source"; §7.13 table "no source / conflicting sources" |
 | CB-5 | **A rule backfilled into a running engagement arrives switched off until the client agrees it, but is still measured:** the panel shows every switched-off rule's figure greyed with no verdict — "Not yet agreed with the client" when never edited (row version 1), otherwise "Switched off" with who and when. New projects get the rules on | Control-A round 2 Q1; §7.13 `control_panel` measuring enabled rules only |
 
+<<<<<<< HEAD
 ### Ben's rulings, 2026-11-02 — the decision log (slice Decisions, DC-1…DC-5)
 
 Ben, via Ren, 2026-11-02: *"approves the Decisions slice (D-17) plan f733f15 with all five of your recommended
@@ -708,6 +709,25 @@ must stay live; a `CR_IMPACT` row never blocks the retire of the object it names
 change with a full price can be approved; `CR_STATUS` behaviours are OPEN (DRAFT, ANALYSED), PRICED, DEFERRED,
 APPROVED, REJECTED; a change's decision is corrected only on the change, and the decision page links back to it.
 Out of this slice: a control rule on the age of open changes (VB-005), CR in reports and program roll-ups.
+
+### Ben's rulings, 2026-11-14 and 2026-11-17 — scope cut and a slim ROI (PS-1…PS-4)
+
+Ben, 2026-11-14: *"Bring all the WBS, Offline Viewer out of scope. Still want ROI for Each Solution but we can
+definately slim down."* Then, on the cost question: *"(a) but do not build yet."*
+
+| # | Decision | Supersedes / answers |
+|---|---|---|
+| PS-1 | **The WBS import, its progress updates and the progress report are out of scope.** No `WBS_ITEM`, no progress table, no `wbs` import target, no M5 tile | D-33, D-41, Q13, R2-D15, A-61, A-66, A-68; design §4.15, §5.4.12, §7.11a |
+| PS-2 | **The offline viewer file is out of scope.** The client read-only login (D-43 a) stays | D-43 (b), OR-9 |
+| PS-3 | **Benefits slim to ROI per solution.** Each solution carries an annual benefit (money), a benefit type, a one-line basis and an accountable role. Cost = the solution's effort days × **one day rate (and currency) per project**. ROI = (annual benefit × horizon − cost) ÷ cost, horizon 3 years by default, plus payback in months. Licences and hardware are not counted. Dropped: the `BEN-` register, `BENEFIT_SOLUTION` with contribution %, the benefit status lifecycle, per-unit ranking | D-14 (as modelled), Q9, R2-D12, A-40; design §4.9, §7.13 `value_ranking`; option (a) of three (b: plus a one-off other cost per solution; c: benefit from volume hours saved) |
+
+**Not built and not yet in the spec.** Ben said *"do not build yet"*. The spec rewrite (§4.9, §4.15, §5, ERD, §7.11a,
+§7.13, API table, phases, criteria 59, 128, 131, 132, the `WBS` component code) is owed. It lands in one commit with
+`apple`'s model for PS-3 when the slice is picked up. Until then, these rows override the spec where they disagree.
+
+| # | Decision | Supersedes / answers |
+|---|---|---|
+| PS-4 | **(2026-11-17) The Benefits register stays as built and is switched off for the first launch; the slim ROI of PS-3 is built after launch.** PS-3 was ruled on 2026-11-14 from a local copy 35 commits behind `origin/main`, which did not show that Benefits (BN-1…BN-6) and Change requests (CR-1…CR-3) were already built. Ben, 2026-11-17: *"option b for Benefits"* — of (a) keep the register and withdraw PS-3, (b) hide it for launch and do ROI after, (c) rebuild as ROI before launch | PS-3 timing (moves to Phase 4); the BENEFIT component's on-by-default for new projects |
 
 ### Ben's rulings, 2026-11-02 — the risk register (slice Risks, RK-1…RK-6)
 
