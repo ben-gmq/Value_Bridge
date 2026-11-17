@@ -9,6 +9,7 @@ import { bfcApi } from '../../api/scope';
 import { keys, links } from '../../app/links';
 import { useCanEdit } from '../../app/useCanEdit';
 import { useComponents } from '../../app/useComponents';
+import { isHidden } from '../../app/launchScope';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { ConflictDialog } from '../../components/ConflictDialog';
 import { Card, Code, InfoTip, LevelBadge, ListRow, SectionLabel, Segmented, Status, Tag } from '../../components/kit';
@@ -389,7 +390,7 @@ export function NodePanel({ projectId, nodeId, path, br, dfd, hasChildren, proce
     primary = (
       <>
         {brText('br_statement', t('processes.panel.statement'), 2, 16, t('processes.panel.statementPlaceholder'))}
-        {brEd.lines}
+        {!isHidden('BR_LINES') && brEd.lines}
       </>
     );
   } else if (br && !brEd.error) {
@@ -460,7 +461,7 @@ export function NodePanel({ projectId, nodeId, path, br, dfd, hasChildren, proce
               </PanelSection>
             )}
             {/* D-61: the data this requirement copies between systems; needs APPLICATION */}
-            {showBr && isOn('APPLICATION') && (
+            {showBr && isOn('APPLICATION') && !isHidden('SYSTEM_FLOWS') && (
               <PanelSection id="sysflows" sections={sections} title={t('requirements.flows.title')}>
                 <BrFlows projectId={projectId} br={brEd.br} disabled={!brEd.editable} frOn={frsOn} bare />
               </PanelSection>
@@ -472,13 +473,13 @@ export function NodePanel({ projectId, nodeId, path, br, dfd, hasChildren, proce
               </PanelSection>
             )}
             {/* D-67 (13c): volume and FTE, on either chart; no component of its own (Q-10) */}
-            {live && volEd.data && (
+            {live && volEd.data && !isHidden('VOLUME') && (
               <PanelSection id="volume" sections={sections} title={t('processes.volume.title')}
                 summary={volumeSummary(volEd.data)}>
                 <VolumeSection projectId={projectId} ed={volEd} disabled={!editable} />
               </PanelSection>
             )}
-            {showBr && (
+            {showBr && !isHidden('PROCESS_DESC') && (
               <PanelSection id="description" sections={sections} title={t('processes.sec.description')}
                 summary={facts.description(v.purpose_desc)}>
                 {describe}

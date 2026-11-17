@@ -34,6 +34,7 @@ import UnfoldMoreRounded from '@mui/icons-material/UnfoldMoreRounded';
 import ViewQuiltOutlined from '@mui/icons-material/ViewQuiltOutlined';
 import { useAuth } from '../app/AuthContext';
 import { useComponents } from '../app/useComponents';
+import { isHidden } from '../app/launchScope';
 import { useCanAdmin } from '../app/useCanEdit';
 import { keys } from '../app/links';
 import { api } from '../api/vb';
@@ -76,6 +77,9 @@ export const NAV = [
     ['nav.access', 'access', GroupOutlined, null, true],
   ] },
 ];
+// PS-12: rail items the first launch leaves off (app/launchScope.js), whatever their component says.
+const LAUNCH_KEY = { 'nav.effort': 'EFFORT', 'nav.volume': 'VOLUME', 'nav.issues': 'ISSUE', 'nav.risks': 'RISK',
+  'nav.benefits': 'BENEFIT', 'nav.changes': 'CHANGE_REQUEST', 'nav.decisions': 'DECISIONS' };
 const ITEMS = NAV.flatMap((g) => g.items.map((i) => ({ group: g.group, key: i[0], path: i[1] })));
 // Pages that belong to an item without a rail entry of their own. D-53: a business requirement is part
 // of the function chart, so its deep link (requirements/:id) sits under Business functions.
@@ -206,7 +210,8 @@ function Rail({ onNavigate }) {
       <ScopeSelector onNavigate={onNavigate} />
       <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.75, flexGrow: 1 }}>
         {base ? NAV.map((g) => {
-          const items = g.items.filter(([, , , need, adminOnly]) => (!need || anyOn(...need)) && (!adminOnly || canAdmin));
+          const items = g.items.filter(([key, , , need, adminOnly]) => !isHidden(LAUNCH_KEY[key])
+            && (!need || anyOn(...need)) && (!adminOnly || canAdmin));
           if (!items.length) return null;
           return (
             <Box key={g.group} sx={{ display: 'flex', flexDirection: 'column', gap: 0.25 }}>

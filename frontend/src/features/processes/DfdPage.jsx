@@ -23,6 +23,7 @@ import { Page } from '../../components/Page';
 import { t } from '../../i18n/t';
 import { DrawNotice, useDfdDraw } from './DfdDraw';
 import { FlowFileButton } from './FlowFileDialog';
+import { isHidden } from '../../app/launchScope';
 
 // The DFD of one parent node — the one process diagram (D-38, D-46, D-47, D-49; slice7_schema §9.8).
 // Lanes are performers; a process sits in its lane at the column of its derived rank (order comes
@@ -623,8 +624,10 @@ export function DfdView({ projectId, nodeId, frame, chartLabel = t('processes.ba
     </Box>);
   const actions = (
     <>
-      <Segmented size="sm" label={t('processes.flowView')} value={view} onChange={setView}
-        options={[{ value: 'diagram', label: t('processes.viewDiagram') }, { value: 'table', label: t('processes.viewTable') }]} />
+      {/* PS-11: the first launch shows the diagram only; `view` stays 'diagram' */}
+      {!isHidden('DFD_TABLE') && (
+        <Segmented size="sm" label={t('processes.flowView')} value={view} onChange={setView}
+          options={[{ value: 'diagram', label: t('processes.viewDiagram') }, { value: 'table', label: t('processes.viewTable') }]} />)}
       <Button variant="outlined" component={RouterLink} to={links.node(projectId, nodeId, g?.scope.bfc_set_code)}>{chartLabel}</Button>
       <CopyMermaidButton area="processes" disabled={!g} fetchText={() => dfdApi.mermaid(nodeId, showOrder)} />
       {g && <FlowFileButton projectId={projectId} scope={g.scope} canEdit={canEdit} hasSteps={g.processes.some((p) =>      // direct steps only (FI-9): the

@@ -7,6 +7,7 @@ import { keys } from '../../app/links';
 import { useCodes } from '../../app/useCodes';
 import { useCanEdit } from '../../app/useCanEdit';
 import { useComponents } from '../../app/useComponents';
+import { isHidden } from '../../app/launchScope';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { ConflictDialog } from '../../components/ConflictDialog';
 import { Status, Tag } from '../../components/kit';
@@ -173,18 +174,19 @@ export function useBrEditor({ projectId, brId, onNotice, embedded = false, crudM
           </Box>
         )}
       </Box>
-      {lines}
+      {!isHidden('BR_LINES') && lines}
       <Divider />
+      {/* PS-6 / PS-8: CRUD and RACI are hidden for the first launch; the process panel edits input / output */}
       <Box sx={{ display: 'grid', gap: 3, gridTemplateColumns: 'minmax(0,1fr)',
         [WIDE]: { gridTemplateColumns: 'minmax(0,1.25fr) minmax(0,1fr)' } }}>
-        <CrudGrid projectId={projectId} br={br} disabled={!editable} mark={crudMark?.(br.bfc_node_id)} />
+        {!isHidden('BR_CRUD') && <CrudGrid projectId={projectId} br={br} disabled={!editable} mark={crudMark?.(br.bfc_node_id)} />}
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2.5, minWidth: 0 }}>
-          <BrRaci projectId={projectId} br={br} disabled={!editable} />
+          {!isHidden('RACI') && <BrRaci projectId={projectId} br={br} disabled={!editable} />}
           {isOn('SOLUTION') && <BrSolutionTags projectId={projectId} br={br} disabled={!editable} onWarnings={onLinkWarnings} />}
         </Box>
       </Box>
       {/* D-61: the data this requirement copies between systems; needs APPLICATION */}
-      {isOn('APPLICATION') && (
+      {isOn('APPLICATION') && !isHidden('SYSTEM_FLOWS') && (
         <>
           <Divider />
           <BrFlows projectId={projectId} br={br} disabled={!editable} frOn={isOn('FUNCTION_REQUIREMENT')} />

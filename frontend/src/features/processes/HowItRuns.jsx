@@ -13,6 +13,7 @@ import { OtherStarts, StepData, StepDataNotOnBr, stepKey, useOtherStarts } from 
 import { BrRaci } from '../requirements/BrRaci';
 import { CrudGrid, brDataKey } from '../requirements/CrudGrid';
 import { DfdMark } from './DfdLight';
+import { isHidden } from '../../app/launchScope';
 
 const SINGLE = ['ACCOUNTABLE'];      // services/raci.py SINGLE — the one Accountable, named by behaviour (law 5)
 
@@ -102,8 +103,9 @@ export function HowItRuns({ projectId, node, br, brEditable, editable, dfdOn, df
   const performer = usePerformerText(projectId, node);
   const trigger = useTriggerFact(projectId, nodeId, dfdOn);
   const raci = useRaciFact(projectId, hasBr ? [...keys.br(br.br_id), 'roles'] : stepKey(nodeId, 'roles'),
-    hasBr ? () => brApi.roles(br.br_id) : () => bfcApi.roles(nodeId), asIs || hasBr);
-  const data = useDataFact(nodeId, hasBr ? br : null);
+    hasBr ? () => brApi.roles(br.br_id) : () => bfcApi.roles(nodeId), !isHidden('RACI') && (asIs || hasBr));
+  const crudOn = !isHidden('BR_CRUD');
+  const data = useDataFact(nodeId, crudOn && hasBr ? br : null);
   const factsEditable = hasBr ? brEditable : editable;
   const dataEmpty = !data.loading && data.inN + data.outN + data.dfdOnly === 0;
   const emptyText = t(factsEditable ? 'processes.run.notSetSet' : 'processes.run.notSet');
@@ -121,7 +123,7 @@ export function HowItRuns({ projectId, node, br, brEditable, editable, dfdOn, df
           <TriggerPanel projectId={projectId} node={node} disabled={!editable} onDraftChange={onTriggerDraft} />
           <OtherStarts projectId={projectId} node={node} triggerCount={trigger.triggers} />
         </Box>) },
-    (asIs || hasBr) && { key: 'accountable', label: t('processes.run.accountable'), value: raci.name, note: raci.note,
+    !isHidden('RACI') && (asIs || hasBr) && { key: 'accountable', label: t('processes.run.accountable'), value: raci.name, note: raci.note,
       empty: !raci.loading && !raci.name,
       editor: hasBr ? <BrRaci projectId={projectId} br={br} disabled={!brEditable} />
         : <RaciPanel projectId={projectId} queryKey={stepKey(nodeId, 'roles')} disabled={!editable}
@@ -134,9 +136,10 @@ export function HowItRuns({ projectId, node, br, brEditable, editable, dfdOn, df
       value: <>{t('processes.run.dataIn', { n: data.inN })} <DfdMark dfd={dfd} element="DATA_IN" />
         {' · '}{t('processes.run.dataOut', { n: data.outN })} <DfdMark dfd={dfd} element="DATA_OUT" />
         {' '}<DfdMark dfd={dfd} element="ORDER" /></>,
-      note: data.dfdOnly > 0 ? t('processes.run.dfdOnlyCount', { n: data.dfdOnly }) : null,
+      note: crudOn && data.dfdOnly > 0 ? t('processes.run.dfdOnlyCount', { n: data.dfdOnly }) : null,
       empty: dataEmpty,
-      editor: hasBr ? (
+      // PS-8: with the CRUD grid hidden, every process edits its own input / output — the one record (D-24)
+      editor: crudOn && hasBr ? (
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
           <CrudGrid projectId={projectId} br={br} disabled={!brEditable}
             emptyText={data.dfdOnly > 0 ? t('processes.run.noBrDataButDfd') : undefined} />
