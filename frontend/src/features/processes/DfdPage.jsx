@@ -310,7 +310,8 @@ function buildLayout(g, showOrder) {
   const edges = g.flows.map((f, i) => {
     const into = f.direction === 'I';
     return {
-      id: flowId(f, i), type: 'curved', data: { flow: f }, interactionWidth: 16,
+      // Ben 2026-11-17: elbow connectors (straight runs, right-angle turns), like a slide's connector — not curves
+      id: flowId(f, i), type: 'labelled', data: { flow: f }, interactionWidth: 16,
       source: into ? farNode(f) : stepNode(f.bfc_node_id), sourceHandle: 's-R',
       target: into ? stepNode(f.bfc_node_id) : farNode(f), targetHandle: 't-L',
       label: f.kind === 'TRIGGER' ? undefined : f.label ?? undefined,

@@ -1,15 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Box, Button, Fade } from '@mui/material';
+import { Link as RouterLink } from 'react-router-dom';
+import { Box, Button, Fade, Link, Typography } from '@mui/material';
 import CheckRounded from '@mui/icons-material/CheckRounded';
-import { bfcApi, brApi, orgApi } from '../../api/scope';
-import { keys } from '../../app/links';
+import { bfcApi, brApi, dfdApi, orgApi, partyApi } from '../../api/scope';
+import { keys, links } from '../../app/links';
 import { useCodes } from '../../app/useCodes';
-import { FactTile, GroupHeader } from '../../components/kit';
+import { Code, FactTile, GroupHeader, SectionLabel } from '../../components/kit';
 import { t } from '../../i18n/t';
 import { FORM_SAVE, RaciPanel } from './chartKit';
 import { PerformerPanel, TriggerPanel, usePerformerText } from './StepDfd';
-import { OtherStarts, StepData, StepDataNotOnBr, stepKey, useOtherStarts } from './StepSections';
+import { OtherStarts, StepData, StepDataNotOnBr, StepFlows, stepKey, useEntities, useOtherStarts } from './StepSections';
 import { BrRaci } from '../requirements/BrRaci';
 import { CrudGrid, brDataKey } from '../requirements/CrudGrid';
 import { DfdMark } from './DfdLight';
@@ -68,6 +69,86 @@ function useDataFact(nodeId, br) {
   return { inN: count('I'), outN: count('O'), dfdOnly, loading: stepQ.isLoading || (Boolean(br) && brQ.isLoading), brRows: brQ.data };
 }
 
+/** At most three names, then "+n" — a tile shows what is linked before anyone opens it (Ben 2026-11-17). */
+const nameList = (a) => (a.length <= 3 ? a.join(', ') : `${a.slice(0, 3).join(', ')} +${a.length - 3}`);
+
+/** The step's input and output data by name, apart (PS-8: input / output is the one record, D-24). */
+function useIoNames(projectId, nodeId) {
+  const stepQ = useQuery({ queryKey: stepKey(nodeId, 'data'), queryFn: () => bfcApi.stepData(nodeId) });
+  const { byId } = useEntities(projectId);
+  const names = (d) => [...new Set((stepQ.data ?? []).filter((r) => r.direction === d)
+    .map((r) => byId.get(r.data_entity_id)?.de_name ?? `#${r.data_entity_id}`))];
+  return { ins: names('I'), outs: names('O'), loading: stepQ.isLoading };
+}
+
+/** The outside parties this step exchanges data with, by name — the same rows the parties editor lists. */
+function usePartyNames(projectId, nodeId, enabled) {
+  const flowsQ = useQuery({ queryKey: stepKey(nodeId, 'flows'), queryFn: () => bfcApi.flows(nodeId), enabled });
+  const partiesQ = useQuery({ queryKey: keys.parties(projectId), queryFn: () => partyApi.list(projectId), enabled });
+  const byId = new Map((partiesQ.data ?? []).map((p) => [p.external_entity_id, p]));
+  const names = [...new Set((flowsQ.data ?? []).map((f) => byId.get(f.external_entity_id)?.ext_name ?? `#${f.external_entity_id}`))];
+  return { names, loading: flowsQ.isLoading };
+}
+
+/**
+ * The processes before and after this one, read from the data they share (Ben 2026-11-17): a process that writes
+ * what this one reads comes before it; one that reads what this one writes comes after. Read from the parent box's
+ * DFD — its own flows, plus its boundary stubs for writers and readers elsewhere in the chart — so it agrees with the
+ * diagram. Nothing is stored: it changes only when the input / output data changes.
+ */
+function useNeighbours(projectId, node, enabled) {
+  const parentId = node.parent_bfc_node_id;
+  const q = useQuery({ queryKey: keys.dfdGraph(projectId, parentId), queryFn: () => dfdApi.graph(parentId),
+    enabled: enabled && parentId != null });
+  const me = node.bfc_node_id;
+  return useMemo(() => {
+    const g = q.data;
+    if (!g) return null;
+    const store = g.flows.filter((f) => f.kind === 'STORE');
+    const mine = (d) => new Set(store.filter((f) => f.bfc_node_id === me && f.direction === d).map((f) => f.data_entity_id));
+    const ins = mine('I');
+    const outs = mine('O');
+    const procs = new Map(g.processes.map((p) => [p.bfc_node_id, p]));
+    const deName = new Map(g.stores.map((s) => [s.data_entity_id, s.de_name]));
+    const before = new Map();
+    const after = new Map();
+    const add = (m, ref, de) => {
+      if (!ref || ref.bfc_node_id === me) return;
+      const e = m.get(ref.bfc_node_id) ?? { ref, des: new Set() };
+      e.des.add(de);
+      m.set(ref.bfc_node_id, e);
+    };
+    for (const f of store) {
+      if (f.direction === 'O' && ins.has(f.data_entity_id)) add(before, procs.get(f.bfc_node_id), f.data_entity_id);
+      if (f.direction === 'I' && outs.has(f.data_entity_id)) add(after, procs.get(f.bfc_node_id), f.data_entity_id);
+    }
+    for (const b of g.boundary?.in ?? []) if (ins.has(b.data_entity_id)) add(before, b, b.data_entity_id);
+    for (const b of g.boundary?.out ?? []) if (outs.has(b.data_entity_id)) add(after, b, b.data_entity_id);
+    const list = (m) => [...m.values()].map((e) => ({ ...e.ref, via: [...e.des].map((d) => deName.get(d) ?? `#${d}`).join(', ') }))
+      .sort((a, b) => a.hier_code.localeCompare(b.hier_code, undefined, { numeric: true }));
+    return { before: list(before), after: list(after) };
+  }, [q.data, me]);
+}
+
+function NeighbourList({ projectId, title, items, empty }) {
+  return (
+    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.75, minWidth: 0 }}>
+      <SectionLabel>{title}</SectionLabel>
+      {items.length === 0
+        ? <Typography sx={{ fontSize: 13, color: 'text.secondary' }}>{empty}</Typography>
+        : items.map((p) => (
+          <Box key={p.bfc_node_id} sx={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
+            <Link component={RouterLink} to={links.node(projectId, p.bfc_node_id, p.bfc_set_code)} underline="hover"
+              sx={{ fontSize: 13.5, display: 'flex', gap: 0.75, alignItems: 'baseline', minWidth: 0 }}>
+              <Code sx={{ fontSize: 12 }}>{p.hier_code}</Code>
+              <Box component="span" sx={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.node_name}</Box>
+            </Link>
+            <Typography sx={{ fontSize: 12, color: 'text.secondary' }}>{t('processes.run.via', { names: p.via })}</Typography>
+          </Box>))}
+    </Box>
+  );
+}
+
 /** "Started by": the time/event triggers first, then the other starts (input data, inbound parties — D-49, 10c),
  * so the tile is empty only when nothing at all starts the process — the same test as the light's STARTED mark. */
 function useTriggerFact(projectId, nodeId, enabled) {
@@ -106,6 +187,9 @@ export function HowItRuns({ projectId, node, br, brEditable, editable, dfdOn, df
     hasBr ? () => brApi.roles(br.br_id) : () => bfcApi.roles(nodeId), !isHidden('RACI') && (asIs || hasBr));
   const crudOn = !isHidden('BR_CRUD');
   const data = useDataFact(nodeId, crudOn && hasBr ? br : null);
+  const io = useIoNames(projectId, nodeId);
+  const parties = usePartyNames(projectId, nodeId, dfdOn);
+  const neighbours = useNeighbours(projectId, node, dfdOn);
   const factsEditable = hasBr ? brEditable : editable;
   const dataEmpty = !data.loading && data.inN + data.outN + data.dfdOnly === 0;
   const emptyText = t(factsEditable ? 'processes.run.notSetSet' : 'processes.run.notSet');
@@ -131,7 +215,19 @@ export function HowItRuns({ projectId, node, br, brEditable, editable, dfdOn, df
             unlink={(id, rv) => bfcApi.unlinkRole(nodeId, id, rv)} linkId="bfc_node_org_role_id" single={SINGLE} /> },
     // D-69 / D-70: the marks follow the chart's rule — DATA_IN on the tile's "in" half, DATA_OUT on its "out" half,
     // ORDER (joined to another process through its data) after them; an element off the rule has no mark (B7)
-    (asIs || hasBr) && { key: 'data', label: t('processes.run.data'),
+    // Ben 2026-11-17: input and output apart, by name, before any click; both open the same input / output editor
+    !crudOn && (asIs || hasBr) && { key: 'dataIn', label: t('processes.run.dataInTitle'),
+      mark: <DfdMark dfd={dfd} element="DATA_IN" />, value: nameList(io.ins), empty: !io.loading && io.ins.length === 0,
+      editor: <StepData projectId={projectId} node={node} disabled={!editable} /> },
+    !crudOn && (asIs || hasBr) && { key: 'dataOut', label: t('processes.run.dataOutTitle'),
+      mark: <><DfdMark dfd={dfd} element="DATA_OUT" /><DfdMark dfd={dfd} element="ORDER" /></>,
+      value: nameList(io.outs), empty: !io.loading && io.outs.length === 0,
+      editor: <StepData projectId={projectId} node={node} disabled={!editable} /> },
+    // Ben 2026-11-17: outside parties sit with the other facts, not in a section at the bottom
+    dfdOn && { key: 'parties', label: t('processes.sec.parties'), value: nameList(parties.names),
+      empty: !parties.loading && parties.names.length === 0,
+      editor: <StepFlows projectId={projectId} node={node} disabled={!editable} bare /> },
+    crudOn && (asIs || hasBr) && { key: 'data', label: t('processes.run.data'),
       mark: dataEmpty ? <>{['DATA_IN', 'DATA_OUT', 'ORDER'].map((e) => <DfdMark key={e} dfd={dfd} element={e} />)}</> : null,
       value: <>{t('processes.run.dataIn', { n: data.inN })} <DfdMark dfd={dfd} element="DATA_IN" />
         {' · '}{t('processes.run.dataOut', { n: data.outN })} <DfdMark dfd={dfd} element="DATA_OUT" />
@@ -177,6 +273,16 @@ export function HowItRuns({ projectId, node, br, brEditable, editable, dfdOn, df
           ))}
         </Box>
       </Box>
+      {neighbours && (
+        <Box sx={{ containerType: 'inline-size' }}>
+          <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: 'minmax(0,1fr)', pt: 0.5,
+            '@container (min-width: 420px)': { gridTemplateColumns: 'repeat(2, minmax(0,1fr))' } }}>
+            <NeighbourList projectId={projectId} title={t('processes.run.before')} items={neighbours.before}
+              empty={t('processes.run.beforeNone')} />
+            <NeighbourList projectId={projectId} title={t('processes.run.after')} items={neighbours.after}
+              empty={t('processes.run.afterNone')} />
+          </Box>
+        </Box>)}
       {tiles.filter((x) => mounted.has(x.key)).map((x) => (
         <Box key={x.key} id={editorId(x.key)} role="region" aria-label={x.label} hidden={current?.key !== x.key}
           sx={(th) => ({ display: current?.key === x.key ? 'flex' : 'none', flexDirection: 'column', gap: 1.5, p: 2,

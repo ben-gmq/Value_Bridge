@@ -9,7 +9,7 @@ export function LabelledEdge(props) {
   return <SmoothStepEdge {...props} label={low ? undefined : props.label} />;
 }
 
-/** The same, drawn as a soft curve — the DFD's line in mockup 02. */
+/** The same, drawn as a soft curve — mockup 02's DFD line; the DFD now uses elbows (Ben 2026-11-17), kept for reuse. */
 export function CurvedEdge(props) {
   const low = useStore((s) => s.transform[2] < LOW_ZOOM);
   return <BezierEdge {...props} label={low ? undefined : props.label} />;

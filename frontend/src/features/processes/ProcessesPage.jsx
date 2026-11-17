@@ -1,6 +1,6 @@
-import { forwardRef, useEffect, useMemo, useRef, useState } from 'react';
+import { createContext, forwardRef, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Link as RouterLink, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Alert, Box, Button, Checkbox, Dialog, DialogActions, DialogContent,
   DialogTitle, FormControlLabel, IconButton, InputAdornment, Snackbar, Stack, Switch, TextField, Tooltip,
   Typography, useMediaQuery } from '@mui/material';
@@ -14,7 +14,7 @@ import { RichTreeView } from '@mui/x-tree-view/RichTreeView';
 import { TreeItem } from '@mui/x-tree-view/TreeItem';
 import { useTreeItemModel } from '@mui/x-tree-view/hooks';
 import { errorText, isStale } from '../../api/client';
-import { bfcApi, brApi } from '../../api/scope';
+import { bfcApi, brApi, dfdApi } from '../../api/scope';
 import { useBackGuard } from '../../app/backGuard';
 import { keys, links } from '../../app/links';
 import { useCanEdit } from '../../app/useCanEdit';
@@ -92,12 +92,44 @@ function TruncName({ name, sx }) {
   );
 }
 
+// Ben 2026-11-17: each process row names its input and output data, read from the top boxes' DFDs (no extra store).
+const IoContext = createContext(null);
+
+/** Process id → { ins, outs } entity names, from the DFD graph of every live top box of the chart. */
+function useChartIo(projectId, rows, enabled) {
+  const roots = useMemo(() => rows.filter((r) => r.parent_bfc_node_id == null && r.is_active && !r.is_process), [rows]);
+  const qs = useQueries({ queries: roots.map((r) => ({ queryKey: keys.dfdGraph(projectId, r.bfc_node_id),
+    queryFn: () => dfdApi.graph(r.bfc_node_id), enabled })) });
+  const stamp = qs.map((q) => q.dataUpdatedAt).join(',');
+  return useMemo(() => {
+    const io = new Map();
+    for (const q of qs) {
+      const g = q.data;
+      if (!g) continue;
+      const name = new Map(g.stores.map((s) => [s.data_entity_id, s.de_name]));
+      for (const f of g.flows) {
+        if (f.kind !== 'STORE') continue;
+        const e = io.get(f.bfc_node_id) ?? { ins: [], outs: [] };
+        const side = f.direction === 'I' ? e.ins : e.outs;
+        const n = name.get(f.data_entity_id) ?? `#${f.data_entity_id}`;
+        if (!side.includes(n)) side.push(n);
+        io.set(f.bfc_node_id, e);
+      }
+    }
+    return io;
+  }, [stamp]); // eslint-disable-line react-hooks/exhaustive-deps -- `qs` is a new array every render; the stamp tracks its data
+}
+
+const shortList = (a) => (a.length <= 2 ? a.join(', ') : `${a.slice(0, 2).join(', ')} +${a.length - 2}`);
+
 function NodeLabel({ node }) {
   const { projectId } = useParams();
   const [params] = useSearchParams();
+  const ioMap = useContext(IoContext);
+  const io = node.is_process ? ioMap?.get(node.bfc_node_id) : null;
   const selected = params.get('node') === String(node.bfc_node_id);
   const flowable = node.is_active && !node.is_process && node.level_no >= FIRST_PROCESS_LEVEL - 1;
-  return (
+  const row = (
     <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', minWidth: 0, minHeight: 28 }}>
       <Box component="span" sx={{ flex: 'none', display: 'inline-flex' }}>
         <LevelBadge level={node.level_no} label={t('processes.levelN', { n: node.level_no })} /></Box>
@@ -120,6 +152,19 @@ function NodeLabel({ node }) {
       {node.below > 0 && <Box component="span" sx={(th) => ({ fontFamily: MONO, fontSize: 12.5, flex: 'none',
         color: th.vars.palette.brand.muted })}>{node.below}</Box>}
     </Stack>
+  );
+  if (!node.is_process || !ioMap) return row;
+  const ins = io?.ins ?? [];
+  const outs = io?.outs ?? [];
+  return (
+    <Box sx={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
+      {row}
+      <Box sx={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)', gap: 1, pl: 4.5, pb: 0.25,
+        fontSize: 12, color: 'text.secondary' }}>
+        <TruncName name={`${t('processes.io.in')} ${ins.length ? shortList(ins) : '—'}`} sx={{ fontSize: 12 }} />
+        <TruncName name={`${t('processes.io.out')} ${outs.length ? shortList(outs) : '—'}`} sx={{ fontSize: 12 }} />
+      </Box>
+    </Box>
   );
 }
 
@@ -245,6 +290,7 @@ export default function ProcessesPage() {
   const rows = useMemo(() => treeQ.data ?? [], [treeQ.data]);
   const rowById = useMemo(() => new Map(rows.map((r) => [String(r.bfc_node_id), r])), [rows]);
   const dfdOn = bfcSet === 'AS_IS' ? isOn('AS_IS') : isOn('TO_BE_DFD');     // the chart's DFD component: the light applies
+  const chartIo = useChartIo(projectId, rows, dfdOn);
   const { ruleFor } = useDfdRule(projectId);                                // D-70: which fields carry a DFD mark
   const lightFilter = dfdOn && notReadyOnly;
   const items = useMemo(() => {
@@ -253,6 +299,14 @@ export default function ProcessesPage() {
     return buildTree(shown.map((r) => ({ ...r, below: below.get(r.bfc_node_id) ?? 0 })));
   }, [rows, filter, lightFilter]);
   const selected = selectedId ? rowById.get(selectedId) ?? null : null;
+  // Ben 2026-11-17: the header trail names every level above the selected box, each a link to open it.
+  const trail = useMemo(() => {
+    if (!selected) return undefined;
+    const chain = [];
+    for (let n = selected; n; n = n.parent_bfc_node_id != null ? rowById.get(String(n.parent_bfc_node_id)) : null) chain.unshift(n);
+    return chain.map((n) => ({ label: `${n.hier_code} ${n.node_name}`,
+      to: n === selected ? null : links.node(projectId, n.bfc_node_id, bfcSet) }));
+  }, [selected, rowById, projectId, bfcSet]);
   const filtering = filter.trim() !== '' || lightFilter;
   const expandedItems = filtering || expanded === null ? rows.map((r) => String(r.bfc_node_id)) : expanded;
 
@@ -356,7 +410,7 @@ export default function ProcessesPage() {
 
   return (
     <Page title={t('processes.title')} subtitle={t(bfcSet === 'AS_IS' ? 'processes.subtitleAsIs' : 'processes.subtitle')}
-      crumb={selected ? `${selected.hier_code} ${selected.node_name}` : undefined}
+      crumb={trail}
       error={error || (treeQ.error && errorText(treeQ.error)) || (brsQ.error && errorText(brsQ.error))}
       actions={<>
         {isOn('AS_IS') && (
@@ -430,11 +484,13 @@ export default function ProcessesPage() {
                 {t(lightFilter && filter.trim() === '' ? 'processes.dfdLight.allReady' : 'processes.noMatch')}</Typography>
             )}
             <Box ref={treeBoxRef} sx={{ minWidth: 0, minHeight: 0, flex: 1, overflowX: 'hidden', overflowY: wide ? 'auto' : 'visible' }}>
-              <RichTreeView items={items} getItemId={(n) => String(n.bfc_node_id)} getItemLabel={(n) => `${n.hier_code} ${n.node_name}`}
-                getItemChildren={(n) => n.children} slots={{ item: NodeItem }}
-                selectedItems={selectedId} onSelectedItemsChange={(_, id) => select(id)}
-                expandedItems={expandedItems} onExpandedItemsChange={(_, ids) => { if (!filtering) setExpanded(ids); }}
-                expansionTrigger="iconContainer" sx={treeSx} />
+              <IoContext.Provider value={dfdOn ? chartIo : null}>
+                <RichTreeView items={items} getItemId={(n) => String(n.bfc_node_id)} getItemLabel={(n) => `${n.hier_code} ${n.node_name}`}
+                  getItemChildren={(n) => n.children} slots={{ item: NodeItem }}
+                  selectedItems={selectedId} onSelectedItemsChange={(_, id) => select(id)}
+                  expandedItems={expandedItems} onExpandedItemsChange={(_, ids) => { if (!filtering) setExpanded(ids); }}
+                  expansionTrigger="iconContainer" sx={treeSx} />
+              </IoContext.Provider>
             </Box>
           </Card>
         )}

@@ -13,7 +13,7 @@ import { PickDialog, SectionTitle, SimpleSelect, blankToNull, entityLabel } from
 
 export const stepKey = (nodeId, what) => [...keys.node(nodeId), what];
 
-function useEntities(projectId) {
+export function useEntities(projectId) {
   const q = useQuery({ queryKey: keys.entities(projectId), queryFn: () => dataApi.list(projectId) });
   const byId = useMemo(() => new Map((q.data ?? []).map((e) => [e.data_entity_id, e])), [q.data]);
   return { list: (q.data ?? []).filter((e) => e.is_active), byId, error: q.error };

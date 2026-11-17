@@ -18,7 +18,6 @@ import { t } from '../../i18n/t';
 import { FIRST_PROCESS_LEVEL, blankToNull, useEditForm, useFormSave } from './chartKit';
 import { CompletenessPanel } from './StepDfd';
 import { RetireStepDialog } from './RetireStepDialog';
-import { StepFlows } from './StepSections';
 import { HowItRuns } from './HowItRuns';
 import { VolumeSection, useVolumeEditor, volumeSummary } from './VolumeSection';
 import { DfdLight } from './DfdLight';
@@ -286,7 +285,7 @@ export function NodePanel({ projectId, nodeId, path, br, dfd, hasChildren, proce
   const systemsOn = asIs && isOn('APPLICATION', 'AS_IS');
   const liveDfd = node?.is_process && live && dfdOn && dfd?.light ? dfd : null;
   const facts = useSectionFacts({ projectId, br: showBr ? brEd.br : null, nodeId, solutionsOn, frsOn,
-    partiesOn: Boolean(node?.is_process) && dfdOn, systemsOn: Boolean(node?.is_process) && systemsOn });
+    partiesOn: false, systemsOn: Boolean(node?.is_process) && systemsOn });
 
   if (nodeQ.error) return <Card><Alert severity="error">{errorText(nodeQ.error)}</Alert></Card>;
   if (!ready) return <Card><Typography sx={{ color: 'text.secondary' }}>{t('processes.loading')}</Typography></Card>;
@@ -466,12 +465,7 @@ export function NodePanel({ projectId, nodeId, path, br, dfd, hasChildren, proce
                 <BrFlows projectId={projectId} br={brEd.br} disabled={!brEd.editable} frOn={frsOn} bare />
               </PanelSection>
             )}
-            {dfdOn && (
-              <PanelSection id="parties" sections={sections} title={t('processes.sec.parties')}
-                count={facts.parties.count} summary={facts.parties.summary}>
-                <StepFlows projectId={projectId} node={node} disabled={!editable} bare />
-              </PanelSection>
-            )}
+            {/* Outside parties are a "How it runs" tile now (Ben 2026-11-17), beside performer, trigger and data */}
             {/* D-67 (13c): volume and FTE, on either chart; no component of its own (Q-10) */}
             {live && volEd.data && !isHidden('VOLUME') && (
               <PanelSection id="volume" sections={sections} title={t('processes.volume.title')}

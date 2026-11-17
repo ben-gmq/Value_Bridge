@@ -270,7 +270,9 @@ function Header({ onMenu, narrow }) {
     crumbs.push({ label: t(current.key), to: atSection && !crumb ? null : (current.path ? `${base}/${current.path}` : base) });
   } else if (pathname.startsWith('/admin')) crumbs.push({ label: t('nav.admin') });
   else if (pathname === '/') crumbs.push({ label: t('nav.home') });
-  if (crumb) crumbs.push({ label: crumb });
+  // A page may name a trail ([{ label, to }], e.g. a box's ancestors on the function chart) or just its item.
+  if (Array.isArray(crumb)) crumbs.push(...crumb);
+  else if (crumb) crumbs.push({ label: crumb });
   return (
     <Box component="header" sx={(th) => ({ minHeight: 56, flexShrink: 0, px: { xs: 2, md: 3 }, display: 'flex', alignItems: 'center',
       gap: 2, borderBottom: `1px solid ${th.vars.palette.divider}`, displayPrint: 'none' })}>
