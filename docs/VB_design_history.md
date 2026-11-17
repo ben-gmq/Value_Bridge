@@ -728,6 +728,26 @@ definately slim down."* Then, on the cost question: *"(a) but do not build yet."
 |---|---|---|
 | PS-4 | **(2026-11-17) The Benefits register stays as built and is switched off for the first launch; the slim ROI of PS-3 is built after launch.** PS-3 was ruled on 2026-11-14 from a local copy 35 commits behind `origin/main`, which did not show that Benefits (BN-1…BN-6) and Change requests (CR-1…CR-3) were already built. Ben, 2026-11-17: *"option b for Benefits"* — of (a) keep the register and withdraw PS-3, (b) hide it for launch and do ROI after, (c) rebuild as ROI before launch | PS-3 timing (moves to Phase 4); the BENEFIT component's on-by-default for new projects |
 
+### Ben's rulings, 2026-11-17 — a minimum first launch (PS-5…PS-13)
+
+Ben, 2026-11-17, after walking the process panel and the DFD on the local app: seven points of feedback, then *"We
+can terminate Effort Time & FTE, Issues Risk, Benefits, CR and Decision. Leave Baselines and Reports"*, and to Lilly's
+recommendations (hide and keep the data; drop CRUD for input / output): *"I agree with everything you suggested"*,
+*"go work on it"*. **Hide, never delete:** every table, row and frozen baseline stays; nothing is migrated away, so
+each item can come back. Not yet built; the spec rewrite is owed with the build, as PS-1…PS-4.
+
+| # | Decision | Supersedes / answers |
+|---|---|---|
+| PS-5 | **Requirement lines are hidden.** A requirement is its one requirement text (`br_statement`), which takes multi-line text. Existing lines stay in the database and in frozen baselines | D-59, S11-1 (`maintain_br_lines` on screen) |
+| PS-6 | **RACI is hidden** on to-be and as-is processes. `org_impact_heatmap` and `stakeholder_engagement` then measure nothing (switched off). DFD swimlanes come from the performer and are unchanged | D-46, D-64, CB-2, CB-3 |
+| PS-7 | **"Started by" is labelled "Trigger"** everywhere it is shown | D-49 (label only) |
+| PS-8 | **A process records Input data entities and Output data entities only; the CRUD grid and attribute-level CRUD go.** Step I/O (`BFC_NODE_DATA_ENTITY`) is the one record; every reader of `BR_DATA_ENTITY` / `BR_DATA_FIELD` (coverage report, `master_data_candidates`, `crud_without_io`, freeze checks, the DFD's CRUD hint) moves to step I/O. Existing CRUD rows stay, unread. Data design — `apple` and design review before the build | D-60b, §5.4.2 (BR states what is done to the data), `link_br_data_entity`, `tick_br_attributes` |
+| PS-9 | **System flows are hidden.** Interfaces are recorded as Interface FRs only | D-61, S11-5 (`state_br_system_flow`, `flow_coverage`) |
+| PS-10 | **A process shows its requirement text, not a separate description;** non-process boxes keep Description | process panel layout |
+| PS-11 | **The DFD has no Table view** (diagram only) | design §14 "every diagram has a table view" — accepted: no keyboard / screen-reader path to the DFD for the first launch |
+| PS-12 | **Out of the first launch, hidden: Effort, Time & FTE (volume), Issues, Risks, Benefits, Change requests and Decisions.** Their components are switched off and new projects start with them off; Decisions and Time & FTE, which have no component switch, are hidden from the rail. **Baselines and Reports stay.** Anything priced (priced diff, effort in reports) shows nothing while Effort is off | D-14, D-17, D-58 PM tiles, DC-1 (Decisions always on), slice 13 volume; supersedes PS-4 (Benefits hidden as part of this) |
+| PS-13 | **The slim ROI of PS-3 waits until Effort returns** — it is effort days × day rate, so it cannot be built while Effort is hidden | PS-3 timing |
+
 ### Ben's rulings, 2026-11-02 — the risk register (slice Risks, RK-1…RK-6)
 
 Ben, via Ren, 2026-11-02: *"all six questions (Q1–Q6) as you recommended, (a) each"* — plan
