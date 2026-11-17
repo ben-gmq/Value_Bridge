@@ -653,7 +653,6 @@ round 1 in its §11). No migration.
 | CB-4 | **`data_migration_map` counts the to-be entities needing a data-ownership decision** — seen on as-is steps with no supporting system, or held by two or more systems today. **Flag > 0, escalate > 5.** Entities never seen on as-is (new data) and as-is entities no to-be BR uses (retiring) are listed, not counted; NOT MEASURED until any in-scope entity is mapped on as-is | §7.9 "entities with no source, or with >1 source"; §7.13 table "no source / conflicting sources" |
 | CB-5 | **A rule backfilled into a running engagement arrives switched off until the client agrees it, but is still measured:** the panel shows every switched-off rule's figure greyed with no verdict — "Not yet agreed with the client" when never edited (row version 1), otherwise "Switched off" with who and when. New projects get the rules on | Control-A round 2 Q1; §7.13 `control_panel` measuring enabled rules only |
 
-<<<<<<< HEAD
 ### Ben's rulings, 2026-11-02 — the decision log (slice Decisions, DC-1…DC-5)
 
 Ben, via Ren, 2026-11-02: *"approves the Decisions slice (D-17) plan f733f15 with all five of your recommended
