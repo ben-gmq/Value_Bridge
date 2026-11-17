@@ -283,6 +283,10 @@ export function HowItRuns({ projectId, node, br, brEditable, editable, dfdOn, df
               empty={t('processes.run.afterNone')} />
           </Box>
         </Box>)}
+      {/* The DFD draws itself from these facts (D-31); this opens the diagram of the box this process sits in */}
+      {dfdOn && node.parent_bfc_node_id != null && (
+        <Button size="small" variant="outlined" sx={{ alignSelf: 'flex-start' }} component={RouterLink}
+          to={links.dfd(projectId, node.parent_bfc_node_id)}>{t('processes.run.openDfd')}</Button>)}
       {tiles.filter((x) => mounted.has(x.key)).map((x) => (
         <Box key={x.key} id={editorId(x.key)} role="region" aria-label={x.label} hidden={current?.key !== x.key}
           sx={(th) => ({ display: current?.key === x.key ? 'flex' : 'none', flexDirection: 'column', gap: 1.5, p: 2,

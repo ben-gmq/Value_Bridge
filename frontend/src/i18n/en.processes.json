@@ -421,6 +421,7 @@
   "processes.run.after": "Leads to",
   "processes.run.afterNone": "No later process reads the data this one writes",
   "processes.run.via": "via {names}",
+  "processes.run.openDfd": "Open the DFD this process sits in",
   "processes.gap.missing_data_in": "No input data",
   "processes.gap.missing_order": "Not joined to another process",
   "processes.dfdChartOrder": "Chart order",
