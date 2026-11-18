@@ -22,6 +22,8 @@ Nothing here is in the spec yet.
   of X → reader of X), so every writer of a shared entity shows as "Comes after". Lilly's proposal: keep the derived
   list as suggestions; the consultant confirms the real prior processes (a stored process → prior process link,
   optionally naming the entity); the DFD draws confirmed hand-offs. Data design → `apple`, then a plan for Ben.
+  Ben, same day: *"is it easier if I can also reconnect the arrows inside the DFD chart itself?"* — proposal: drawing a
+  process → process arrow on the DFD writes the same confirmed link (as D-65 does for step I/O), deleting it removes it.
 
 - **D2-2 (2026-11-02, slice Decisions review round 2):** is "decided on" the Thai (ICT) calendar day or the
   recorder's own day? Built as the ICT day (Lilly's recommendation) while Ben is asked.
