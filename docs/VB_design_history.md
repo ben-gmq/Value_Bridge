@@ -16,6 +16,13 @@ the slice rulings, the spec's revision history, and the items Ben has raised tha
 
 Nothing here is in the spec yet.
 
+- **PO-1 (2026-11-18, Ben): a process needs its real prior process, not only shared data.** Ben: *"If you just put
+  the data entity, then you don't know which process data was in, or what the process was that was before this data
+  entity was created … this data entity could end up showing in multiple processes."* Today order is derived (writer
+  of X → reader of X), so every writer of a shared entity shows as "Comes after". Lilly's proposal: keep the derived
+  list as suggestions; the consultant confirms the real prior processes (a stored process → prior process link,
+  optionally naming the entity); the DFD draws confirmed hand-offs. Data design → `apple`, then a plan for Ben.
+
 - **D2-2 (2026-11-02, slice Decisions review round 2):** is "decided on" the Thai (ICT) calendar day or the
   recorder's own day? Built as the ICT day (Lilly's recommendation) while Ben is asked.
 - **DC-8 (2026-11-02, apple L2):** should a supersession say whether it is a correction (recorded wrongly) or a
@@ -747,6 +754,7 @@ each item can come back. Not yet built; the spec rewrite is owed with the build,
 | PS-11 | **The DFD has no Table view** (diagram only) | design §14 "every diagram has a table view" — accepted: no keyboard / screen-reader path to the DFD for the first launch |
 | PS-12 | **Out of the first launch, hidden: Effort, Time & FTE (volume), Issues, Risks, Benefits, Change requests and Decisions.** Their components are switched off and new projects start with them off; Decisions and Time & FTE, which have no component switch, are hidden from the rail. **Baselines and Reports stay.** Anything priced (priced diff, effort in reports) shows nothing while Effort is off | D-14, D-17, D-58 PM tiles, DC-1 (Decisions always on), slice 13 volume; supersedes PS-4 (Benefits hidden as part of this) |
 | PS-13 | **The slim ROI of PS-3 waits until Effort returns** — it is effort days × day rate, so it cannot be built while Effort is hidden | PS-3 timing |
+| PS-14 | **(2026-11-18) The old CRUD ticks are retired once, now,** by a one-off audited script, so removing an input / output is never refused by a hidden CRUD row; the four CRUD readers move to input / output (`docs/plans/io_replaces_crud_plan_2026-11-17.md`). Ben: *"a for both, merge and push"* — (a) of (a) retire all once, (b) retire as you go, (c) keep the refusal. Not built yet | PS-8 (how), law 1 unchanged |
 
 ### Ben's rulings, 2026-11-02 — the risk register (slice Risks, RK-1…RK-6)
 
