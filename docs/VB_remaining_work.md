@@ -1,65 +1,46 @@
-# Value Bridge — remaining work by phase and slice (2026-11-03)
+# Value Bridge — remaining work (2026-11-18)
 
-**Words (P-1, Ben 2026-10-20) — the plan is phase → slice, nothing else:**
-- **Phase** — a milestone; the plan has four.
-- **Slice** — one piece of work that gets built inside a phase (14, 15, 1e, …).
-- **Wave** — only the in-app feature of slice 15 (a client's delivery wave), never a way of grouping this plan.
+**For:** Ben · **Replaces** the 2026-11-03 plan (in git history). **Unit: person-days** of build time (spec, review,
+build, tests, browser check); Ben's own review hours not counted.
 
-**For:** Ben · **Replaces** the 2026-10-20 plan (in git history). The function-by-function view stays in
-`docs/VB_スペック一覧.md`.
+**State:** `main` at the launch-hide merge (2026-11-18). **Built:** the whole scope core, baselines, reports, control
+panel, imports, archive and purge, admin approvals; Decisions, Benefits, Risks, Change requests and Issues are built
+but **hidden for the first launch** (PS-5…PS-12, `frontend/src/app/launchScope.js`). **Cut:** WBS and progress (PS-1),
+the offline viewer (PS-2).
 
-**Unit: person-days** — one working day of build time, covering the slice's spec, design review, build, tests and
-browser check. **Not counted:** Ben's own review hours.
-
-**State counted from:** `origin/main` at `c3fb909` (Benefits merged; 1,326 tests passed on that commit).
-**Done since 2026-10-20:** all of Phase 1 (Control rules A/B/C and the panel, 1e imports, 1f reports, the Issue
-module's browser check); in Phase 2, slice 15 waves, Risks, Decisions and Benefits; in Phase 3, slice 16 archive
-files and project purge, and the platform-admin grant approval.
+**Status words:** Parked — agreed, not started (Ben 2026-11-18: "park it for now") · In progress · Done.
 
 ---
 
-## Phase 1 — Finish the scope core — **done**
+## Before go-live — internal UAT with real data (≈5 days) — **gate, Ben monitors**
 
-## Phase 2 — Delivery control modules (7.8 days)
+Ben 2026-11-18: *"log all those four before go-live, and we're going to monitor that process."* Nothing goes onto the
+internal server for consultants until all four are Done.
 
-| Slice | Remaining tasks | Spec | Days |
-|---|---|---|---:|
-| **Change requests** | Raise against an agreed baseline (`CR-`), automatic impact trace, pricing (effort and benefit per unit), decide (an increase needs a cut or a budget record, written as a decision); M2 tile | Plan awaiting approval (`docs/plans/change_requests_plan_2026-11-03.md`) | 4.3 |
-| **WBS import + progress** | Import from MS Project; link lines to wave and solution; dated progress; progress report; M5 tile | Owed | 3.5 |
+| # | Item | Why it blocks | Days | Status |
+|---|---|---|---:|---|
+| G1 | **Password reset and change** — an admin resets a user's password; every user changes their own | There is none today; Ben was locked out on 2026-11-17 and needed a one-off script | 0.5 | Parked |
+| G2 | **Input / output replaces CRUD on the server** (PS-8, PS-14: retire old CRUD ticks once; move the four readers) | The coverage report shows every new requirement as missing output data; removing some data is refused | 1.5 | Parked |
+| G3 | **Safety pass before real users** — Sara's full production-depth review of everything since sign-off; the VB-005 backlog cleared or accepted with Ben line by line; **VB-011** fixed (the app must use the limited `vb_app` database login, never the owner) | Our own gate before real people and real client data; VB-011 lets a compromised app bypass every database guard | 2 | Parked |
+| G4 | **Internal server setup** — HTTPS, nightly backups and one rehearsed restore, production settings (instance declared SHARED, two admins to approve an admin, instance stamp), the CLAUDE.md deploy steps run in order | Without backups and a tested restore, real data can be lost | 1 | Parked |
 
-## Phase 3 — Ready for the first client (11.5 days)
+**Shortcut, if Ben wants it:** a first round with **made-up data and our own team only** can start after G1 and G2
+(≈2 days) on a properly set-up server; G3 must be Done before any real client data goes in.
 
-| Slice | Remaining tasks | Spec | Days |
-|---|---|---|---:|
-| **Archive runs on the purge runner** | Move slice 16's ARCHIVE / DELETE_ARCHIVE runs onto `purge_run` (not on main yet) | Owed | 1 |
-| **Client read-only login + offline viewer** | Client staff see their own project only, after recorded consent; offline HTML file from a frozen baseline. **Needs from Ben:** the sign-in decision for the login half | Owed | 3 |
-| **Full review pass** | Sara's production-depth pass over everything since sign-off; the VB-005 backlog cleared or accepted with Ben, line by line | — | 2 |
-| **Azure** | Container Apps, PostgreSQL on private networking, Key Vault, the two database roles, upload limits, the 90-day purge job, Entra ID sign-in. **Needs from Ben:** subscription access and the sign-in decision | — | 4 |
-| **Restore drill** | Point-in-time restore rehearsed and written down | — | 1 |
-| **Prompt pack sign-off** | Final review of the prompt pack shipped in 1e | — | 0.5 |
+**Small leftovers (minutes, with G2):** switch off the RACI control rules (`org_impact_heatmap`,
+`stakeholder_engagement`, PS-6); new-project templates start with the hidden modules off; trim the panel's unused
+background calls (volume, RACI codes).
 
-## Phase 4 — After first client use (9 days)
+## After go-live — decided or proposed, not started
 
-| Slice | Remaining tasks | Spec | Days |
-|---|---|---|---:|
-| **Program roll-ups** | Program dashboard: counts, interfaces, effort, control status, side by side per project | Owed | 2 |
-| **Languages** | Japanese and Thai for every screen string and seeded label; a language switch | Owed | 4 |
-| **Version comparison screen** | Two versions side by side, changes highlighted on the diagrams (the comparison logic is built) | Owed | 3 |
+| Item | Status | Days |
+|---|---|---:|
+| **Confirmed prior process** — tick the real earlier processes, or draw process → process arrows on the DFD (PO-1, history §1) | Open question for Ben; plan owed | ~2 |
+| **Walk an old version** — open an agreed baseline and browse its chart, DFDs, entities, interfaces, organisation, systems read-only (`docs/plans/baseline_viewer_plan_2026-11-17.md`) | Plan, 2 questions for Ben | 3 |
+| **Slim ROI per solution** (PS-3) — needs Effort back on (PS-13) | Waiting | 2 |
+| Spec rewrite for PS-1…PS-14 (design §4, §5, §7, §12) | Owed | 1 |
+| Program roll-ups · Japanese and Thai · Version comparison screen (old Phase 4) | Later | 9 |
+| Azure (Container Apps, Key Vault, Entra ID) — only if the internal server is replaced | Later | 4 |
 
-**On hold:** DFD redesign (Ben).
-
----
-
-## Totals
-
-| Phase | Slices | Days |
-|---|---:|---:|
-| 1 — Finish the scope core | 0 | 0 |
-| 2 — Delivery control modules | 2 | 7.8 |
-| 3 — Ready for the first client | 6 | 11.5 |
-| **To first client use (1–3)** | **8** | **19.3** |
-| 4 — After first client use | 3 | 9 |
-| **Everything in the design** | **11** | **28.3** |
-
-Built one slice at a time from 2026-11-04, 19.3 days reaches first client use around **the end of November
-2026**, if Ben's two Phase 3 inputs (sign-in decision, Azure subscription) arrive by mid-November.
+## Open bugs (re-derive from `BUGLOG.md`)
+VB-011 (in G3) · VB-014 (Coverage report slow — after go-live) · awaiting Ben's close: VB-006, VB-012, VB-013.
