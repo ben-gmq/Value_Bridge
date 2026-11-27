@@ -16,7 +16,7 @@ from typing import Any, Callable
 from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.orm import Session
 
-from auth.dependencies import current_user
+from auth.dependencies import current_user, session_user
 from database import get_db
 from models import AppUser
 from services import access
@@ -88,9 +88,15 @@ def public() -> GuardSpec:
     return GuardSpec(Guard.PUBLIC, _public)
 
 
-def authenticated() -> GuardSpec:
-    def dep(user: AppUser = Depends(current_user)) -> AppUser:
-        return user
+def authenticated(temporary_password_ok: bool = False) -> GuardSpec:
+    """`temporary_password_ok` only for /auth/me and /auth/password (G1): a session signed in with a temporary
+    password an admin set reaches those two and nothing else."""
+    if temporary_password_ok:
+        def dep(session: tuple = Depends(session_user)) -> AppUser:
+            return session[0]
+    else:
+        def dep(user: AppUser = Depends(current_user)) -> AppUser:
+            return user
     return GuardSpec(Guard.AUTHENTICATED, dep)
 
 

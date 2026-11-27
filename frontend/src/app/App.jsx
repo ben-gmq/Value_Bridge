@@ -7,6 +7,7 @@ import { links } from './links';
 import { AppShell } from '../components/AppShell';
 import LoginPage from '../features/auth/LoginPage';
 import SetupPage from '../features/auth/SetupPage';
+import ChangePasswordPage from '../features/auth/ChangePasswordPage';
 import HomePage from '../features/projects/HomePage';
 import ProjectHome from '../features/projects/ProjectHome';
 import AccessPage from '../features/projects/AccessPage';
@@ -130,10 +131,12 @@ function Spinner() {
 }
 
 function RequireAuth({ children, admin = false }) {
-  const { signedIn, loading, isAdmin } = useAuth();
+  const { signedIn, loading, isAdmin, mustChangePassword } = useAuth();
   const location = useLocation();
   if (loading) return <Spinner />;
   if (!signedIn) return <Navigate to="/login" replace state={{ from: location }} />;
+  // G1: a temporary password an admin set opens only its own change, on every address (the server agrees).
+  if (mustChangePassword) return <ChangePasswordPage forced />;
   if (admin && !isAdmin) return <Navigate to="/" replace />;
   return <AppShell>{children}</AppShell>;
 }
@@ -151,6 +154,7 @@ export default function App() {
       <Route path="/setup" element={<SetupPage />} />
       <Route path="/" element={<RequireAuth><HomePage /></RequireAuth>} />
       <Route path="/admin" element={<RequireAuth admin><AdminPage /></RequireAuth>} />
+      <Route path={links.password()} element={<RequireAuth><ChangePasswordPage /></RequireAuth>} />
       <Route path="/g/:programId" element={<RequireAuth><ProgramHome /></RequireAuth>} />
       <Route path="/p/:projectId" element={<RequireAuth><ProjectHome /></RequireAuth>} />
       <Route path="/p/:projectId/access" element={<RequireAuth><AccessPage /></RequireAuth>} />

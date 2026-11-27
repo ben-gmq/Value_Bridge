@@ -8,6 +8,8 @@ export const api = {
   setup: (body) => d(http.post('/auth/setup', body)),
   login: (body) => d(http.post('/auth/login', body)),
   me: () => d(http.get('/auth/me')),
+  changePassword: (body) => d(http.post('/auth/password', body)),                          // G1
+  resetPassword: (id) => d(http.post(`/api/v1/users/${id}/password-reset`)),               // G1: never an admin
 
   users: () => d(http.get('/api/v1/users')),
   createUser: (body) => d(http.post('/api/v1/users', body)),

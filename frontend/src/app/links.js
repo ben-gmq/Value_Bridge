@@ -1,6 +1,7 @@
 // The page addresses every screen links to (§14.1: a URL names its scope). Screens link to
 // each other only through these, so the three Slice 1 screens agree without knowing each other.
 export const links = {
+  password: () => '/account/password',    // G1: change your own password
   processes: (p, bfcSet) => (bfcSet === 'AS_IS' ? `/p/${p}/processes?set=AS_IS` : `/p/${p}/processes`),
   node: (p, nodeId, bfcSet) => `/p/${p}/processes?node=${nodeId}${bfcSet === 'AS_IS' ? '&set=AS_IS' : ''}`,
   dfd: (p, nodeId) => `/p/${p}/processes/${nodeId}/dfd`,         // any node's roll-up diagram, opened from the chart

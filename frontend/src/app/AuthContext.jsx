@@ -29,10 +29,20 @@ export function AuthProvider({ children }) {
     window.location.assign('/login');
   }, [qc]);
 
+  // G1: a password change ends every other session; this one carries on with the token the server hands back.
+  const changePassword = useCallback(async (currentPassword, newPassword) => {
+    const res = await api.changePassword({ current_password: currentPassword, new_password: newPassword });
+    if (!tokenStore.set(res.access_token)) throw new StorageBlockedError();
+    qc.clear();
+    await qc.fetchQuery({ queryKey: ['me', res.access_token], queryFn: api.me });
+    setToken(res.access_token);
+  }, [qc]);
+
   const value = useMemo(() => ({
     me: me.data, loading: Boolean(token) && me.isLoading, signedIn: Boolean(token) && Boolean(me.data),
-    isAdmin: Boolean(me.data?.user?.is_platform_admin), signIn, signOut,
-  }), [me.data, me.isLoading, token, signIn, signOut]);
+    isAdmin: Boolean(me.data?.user?.is_platform_admin),
+    mustChangePassword: Boolean(me.data?.must_change_password), signIn, signOut, changePassword,
+  }), [me.data, me.isLoading, token, signIn, signOut, changePassword]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

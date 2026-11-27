@@ -5,10 +5,10 @@ from sqlalchemy.orm import Session
 from database import get_db
 from models import AppUser
 from routers.guards import GuardedRouter, platform_admin
-from schemas.common import (AccessChangeIn, AccessChangePreviewOut, ClientIn, ClientOut, PlatformAdminIn, UserIn,
-                            UserKindIn, UserOut)
+from schemas.common import (AccessChangeIn, AccessChangePreviewOut, ClientIn, ClientOut, PasswordResetOut,
+                            PlatformAdminIn, UserIn, UserKindIn, UserOut)
 from schemas.admin_grant import GrantDecideIn, GrantRejectIn, GrantRequestIn
-from services import admin_grant
+from services import admin_grant, passwords
 from services import project as project_service
 from services import user_admin
 
@@ -43,6 +43,12 @@ def set_platform_admin(id: int, body: PlatformAdminIn, actor: AppUser = Depends(
                        db: Session = Depends(get_db)):
     return user_admin.set_platform_admin(db, actor, id, body.is_platform_admin, body.rationale,
                                          body.row_version, body.user_kind, body.confirm_hash)
+
+
+@router.post("/users/{id}/password-reset", response_model=PasswordResetOut, **_admin.route)
+def reset_password(id: int, actor: AppUser = Depends(_admin.dep), db: Session = Depends(get_db)):
+    """G1: a temporary password, shown to the admin once. Never an admin account (scripts.reset_admin_password)."""
+    return PasswordResetOut(temporary_password=passwords.reset_password(db, actor, id))
 
 
 @router.get("/admin/grant-requests", **_admin.route)

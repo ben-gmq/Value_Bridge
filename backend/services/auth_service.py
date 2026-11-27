@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 from auth.security import create_token, hash_password, verify_password
 from config import get_settings
 from models import AppUser
-from services import audit
+from services import audit, passwords
 from services.user_admin import check_ftc_address
 
 BAD_LOGIN = "Incorrect email or password"
@@ -17,7 +17,7 @@ _DUMMY_HASH = hash_password("value-bridge-timing-equaliser")
 
 
 def login(db: Session, email: str, password: str, remember_me: bool,
-          source_ip: str | None) -> tuple[str, AppUser]:
+          source_ip: str | None) -> tuple[str, AppUser, bool]:
     user = db.scalars(select(AppUser).where(func.lower(AppUser.email) == email.strip().lower())
                       ).one_or_none()
     ok = verify_password(password, user.password_hash if user else _DUMMY_HASH)
@@ -27,10 +27,11 @@ def login(db: Session, email: str, password: str, remember_me: bool,
                      source_ip=source_ip)
         db.commit()
         raise HTTPException(401, BAD_LOGIN)
+    temporary = passwords.is_temporary(db, user.app_user_id)      # G1: an admin-set password opens only its change
     user.last_login_at = datetime.now(UTC)
     audit.record(db, "LOGIN_OK", actor_id=user.app_user_id, source_ip=source_ip)
     db.commit()
-    return create_token(user.app_user_id, remember_me), user
+    return create_token(user.app_user_id, remember_me, user.password_hash, temporary), user, temporary
 
 
 def setup_enabled() -> bool:

@@ -83,12 +83,28 @@ class MeOut(BaseModel):
     user: UserOut
     scope: str                        # PLATFORM_ADMIN / STAFF (D-40)
     user_kind: str
+    must_change_password: bool = False   # G1: signed in with a temporary password an admin set
 
 
 class TokenOut(BaseModel):
     access_token: str
     token_type: str = "bearer"
     user: UserOut
+    must_change_password: bool = False
+
+
+class PasswordChangeIn(BaseModel):
+    current_password: str = Field(min_length=1, max_length=200)
+    new_password: str = Field(min_length=10, max_length=200)
+
+
+class PasswordChangeOut(BaseModel):
+    access_token: str
+    token_type: str = "bearer"
+
+
+class PasswordResetOut(BaseModel):
+    temporary_password: str           # shown to the admin once; never stored, logged or returned again
 
 
 # ---- clients / programs / projects ----

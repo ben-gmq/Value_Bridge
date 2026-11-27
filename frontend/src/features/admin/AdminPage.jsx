@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Alert, Box, Button, Checkbox, FormControl, FormControlLabel, InputLabel, MenuItem, Select, Snackbar,
-  Stack, Tab, Tabs, TextField, Typography } from '@mui/material';
+import { Alert, Box, Button, Checkbox, Dialog, DialogActions, DialogContent, DialogTitle, FormControl,
+  FormControlLabel, InputLabel, MenuItem, Select, Snackbar, Stack, Tab, Tabs, TextField, Typography } from '@mui/material';
 import { DataGrid } from '@mui/x-data-grid';
 import { api } from '../../api/vb';
+import { useAuth } from '../../app/AuthContext';
 import { keys, links } from '../../app/links';
 import { errorText } from '../../api/client';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
@@ -73,6 +74,33 @@ function ClientSelect({ id, value, onChange, clients }) {
   );
 }
 
+function TemporaryPasswordDialog({ temp, onClose }) {
+  const [copied, setCopied] = useState(false);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(temp.password);
+      setCopied(true);
+    } catch (err) {
+      if (import.meta.env.DEV) console.warn('clipboard', err);   // the password stays on screen to copy by hand
+    }
+  };
+  const close = () => { setCopied(false); onClose(); };
+  return (
+    <Dialog open={Boolean(temp)} onClose={close} maxWidth="xs" fullWidth>
+      <DialogTitle>{t('admin.resetDoneTitle', { name: temp?.name })}</DialogTitle>
+      <DialogContent>
+        <Typography component="code" id="temporary-password" sx={{ display: 'block', fontFamily: 'monospace', fontSize: 20,
+          letterSpacing: 1, py: 1.5, textAlign: 'center', userSelect: 'all' }}>{temp?.password}</Typography>
+        <Typography sx={{ fontSize: 13.5, color: 'text.secondary' }}>{t('admin.resetDoneBody')}</Typography>
+      </DialogContent>
+      <DialogActions>
+        <Button onClick={copy}>{copied ? t('admin.copied') : t('admin.copy')}</Button>
+        <Button variant="contained" onClick={close}>{t('admin.close')}</Button>
+      </DialogActions>
+    </Dialog>
+  );
+}
+
 function Users({ notify }) {
   const users = useQuery({ queryKey: ['users'], queryFn: api.users });
   const empty = { email: '', display_name: '', initial_password: '', user_kind: '' };
@@ -96,7 +124,14 @@ function Users({ notify }) {
     user_kind: u.user_kind === 'USER' ? 'VIEWER' : 'USER', row_version: u.row_version,
     confirm_hash: u === kindChange ? kindBack.data?.confirm_hash ?? null : null }),
   ['users'], () => { setKindChange(null); notify(t('admin.kindChanged')); });
-  const error = create.error || deactivate.error || setAdmin.error || setKind.error;
+  // G1: an admin resets anyone but themselves and other admins (the server refuses those too); the temporary
+  // password is shown once, here, and dropped when the dialog closes.
+  const { me } = useAuth();
+  const [resetFor, setResetFor] = useState(null);
+  const [temp, setTemp] = useState(null);
+  const reset = useSave((u) => api.resetPassword(u.app_user_id), ['users'],
+    (res) => { setTemp({ name: resetFor?.display_name, password: res.temporary_password }); setResetFor(null); });
+  const error = create.error || deactivate.error || setAdmin.error || setKind.error || reset.error;
   return (
     <>
       {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
@@ -126,7 +161,7 @@ function Users({ notify }) {
           { field: 'user_kind', headerName: t('admin.kind'), width: 110,
             valueGetter: (v, row) => (row.is_platform_admin ? t('admin.kind.ADMIN') : t(`admin.kind.${v}`)) },
           { field: 'is_active', headerName: t('admin.active'), width: 90, type: 'boolean' },
-          { field: 'x', headerName: '', width: 360, sortable: false, renderCell: ({ row }) => row.is_active && (
+          { field: 'x', headerName: '', width: 480, sortable: false, renderCell: ({ row }) => row.is_active && (
             <Stack direction="row" spacing={1} sx={{ alignItems: 'center', height: '100%' }}>
               {!row.is_platform_admin && (
                 <Button size="small" disabled={setKind.m.isPending}
@@ -137,9 +172,16 @@ function Users({ notify }) {
                   {t('admin.removeAdmin')}</Button>
               ) : (                                              // slice 17: a request a second admin decides
                 <Button size="small" onClick={() => setGrantFor(row)}>{t('grants.request')}</Button>)}
+              {!row.is_platform_admin && row.app_user_id !== me?.user?.app_user_id && (
+                <Button size="small" onClick={() => { reset.setError(''); setResetFor(row); }}>
+                  {t('admin.resetPassword')}</Button>)}
               <Button size="small" color="warning" onClick={() => setDeact(row)}>{t('admin.deactivate')}</Button>
             </Stack>) },
         ]} />
+      <ConfirmDialog open={Boolean(resetFor)} title={t('admin.resetTitle')}
+        body={t('admin.resetBody', { name: resetFor?.display_name })} confirmLabel={t('admin.resetPassword')}
+        busy={reset.m.isPending} onClose={() => setResetFor(null)} onConfirm={() => reset.m.mutate(resetFor)} />
+      <TemporaryPasswordDialog temp={temp} onClose={() => setTemp(null)} />
       <ConfirmDialog open={Boolean(deact)} title={t('admin.deactivateTitle')}
         body={t('admin.deactivateBody', { name: deact?.display_name })} confirmLabel={t('admin.deactivate')}
         busy={deactivate.m.isPending} onClose={() => setDeact(null)} onConfirm={() => deactivate.m.mutate(deact.app_user_id)} />

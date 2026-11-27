@@ -36,7 +36,7 @@ import { useAuth } from '../app/AuthContext';
 import { useComponents } from '../app/useComponents';
 import { isHidden } from '../app/launchScope';
 import { useCanAdmin } from '../app/useCanEdit';
-import { keys } from '../app/links';
+import { keys, links } from '../app/links';
 import { api } from '../api/vb';
 import { baselineApi } from '../api/scope';
 import { t } from '../i18n/t';
@@ -185,6 +185,8 @@ function UserBlock() {
         anchorOrigin={{ vertical: 'top', horizontal: 'left' }} transformOrigin={{ vertical: 'bottom', horizontal: 'left' }}>
         <MenuItem onClick={() => { setMode(mode === 'dark' ? 'light' : 'dark'); setAnchor(null); }}>
           {mode === 'dark' ? t('theme.light') : t('theme.dark')}</MenuItem>
+        <MenuItem component={RouterLink} to={links.password()} onClick={() => setAnchor(null)}>
+          {t('password.menu')}</MenuItem>
         <MenuItem onClick={signOut}>{t('signout')}</MenuItem>
       </Menu>
     </>
