@@ -3934,7 +3934,7 @@ Every function named in the §4 grid, and where it lives. Access levels are `VIE
 | `diff_baseline` | `baseline.diff` (+ `priced`) | §7.7 |
 | `reopen_baseline` | — | **not implemented, by design** (§4.6) |
 | `login` | `auth.login` | §7.10 |
-| `reset_password` · `change_password` | `passwords.reset_password` · `passwords.change_password` | §7.10 (A-14, PW-1…PW-3) |
+| `reset_password` · `change_password` | `passwords.reset_password` · `passwords.change_password` | §7.10 (A-14, PW-1…PW-5) |
 | `create_user` · `set_user_kind` · `set_platform_admin` | `user_admin.*` | §7.10 (D-40; kind and admin-flag changes preview → confirm, D-71) |
 | `deactivate_user` | `user_admin.deactivate_user` | §7.10 (S4) |
 | `create_project` | `project.create_project` | §7.10 (platform admin; components, depth and the restriction chosen explicitly; ten series — D-37, D-39, D-62, R2-D14) |
@@ -5229,6 +5229,7 @@ create_user(actor, email, display_name, initial_password, user_kind):   # platfo
     require user_kind in (USER, VIEWER)            # required: no API default (D-40)
     insert APP_USER(password_hash=hash(initial_password), user_kind, is_platform_admin=False, ...)
     AUDIT_EVENT(event_type='USER_CREATED', detail={email, user_kind})
+    AUDIT_EVENT('PASSWORD_SET_AT_CREATION', target=user)   # changed at first sign-in, as after a reset (PW-5)
     # plaintext is never persisted, never logged, never in a response model.
     # Admin rights are never a checkbox on creation — see set_platform_admin.
 
@@ -5248,8 +5249,15 @@ change_password(user, current, new):                # the user, temporary sessio
     return a fresh token for this session           # every other session ends (PW-3)
 
 # A token carries sub, exp and pwf (a fingerprint of the password hash keyed by the JWT secret) — no authority.
-# A session is temporary while the user's latest of PASSWORD_RESET / PASSWORD_CHANGED / PASSWORD_RESET_BY_CLI is
-# PASSWORD_RESET (no column); it reaches /auth/me and /auth/password only, every other route 403 (PW-2).
+# A session is temporary while the user's latest of PASSWORD_RESET / PASSWORD_SET_AT_CREATION / PASSWORD_CHANGED /
+# PASSWORD_RESET_BY_CLI is PASSWORD_RESET or PASSWORD_SET_AT_CREATION (no column); it reaches /auth/me and
+# /auth/password only, every other route 403 (PW-2, PW-5).
+
+reset_refusal(user, actor):                         # read by the admin-rights request and approval, 409 (PW-4)
+    the actor did any in-app reset of the user (PASSWORD_RESET) — not under the single-owner setting, as AR-24
+    the user's latest in-app reset is under 30 days old (a first password does not start the 30 days)
+    the user's password is still temporary (a reset or a first password, whatever its age)
+# The pending request shows the target's last in-app reset (who, when). App-only: the grant guard does not read it.
 
 set_user_kind(actor, user_id, user_kind, row_version, confirm_hash=None):   # platform admin
     preview = kind_change_preview(user, to=user_kind)             # D-71
@@ -7286,7 +7294,8 @@ decision are recorded in the design history, not here.
   isolation boundary, not a separate `tenant_id`.
 - `ASSUMPTION A-14` — Password reset is admin-initiated in MVP; no self-service email flow. A platform admin resets
   any active non-admin but themselves (a temporary password shown once); an admin is reset only by the server owner's
-  script (PW-1). Every user changes their own password (§7.10 `change_password`).
+  script (PW-1). Every user changes their own password (§7.10 `change_password`), and must at the first sign-in
+  after a reset or on an account an admin created (PW-2, PW-5). A reset holds the user's admin rights (PW-4).
 
 ### Solutions, function requirements and applications
 

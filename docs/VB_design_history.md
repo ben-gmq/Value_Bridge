@@ -25,14 +25,6 @@ Nothing here is in the spec yet.
   Ben, same day: *"is it easier if I can also reconnect the arrows inside the DFD chart itself?"* — proposal: drawing a
   process → process arrow on the DFD writes the same confirmed link (as D-65 does for step I/O), deleting it removes it.
 
-- **PW-4 (2026-11-27, sara HIGH on G1) — reset, then promote.** The app refuses to reset an admin (PW-1), but an admin
-  can reset an ordinary user, sign in with the temporary password, change it, and then have that account made an admin
-  through the normal two-admin request — one person then holds two admin accounts. Sara's fix: refuse an admin-rights
-  request or approval for anyone reset in the app in the last N days, and always when the requester or approver did
-  the reset (as AR-24 does for "created this account"); show the last reset on the pending request. Not built; Ben's.
-- **PW-5 (2026-11-27, sara LOW on G1) — accounts an admin creates.** The admin chooses the first password, the same
-  exposure as a reset. Should a new account also be forced to change it at first sign-in?
-
 - **D2-2 (2026-11-02, slice Decisions review round 2):** is "decided on" the Thai (ICT) calendar day or the
   recorder's own day? Built as the ICT day (Lilly's recommendation) while Ben is asked.
 - **DC-8 (2026-11-02, apple L2):** should a supersession say whether it is a correction (recorded wrongly) or a
@@ -777,6 +769,18 @@ temporary state is read from the audit trail). Built on `ren/2026-11-27_lilly-va
 | PW-1 | **The app never resets an administrator's password.** An admin who could reset another could sign in as them and approve their own admin request; the server owner resets admins with `scripts.reset_admin_password` (owner URL, named operator, `PASSWORD_RESET_BY_CLI`). The app also refuses a reset of yourself, of a deactivated account, and (Lilly's addition, told to Ben) of a user with an open admin-rights request | A-14 (who resets) |
 | PW-2 | **A temporary password opens only the Change password screen.** The server refuses every route but `/auth/me` and `/auth/password` with 403 until it is changed; the screen stands alone on every address | — |
 | PW-3 | **A reset or change ends every other session** on its next request (the token carries a keyed fingerprint of the password hash); the session that changed it carries on with a fresh token. Tokens from before G1 are refused: everyone signs in once after the deploy | — |
+
+### Ben's rulings, 2026-11-27 — reset, then promote; accounts an admin creates (PW-4, PW-5)
+
+Raised by sara on G1 (PW-4 HIGH: an admin resets an ordinary user, signs in with the temporary password, and has the
+account made an admin through the normal two-admin request — one person, two admin accounts; PW-5 LOW: the admin
+chooses a new account's first password, the same exposure). Ben, through Ren, 2026-11-27: *"Yes to all three, go ahead
+and merge."* Built on `ren/2026-11-27_lilly-value-bridge-pw4-pw5`.
+
+| # | Decision | Supersedes / answers |
+|---|---|---|
+| PW-4 | **A password reset holds admin rights.** An admin-rights request or approval is refused for a user reset in the app (`PASSWORD_RESET`) in the last 30 days, and always when the requester or approver did that reset; the pending request shows the last in-app reset (who, when). Ren's call (Ben may reverse it): a new account's first password does not start the 30 days — else no new user could be made an admin for a month. Sara's HIGH on the build, added and told to Ben: whatever its age, a password someone else set (a reset or a first password) holds admin rights until the user changes it. Under the single-owner setting (0079) the "you did the reset" rule stands aside, as AR-24 does; the 30 days and the unchanged-password rule stand. App-only: the grant guard and `seeds.owner_grant` do not read it (no migration) | AR-24 (extended to resets) |
+| PW-5 | **An account an admin creates changes its password at first sign-in,** as after a reset (PW-2): `create_user` records `PASSWORD_SET_AT_CREATION`. The first-run setup admin and owner-script admins are not forced | A-14, PW-2 |
 
 ### Ben's rulings, 2026-11-02 — the risk register (slice Risks, RK-1…RK-6)
 
