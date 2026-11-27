@@ -34,37 +34,6 @@ place.
 - **Ben, 2026-10-21:** accepted until the first non-local deploy; stays HIGH and is a **hard blocker** for that deploy
   (history, slice 17 rulings; design §15.2).
 
-### VB-012 | Nobody sees the weekly admin-check lines: no route and no card yet | OPEN — FIXED, awaiting Ben's close
-- **FIXED 2026-10-23, slice 16 weekly check:** `GET /admin/weekly-check` (platform admin) serves the lines with the
-  check's last run; the Weekly archive check card on the Removals tab shows them; `scripts.weekly_check` prints them
-  and records each run (audit `WEEKLY_CHECK_RAN`). Tests: `tests/test_weekly_check.py`.
-- **Found:** 2026-10-23, `sara` slice 17 review (M-2, deviation 4).
-- **What:** `services/admin_grant.weekly_admin_lines` reports open requests over 7 days, recent approvals, live admins
-  below two, admins with no grant record (the only standing view of the admins 0076's backfill skipped), owner grants,
-  LEGACY rows with no asker, removals and deactivations — all tested — but no route serves it and no screen shows it.
-  The design puts it on the Removals tab beside slice 16's weekly check (AR-23), which is not built.
-- **Fix:** with slice 16's weekly check: a platform-admin route and the card on the Removals tab, plus the operator's
-  run log line.
-- **Severity:** MEDIUM, not reachable today (local only, no real data). **Gate:** before the first non-local deploy,
-  beside VB-011.
-
-### VB-013 | The flow import's AI safety rules must reach the consultant even where the prompt pack is withheld | OPEN — FIXED, awaiting Ben's close
-- **FIXED 2026-10-28, slice 1e-b piece (a1):** the DFD screen's "Flow file" dialog opens with the three rules
-  (Claude Enterprise under FTC's account only, no other AI; remove personal data first; everything confidential)
-  before any download; `GET /process-flow-json/schema` serves the pack (`backend/assets/flow_prompt_pack.md`), whose
-  first section states the same rules to the consultant. The import (piece a2) opens in the same dialog, under the
-  same rules. Tests: `tests/test_flow_export.py::test_the_schema_route_serves_the_schema_the_example_and_the_claude_enterprise_pack`.
-- **type:** ENHANCEMENT (design) · **found:** 2026-10-28, design review of slice 1e-b, round 2 (design-auditor N1,
-  MEDIUM) · **depends-on:** —
-- **What:** the 1e-b spec withheld the AI prompt pack until the vendor's data terms were recorded, and the pack is
-  what carries the rules "Claude Enterprise under FTC's account only" and "remove personal data first". Withholding
-  it would also have withheld those rules, leaving a consultant to try an AI with no guidance.
-- **Fix (piece a):** the import dialog and the schema download state "no client content into any AI except Claude
-  Enterprise under FTC's account; remove personal data first"; the pack asset is committed only together with the
-  spec §1a terms row. FI-10 (Ben, 2026-10-28) recorded the Claude Enterprise terms, so the pack ships in piece (a)
-  naming that one service; the warning stays for any other.
-- **Severity:** MEDIUM, not reachable today (local only, no real data; nothing of 1e-b is built). Closes with piece (a).
-
 ### VB-014 | The Coverage report runs two database queries for every requirement with flows | OPEN
 - **type:** BUG (performance) · **found:** 2026-10-28, slice 1f piece 2 (`sara` M1, MEDIUM) · **depends-on:** —
 - **What:** `services/reports.coverage` asks `services/br_flows` for each BR's flows one BR at a time: two queries per
@@ -237,6 +206,39 @@ place.
   `backend/tests/conftest.py` (comment), `docs/test_speed_proposal_2026-10-23.md` · `5ffa62a`, on main as `da7c008`
   (full suite there: 1,273 passed, 415 s).
 - **CLOSED 2026-11-02** — Ben: "close it ren".
+
+### VB-012 | Nobody sees the weekly admin-check lines: no route and no card yet | CLOSED
+- **FIXED 2026-10-23, slice 16 weekly check:** `GET /admin/weekly-check` (platform admin) serves the lines with the
+  check's last run; the Weekly archive check card on the Removals tab shows them; `scripts.weekly_check` prints them
+  and records each run (audit `WEEKLY_CHECK_RAN`). Tests: `tests/test_weekly_check.py`.
+- **Found:** 2026-10-23, `sara` slice 17 review (M-2, deviation 4).
+- **What:** `services/admin_grant.weekly_admin_lines` reports open requests over 7 days, recent approvals, live admins
+  below two, admins with no grant record (the only standing view of the admins 0076's backfill skipped), owner grants,
+  LEGACY rows with no asker, removals and deactivations — all tested — but no route serves it and no screen shows it.
+  The design puts it on the Removals tab beside slice 16's weekly check (AR-23), which is not built.
+- **Fix:** with slice 16's weekly check: a platform-admin route and the card on the Removals tab, plus the operator's
+  run log line.
+- **Severity:** MEDIUM, not reachable today (local only, no real data). **Gate:** before the first non-local deploy,
+  beside VB-011.
+- **CLOSED 2026-11-27** — Ben, through Ren: "close VB-012 and VB-013".
+
+### VB-013 | The flow import's AI safety rules must reach the consultant even where the prompt pack is withheld | CLOSED
+- **FIXED 2026-10-28, slice 1e-b piece (a1):** the DFD screen's "Flow file" dialog opens with the three rules
+  (Claude Enterprise under FTC's account only, no other AI; remove personal data first; everything confidential)
+  before any download; `GET /process-flow-json/schema` serves the pack (`backend/assets/flow_prompt_pack.md`), whose
+  first section states the same rules to the consultant. The import (piece a2) opens in the same dialog, under the
+  same rules. Tests: `tests/test_flow_export.py::test_the_schema_route_serves_the_schema_the_example_and_the_claude_enterprise_pack`.
+- **type:** ENHANCEMENT (design) · **found:** 2026-10-28, design review of slice 1e-b, round 2 (design-auditor N1,
+  MEDIUM) · **depends-on:** —
+- **What:** the 1e-b spec withheld the AI prompt pack until the vendor's data terms were recorded, and the pack is
+  what carries the rules "Claude Enterprise under FTC's account only" and "remove personal data first". Withholding
+  it would also have withheld those rules, leaving a consultant to try an AI with no guidance.
+- **Fix (piece a):** the import dialog and the schema download state "no client content into any AI except Claude
+  Enterprise under FTC's account; remove personal data first"; the pack asset is committed only together with the
+  spec §1a terms row. FI-10 (Ben, 2026-10-28) recorded the Claude Enterprise terms, so the pack ships in piece (a)
+  naming that one service; the warning stays for any other.
+- **Severity:** MEDIUM, not reachable today (local only, no real data; nothing of 1e-b is built). Closes with piece (a).
+- **CLOSED 2026-11-27** — Ben, through Ren: "close VB-012 and VB-013".
 
 ---
 
@@ -735,3 +737,8 @@ place.
 - **2026-10-30 · slice 1e-b piece b UI, left unfixed on Ben's instruction (ui-verifier 2026-10-29):** the import
   preview opens filtered to "Errors and warnings", so a Remove row shows only under "All rows"; a wrong removal count
   shows a red outline with no mismatch message.
+- **2026-11-27 · G1 password reset and change (`sara`; L-1, L-6):** (L-1) `POST /auth/password` has no limit on wrong
+  current-password guesses (each is audited `PASSWORD_CHANGE_FAILED`); count them per user over 15 minutes and refuse
+  after 5, beside a login limit, which is also missing. (L-6) passwords may be 200 characters but bcrypt reads the first
+  72 bytes, so a new password sharing its first 72 bytes with the old one is refused as "not different"; cap at 72
+  bytes or say so. Her HIGH (reset, then promote) and L-7 (new accounts) are Ben's: history PW-4, PW-5.
