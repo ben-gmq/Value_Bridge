@@ -7,23 +7,33 @@
   as them and approve their own admin request. The server owner resets an admin with scripts.reset_admin_password.
 
 Whether a password is temporary is read from the audit trail — the latest password event for the user — so no column
-is needed: PASSWORD_RESET makes it temporary, PASSWORD_CHANGED or PASSWORD_RESET_BY_CLI ends that."""
+is needed: PASSWORD_RESET or PASSWORD_SET_AT_CREATION (PW-5: an account an admin creates) makes it temporary,
+PASSWORD_CHANGED or PASSWORD_RESET_BY_CLI ends that.
+
+PW-4 (Ben 2026-11-27): an in-app reset hands the resetting admin a password that works until the user changes it, so
+admin rights are neither requested nor approved for a user reset in the app in the last 30 days, nor ever by the admin
+who did a reset of them. Only PASSWORD_RESET counts: a new account's first password does not (Ren 2026-11-27 — else
+no new user could be made an admin for 30 days; its creator is already refused by AR-24), and a CLI reset is of an
+admin, who is never the subject of a request."""
 import secrets
+from datetime import timedelta
 
 from fastapi import HTTPException
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from auth.security import create_token, hash_password, verify_password
 from models import AppUser, AuditEvent, PlatformAdminGrant
 from services import audit
-from services.user_admin import MIN_PASSWORD
+from services.user_admin import MIN_PASSWORD, SET_AT_CREATION
 
 RESET = "PASSWORD_RESET"
 CHANGED = "PASSWORD_CHANGED"
 RESET_BY_CLI = "PASSWORD_RESET_BY_CLI"
 CHANGE_FAILED = "PASSWORD_CHANGE_FAILED"
-PASSWORD_EVENTS = (RESET, CHANGED, RESET_BY_CLI)
+PASSWORD_EVENTS = (RESET, CHANGED, RESET_BY_CLI, SET_AT_CREATION)
+TEMPORARY = (RESET, SET_AT_CREATION)
+RESET_HOLD = timedelta(days=30)                          # PW-4
 
 # No 0/O, 1/l/I: the admin reads it out or pastes it into a chat.
 _ALPHABET = "abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789"
@@ -40,7 +50,36 @@ def is_temporary(db: Session, user_id: int) -> bool:
                        .where(AuditEvent.target_table == AppUser.__tablename__, AuditEvent.target_id == user_id,
                               AuditEvent.event_type.in_(PASSWORD_EVENTS))
                        .order_by(AuditEvent.audit_event_id.desc()).limit(1))
-    return latest == RESET
+    return latest in TEMPORARY
+
+
+def _resets(db: Session, user_ids: set[int]) -> list[AuditEvent]:
+    """Every in-app reset of these users, newest first."""
+    return list(db.scalars(select(AuditEvent)
+                           .where(AuditEvent.target_table == AppUser.__tablename__,
+                                  AuditEvent.target_id.in_(user_ids or {-1}), AuditEvent.event_type == RESET)
+                           .order_by(AuditEvent.occurred_at.desc(), AuditEvent.audit_event_id.desc())))
+
+
+def last_reset(db: Session, user_ids: set[int]) -> dict[int, AuditEvent]:
+    """PW-4: the latest in-app reset of each user, for the pending request card."""
+    out: dict[int, AuditEvent] = {}
+    for e in _resets(db, user_ids):
+        out.setdefault(e.target_id, e)
+    return out
+
+
+def reset_refusal(db: Session, user_id: int, actor_id: int | None) -> str | None:
+    """PW-4: why the actor may not request or approve this user's admin rights because of a reset, or None.
+    actor_id None (the single-owner setting) checks the 30-day hold only."""
+    resets = _resets(db, {user_id})
+    if actor_id is not None and any(e.app_user_id == actor_id for e in resets):
+        return ("You reset this user's password, so another admin must request and approve their admin rights "
+                "(PW-4)")
+    if resets and db.scalar(select(func.now())) - resets[0].occurred_at < RESET_HOLD:
+        return ("This user's password was reset in the app in the last 30 days, so admin rights cannot be "
+                "requested or approved until then (PW-4)")
+    return None
 
 
 def reset_password(db: Session, actor: AppUser, user_id: int) -> str:

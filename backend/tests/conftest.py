@@ -477,6 +477,17 @@ def login(client, email, remember=False) -> dict:
     return {"Authorization": f"Bearer {r.json()['access_token']}"}
 
 
+def chose_own_password(user_ids) -> None:
+    """PW-5: an account an admin creates changes its password at first sign-in. The world's staff stand for people who
+    already have — recorded the way a change is — so every other test signs them in with PW as before.
+    test_password_api proves the forced change itself on a fresh account."""
+    from services import audit
+    with SessionLocal() as s:
+        for uid in user_ids:
+            audit.record(s, "PASSWORD_CHANGED", actor_id=uid, target_table="app_user", target_id=uid)
+        s.commit()
+
+
 @pytest.fixture
 def world(client):
     """An admin, a client with a program of two projects plus one standalone project, and four
@@ -493,6 +504,7 @@ def world(client):
             "user_kind": "VIEWER" if name == "reviewer" else "USER"})
         assert r.status_code == 201, r.text
         users[name] = r.json()["app_user_id"]
+    chose_own_password(users.values())
     c = client.post("/api/v1/clients", headers=admin,
                     json={"client_code": "ACME", "client_name": "Acme"}).json()
     other = client.post("/api/v1/clients", headers=admin,

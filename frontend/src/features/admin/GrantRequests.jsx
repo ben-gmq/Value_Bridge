@@ -104,7 +104,10 @@ export function PendingGrants({ notify }) {
             { field: 'account', headerName: t('grants.col.account'), flex: 1, minWidth: 200, sortable: false,
               valueGetter: (v, row) => t(row.target_created_by ? 'grants.account' : 'grants.account.noCreator', {
                 who: row.target_created_by, when: when(row.target_created_at),
-                signedIn: t(row.target_has_signed_in ? 'grants.signedIn' : 'grants.notSignedIn') }) },
+                signedIn: t(row.target_has_signed_in ? 'grants.signedIn' : 'grants.notSignedIn') })
+                // PW-4: the last in-app password reset, so the approver sees who last held this user's password
+                + (row.target_last_reset_at ? t('grants.lastReset', { who: row.target_last_reset_by,
+                  when: when(row.target_last_reset_at) }) : t('grants.neverReset')) },
             { field: 'requested_at', headerName: t('grants.col.requested'), flex: 1, minWidth: 190,
               valueGetter: (v, row) => t('grants.age', { when: when(row.requested_at), who: row.requested_by,
                 days: row.age_days }) },

@@ -13,6 +13,7 @@ from services import access, audit
 from services.lifecycle import soft_delete
 
 MIN_PASSWORD = 10
+SET_AT_CREATION = "PASSWORD_SET_AT_CREATION"     # PW-5: the admin knows it, so the user changes it at first sign-in
 
 
 def check_ftc_address(email: str) -> None:
@@ -52,6 +53,8 @@ def create_user(db: Session, actor: AppUser, email: str, display_name: str,
     audit.record(db, "USER_CREATED", actor_id=actor.app_user_id, target_table="app_user",
                  target_id=user.app_user_id,
                  detail={"email": user.email, "user_kind": user.user_kind})
+    audit.record(db, SET_AT_CREATION, actor_id=actor.app_user_id, target_table="app_user",
+                 target_id=user.app_user_id)               # PW-5 (passwords.is_temporary); not a reset for PW-4
     db.commit()
     return user   # the plaintext password is never persisted, logged or returned
 

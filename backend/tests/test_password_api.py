@@ -10,7 +10,7 @@ from sqlalchemy import create_engine, select
 from auth.security import ALGORITHM, decode_token
 from config import get_settings
 from models import AuditEvent
-from tests.admin_team import run, team
+from tests.admin_team import owner_user, run, team
 from tests.conftest import OWNER_URL, PW, login
 
 API = "/api/v1"
@@ -63,7 +63,7 @@ def test_change_needs_the_right_current_password_and_a_new_different_one(client,
     assert change(client, h, PW, "short").status_code == 422                  # under 10
     assert change(client, h, PW, "x" * 201).status_code == 422                # over 200
     assert sign_in(client, "editor@example.test", PW).status_code == 200      # nothing changed
-    assert events(db, uid, "PASSWORD_CHANGED") == []
+    assert len(events(db, uid, "PASSWORD_CHANGED")) == 1                     # only conftest.chose_own_password
     no_password_in_audit(owner, "not-my-password", PW)
 
 
@@ -80,7 +80,7 @@ def test_change_keeps_this_session_and_ends_every_other(client, world, db, owner
         assert client.get(f"{API}/projects", headers=ended).status_code == 401
     assert sign_in(client, "editor@example.test", PW).status_code == 401
     assert sign_in(client, "editor@example.test", NEW).json()["must_change_password"] is False
-    assert len(events(db, world["users"]["editor"], "PASSWORD_CHANGED")) == 1
+    assert len(events(db, world["users"]["editor"], "PASSWORD_CHANGED")) == 2   # + conftest.chose_own_password
     no_password_in_audit(owner, NEW, PW)
 
 
@@ -220,3 +220,80 @@ def test_only_two_routes_accept_a_temporary_password_session():
                     and _depends_on(r.dependant, session_user) and not _depends_on(r.dependant, current_user)
                     for m in r.methods}
     assert open_to_temp == {("GET", "/auth/me"), ("POST", "/auth/password")}
+
+
+# ---- PW-5: a new account changes its password first; PW-4: a reset holds admin rights ---------------------------
+
+def ask(client, h, uid):
+    return client.post(f"{API}/users/{uid}/grant-requests", headers=h, json={"reason": "Cover for Q1"})
+
+
+def approve(client, h, g):
+    return client.post(f"{API}/grant-requests/{g['grant_id']}/approve", headers=h, json={"row_version": g["row_version"]})
+
+
+def reset_row(owner, uid, by, days_ago):
+    """An in-app reset made `days_ago` days back — the trail is append-only, so the past is written, not edited."""
+    run(owner, "INSERT INTO audit_event (event_type, app_user_id, target_table, target_id, occurred_at) VALUES "
+               "('PASSWORD_RESET', :a, 'app_user', :u, now() - make_interval(days => :d))", a=by, u=uid, d=days_ago)
+
+
+def test_an_account_an_admin_creates_changes_its_password_at_first_sign_in(client, world, db, owner):
+    """PW-5. The setup admin is not forced, and a new account's first password does not hold admin rights (Ren)."""
+    t = team(owner, world)
+    r = client.post(f"{API}/users", headers=world["admin"], json={
+        "email": "fresh@example.test", "display_name": "Fresh", "initial_password": PW, "user_kind": "USER"})
+    uid = r.json()["app_user_id"]
+    assert [e.app_user_id for e in events(db, uid, "PASSWORD_SET_AT_CREATION")] == [t["a1"]]
+    s = sign_in(client, "fresh@example.test", PW)
+    assert s.status_code == 200 and s.json()["must_change_password"] is True
+    h = bearer(s.json()["access_token"])
+    assert client.get(f"{API}/projects", headers=h).status_code == 403
+    fresh = bearer(change(client, h, PW, NEW).json()["access_token"])
+    assert client.get(f"{API}/projects", headers=fresh).status_code == 200
+    assert sign_in(client, "fresh@example.test", NEW).json()["must_change_password"] is False
+    assert sign_in(client, "admin@example.test", PW).json()["must_change_password"] is False
+    assert ask(client, login(client, "a3@example.test"), uid).status_code == 201         # creation is not a reset
+    no_password_in_audit(owner, PW, NEW)
+
+
+def test_a_reset_holds_a_request_for_30_days_and_for_ever_from_the_admin_who_did_it(client, world, owner):
+    """PW-4 on the request."""
+    t = team(owner, world)
+    h1, h3 = world["admin"], login(client, "a3@example.test")
+    tgt = owner_user(owner, "tgt@example.test")
+    assert reset(client, h3, tgt).status_code == 200
+    held = ask(client, h1, tgt)
+    assert held.status_code == 409 and "last 30 days" in held.json()["detail"]
+    mine = ask(client, h3, tgt)
+    assert mine.status_code == 409 and "You reset" in mine.json()["detail"]
+    old = owner_user(owner, "old@example.test")
+    reset_row(owner, old, t["a3"], 29)
+    assert "last 30 days" in ask(client, h1, old).json()["detail"]
+    old2 = owner_user(owner, "old2@example.test")
+    reset_row(owner, old2, t["a3"], 31)
+    assert "You reset" in ask(client, h3, old2).json()["detail"]                       # any time ago
+    assert ask(client, h1, old2).status_code == 201                                    # 31 days, someone else
+
+
+def test_a_reset_holds_the_approval_and_shows_on_the_card(client, world, owner):
+    """PW-4 on the approval, and the last reset (who, when) on the pending request."""
+    t = team(owner, world)
+    h1, h3 = world["admin"], login(client, "a3@example.test")
+    tgt = owner_user(owner, "tgt@example.test")
+    reset_row(owner, tgt, t["a3"], 40)
+    g = ask(client, h1, tgt).json()
+    card = next(x for x in client.get(f"{API}/admin/grant-requests", headers=h1).json() if x["grant_id"] == g["grant_id"])
+    assert card["target_last_reset_by"] == "A3" and card["target_last_reset_at"]
+    mine = approve(client, h3, g)                                                       # a3 is otherwise independent
+    assert mine.status_code == 409 and "You reset" in mine.json()["detail"]
+    tgt2 = owner_user(owner, "tgt2@example.test")
+    g2 = ask(client, h1, tgt2).json()
+    assert next(x for x in client.get(f"{API}/admin/grant-requests", headers=h1).json()
+                if x["grant_id"] == g2["grant_id"])["target_last_reset_at"] is None
+    reset_row(owner, tgt2, t["a2"], 1)                    # a reset that landed after the request was opened
+    held = approve(client, h3, g2)
+    assert held.status_code == 409 and "last 30 days" in held.json()["detail"]
+    reset_row(owner, tgt2, t["a2"], 31)
+    assert approve(client, h3, g2).status_code == 409                    # the latest reset counts, not the newest row
+    assert not run(owner, "SELECT is_platform_admin FROM app_user WHERE app_user_id = :u", u=tgt2)[0]

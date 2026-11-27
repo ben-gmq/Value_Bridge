@@ -5,7 +5,8 @@ same transaction), rejects with a reason, or any admin cancels.
 The database is the control: the grant guard (0076) decides four eyes, the creator rule (AR-24) and independence
 (fn_admin_grant_independent — never re-coded here, §16 P3), and the app_user guard (0078) refuses the flag without
 this transaction's approval. This service asks the same questions first only to answer in plain words, and turns the
-guards' refusals into 409s. Audit rows are for people to read; no rule reads them."""
+guards' refusals into 409s. Audit rows are for people to read; the one rule that reads them is PW-4's password-reset
+hold (passwords.reset_refusal), which lives in the app only — the guards do not know about passwords."""
 from datetime import timedelta
 
 from fastapi import HTTPException
@@ -14,7 +15,7 @@ from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 
 from models import AppUser, AuditEvent, PlatformAdminGrant
-from services import audit, instance
+from services import audit, instance, passwords
 
 STALE_AFTER = timedelta(days=7)                          # §7 / P2: the weekly check names older open requests
 
@@ -37,6 +38,14 @@ def independent(db: Session, approver_id: int, requester_id: int) -> bool:
     return bool(db.scalar(text("SELECT fn_admin_grant_independent(:a, :r)"), {"a": approver_id, "r": requester_id}))
 
 
+def _reset_check(db: Session, user_id: int, actor_id: int, alone: bool) -> None:
+    """PW-4 (passwords.reset_refusal). Like AR-24, the 'you reset them' rule is about a second, independent admin, so
+    it stands aside under the single-owner setting; the 30-day hold does not."""
+    why = passwords.reset_refusal(db, user_id, None if alone else actor_id)
+    if why:
+        raise HTTPException(409, why)
+
+
 def request(db: Session, actor: AppUser, user_id: int, reason: str | None) -> PlatformAdminGrant:
     reason = (reason or "").strip()
     if not reason:
@@ -50,6 +59,7 @@ def request(db: Session, actor: AppUser, user_id: int, reason: str | None) -> Pl
     if target.created_by == actor.app_user_id and instance.approvers_required(db) == 2:      # 0079: AR-24 under 2
         raise HTTPException(409, "You created this account, so a request for its admin rights must come from "
                                  "another admin (AR-24)")
+    _reset_check(db, user_id, actor.app_user_id, instance.approvers_required(db) == 1)
     g = PlatformAdminGrant(grant_origin="REQUEST", target_user_id=user_id, reason=reason,
                            requested_by_user_id=actor.app_user_id)
     _guarded(db, lambda: db.add(g))
@@ -83,6 +93,7 @@ def approve(db: Session, actor: AppUser, grant_id: int, row_version: int) -> Pla
     if not alone and not independent(db, actor.app_user_id, g.requested_by_user_id):
         raise HTTPException(409, "You and the requester are not independent: one of you made the other an admin or "
                                  "created their account (AR-18, AR-24)")
+    _reset_check(db, g.target_user_id, actor.app_user_id, alone)
 
     def decide():
         g.approved_by_user_id = actor.app_user_id                            # the guard sets the time and xact
@@ -142,13 +153,16 @@ def state(g: PlatformAdminGrant) -> str:
 
 def rows(db: Session, grants: list[PlatformAdminGrant]) -> list[dict]:
     """What the pending card shows (P5, S1): the target's email, who created the account and when, whether they have
-    signed in, and the request's age."""
+    signed in, the last in-app password reset (PW-4), and the request's age."""
     ids = {i for g in grants for i in (g.target_user_id, g.requested_by_user_id, g.approved_by_user_id,
                                        g.rejected_by_user_id, g.cancelled_by_user_id) if i}
     users = {u.app_user_id: u for u in db.scalars(select(AppUser).where(AppUser.app_user_id.in_(ids)))}
     creators = {u.app_user_id: u.display_name for u in db.scalars(select(AppUser).where(
         AppUser.app_user_id.in_({users[g.target_user_id].created_by for g in grants} - {None})))}
     now = db.scalar(select(func.now()))
+    resets = passwords.last_reset(db, {g.target_user_id for g in grants})
+    resetters = {u.app_user_id: u.display_name for u in db.scalars(select(AppUser).where(
+        AppUser.app_user_id.in_({e.app_user_id for e in resets.values()} - {None})))}
 
     def name(i):
         return users[i].display_name if i in users else None
@@ -159,6 +173,9 @@ def rows(db: Session, grants: list[PlatformAdminGrant]) -> list[dict]:
                     "target_user_id": t.app_user_id, "target_name": t.display_name, "target_email": t.email,
                     "target_created_by": creators.get(t.created_by), "target_created_at": t.created_at,
                     "target_has_signed_in": t.last_login_at is not None,
+                    "target_last_reset_at": resets[t.app_user_id].occurred_at if t.app_user_id in resets else None,
+                    "target_last_reset_by": resetters.get(resets[t.app_user_id].app_user_id)
+                    if t.app_user_id in resets else None,
                     "requested_at": g.requested_at, "requested_by": name(g.requested_by_user_id),
                     "requested_by_user_id": g.requested_by_user_id, "age_days": (now - g.requested_at).days,
                     "approved_at": g.approved_at, "approved_by": name(g.approved_by_user_id),
