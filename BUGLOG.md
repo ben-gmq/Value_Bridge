@@ -742,3 +742,8 @@ place.
   after 5, beside a login limit, which is also missing. (L-6) passwords may be 200 characters but bcrypt reads the first
   72 bytes, so a new password sharing its first 72 bytes with the old one is refused as "not different"; cap at 72
   bytes or say so. Her HIGH (reset, then promote) and L-7 (new accounts) are Ben's: history PW-4, PW-5.
+- **2026-11-27 · PW-4 / PW-5 (`sara` on the build; LOW):** a CLI reset (`PASSWORD_RESET_BY_CLI`) does not count for
+  PW-4 — fine while its subject is an admin, but an admin later demoted and asked for again was given that password by
+  the server owner; count it if that path ever matters. The request dialog's "neither created this account nor reset
+  its password" is not true under the single-owner setting (local only). Her HIGH (an unchanged reset or first password
+  still holds admin rights after 30 days) was fixed in the build; her MEDIUM (no single-owner test) was added.
