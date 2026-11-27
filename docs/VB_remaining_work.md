@@ -19,7 +19,7 @@ internal server for consultants until all four are Done.
 
 | # | Item | Why it blocks | Days | Status |
 |---|---|---|---:|---|
-| G1 | **Password reset and change** — an admin resets a user's password; every user changes their own | There is none today; Ben was locked out on 2026-11-17 and needed a one-off script | 0.5 | Parked |
+| G1 | **Password reset and change** — an admin resets a user's password; every user changes their own | There is none today; Ben was locked out on 2026-11-17 and needed a one-off script | 0.5 | **Built 2026-11-27** on `ren/2026-11-27_lilly-value-bridge-g1-finish` (PW-1…PW-3), awaiting Ben's merge; PW-4 / PW-5 open with Ben |
 | G2 | **Input / output replaces CRUD on the server** (PS-8, PS-14: retire old CRUD ticks once; move the four readers) | The coverage report shows every new requirement as missing output data; removing some data is refused | 1.5 | Parked |
 | G3 | **Safety pass before real users** — Sara's full production-depth review of everything since sign-off; the VB-005 backlog cleared or accepted with Ben line by line; **VB-011** fixed (the app must use the limited `vb_app` database login, never the owner) | Our own gate before real people and real client data; VB-011 lets a compromised app bypass every database guard | 2 | Parked |
 | G4 | **Internal server setup** — HTTPS, nightly backups and one rehearsed restore, production settings (instance declared SHARED, two admins to approve an admin, instance stamp), the CLAUDE.md deploy steps run in order | Without backups and a tested restore, real data can be lost | 1 | Parked |

@@ -3934,6 +3934,7 @@ Every function named in the §4 grid, and where it lives. Access levels are `VIE
 | `diff_baseline` | `baseline.diff` (+ `priced`) | §7.7 |
 | `reopen_baseline` | — | **not implemented, by design** (§4.6) |
 | `login` | `auth.login` | §7.10 |
+| `reset_password` · `change_password` | `passwords.reset_password` · `passwords.change_password` | §7.10 (A-14, PW-1…PW-3) |
 | `create_user` · `set_user_kind` · `set_platform_admin` | `user_admin.*` | §7.10 (D-40; kind and admin-flag changes preview → confirm, D-71) |
 | `deactivate_user` | `user_admin.deactivate_user` | §7.10 (S4) |
 | `create_project` | `project.create_project` | §7.10 (platform admin; components, depth and the restriction chosen explicitly; ten series — D-37, D-39, D-62, R2-D14) |
@@ -5231,6 +5232,25 @@ create_user(actor, email, display_name, initial_password, user_kind):   # platfo
     # plaintext is never persisted, never logged, never in a response model.
     # Admin rights are never a checkbox on creation — see set_platform_admin.
 
+reset_password(actor, user_id):                     # platform admin (A-14, PW-1)
+    lock the user row; missing → 404
+    refuse 422: yourself · a platform admin (the owner's scripts.reset_admin_password) · a deactivated user ·
+                a user with an open admin-rights request
+    temp = 3 × 4 random characters, lookalikes left out, joined by '-'
+    UPDATE password_hash = hash(temp)               # every session of theirs ends on its next request (PW-3)
+    AUDIT_EVENT('PASSWORD_RESET', target=user)      # never the password
+    return temp                                     # shown to the admin once; Cache-Control: no-store
+
+change_password(user, current, new):                # the user, temporary session included (PW-2)
+    lock the user row; verify(current) else AUDIT_EVENT('PASSWORD_CHANGE_FAILED') and 422
+    require 10 <= len(new) <= 200 and new != current
+    UPDATE password_hash; AUDIT_EVENT('PASSWORD_CHANGED')
+    return a fresh token for this session           # every other session ends (PW-3)
+
+# A token carries sub, exp and pwf (a fingerprint of the password hash keyed by the JWT secret) — no authority.
+# A session is temporary while the user's latest of PASSWORD_RESET / PASSWORD_CHANGED / PASSWORD_RESET_BY_CLI is
+# PASSWORD_RESET (no column); it reaches /auth/me and /auth/password only, every other route 403 (PW-2).
+
 set_user_kind(actor, user_id, user_kind, row_version, confirm_hash=None):   # platform admin
     preview = kind_change_preview(user, to=user_kind)             # D-71
     if confirm_hash is None: return {preview, confirm_hash: sha256(preview)}   # writes nothing
@@ -6469,7 +6489,9 @@ guard that does not fit its path.**
 | **Auth and administration** | | | |
 | `POST /auth/login` | public | email, password, remember_me | JWT + user. Login is by email (deviation 14) |
 | `GET /auth/setup` · `POST /auth/setup` | public | email, display_name, password | first-run setup: creates the first platform admin while no account exists, then disables itself |
-| `GET /auth/me` | authenticated | — | the user, `user_kind`, and scope `PLATFORM_ADMIN` / `STAFF`. A project's own level comes with `GET /projects/{id}` |
+| `GET /auth/me` | authenticated (temporary session too) | — | the user, `user_kind`, scope `PLATFORM_ADMIN` / `STAFF` and `must_change_password` (PW-2). A project's own level comes with `GET /projects/{id}` |
+| `POST /auth/password` | authenticated (temporary session too) | current_password, new_password | a fresh token for this session; every other session ends (PW-3) |
+| `POST /users/{id}/password-reset` | platform_admin | — | the temporary password, once, `no-store`. Never yourself, an admin, a deactivated user or one with an open admin-rights request (A-14, PW-1) |
 | `GET /users` · `POST /users` | platform_admin | email, display_name, initial_password, **user_kind** (required) | user(s). A non-FTC address is refused (D-11) |
 | `PATCH /users/{id}/kind` | platform_admin | user_kind, row_version, confirm_hash | without the hash: the memberships that come back into force and the projects where the level rises, plus the hash — writes nothing; with it: recomputed under lock, a different hash → 409. `USER_KIND_CHANGED` (D-40, D-71) |
 | `PATCH /users/{id}/platform-admin` | platform_admin | is_platform_admin, rationale, row_version, user_kind (when removing), confirm_hash (when removing) | a separate, audited act (deviation 17); removing previews the memberships that come back into force, as `/kind` does (D-71) |
@@ -7262,7 +7284,9 @@ decision are recorded in the design history, not here.
   Auditor") would need a many-to-many; not modelled in MVP.
 - `ASSUMPTION A-13` — Single tenant deployment (FTC's own instance). `PROJECT` is the
   isolation boundary, not a separate `tenant_id`.
-- `ASSUMPTION A-14` — Password reset is admin-initiated in MVP; no self-service email flow.
+- `ASSUMPTION A-14` — Password reset is admin-initiated in MVP; no self-service email flow. A platform admin resets
+  any active non-admin but themselves (a temporary password shown once); an admin is reset only by the server owner's
+  script (PW-1). Every user changes their own password (§7.10 `change_password`).
 
 ### Solutions, function requirements and applications
 

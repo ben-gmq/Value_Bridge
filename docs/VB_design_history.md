@@ -25,6 +25,14 @@ Nothing here is in the spec yet.
   Ben, same day: *"is it easier if I can also reconnect the arrows inside the DFD chart itself?"* — proposal: drawing a
   process → process arrow on the DFD writes the same confirmed link (as D-65 does for step I/O), deleting it removes it.
 
+- **PW-4 (2026-11-27, sara HIGH on G1) — reset, then promote.** The app refuses to reset an admin (PW-1), but an admin
+  can reset an ordinary user, sign in with the temporary password, change it, and then have that account made an admin
+  through the normal two-admin request — one person then holds two admin accounts. Sara's fix: refuse an admin-rights
+  request or approval for anyone reset in the app in the last N days, and always when the requester or approver did
+  the reset (as AR-24 does for "created this account"); show the last reset on the pending request. Not built; Ben's.
+- **PW-5 (2026-11-27, sara LOW on G1) — accounts an admin creates.** The admin chooses the first password, the same
+  exposure as a reset. Should a new account also be forced to change it at first sign-in?
+
 - **D2-2 (2026-11-02, slice Decisions review round 2):** is "decided on" the Thai (ICT) calendar day or the
   recorder's own day? Built as the ICT day (Lilly's recommendation) while Ben is asked.
 - **DC-8 (2026-11-02, apple L2):** should a supersession say whether it is a correction (recorded wrongly) or a
@@ -757,6 +765,18 @@ each item can come back. Not yet built; the spec rewrite is owed with the build,
 | PS-12 | **Out of the first launch, hidden: Effort, Time & FTE (volume), Issues, Risks, Benefits, Change requests and Decisions.** Their components are switched off and new projects start with them off; Decisions and Time & FTE, which have no component switch, are hidden from the rail. **Baselines and Reports stay.** Anything priced (priced diff, effort in reports) shows nothing while Effort is off | D-14, D-17, D-58 PM tiles, DC-1 (Decisions always on), slice 13 volume; supersedes PS-4 (Benefits hidden as part of this) |
 | PS-13 | **The slim ROI of PS-3 waits until Effort returns** — it is effort days × day rate, so it cannot be built while Effort is hidden | PS-3 timing |
 | PS-14 | **(2026-11-18) The old CRUD ticks are retired once, now,** by a one-off audited script, so removing an input / output is never refused by a hidden CRUD row; the four CRUD readers move to input / output (`docs/plans/io_replaces_crud_plan_2026-11-17.md`). Ben: *"a for both, merge and push"* — (a) of (a) retire all once, (b) retire as you go, (c) keep the refusal. Not built yet | PS-8 (how), law 1 unchanged |
+
+### Ben's rulings, 2026-11-27 — password reset and change (go-live G1, PW-1…PW-3)
+
+Ben, through Ren, 2026-11-27: *"Let's start with the password reset functions now"*; the G1 plan approved as written,
+decision 1 (a) and decision 2 (a). Rejected: an email reset (A-14 stays admin-initiated) and a new column (the
+temporary state is read from the audit trail). Built on `ren/2026-11-27_lilly-value-bridge-g1-finish`.
+
+| # | Decision | Supersedes / answers |
+|---|---|---|
+| PW-1 | **The app never resets an administrator's password.** An admin who could reset another could sign in as them and approve their own admin request; the server owner resets admins with `scripts.reset_admin_password` (owner URL, named operator, `PASSWORD_RESET_BY_CLI`). The app also refuses a reset of yourself, of a deactivated account, and (Lilly's addition, told to Ben) of a user with an open admin-rights request | A-14 (who resets) |
+| PW-2 | **A temporary password opens only the Change password screen.** The server refuses every route but `/auth/me` and `/auth/password` with 403 until it is changed; the screen stands alone on every address | — |
+| PW-3 | **A reset or change ends every other session** on its next request (the token carries a keyed fingerprint of the password hash); the session that changed it carries on with a fresh token. Tokens from before G1 are refused: everyone signs in once after the deploy | — |
 
 ### Ben's rulings, 2026-11-02 — the risk register (slice Risks, RK-1…RK-6)
 
