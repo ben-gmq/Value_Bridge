@@ -12,9 +12,11 @@ PASSWORD_CHANGED or PASSWORD_RESET_BY_CLI ends that.
 
 PW-4 (Ben 2026-11-27): an in-app reset hands the resetting admin a password that works until the user changes it, so
 admin rights are neither requested nor approved for a user reset in the app in the last 30 days, nor ever by the admin
-who did a reset of them. Only PASSWORD_RESET counts: a new account's first password does not (Ren 2026-11-27 — else
-no new user could be made an admin for 30 days; its creator is already refused by AR-24), and a CLI reset is of an
-admin, who is never the subject of a request."""
+who did a reset of them. Only PASSWORD_RESET starts the 30 days: a new account's first password does not (Ren
+2026-11-27 — else no new user could be made an admin for 30 days; its creator is already refused by AR-24). And
+whatever its age, a password someone else set (reset or first password) holds admin rights until the user changes it
+(sara HIGH on PW-4: else the admin who set it signs in as them after day 30). PW-4 lives in the app only: the grant
+guard and seeds.owner_grant do not read it (no migration in this slice)."""
 import secrets
 from datetime import timedelta
 
@@ -79,6 +81,9 @@ def reset_refusal(db: Session, user_id: int, actor_id: int | None) -> str | None
     if resets and db.scalar(select(func.now())) - resets[0].occurred_at < RESET_HOLD:
         return ("This user's password was reset in the app in the last 30 days, so admin rights cannot be "
                 "requested or approved until then (PW-4)")
+    if is_temporary(db, user_id):        # sara HIGH: whoever set it still knows it, however long ago (PW-4, PW-5)
+        return ("This user has not yet chosen their own password, so admin rights cannot be requested or approved "
+                "until they sign in and change it (PW-4)")
     return None
 
 

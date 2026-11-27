@@ -56,10 +56,11 @@ def request(db: Session, actor: AppUser, user_id: int, reason: str | None) -> Pl
         raise HTTPException(404, "Not found")
     if not target.is_active or target.is_platform_admin:
         raise HTTPException(409, f"{target.display_name} is not an active user without admin rights")
-    if target.created_by == actor.app_user_id and instance.approvers_required(db) == 2:      # 0079: AR-24 under 2
+    alone = instance.approvers_required(db) == 1          # 0079: the single-owner setting
+    if target.created_by == actor.app_user_id and not alone:                                  # 0079: AR-24 under 2
         raise HTTPException(409, "You created this account, so a request for its admin rights must come from "
                                  "another admin (AR-24)")
-    _reset_check(db, user_id, actor.app_user_id, instance.approvers_required(db) == 1)
+    _reset_check(db, user_id, actor.app_user_id, alone)
     g = PlatformAdminGrant(grant_origin="REQUEST", target_user_id=user_id, reason=reason,
                            requested_by_user_id=actor.app_user_id)
     _guarded(db, lambda: db.add(g))

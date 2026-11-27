@@ -7,7 +7,7 @@ from sqlalchemy import create_engine, select
 from models import AuditEvent
 from services import admin_grant
 from tests.admin_team import owner_user, run, team
-from tests.conftest import OWNER_URL, login
+from tests.conftest import OWNER_URL, chose_own_password, login
 
 API = "/api/v1"
 
@@ -76,6 +76,7 @@ def test_the_creator_of_an_account_neither_requests_nor_approves_its_rights(clie
     made = client.post(f"{API}/users", headers=t["h3"], json={
         "email": "made3@example.test", "display_name": "Made3", "initial_password": "correct-horse-battery",
         "user_kind": "USER"}).json()["app_user_id"]
+    chose_own_password([made])                                         # PW-4: else held until they change it
     g = ask(client, t["h1"], made).json()
     no = decide(client, t["h3"], g)
     assert no.status_code == 409 and "created this account" in no.json()["detail"]
@@ -108,6 +109,7 @@ def test_open_requests_come_first_with_their_age_and_who_made_the_account(client
     made = client.post(f"{API}/users", headers=t["h3"], json={
         "email": "new@example.test", "display_name": "New", "initial_password": "correct-horse-battery",
         "user_kind": "USER"}).json()["app_user_id"]
+    chose_own_password([made])                                         # PW-4: else held until they change it
     ask(client, t["h1"], made)
     rows = client.get(f"{API}/admin/grant-requests", headers=t["h1"]).json()
     assert [(x["target_email"], x["age_days"], x["target_created_by"]) for x in rows] == [

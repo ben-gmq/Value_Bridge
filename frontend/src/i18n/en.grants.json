@@ -1,7 +1,7 @@
 {
   "grants.request": "Request admin rights",
   "grants.requestTitle": "Request admin rights for {name}?",
-  "grants.requestBody": "{name} would see every client's projects and could approve the removal of a project. A different platform admin must approve it — one who did not make you an admin, was not made an admin by you, and neither created this account nor reset its password. Nobody can request or approve it within 30 days of a password reset in the app. Give the reason: who asked for it, and for which engagement.",
+  "grants.requestBody": "{name} would see every client's projects and could approve the removal of a project. A different platform admin must approve it — one who did not make you an admin, was not made an admin by you, and neither created this account nor reset its password. Nobody can request or approve it within 30 days of a password reset in the app, or before the user has chosen their own password. Give the reason: who asked for it, and for which engagement.",
   "grants.reason": "Reason",
   "grants.requested": "Admin rights requested",
   "grants.pending.title": "Pending admin requests",

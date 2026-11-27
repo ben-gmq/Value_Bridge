@@ -238,13 +238,23 @@ def reset_row(owner, uid, by, days_ago):
                "('PASSWORD_RESET', :a, 'app_user', :u, now() - make_interval(days => :d))", a=by, u=uid, d=days_ago)
 
 
+def changed_row(owner, uid):
+    """The user has since chosen their own password (the latest password event decides, by id)."""
+    run(owner, "INSERT INTO audit_event (event_type, app_user_id, target_table, target_id) VALUES "
+               "('PASSWORD_CHANGED', :u, 'app_user', :u)", u=uid)
+
+
 def test_an_account_an_admin_creates_changes_its_password_at_first_sign_in(client, world, db, owner):
-    """PW-5. The setup admin is not forced, and a new account's first password does not hold admin rights (Ren)."""
+    """PW-5. The setup admin is not forced; a new account's first password does not start the 30 days (Ren), but it
+    holds admin rights until the user changes it (sara HIGH)."""
     t = team(owner, world)
+    h3 = login(client, "a3@example.test")
     r = client.post(f"{API}/users", headers=world["admin"], json={
         "email": "fresh@example.test", "display_name": "Fresh", "initial_password": PW, "user_kind": "USER"})
     uid = r.json()["app_user_id"]
     assert [e.app_user_id for e in events(db, uid, "PASSWORD_SET_AT_CREATION")] == [t["a1"]]
+    unchanged = ask(client, h3, uid)
+    assert unchanged.status_code == 409 and "not yet chosen" in unchanged.json()["detail"]
     s = sign_in(client, "fresh@example.test", PW)
     assert s.status_code == 200 and s.json()["must_change_password"] is True
     h = bearer(s.json()["access_token"])
@@ -253,7 +263,7 @@ def test_an_account_an_admin_creates_changes_its_password_at_first_sign_in(clien
     assert client.get(f"{API}/projects", headers=fresh).status_code == 200
     assert sign_in(client, "fresh@example.test", NEW).json()["must_change_password"] is False
     assert sign_in(client, "admin@example.test", PW).json()["must_change_password"] is False
-    assert ask(client, login(client, "a3@example.test"), uid).status_code == 201         # creation is not a reset
+    assert ask(client, h3, uid).status_code == 201                                     # no 30 days after creation
     no_password_in_audit(owner, PW, NEW)
 
 
@@ -269,11 +279,16 @@ def test_a_reset_holds_a_request_for_30_days_and_for_ever_from_the_admin_who_did
     assert mine.status_code == 409 and "You reset" in mine.json()["detail"]
     old = owner_user(owner, "old@example.test")
     reset_row(owner, old, t["a3"], 29)
-    assert "last 30 days" in ask(client, h1, old).json()["detail"]
+    changed_row(owner, old)
+    late = ask(client, h1, old)
+    assert late.status_code == 409 and "last 30 days" in late.json()["detail"]        # changed, still within 30
     old2 = owner_user(owner, "old2@example.test")
     reset_row(owner, old2, t["a3"], 31)
+    unchanged = ask(client, h1, old2)
+    assert unchanged.status_code == 409 and "not yet chosen" in unchanged.json()["detail"]   # 31 days, never changed
+    changed_row(owner, old2)
     assert "You reset" in ask(client, h3, old2).json()["detail"]                       # any time ago
-    assert ask(client, h1, old2).status_code == 201                                    # 31 days, someone else
+    assert ask(client, h1, old2).status_code == 201                                    # 31 days, changed, someone else
 
 
 def test_a_reset_holds_the_approval_and_shows_on_the_card(client, world, owner):
@@ -282,6 +297,7 @@ def test_a_reset_holds_the_approval_and_shows_on_the_card(client, world, owner):
     h1, h3 = world["admin"], login(client, "a3@example.test")
     tgt = owner_user(owner, "tgt@example.test")
     reset_row(owner, tgt, t["a3"], 40)
+    changed_row(owner, tgt)
     g = ask(client, h1, tgt).json()
     card = next(x for x in client.get(f"{API}/admin/grant-requests", headers=h1).json() if x["grant_id"] == g["grant_id"])
     assert card["target_last_reset_by"] == "A3" and card["target_last_reset_at"]
@@ -292,8 +308,31 @@ def test_a_reset_holds_the_approval_and_shows_on_the_card(client, world, owner):
     assert next(x for x in client.get(f"{API}/admin/grant-requests", headers=h1).json()
                 if x["grant_id"] == g2["grant_id"])["target_last_reset_at"] is None
     reset_row(owner, tgt2, t["a2"], 1)                    # a reset that landed after the request was opened
+    changed_row(owner, tgt2)
     held = approve(client, h3, g2)
     assert held.status_code == 409 and "last 30 days" in held.json()["detail"]
-    reset_row(owner, tgt2, t["a2"], 31)
-    assert approve(client, h3, g2).status_code == 409                    # the latest reset counts, not the newest row
+    reset_row(owner, tgt2, t["a2"], 31)                   # newest row, older reset: the 1-day one still counts
+    changed_row(owner, tgt2)
+    again = approve(client, h3, g2)
+    assert again.status_code == 409 and "last 30 days" in again.json()["detail"]
     assert not run(owner, "SELECT is_platform_admin FROM app_user WHERE app_user_id = :u", u=tgt2)[0]
+
+
+def test_under_the_single_owner_setting_the_resetter_may_ask_but_the_30_days_still_hold(client, world, owner):
+    """PW-4 with approvers at 1 (0079): like AR-24 the 'you reset them' rule stands aside; the hold does not."""
+    from tests.test_approvers_setting import single_owner
+    single_owner(owner)
+    a1 = run(owner, "SELECT app_user_id FROM app_user WHERE email = 'admin@example.test'")[0]
+    near = owner_user(owner, "near@example.test")
+    reset_row(owner, near, a1, 29)
+    changed_row(owner, near)
+    held = ask(client, world["admin"], near)
+    assert held.status_code == 409 and "last 30 days" in held.json()["detail"]
+    far = owner_user(owner, "far@example.test")
+    reset_row(owner, far, a1, 31)
+    unchanged = ask(client, world["admin"], far)
+    assert unchanged.status_code == 409 and "not yet chosen" in unchanged.json()["detail"]
+    changed_row(owner, far)
+    assert ask(client, world["admin"], far).status_code == 201
+
+
