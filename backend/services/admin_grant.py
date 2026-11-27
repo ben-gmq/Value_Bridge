@@ -41,7 +41,8 @@ def request(db: Session, actor: AppUser, user_id: int, reason: str | None) -> Pl
     reason = (reason or "").strip()
     if not reason:
         raise HTTPException(422, "Give the reason: who asked for it, and for which engagement")
-    target = db.get(AppUser, user_id)
+    # G1: locked, so a request queues behind a password reset of the same user (passwords.reset_password locks it too)
+    target = db.get(AppUser, user_id, with_for_update=True)
     if target is None:
         raise HTTPException(404, "Not found")
     if not target.is_active or target.is_platform_admin:

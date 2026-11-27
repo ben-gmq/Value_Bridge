@@ -114,6 +114,7 @@
   "admin.resetDoneBody": "Give it to them by Teams or phone. It is shown only now — close this and it cannot be seen again; reset again if it is lost.",
   "admin.copy": "Copy",
   "admin.copied": "Copied",
+  "admin.copyFailed": "This browser would not copy it — select the password above and copy it by hand.",
   "admin.close": "Close",
   "password.menu": "Change password",
   "password.title": "Change your password",

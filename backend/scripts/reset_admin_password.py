@@ -42,10 +42,15 @@ def main() -> None:
         if not MIN_PASSWORD <= len(pw) <= MAX_PASSWORD or pw != getpass.getpass("Repeat: "):
             raise SystemExit(f"Passwords must match and be {MIN_PASSWORD} to {MAX_PASSWORD} characters")
         with eng.begin() as c:
-            c.execute(text("UPDATE app_user SET password_hash = :h, row_version = row_version + 1 WHERE app_user_id = :u"),
-                      {"h": hash_password(pw), "u": row.app_user_id})
+            # Re-checked in the write itself: the admin may have been demoted or deactivated while the prompt waited.
+            done = c.execute(text("UPDATE app_user SET password_hash = :h, row_version = row_version + 1 "
+                                  "WHERE app_user_id = :u AND is_active AND is_platform_admin"),
+                             {"h": hash_password(pw), "u": row.app_user_id}).rowcount
+            if done != 1:
+                raise SystemExit("That account is no longer an active administrator; nothing was changed.")
+            # No actor: the owner ran it, not the admin (the operator is named in detail); keyed by target_id.
             c.execute(text("INSERT INTO audit_event (event_type, app_user_id, target_table, target_id, detail) "
-                           "VALUES (:t, :u, 'app_user', :u, CAST(:d AS jsonb))"),
+                           "VALUES (:t, NULL, 'app_user', :u, CAST(:d AS jsonb))"),
                       {"t": RESET_BY_CLI, "u": row.app_user_id, "d": json.dumps({"operator": args.operator.strip()})})
     finally:
         eng.dispose()

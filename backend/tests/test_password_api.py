@@ -109,7 +109,7 @@ def test_reset_gives_a_temporary_password_that_opens_only_the_change(client, wor
     uid = world["users"]["editor"]
     before = login(client, "editor@example.test")
     r = reset(client, world["admin"], uid)
-    assert r.status_code == 200
+    assert r.status_code == 200 and r.headers["cache-control"] == "no-store"
     temp = r.json()["temporary_password"]
     assert len(temp) == 14 and temp.count("-") == 2
     assert client.get("/auth/me", headers=before).status_code == 401         # the old session has ended
@@ -202,4 +202,21 @@ def test_the_owner_script_resets_an_admin_only(client, world, owner, db, script)
     assert s.status_code == 200 and s.json()["must_change_password"] is False
     ev = events(db, t["a2"], "PASSWORD_RESET_BY_CLI")
     assert len(ev) == 1 and ev[0].detail == {"operator": "IS test"}
+    assert ev[0].app_user_id is None                      # the owner acted, not the admin (not a self-reset)
     no_password_in_audit(owner, NEW)
+
+
+def _depends_on(dependant, fn) -> bool:
+    return any(d.call is fn or _depends_on(d, fn) for d in dependant.dependencies)
+
+
+def test_only_two_routes_accept_a_temporary_password_session():
+    """Sara (G1): a route that copies the `temporary_password_ok` guard must be added here on purpose."""
+    from fastapi.routing import APIRoute
+
+    from auth.dependencies import current_user, session_user
+    from main import app
+    open_to_temp = {(m, r.path) for r in app.routes if isinstance(r, APIRoute)
+                    and _depends_on(r.dependant, session_user) and not _depends_on(r.dependant, current_user)
+                    for m in r.methods}
+    assert open_to_temp == {("GET", "/auth/me"), ("POST", "/auth/password")}

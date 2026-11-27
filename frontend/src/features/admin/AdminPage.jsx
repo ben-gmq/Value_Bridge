@@ -76,15 +76,17 @@ function ClientSelect({ id, value, onChange, clients }) {
 
 function TemporaryPasswordDialog({ temp, onClose }) {
   const [copied, setCopied] = useState(false);
+  const [copyFailed, setCopyFailed] = useState(false);
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(temp.password);
       setCopied(true);
     } catch (err) {
-      if (import.meta.env.DEV) console.warn('clipboard', err);   // the password stays on screen to copy by hand
+      if (import.meta.env.DEV) console.warn('clipboard', err);
+      setCopyFailed(true);                                          // the password stays on screen to copy by hand
     }
   };
-  const close = () => { setCopied(false); onClose(); };
+  const close = () => { setCopied(false); setCopyFailed(false); onClose(); };
   return (
     <Dialog open={Boolean(temp)} onClose={close} maxWidth="xs" fullWidth>
       <DialogTitle>{t('admin.resetDoneTitle', { name: temp?.name })}</DialogTitle>
@@ -92,6 +94,7 @@ function TemporaryPasswordDialog({ temp, onClose }) {
         <Typography component="code" id="temporary-password" sx={{ display: 'block', fontFamily: 'monospace', fontSize: 20,
           letterSpacing: 1, py: 1.5, textAlign: 'center', userSelect: 'all' }}>{temp?.password}</Typography>
         <Typography sx={{ fontSize: 13.5, color: 'text.secondary' }}>{t('admin.resetDoneBody')}</Typography>
+        {copyFailed && <Alert severity="info" sx={{ mt: 1.5 }}>{t('admin.copyFailed')}</Alert>}
       </DialogContent>
       <DialogActions>
         <Button onClick={copy}>{copied ? t('admin.copied') : t('admin.copy')}</Button>
@@ -181,7 +184,7 @@ function Users({ notify }) {
       <ConfirmDialog open={Boolean(resetFor)} title={t('admin.resetTitle')}
         body={t('admin.resetBody', { name: resetFor?.display_name })} confirmLabel={t('admin.resetPassword')}
         busy={reset.m.isPending} onClose={() => setResetFor(null)} onConfirm={() => reset.m.mutate(resetFor)} />
-      <TemporaryPasswordDialog temp={temp} onClose={() => setTemp(null)} />
+      <TemporaryPasswordDialog temp={temp} onClose={() => { setTemp(null); reset.m.reset(); }} />
       <ConfirmDialog open={Boolean(deact)} title={t('admin.deactivateTitle')}
         body={t('admin.deactivateBody', { name: deact?.display_name })} confirmLabel={t('admin.deactivate')}
         busy={deactivate.m.isPending} onClose={() => setDeact(null)} onConfirm={() => deactivate.m.mutate(deact.app_user_id)} />

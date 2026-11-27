@@ -1,5 +1,5 @@
 """Platform administration: users and clients (§9). Every route is PLATFORM_ADMIN."""
-from fastapi import Depends
+from fastapi import Depends, Response
 from sqlalchemy.orm import Session
 
 from database import get_db
@@ -46,8 +46,9 @@ def set_platform_admin(id: int, body: PlatformAdminIn, actor: AppUser = Depends(
 
 
 @router.post("/users/{id}/password-reset", response_model=PasswordResetOut, **_admin.route)
-def reset_password(id: int, actor: AppUser = Depends(_admin.dep), db: Session = Depends(get_db)):
+def reset_password(id: int, response: Response, actor: AppUser = Depends(_admin.dep), db: Session = Depends(get_db)):
     """G1: a temporary password, shown to the admin once. Never an admin account (scripts.reset_admin_password)."""
+    response.headers["Cache-Control"] = "no-store"
     return PasswordResetOut(temporary_password=passwords.reset_password(db, actor, id))
 
 
