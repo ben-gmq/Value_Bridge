@@ -132,7 +132,8 @@ def test_raise_mints_numbers_against_frozen_approved_or_the_agreed_superseded_ba
     bid(freeze(client, ed))                                       # v1.1 superseded, never agreed
     r = raise_cr(client, ed, v11, expect=422)
     assert "never agreed" in r["detail"]
-    ev = db.scalars(select(AuditEvent).where(AuditEvent.event_type == "CR_RAISED")).first()
+    ev = db.scalars(select(AuditEvent).where(AuditEvent.event_type == "CR_RAISED")
+                    .order_by(AuditEvent.audit_event_id)).first()          # no ORDER BY = any row (order-dependent)
     assert ev.detail["cr_number"] == "CR-0001" and "credit" not in str(ev.detail).lower()          # R7
 
 

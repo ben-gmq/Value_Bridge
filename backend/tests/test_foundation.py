@@ -157,9 +157,11 @@ def test_login_failure_message_does_not_leak(client, world):
 
 
 def test_token_carries_subject_only(client, world):
+    # No authority in the token (no level, scope or admin flag). G1 adds `pwf`, a keyed fingerprint of the password
+    # hash that ends the session when the password changes — it grants nothing.
     r = client.post("/auth/login", json={"email": "admin@example.test", "password": PW})
     claims = jwt.decode(r.json()["access_token"], options={"verify_signature": False})
-    assert set(claims) == {"sub", "exp"}
+    assert set(claims) == {"sub", "exp", "pwf"}
 
 
 def test_non_ftc_address_refused(client, world):
