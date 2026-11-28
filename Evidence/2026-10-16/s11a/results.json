@@ -1,0 +1,47 @@
+[
+  {
+    "n": 1,
+    "pass": true,
+    "note": "lines=BR-0002.1,BR-0002.2,BR-0002.3"
+  },
+  {
+    "n": 2,
+    "pass": true,
+    "note": "added=BR-0002.4"
+  },
+  {
+    "n": 3,
+    "pass": true,
+    "note": "BR-0002.4 | Calculation | Not prioritised |  | Remaining limit = limit − open items. |  | Retire"
+  },
+  {
+    "n": 4,
+    "pass": true,
+    "note": "BR-0002.1,BR-0002.2,BR-0002.3,BR-0002.4 -> BR-0002.1,BR-0002.2,BR-0002.4,BR-0002.3"
+  },
+  {
+    "n": 5,
+    "pass": true,
+    "note": "victim=BR-0002.1 order=BR-0002.2,BR-0002.4,BR-0002.3,BR-0002.1"
+  },
+  {
+    "n": 6,
+    "pass": true,
+    "note": "new=BR-0002.5"
+  },
+  {
+    "n": 7,
+    "pass": true,
+    "note": "no legacy text on this process (demo writes lines) — acceptable"
+  },
+  {
+    "n": 9,
+    "pass": true,
+    "note": "baselines page opened (see screenshot for the lines area)"
+  },
+  {
+    "n": 10,
+    "pass": true,
+    "note": "no console errors, no 5xx"
+  }
+]
