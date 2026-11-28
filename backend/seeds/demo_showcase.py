@@ -240,13 +240,13 @@ def _node(db, nid):
     return db.get(BfcNode, nid)
 
 
-def build_showcase(db, admin: AppUser, domain: str, pw: str) -> int:
+def build_showcase(db, admin: AppUser, domain: str, pw: str, tag: str = "") -> int:
     assert_throwaway_db(db, ("uat", "demo", "test"))
-    yamada = create_user(db, admin, f"k.yamada@{domain}", "K. Yamada", pw, "USER")
+    yamada = create_user(db, admin, f"k.yamada{tag.lower()}@{domain}", "K. Yamada", pw, "USER")
     db.commit()
     y = yamada.app_user_id
-    client = create_client(db, admin, "KAITO", "Kaito Manufacturing", "Manufacturing")
-    proj = create_project(db, admin, client.client_id, "CSR27", "2027 Core Systems Renewal", None,
+    client = create_client(db, admin, f"KAITO{tag}", "Kaito Manufacturing", "Manufacturing")
+    proj = create_project(db, admin, client.client_id, f"CSR27{tag}", "2027 Core Systems Renewal", None,
                           date(2026, 4, 1), date(2027, 3, 31), component_codes=list(components.ALL),
                           is_restricted=False)
     pid = proj.project_id
@@ -336,7 +336,7 @@ def build_showcase(db, admin: AppUser, domain: str, pw: str) -> int:
         db.commit()
         prior = baseline.latest(db, pid)
         label = "v1.0" if prior is None else f"v{prior.major_no}.{prior.minor_no + 1}"
-        out = baseline.freeze(yamada, pid, note, bump, f"CSR27 {label}", freeze_set.digest(db, pid, on))
+        out = baseline.freeze(yamada, pid, note, bump, f"CSR27{tag} {label}", freeze_set.digest(db, pid, on))
         db.expire_all()
         if prior is None:
             b = baseline.latest(db, pid)

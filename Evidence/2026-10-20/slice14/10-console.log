@@ -1,0 +1,36 @@
+Total messages: 4 (Errors: 1, Warnings: 0)
+Returning 33 messages for level "debug"
+
+[DEBUG] [vite] connecting... @ http://localhost:5196/@vite/client:882
+[DEBUG] [vite] connected. @ http://localhost:5196/@vite/client:995
+[INFO] %cDownload the React DevTools for a better development experience: https://reactjs.org/link/react-devtools font-weight:bold @ http://localhost:5196/node_modules/.vite/5196/deps/react-dom-DbGfNMsb.js?v=54054f63:17221
+[ERROR] Failed to load resource: the server responded with a status of 409 (Conflict) @ http://localhost:5196/api/v1/projects/1/stakeholders:0
+[DEBUG] [vite] connecting... @ http://localhost:5196/@vite/client:882
+[DEBUG] [vite] connected. @ http://localhost:5196/@vite/client:995
+[INFO] %cDownload the React DevTools for a better development experience: https://reactjs.org/link/react-devtools font-weight:bold @ http://localhost:5196/node_modules/.vite/5196/deps/react-dom-DbGfNMsb.js?v=54054f63:17221
+[ERROR] Failed to load resource: the server responded with a status of 422 (Unprocessable Entity) @ http://localhost:5196/api/v1/projects/1/issues:0
+[DEBUG] [vite] connecting... @ http://localhost:5196/@vite/client:882
+[DEBUG] [vite] connected. @ http://localhost:5196/@vite/client:995
+[INFO] %cDownload the React DevTools for a better development experience: https://reactjs.org/link/react-devtools font-weight:bold @ http://localhost:5196/node_modules/.vite/5196/deps/react-dom-DbGfNMsb.js?v=54054f63:17221
+[DEBUG] [vite] connecting... @ http://localhost:5196/@vite/client:882
+[DEBUG] [vite] connected. @ http://localhost:5196/@vite/client:995
+[INFO] %cDownload the React DevTools for a better development experience: https://reactjs.org/link/react-devtools font-weight:bold @ http://localhost:5196/node_modules/.vite/5196/deps/react-dom-DbGfNMsb.js?v=54054f63:17221
+[DEBUG] [vite] connecting... @ http://localhost:5196/@vite/client:882
+[DEBUG] [vite] connected. @ http://localhost:5196/@vite/client:995
+[INFO] %cDownload the React DevTools for a better development experience: https://reactjs.org/link/react-devtools font-weight:bold @ http://localhost:5196/node_modules/.vite/5196/deps/react-dom-DbGfNMsb.js?v=54054f63:17221
+[DEBUG] [vite] connecting... @ http://localhost:5196/@vite/client:882
+[DEBUG] [vite] connected. @ http://localhost:5196/@vite/client:995
+[INFO] %cDownload the React DevTools for a better development experience: https://reactjs.org/link/react-devtools font-weight:bold @ http://localhost:5196/node_modules/.vite/5196/deps/react-dom-DbGfNMsb.js?v=54054f63:17221
+[DEBUG] [vite] connecting... @ http://localhost:5196/@vite/client:882
+[DEBUG] [vite] connected. @ http://localhost:5196/@vite/client:995
+[INFO] %cDownload the React DevTools for a better development experience: https://reactjs.org/link/react-devtools font-weight:bold @ http://localhost:5196/node_modules/.vite/5196/deps/react-dom-DbGfNMsb.js?v=54054f63:17221
+[DEBUG] [vite] connecting... @ http://localhost:5196/@vite/client:882
+[DEBUG] [vite] connected. @ http://localhost:5196/@vite/client:995
+[INFO] %cDownload the React DevTools for a better development experience: https://reactjs.org/link/react-devtools font-weight:bold @ http://localhost:5196/node_modules/.vite/5196/deps/react-dom-DbGfNMsb.js?v=54054f63:17221
+[DEBUG] [vite] connecting... @ http://localhost:5196/@vite/client:882
+[DEBUG] [vite] connected. @ http://localhost:5196/@vite/client:995
+[INFO] %cDownload the React DevTools for a better development experience: https://reactjs.org/link/react-devtools font-weight:bold @ http://localhost:5196/node_modules/.vite/5196/deps/react-dom-DbGfNMsb.js?v=54054f63:17221
+[DEBUG] [vite] connecting... @ http://localhost:5196/@vite/client:882
+[DEBUG] [vite] connected. @ http://localhost:5196/@vite/client:995
+[INFO] %cDownload the React DevTools for a better development experience: https://reactjs.org/link/react-devtools font-weight:bold @ http://localhost:5196/node_modules/.vite/5196/deps/react-dom-DbGfNMsb.js?v=54054f63:17221
+[ERROR] Failed to load resource: the server responded with a status of 409 (Conflict) @ http://localhost:5196/api/v1/stakeholders/1?row_version=1:0

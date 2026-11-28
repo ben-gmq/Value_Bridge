@@ -1,0 +1,8 @@
+Total messages: 3 (Errors: 0, Warnings: 0)
+Returning 5 messages for level "warning"
+
+[ERROR] Failed to load resource: the server responded with a status of 409 (Conflict) @ http://localhost:5196/api/v1/projects/2/phases:0
+[ERROR] Failed to load resource: the server responded with a status of 422 (Unprocessable Entity) @ http://localhost:5196/api/v1/projects/2/phases:0
+[ERROR] Failed to load resource: the server responded with a status of 422 (Unprocessable Entity) @ http://localhost:5196/api/v1/solutions/1/dependencies:0
+[ERROR] Failed to load resource: the server responded with a status of 409 (Conflict) @ http://localhost:5196/api/v1/phases/2?row_version=5:0
+[ERROR] Failed to load resource: the server responded with a status of 422 (Unprocessable Entity) @ http://localhost:5196/api/v1/solutions/1/phase-split:0

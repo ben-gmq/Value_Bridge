@@ -1,0 +1,10 @@
+237. [GET] http://localhost:5196/auth/me => [200] OK
+239. [GET] http://localhost:5196/api/v1/projects => [200] OK
+240. [GET] http://localhost:5196/api/v1/programs => [200] OK
+241. [GET] http://localhost:5196/api/v1/projects/2 => [200] OK
+242. [GET] http://localhost:5196/api/v1/projects/2/components => [200] OK
+243. [GET] http://localhost:5196/api/v1/projects/2/baselines => [200] OK
+244. [GET] http://localhost:5196/api/v1/projects/2/baselines/next?bump=MINOR => [200] OK
+250. [GET] http://localhost:5196/api/v1/projects/2/baselines/diff?from=1&to=live&priced=true => [200] OK
+
+Note: 243 static requests not shown, run with "static" option to see them.

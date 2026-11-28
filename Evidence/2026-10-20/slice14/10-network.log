@@ -1,0 +1,12 @@
+231. [GET] http://localhost:5196/auth/me => [200] OK
+233. [GET] http://localhost:5196/api/v1/projects => [200] OK
+234. [GET] http://localhost:5196/api/v1/programs => [200] OK
+235. [GET] http://localhost:5196/api/v1/projects/1 => [200] OK
+236. [GET] http://localhost:5196/api/v1/projects/1/components => [200] OK
+237. [GET] http://localhost:5196/api/v1/projects/1/baselines => [200] OK
+242. [GET] http://localhost:5196/api/v1/projects/1/stakeholders?include_retired=false => [200] OK
+243. [GET] http://localhost:5196/api/v1/projects/1/org-units?include_retired=false => [200] OK
+245. [DELETE] http://localhost:5196/api/v1/stakeholders/1?row_version=1 => [409] Conflict
+246. [GET] http://localhost:5196/api/v1/projects/1/stakeholders?include_retired=false => [200] OK
+
+Note: 236 static requests not shown, run with "static" option to see them.
