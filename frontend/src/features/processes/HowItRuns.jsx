@@ -38,7 +38,7 @@ export function useSavedFlash() {
 
 /** The one Accountable and the count of the other codes, from the same list the editor shows. */
 function useRaciFact(projectId, queryKey, list, enabled) {
-  const { codes } = useCodes(projectId, 'RACI_TYPE');
+  const { codes } = useCodes(enabled ? projectId : null, 'RACI_TYPE');      // no code fetch while RACI is hidden
   const q = useQuery({ queryKey, queryFn: list, enabled });
   const rolesQ = useQuery({ queryKey: keys.roles(projectId), queryFn: () => orgApi.roles(projectId), enabled });
   return useMemo(() => {

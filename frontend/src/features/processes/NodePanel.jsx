@@ -119,7 +119,7 @@ export function NodePanel({ projectId, nodeId, path, br, dfd, hasChildren, proce
   const form = useEditForm(node, pickNode);
   // D-53: the process's requirement is edited in this panel, and one Save covers both (Ben, 2026-10-12).
   const brEd = useBrEditor({ projectId, brId: br?.br_id, onNotice, embedded: true });
-  const volEd = useVolumeEditor({ nodeId, enabled: Boolean(node?.is_process && node?.is_active) });   // D-67
+  const volEd = useVolumeEditor({ nodeId, enabled: Boolean(node?.is_process && node?.is_active) && !isHidden('VOLUME') });   // D-67; PS-12: no fetch while hidden
   const sections = useOpenSections();
   const [actionError, setActionError] = useState('');
   const [confirmRetire, setConfirmRetire] = useState(false);

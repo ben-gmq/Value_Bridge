@@ -46,9 +46,27 @@ def switch(client, w, project_id, codes):
 # ---- templates and creation -------------------------------------------------------------------
 def test_three_templates_with_their_components(client, world):
     t = {x["code"]: x["components"] for x in client.get(f"{API}/project-templates", headers=world["admin"]).json()}
-    assert t["REQUIREMENTS_ONLY"] == ["ISSUE"]
-    assert t["DATA_AND_PROCESS"] == sorted(["TO_BE_DFD", "AS_IS", "APPLICATION", "ISSUE"])
-    assert "AS_IS" not in t["FULL_DELIVERY"] and "EFFORT" in t["FULL_DELIVERY"]
+    assert t["REQUIREMENTS_ONLY"] == []                     # first launch (PS-6…PS-12): no hidden component
+    assert t["DATA_AND_PROCESS"] == sorted(["TO_BE_DFD", "AS_IS", "APPLICATION"])
+    assert t["FULL_DELIVERY"] == sorted(["SOLUTION", "FUNCTION_REQUIREMENT", "APPLICATION", "TO_BE_DFD", "WBS",
+                                         "PHASING"])
+
+
+def test_the_template_seed_retires_a_row_it_no_longer_lists(client, world, db):
+    from models import CodeMaster, ProjectTemplateComponent
+    from seeds.seed_project_templates import seed
+    code = {c.code: c.code_id for c in db.scalars(select(CodeMaster).where(
+        CodeMaster.project_id.is_(None), CodeMaster.category.in_(("PROJECT_TEMPLATE", "PROJECT_COMPONENT"))))}
+    db.add(ProjectTemplateComponent(template_code_id=code["FULL_DELIVERY"], component_code_id=code["RISK"]))
+    db.commit()
+    assert "RISK" in {x["code"]: x["components"] for x in client.get(
+        f"{API}/project-templates", headers=world["admin"]).json()}["FULL_DELIVERY"]
+    assert seed(db) == 1 and seed(db) == 0                  # retired once; a rerun changes nothing
+    row = db.scalars(select(ProjectTemplateComponent).where(
+        ProjectTemplateComponent.component_code_id == code["RISK"])).one()
+    assert not row.is_active and row.deleted_at is not None
+    assert "RISK" not in {x["code"]: x["components"] for x in client.get(
+        f"{API}/project-templates", headers=world["admin"]).json()}["FULL_DELIVERY"]
 
 
 def test_the_catalogue_lists_every_component_with_its_needs(client, world):
