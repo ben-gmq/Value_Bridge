@@ -114,14 +114,17 @@ function UsedBy({ projectId, rows, loading, error }) {
         : loading ? null : rows.length === 0 ? (
         <Typography sx={{ fontSize: 13, color: 'text.secondary' }}>{t('data.usedByNone')}</Typography>
       ) : rows.map((r) => (
-        <ListRow key={r.br_id} component={RouterLink} to={links.requirement(projectId, r.br_id)} sx={{ py: 1 }}>
-          <Code tone="purple" sx={{ fontSize: 12 }}>{r.br_number}</Code>
+        <ListRow key={r.bfc_node_id} component={RouterLink} to={links.node(projectId, r.bfc_node_id, r.bfc_set_code)}
+          sx={{ py: 1 }}>
+          <Code tone="purple" sx={{ fontSize: 12 }}>{r.hier_code}</Code>
           <Typography component="span" sx={{ fontSize: 13.5, flexGrow: 1, minWidth: 0 }}>
-            <Code tone="muted" sx={{ fontSize: 12, mr: 1 }}>{r.hier_code}</Code>
             {r.node_name}
+            {r.bfc_set_code === 'AS_IS' && <Code tone="muted" sx={{ fontSize: 11, ml: 1 }}>{t('data.usedByAsIs')}</Code>}
           </Typography>
-          <Typography component="span" aria-label={t('data.crud')}
-            sx={{ fontFamily: MONO, fontSize: 12.5, fontWeight: 700, letterSpacing: 2, color: 'brand.purpleText' }}>{r.crud}</Typography>
+          <Typography component="span" aria-label={t('data.usedByDirection')}
+            sx={{ fontFamily: MONO, fontSize: 12.5, fontWeight: 700, color: 'brand.purpleText' }}>
+            {r.directions.map((d) => t(d === 'I' ? 'data.usedByIn' : 'data.usedByOut')).join(' · ')}
+          </Typography>
         </ListRow>
       ))}
     </Card>

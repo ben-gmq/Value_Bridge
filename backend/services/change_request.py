@@ -25,7 +25,7 @@ from sqlalchemy import or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from models import (AppUser, Application, ApplicationSolution, Baseline, Benefit, BenefitSolution, BrDataEntity,
+from models import (AppUser, Application, ApplicationSolution, Baseline, Benefit, BenefitSolution, BfcNodeDataEntity,
                     BrFunctionRequirement, BrSolution, BusinessRequirement, ChangeRequest, CodeMaster, ControlRule,
                     CrImpact, DataEntity, Decision, FunctionRequirement, Phase, Solution, SolutionDependency,
                     SolutionPhase)
@@ -308,10 +308,13 @@ def _trace(db: Session, project_id: int, seeds: list[CrImpact], on: frozenset) -
                                           Solution.is_active)))
             reach("impacted_solution_id", found, "FR_SOLUTION")
             sols |= found
-    if brs:
+    if brs:                                     # PS-8: the entities in the live I/O of each BR's own process step
         reach("impacted_data_entity_id", db.scalars(
-            select(BrDataEntity.data_entity_id).join(DataEntity, DataEntity.data_entity_id == BrDataEntity.data_entity_id)
-            .where(BrDataEntity.br_id.in_(brs), BrDataEntity.is_active, DataEntity.is_active)), "BR_ENTITY")
+            select(BfcNodeDataEntity.data_entity_id)
+            .join(BusinessRequirement, BusinessRequirement.bfc_node_id == BfcNodeDataEntity.bfc_node_id)
+            .join(DataEntity, DataEntity.data_entity_id == BfcNodeDataEntity.data_entity_id)
+            .where(BusinessRequirement.br_id.in_(brs), BfcNodeDataEntity.is_active, DataEntity.is_active)),
+            "BR_ENTITY")
     if sols and "APPLICATION" in on:
         reach("impacted_application_id", db.scalars(
             select(ApplicationSolution.application_id)

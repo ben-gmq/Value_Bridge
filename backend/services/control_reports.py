@@ -8,7 +8,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from models import (ApplicationBfcNode, BfcNode, BfcNodeDataEntity, BfcNodeOrgRole, BrDataEntity, BrOrgRole, DataEntity, Issue, OrgRole,
+from models import (ApplicationBfcNode, BfcNode, BfcNodeDataEntity, BfcNodeOrgRole, BrOrgRole, DataEntity, Issue, OrgRole,
                     OrgUnit, Stakeholder)
 from services import baseline, components, reports
 from services.code_master import resolve
@@ -148,11 +148,12 @@ def data_migration_map(db: Session, project_id: int) -> dict:
     sc = reports._Scope(db, project_id)
     ents = {e.data_entity_id: e for e in db.scalars(select(DataEntity).where(
         DataEntity.project_id == project_id, DataEntity.is_active))}
-    to_be: dict[int, set[int]] = {}
-    for br_id, de_id in db.execute(select(BrDataEntity.br_id, BrDataEntity.data_entity_id).where(
-            BrDataEntity.project_id == project_id, BrDataEntity.is_active)):
-        if br_id in sc.brs and de_id in ents:
-            to_be.setdefault(de_id, set()).add(br_id)
+    to_be: dict[int, set[int]] = {}               # entity → live to-be process steps whose live I/O names it (PS-8)
+    for step_id, de_id in db.execute(select(BfcNodeDataEntity.bfc_node_id, BfcNodeDataEntity.data_entity_id).where(
+            BfcNodeDataEntity.project_id == project_id, BfcNodeDataEntity.is_active)):
+        step = sc.steps.get(step_id)
+        if step is not None and step.is_process and de_id in ents:
+            to_be.setdefault(de_id, set()).add(step_id)
     if not to_be:
         return {**out, "headline": _head(reason="NO_TO_BE_ENTITIES")}
     steps = {n.bfc_node_id: n for n in db.scalars(select(BfcNode).where(
@@ -174,8 +175,8 @@ def data_migration_map(db: Session, project_id: int) -> dict:
     for de_id in sorted(to_be, key=lambda i: ents[i].de_number):
         targets = None
         if answers is not None:
-            targets = sorted(set().union(*(sc.app_ids_of_sol.get(s, set()) for b, s in answers if b in to_be[de_id])),
-                             key=app_key)
+            targets = sorted(set().union(*(sc.app_ids_of_sol.get(s, set()) for b, s in answers   # BRs on those steps
+                                           if sc.brs[b].bfc_node_id in to_be[de_id])), key=app_key)
         if de_id not in as_is:
             new_data.append(_entity_out(ents[de_id]))
             continue
@@ -363,28 +364,29 @@ MASTER_AREAS = 3                                          # CC-2: used under thr
 
 
 def master_data_candidates(db: Session, project_id: int) -> dict:
-    """§7.9 master_data_candidates: live entities used by live to-be BRs under three or more L1 areas. Headline = those
+    """§7.9 master_data_candidates: live entities in the live I/O of live to-be process steps under three or more L1 areas. Headline = those
     with no business owner noted (empty or spaces; any other text counts, assumption C1)."""
     out = {"generated_at": _now(), "entities": None}
     sc = reports._Scope(db, project_id)
     area_of = _live_areas(sc)
     ents = {e.data_entity_id: e for e in db.scalars(select(DataEntity).where(
         DataEntity.project_id == project_id, DataEntity.is_active))}
-    used: dict[int, set[int]] = {}
-    for br_id, de_id in db.execute(select(BrDataEntity.br_id, BrDataEntity.data_entity_id).where(
-            BrDataEntity.project_id == project_id, BrDataEntity.is_active)):
-        if br_id in sc.brs and de_id in ents:
-            used.setdefault(de_id, set()).add(br_id)
+    used: dict[int, set[int]] = {}                # entity → live to-be process steps whose live I/O names it (PS-8)
+    for step_id, de_id in db.execute(select(BfcNodeDataEntity.bfc_node_id, BfcNodeDataEntity.data_entity_id).where(
+            BfcNodeDataEntity.project_id == project_id, BfcNodeDataEntity.is_active)):
+        step = sc.steps.get(step_id)
+        if step is not None and step.is_process and de_id in ents:
+            used.setdefault(de_id, set()).add(step_id)
     if not used:
         return {**out, "headline": _head(reason="NO_ENTITIES_USED")}
     rows = []
-    for de_id, brs in used.items():
-        areas = {area_of[sc.brs[b].bfc_node_id] for b in brs if sc.brs[b].bfc_node_id in area_of}
+    for de_id, steps in used.items():
+        areas = {area_of[s] for s in steps if s in area_of}
         if len(areas) < MASTER_AREAS:
             continue
         e = ents[de_id]
         note = (e.business_owner_note or "").strip() or None
-        rows.append({**_entity_out(e), "business_owner_note": note, "br_count": len(brs),
+        rows.append({**_entity_out(e), "business_owner_note": note, "process_count": len(steps),
                      "areas": sorted((_area_out(sc.steps[a]) for a in areas),
                                      key=lambda a: reports._hier_key(a["hier_code"]))})
     rows.sort(key=lambda r: (r["business_owner_note"] is not None, -len(r["areas"]), r["de_number"]))

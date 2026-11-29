@@ -406,11 +406,11 @@ class DataEntityListOut(DataEntityOut):
 
 
 class DataEntityUseOut(BaseModel):
-    br_id: int
-    br_number: str
+    bfc_node_id: int
+    bfc_set_code: str                # TO_BE / AS_IS — the chart the process step sits in
     hier_code: str
     node_name: str
-    crud: str                        # e.g. "RU" — letters in C, R, U, D order
+    directions: list[str]            # step I/O codes, "I" before "O" — the screen translates them
 
 
 class _FieldSpec(BaseModel):

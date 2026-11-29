@@ -160,6 +160,6 @@
   "reports.master.entity": "Data entity",
   "reports.master.owner": "Business owner",
   "reports.master.areas": "Areas",
-  "reports.master.brs": "Requirements",
+  "reports.master.processes": "Process steps",
   "reports.master.noOwner": "No owner noted"
 }

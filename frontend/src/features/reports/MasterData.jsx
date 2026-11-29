@@ -34,7 +34,7 @@ export function MasterData({ projectId }) {
           <Box component="table" sx={{ borderCollapse: 'collapse', width: '100%', minWidth: 640 }}>
             <thead>
               <tr>
-                {['entity', 'owner', 'areas', 'brs'].map((k) => (
+                {['entity', 'owner', 'areas', 'processes'].map((k) => (
                   <Box component="th" key={k} scope="col" sx={{ ...cellSx, fontSize: 12, fontWeight: 600, color: 'text.secondary' }}>
                     {t(`reports.master.${k}`)}
                   </Box>))}
@@ -50,7 +50,7 @@ export function MasterData({ projectId }) {
                     {e.business_owner_note ?? <Status tone="caution" size="sm">{t('reports.master.noOwner')}</Status>}
                   </Box>
                   <Box component="td" sx={cellSx}>{e.areas.map((a) => a.area_name).join(', ')}</Box>
-                  <Box component="td" sx={{ ...cellSx, textAlign: 'right' }}>{e.br_count}</Box>
+                  <Box component="td" sx={{ ...cellSx, textAlign: 'right' }}>{e.process_count}</Box>
                 </tr>))}
             </tbody>
           </Box>

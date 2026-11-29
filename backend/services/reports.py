@@ -14,7 +14,7 @@ from openpyxl.utils import get_column_letter
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from models import (AppUser, Application, ApplicationBfcNode, ApplicationSolution, BfcNode, BrDataEntity,
+from models import (AppUser, Application, ApplicationBfcNode, ApplicationSolution, BfcNode, BfcNodeDataEntity,
                     BrFunctionRequirement, BrSolution, BrSystemFlow, BusinessRequirement, DataEntity, FunctionRequirement,
                     Project, Solution)
 from models.shared import FR_BEHAVIOURS
@@ -170,12 +170,17 @@ def coverage(db: Session, project_id: int) -> dict:
     answers = sc.answers()
     des = {d.data_entity_id: d for d in db.scalars(select(DataEntity).where(
         DataEntity.project_id == project_id, DataEntity.is_active))}
-    de_rows = [(br, de, crud) for br, de, crud in db.execute(
-        select(BrDataEntity.br_id, BrDataEntity.data_entity_id, BrDataEntity.direction).where(
-            BrDataEntity.project_id == project_id, BrDataEntity.is_active))
-        if br in sc.brs and de in des]
-    with_output = {br for br, _, direction in de_rows if direction == "O"}
-    referenced = {de for _, de, _ in de_rows}
+    # PS-8 / PS-14: data use is step I/O at process grain, never a BR's CRUD tick. A BR has an output when a live 'O'
+    # row sits on its own live to-be process step; an entity is referenced by any live process step in either chart.
+    io_rows = [(node, de, direction, set_code) for node, de, direction, set_code in db.execute(
+        select(BfcNodeDataEntity.bfc_node_id, BfcNodeDataEntity.data_entity_id, BfcNodeDataEntity.direction,
+               BfcNode.bfc_set_code)
+        .join(BfcNode, BfcNode.bfc_node_id == BfcNodeDataEntity.bfc_node_id)
+        .where(BfcNodeDataEntity.project_id == project_id, BfcNodeDataEntity.is_active, BfcNode.is_active,
+               BfcNode.is_process)) if de in des]
+    output_steps = {node for node, _, direction, set_code in io_rows if direction == "O" and set_code == "TO_BE"}
+    with_output = {b.br_id for b in brs if b.bfc_node_id in output_steps}
+    referenced = {de for _, de, _, _ in io_rows}
     linked_brs = {b for b, _ in sc.br_fr}
     linked_frs = {f for _, f in sc.br_fr}
     answered = {b for b, _ in answers}

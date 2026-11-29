@@ -9,7 +9,7 @@ from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from models import (Application, BfcNode, BrDataEntity, BrFunctionRequirement, BrSystemFlow, BusinessRequirement,
+from models import (Application, BfcNode, BfcNodeDataEntity, BrFunctionRequirement, BrSystemFlow, BusinessRequirement,
                     DataEntity, FrInterface, FrInterfaceDataEntity, FunctionRequirement)
 from services import audit, function_requirement as fr_service, interface, lifecycle
 from services.application import is_as_is_only
@@ -59,12 +59,13 @@ def coverage(db: Session, br: BusinessRequirement) -> dict[int, list[str]]:
 
 
 def info(db: Session, br: BusinessRequirement, flow: BrSystemFlow) -> list[str]:
-    """Information only, never a warning or a block: a flow of an entity the BR does not otherwise use (Q-12), and a
-    flow to or from an application that exists in the as-is landscape only (§3.2)."""
+    """Information only, never a warning or a block: a flow of an entity the BR's process step does not take in or put
+    out (Q-12, PS-8: live step I/O), and a flow to or from an application that exists in the as-is landscape only
+    (§3.2)."""
     out = []
-    if db.scalar(select(BrDataEntity.br_data_entity_id).where(
-            BrDataEntity.br_id == br.br_id, BrDataEntity.data_entity_id == flow.data_entity_id,
-            BrDataEntity.is_active).limit(1)) is None:
+    if db.scalar(select(BfcNodeDataEntity.bfc_node_data_entity_id).where(
+            BfcNodeDataEntity.bfc_node_id == br.bfc_node_id, BfcNodeDataEntity.data_entity_id == flow.data_entity_id,
+            BfcNodeDataEntity.is_active).limit(1)) is None:
         out.append("flow_entity_not_used_by_br")
     if any(is_as_is_only(app) for app in (flow.source_row, flow.target_row)):
         out.append("flow_touches_as_is_only_application")

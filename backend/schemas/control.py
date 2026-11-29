@@ -192,7 +192,7 @@ class AreaRef(BaseModel):
 
 class MasterEntity(EntityRef):
     business_owner_note: str | None            # None: no owner noted (blank counts as none)
-    br_count: int
+    process_count: int
     areas: list[AreaRef]
 
 

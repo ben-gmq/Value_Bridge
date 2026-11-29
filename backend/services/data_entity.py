@@ -4,7 +4,7 @@ from fastapi import HTTPException
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from models import BfcNode, BfcNodeDataEntity, BrDataEntity, BusinessRequirement, DataEntity, DataField, Project
+from models import BfcNode, BfcNodeDataEntity, DataEntity, DataField, Project
 from services import components, diagram_layout, numbering
 from services.code_master import validate_required_code
 from services import lifecycle
@@ -190,20 +190,22 @@ def restore_field(db: Session, actor_id: int, f: DataField) -> DataField:
 
 
 def used_by(db: Session, de: DataEntity) -> list[dict]:
-    """The entity page's "Used by requirements": one row per live BR, its CRUD letters merged."""
-    rows = db.execute(select(BusinessRequirement.br_id, BusinessRequirement.br_number,
-                             BfcNode.hier_code, BfcNode.node_name, BrDataEntity.crud_code)
-                      .join(BrDataEntity, BrDataEntity.br_id == BusinessRequirement.br_id)
-                      .join(BfcNode, BfcNode.bfc_node_id == BusinessRequirement.bfc_node_id)
-                      .where(BrDataEntity.data_entity_id == de.data_entity_id, BrDataEntity.is_active,
-                             BusinessRequirement.is_active)
-                      .order_by(BusinessRequirement.br_number)).all()
+    """The entity page's "Used by processes" (PS-8): one row per live process step whose live I/O names the entity,
+    in either chart, its direction codes merged ("I" before "O"). To-be first, then by hier code."""
+    rows = db.execute(select(BfcNode.bfc_node_id, BfcNode.bfc_set_code, BfcNode.hier_code, BfcNode.node_name,
+                             BfcNodeDataEntity.direction)
+                      .join(BfcNode, BfcNode.bfc_node_id == BfcNodeDataEntity.bfc_node_id)
+                      .where(BfcNodeDataEntity.data_entity_id == de.data_entity_id, BfcNodeDataEntity.is_active,
+                             BfcNode.is_active, BfcNode.is_process)).all()
     out: dict[int, dict] = {}
-    for br_id, number, code, name, crud in rows:
-        r = out.setdefault(br_id, {"br_id": br_id, "br_number": number, "hier_code": code,
-                                   "node_name": name, "crud": ""})
-        r["crud"] = "".join(c for c in "CRUD" if c in r["crud"] + crud)
-    return list(out.values())
+    for node_id, set_code, code, name, direction in rows:
+        r = out.setdefault(node_id, {"bfc_node_id": node_id, "bfc_set_code": set_code, "hier_code": code,
+                                     "node_name": name, "directions": []})
+        r["directions"] = [d for d in ("I", "O") if d in r["directions"] or d == direction]
+
+    def order(r: dict) -> tuple:
+        return (r["bfc_set_code"] != "TO_BE", [int(p) if p.isdigit() else 0 for p in r["hier_code"].split(".")])
+    return sorted(out.values(), key=order)
 
 
 # ---- the logical ERD (§7.4 generate_erd, D-29, §5.4.17; Slice 3 spec §7 3b) -----------------
