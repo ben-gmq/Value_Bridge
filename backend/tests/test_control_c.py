@@ -109,12 +109,15 @@ def test_change_intensity_not_measured_cases(client, ed, world):
 
 
 # ---- 2. master data candidates (CC-2) --------------------------------------------------------------------------------
-def _uses(client, ed, step_ids, de):
-    by_step = brs_by_step(client, ed)
+def _uses(client, ed, step_ids, de, direction="I") -> list[dict]:
+    """Step I/O, the one record of data use (PS-8) — no requirement involved."""
+    out = []
     for step in step_ids:
-        r = client.post(f"{API}/business-requirements/{by_step[step]['br_id']}/data-entities", headers=ed["h"],
-                        json={"data_entity_id": de["data_entity_id"], "crud_code": "R"})
+        r = client.post(f"{API}/bfc-nodes/{step}/data-entities", headers=ed["h"],
+                        json={"data_entity_id": de["data_entity_id"], "direction": direction})
         assert r.status_code == 201, r.text
+        out.append(r.json())
+    return out
 
 
 def _note(client, ed, de, text_):
@@ -131,11 +134,12 @@ def test_three_areas_make_a_candidate_two_do_not_and_a_blank_note_is_no_owner(cl
     _uses(client, ed, [steps[0][0], steps[0][1], steps[1][0]], ledger)          # two areas: not a candidate
     _uses(client, ed, [steps[0][0], steps[1][0], steps[2][0]], customer)        # three
     _uses(client, ed, [s[0] for s in steps], product)                           # four
+    _uses(client, ed, [steps[0][0]], product, "O")                              # in and out: still one step
     _note(client, ed, product, "   ")
     out = master(client, ed)
     got = {e["de_name"]: e for e in out["entities"]}
     assert set(got) == {"Customer", "Product"}
-    assert (len(got["Product"]["areas"]), got["Product"]["br_count"], got["Product"]["business_owner_note"]) == \
+    assert (len(got["Product"]["areas"]), got["Product"]["process_count"], got["Product"]["business_owner_note"]) == \
         (4, 4, None)
     assert [a["area_name"] for a in got["Customer"]["areas"]] == ["Sales", "Finance", "Supply"]
     assert out["headline"] == {"measured": "2", "reason": None, "candidates": 2, "entities_used": 3}
@@ -151,16 +155,25 @@ def test_three_areas_make_a_candidate_two_do_not_and_a_blank_note_is_no_owner(cl
     master(client, ed, headers=ed["out"], expect=404)
 
 
-def test_a_retired_requirement_or_entity_drops_out(client, ed):
+def test_a_removed_input_a_retired_step_or_entity_drops_out_and_a_requirement_is_not_needed(client, ed):
     steps = [area(client, ed, n, 1)[1][0] for n in ("Sales", "Finance", "Supply")]
     customer = entity(client, ed, "Customer")
-    _uses(client, ed, steps, customer)
+    rows = _uses(client, ed, steps, customer)
     assert master(client, ed)["headline"]["measured"] == "1"
     br = brs_by_step(client, ed)[steps[2]]
-    with owner_engine().begin() as c:              # the link is left live: only the BR's own state is read
+    with owner_engine().begin() as c:              # a step's requirement plays no part in data use (PS-8)
         c.execute(text(f"UPDATE business_requirement SET is_active = false WHERE br_id = {br['br_id']}"))
+    assert master(client, ed)["headline"]["measured"] == "1"
+    r = client.delete(f"{API}/bfc-nodes/{steps[2]}/data-entities/{rows[2]['bfc_node_data_entity_id']}",
+                      headers=ed["h"], params={"row_version": rows[2]["row_version"]})
+    assert r.status_code == 204, r.text
     out = master(client, ed)
     assert (out["entities"], out["headline"]["measured"]) == ([], "0")         # two areas left
+    _uses(client, ed, [steps[2]], customer, "O")
+    assert master(client, ed)["headline"]["measured"] == "1"
+    with owner_engine().begin() as c:              # the I/O row is left live: only the step's own state is read
+        c.execute(text(f"UPDATE bfc_node SET is_active = false WHERE bfc_node_id = {steps[2]}"))
+    assert master(client, ed)["headline"]["measured"] == "0"
     with owner_engine().begin() as c:
         c.execute(text(f"UPDATE data_entity SET is_active = false WHERE data_entity_id = {customer['data_entity_id']}"))
     assert master(client, ed)["headline"]["reason"] == "NO_ENTITIES_USED"

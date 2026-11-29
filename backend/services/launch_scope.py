@@ -35,11 +35,12 @@ def _retire_ticks(db: Session, actor_id: int, project_id: int, operator: str) ->
     No commit — the caller commits once per project."""
     detail = {"reason": REASON_CRUD, "operator": operator}
     fields = db.scalars(select(BrDataField).where(BrDataField.project_id == project_id, BrDataField.is_active)
-                        .order_by(BrDataField.br_data_field_id).with_for_update()).all()
+                        .order_by(BrDataField.br_data_field_id).with_for_update(of=BrDataField)).all()
     for row in fields:
         lifecycle.retire_row(db, actor_id, row, detail=detail)
+    db.flush()                         # the attribute ticks reference their live entity tick (fk_brdf_licence)
     entities = db.scalars(select(BrDataEntity).where(BrDataEntity.project_id == project_id, BrDataEntity.is_active)
-                          .order_by(BrDataEntity.br_data_entity_id).with_for_update()).all()
+                          .order_by(BrDataEntity.br_data_entity_id).with_for_update(of=BrDataEntity)).all()
     for row in entities:
         lifecycle.retire_row(db, actor_id, row, detail=detail)
     return len(entities), len(fields)
@@ -50,7 +51,7 @@ def _switch_off_house(db: Session, actor_id: int) -> list[str]:
     edit. New projects copy these rows switched off."""
     done = []
     for r in db.scalars(select(ControlRule).where(ControlRule.project_id.is_(None), ControlRule.is_active,
-                                                  ControlRule.analysis_code.in_(RULES_OFF)).with_for_update()):
+                                                  ControlRule.analysis_code.in_(RULES_OFF)).with_for_update(of=ControlRule)):
         if not r.is_enabled:
             continue
         r.is_enabled, r.change_rationale, r.updated_by = False, REASON_RULES, actor_id

@@ -1,8 +1,9 @@
 """Slice 1 through the API: the function chart, requirements, step data, roles and retire /
 restore (§7.2, §7.3, §7.12, D-2, D-23, D-24, S1-2)."""
 import pytest
+from sqlalchemy import text
 
-from tests.conftest import login, restrict
+from tests.conftest import login, owner_engine, restrict
 
 API = "/api/v1"
 
@@ -390,16 +391,25 @@ def test_changed_lookup_codes_come_back_in_the_response(client, ed):
     assert r.json()["data_type_code"] == "DECIMAL"
 
 
-def test_entity_lists_the_requirements_that_use_it(client, ed):
-    step(client, ed)
+def test_entity_lists_the_process_steps_that_use_it(client, ed):
+    """PS-8: "Used by" is step I/O — one row per live process step, directions merged, to-be before as-is; a CRUD
+    tick alone is not a use."""
+    s = step(client, ed)
+    other = node(client, ed, "Bill customer", s["parent_bfc_node_id"], is_process=True)
     de = entity(client, ed)
-    br = brs(client, ed)["BR-0001"]
-    for c in ("U", "R"):
-        client.post(f"{API}/business-requirements/{br['br_id']}/data-entities", headers=ed["h"],
-                    json={"data_entity_id": de["data_entity_id"], "crud_code": c})
-    r = client.get(f"{API}/data-entities/{de['data_entity_id']}/business-requirements", headers=ed["rv"])
-    assert r.json() == [{"br_id": br["br_id"], "br_number": "BR-0001", "hier_code": "01.01.01",
-                         "node_name": "Take order", "crud": "RU"}]
+    url = f"{API}/data-entities/{de['data_entity_id']}/business-requirements"
+    for node_id, d in ((other["bfc_node_id"], "I"), (s["bfc_node_id"], "O"), (s["bfc_node_id"], "I")):
+        r = client.post(f"{API}/bfc-nodes/{node_id}/data-entities", headers=ed["h"],
+                        json={"data_entity_id": de["data_entity_id"], "direction": d})
+        assert r.status_code == 201, r.text
+    assert client.get(url, headers=ed["rv"]).json() == [
+        {"bfc_node_id": s["bfc_node_id"], "bfc_set_code": "TO_BE", "hier_code": "01.01.01", "node_name": "Take order",
+         "directions": ["I", "O"]},
+        {"bfc_node_id": other["bfc_node_id"], "bfc_set_code": "TO_BE", "hier_code": "01.01.02",
+         "node_name": "Bill customer", "directions": ["I"]}]
+    with owner_engine().begin() as c:              # retired I/O lists nothing
+        c.execute(text(f"UPDATE bfc_node_data_entity SET is_active = false WHERE data_entity_id = {de['data_entity_id']}"))
+    assert client.get(url, headers=ed["rv"]).json() == []
 
 
 def test_lists_can_include_retired_rows(client, ed):
