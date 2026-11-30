@@ -20,14 +20,14 @@ internal server for consultants until all four are Done.
 | # | Item | Why it blocks | Days | Status |
 |---|---|---|---:|---|
 | G1 | **Password reset and change** — an admin resets a user's password; every user changes their own | There is none today; Ben was locked out on 2026-11-17 and needed a one-off script | 0.5 | **Built and merged 2026-11-27** (PW-1…PW-3); PW-4 / PW-5 decided (Ben 2026-11-27), built on `ren/2026-11-27_lilly-value-bridge-pw4-pw5`, awaiting Ben's merge |
-| G2 | **Input / output replaces CRUD on the server** (PS-8, PS-14: retire old CRUD ticks once; move the four readers) | The coverage report shows every new requirement as missing output data; removing some data is refused | 1.5 | Parked |
+| G2 | **Input / output replaces CRUD on the server** (PS-8, PS-14: retire old CRUD ticks once; move the four readers) | The coverage report shows every new requirement as missing output data; removing some data is refused | 1.5 | **Built 2026-11-30** on `ren/2026-11-30_lilly-value-bridge-g2-verify`, awaiting Ben's merge. **Deploy step for Janet (once, at G4):** after `upgrade head`, run `seeds.seed_project_templates`, then `scripts.apply_launch_scope --actor-email <admin> --operator <name>` with the API stopped; it ends with an error if any rule could not be switched off. The next freeze's diff then shows every old CRUD tick as removed (expected, PS-14) |
 | G3 | **Safety pass before real users** — Sara's full production-depth review of everything since sign-off; the VB-005 backlog cleared or accepted with Ben line by line; **VB-011** fixed (the app must use the limited `vb_app` database login, never the owner) | Our own gate before real people and real client data; VB-011 lets a compromised app bypass every database guard | 2 | Parked |
 | G4 | **Internal server setup** — HTTPS, nightly backups and one rehearsed restore, production settings (instance declared SHARED, two admins to approve an admin, instance stamp), the CLAUDE.md deploy steps run in order | Without backups and a tested restore, real data can be lost | 1 | Parked |
 
 **Shortcut, if Ben wants it:** a first round with **made-up data and our own team only** can start after G1 and G2
 (≈2 days) on a properly set-up server; G3 must be Done before any real client data goes in.
 
-**Small leftovers (minutes, with G2):** switch off the RACI control rules (`org_impact_heatmap`,
+**Small leftovers (done with G2, 2026-11-30):** switch off the RACI control rules (`org_impact_heatmap`,
 `stakeholder_engagement`, PS-6); new-project templates start with the hidden modules off; trim the panel's unused
 background calls (volume, RACI codes).
 

@@ -281,7 +281,7 @@ the CRUD grid header (DATA_OUT, and DATA_IN when the rule holds it) (D-69).
 | `link_br_fr` | `BR_FUNCTION_REQUIREMENT` | C/U/D | **D-52 — the primary BR → FR mapping.** Component FUNCTION_REQUIREMENT only, so a project with SOLUTION off still maps BR → FR. One row per (BR × FR) with an editable `coverage_note`; relinking restores the old row (S1-7). FR fetched in the BR's project (404 otherwise). Linking an FR whose solution tag does not answer this BR is allowed, with the `fr_solution_outside_its_brs` warning. Owned by the BR: retires and restores with its step. Retiring an FR with live links → 409 naming the BRs (S10b-2) |
 | `set_fr_solution_from_br` | `FUNCTION_REQUIREMENT` | U | Components FUNCTION_REQUIREMENT and SOLUTION (clearing needs FUNCTION_REQUIREMENT only). On a BR's FR row, pick which of **this BR's** live solutions the FR delivers, or none. Any other solution → 422 "SOL-0003 does not answer BR-0042. Add it to this requirement's solutions first"; **the server never creates a `BR_SOLUTION` as a side effect**. Uses the FR's `row_version` |
 | `create_fr_from_br` | `FUNCTION_REQUIREMENT`, `BR_FUNCTION_REQUIREMENT` | C | Create an FR and link it to the BR in one transaction (slice10b Q-20) |
-| `br_coverage_report` | `BUSINESS_REQUIREMENT`, `BR_DATA_ENTITY`, `BR_SOLUTION`, `BR_FUNCTION_REQUIREMENT`, `FUNCTION_REQUIREMENT` | R | BRs with no output DE; BRs with no solution; BRs with no FR (information — legal); **FRs with no BR link (warning, D-28 re-based on D-52)**; FRs with no solution (information); FRs whose tag answers none of their BRs (`fr_solution_outside_its_brs`, warning); FRs whose tag answers a BR they are not linked to (`solution_reach_without_link`, information — a hint, never a write); DEs referenced by no BR → the scope-gap list |
+| `br_coverage_report` | `BUSINESS_REQUIREMENT`, `BFC_NODE_DATA_ENTITY`, `BR_SOLUTION`, `BR_FUNCTION_REQUIREMENT`, `FUNCTION_REQUIREMENT` | R | BRs whose step has no output DE (step I/O, PS-8); BRs with no solution; BRs with no FR (information — legal); **FRs with no BR link (warning, D-28 re-based on D-52)**; FRs with no solution (information); FRs whose tag answers none of their BRs (`fr_solution_outside_its_brs`, warning); FRs whose tag answers a BR they are not linked to (`solution_reach_without_link`, information — a hint, never a write); DEs no live process step reads or writes, on either chart → the scope-gap list |
 
 **The structured BR** (D-59, D-60b, D-61, S11-1; slice 11, `docs/slice11_schema.md`):
 
@@ -501,7 +501,7 @@ from a number into an action.
 | `stakeholder_engagement` | `STAKEHOLDER`, `ISSUE`, `ORG_UNIT` | R | Issues raised per stakeholder per org unit. **Silence is the signal**: high impact and no issues raised is adoption risk. *Action: interview before sign-off* |
 | `interface_load` | `v_interface_list` | R | Interface FRs per source → target application pair (from `FR_INTERFACE`, D-27), and as a share of all FRs. *Action: over ~25–30%, stand up an integration workstream and book test environments early* |
 | `data_migration_map` | `DATA_ENTITY`, `APPLICATION_BFC_NODE`, `APPLICATION_SOLUTION` | R | Source (as-is) → target (to-be) per data entity. Entities with no source, or with conflicting sources → data ownership decision before design freeze |
-| `master_data_candidates` | `BR_DATA_ENTITY`, `BFC_NODE`, `DATA_ENTITY` | R | Entities referenced by BRs under 3+ L1 areas; headline = those with no business owner noted (CC-2). *Action: assign a single owner; it becomes a managed cross-workstream dependency* |
+| `master_data_candidates` | `BFC_NODE_DATA_ENTITY`, `BFC_NODE`, `DATA_ENTITY` | R | Entities a live to-be process step reads or writes (step I/O, PS-8) under 3+ L1 areas; headline = those with no business owner noted (CC-2). *Action: assign a single owner; it becomes a managed cross-workstream dependency* |
 | `fr_unlinked` | `FUNCTION_REQUIREMENT`, `BR_FUNCTION_REQUIREMENT` | R | **D-28, re-based on D-52.** FRs with no live BR link, count and effort. *Action: link or retire before the next freeze; a vendor cannot be held to a function nobody traced to a requirement* |
 
 ### 4.14 Programs (D-32, D-71)
@@ -2319,7 +2319,8 @@ migration. Grain: one row per (change request × impacted object), ever — `UNI
 and the seven columns; a seed and a traced object are never two rows. `is_seed` is true exactly when
 `impact_type_code_id` (`CR_IMPACT_TYPE`: ADD / MODIFY / REMOVE, company-only, pinned, CR-1) is set, and a seed names a
 BR or an FR only. `reached_via` records the first route (`SEED`, `BR_FR`, `BR_SOLUTION`, `FR_SOLUTION`,
-`SOLUTION_APP`, `BR_ENTITY`, `SOLUTION_WAVE`, `SOLUTION_BENEFIT`). `effort_delta_days` is set only on a seed FR,
+`SOLUTION_APP`, `BR_ENTITY`, `SOLUTION_WAVE`, `SOLUTION_BENEFIT`; `BR_ENTITY` reaches the live entities the BR's own
+step reads or writes, PS-8). `effort_delta_days` is set only on a seed FR,
 `agreed_effort_days` only on an FR; `value_unit`, `value_at_stake` and `value_change` only on a benefit row (CR-2). A row
 no longer reached retires; a retired object keeps its row as trace evidence and is never blocked from retiring by it.
 Not frozen (§6.1).
@@ -4443,7 +4444,7 @@ unlink_data_entity(row): live attribute ticks under it → 409 naming them
 
 br_system_flow.add(br, data_entity_id, source_app_id, target_app_id, note):   # D-61; component APPLICATION
     both applications live in this project and different; the entity live; relink restores (S1-7)
-    info `flow_entity_not_used_by_br` when the BR has no live CRUD on the entity
+    info `flow_entity_not_used_by_br` when the BR's own step has no live input / output of the entity (PS-8)
 br_system_flow.coverage(flow) = the same BR links a live interface-behaviour FR whose fr_interface has the
     same source and target and whose carried entities include the flow's entity        # derived, no fr_id stored
 br_system_flow.seed_interface_fr(br, flow_ids):   # components FUNCTION_REQUIREMENT + APPLICATION
@@ -5047,7 +5048,7 @@ the **to-be** set unless it says otherwise: BRs, solutions and FRs exist only th
 coverage(project_id):                          # the scope-gap list
     return {
       "process_nodes_without_br": to-be process nodes with no active BR,          # S7-2
-      "br_without_output_de":  BRs with no BR_DATA_ENTITY row where direction = 'O',
+      "br_without_output_de":  BRs whose own live to-be step has no live step I/O row with direction 'O' (PS-8),
       "br_without_solution":   BRs with no BR_SOLUTION row,
       "br_without_fr":         BRs with no live BR_FUNCTION_REQUIREMENT link     # information (D-52)
       "fr_without_br":         FRs with no live BR_FUNCTION_REQUIREMENT link     # warning (D-28)
@@ -5058,7 +5059,7 @@ coverage(project_id):                          # the scope-gap list
                                BR-B                                               # information: a suggestion
       "br_without_accountable": BRs with no BR_ORG_ROLE row whose RACI behaviour is
                                 ACCOUNTABLE,                          # R2-D9 — not the letter
-      "de_never_referenced":   DEs absent from both BR_DATA_ENTITY and BFC_NODE_DATA_ENTITY,
+      "de_unreferenced":       DEs no live process step reads or writes, on either chart (step I/O, PS-8),
       "solution_without_br":   solutions answering nothing,
       "tech_solution_no_fr":   TECHNOLOGY solutions tagged on no FUNCTION_REQUIREMENT,
       "solution_no_application": TECHNOLOGY solutions with no APPLICATION_SOLUTION,
@@ -5155,16 +5156,18 @@ interface_load(project_id):
 data_migration_map(project_id):
     source = DATA_ENTITY ⋈ BFC_NODE_DATA_ENTITY (as-is processes) ⋈ APPLICATION_BFC_NODE
              ⋈ APPLICATION(AS_IS)
-    target = DATA_ENTITY ⋈ BR_DATA_ENTITY ⋈ BR_SOLUTION ⋈ APPLICATION_SOLUTION ⋈ APPLICATION
-    # CB-4. In scope: entities used by a live to-be BR. Source systems are lifecycle AS_IS | BOTH.
+    target = DATA_ENTITY ⋈ BFC_NODE_DATA_ENTITY (to-be processes) ⋈ BUSINESS_REQUIREMENT (on those steps)
+             ⋈ BR_SOLUTION ⋈ APPLICATION_SOLUTION ⋈ APPLICATION
+    # CB-4, PS-8. In scope: entities a live to-be process step reads or writes. Source systems are lifecycle AS_IS | BOTH.
     → source → target per entity; headline = in-scope entities seen on as-is steps with no source
       system, or with >1 source (COUNT). Never seen on as-is (new data) and as-is-only (retiring) are
       listed, not counted; NOT MEASURED until any in-scope entity is mapped on an as-is step
 
 master_data_candidates(project_id):            # CC-2
-    BR_DATA_ENTITY ⋈ BUSINESS_REQUIREMENT ⋈ BFC_NODE (live, to-be)
-    → data entities referenced from BRs under 3+ distinct L1 ancestors, with their business_owner_note;
-      headline = candidates whose note is empty or blank (COUNT); NOT MEASURED while no BR uses an entity
+    BFC_NODE_DATA_ENTITY ⋈ BFC_NODE (live process steps, to-be)                         # PS-8
+    → data entities read or written by steps under 3+ distinct L1 ancestors, with their business_owner_note
+      and the count of process steps; headline = candidates whose note is empty or blank (COUNT);
+      NOT MEASURED while no to-be step uses an entity
 
 fr_unlinked(project_id):                       # CC-3
     live FRs with no live BR link — the FR register's unlinked=true set
@@ -6554,7 +6557,7 @@ guard that does not fit its path.**
 | `DELETE /business-requirements/{id}` · `PATCH …/restore` | object_guard(BusinessRequirement, EDIT) | row_version | soft delete with refuse-with-dependents; restore |
 | `GET /business-requirements/{id}/data-entities` · `POST` · `DELETE …/{link_id}` | object_guard(BusinessRequirement) | data_entity_id, crud_code | BR CRUD; `direction` is returned, never sent. A missing step I/O row is added in the same transaction (D-24) |
 | `GET /business-requirements/{id}/org-roles` · `POST` · `DELETE …/{link_id}` | object_guard(BusinessRequirement) | org_role_id, raci_code | the to-be process's RACI (D-64). One ACCOUNTABLE-behaviour role per BR, held by the database (R2-D9) |
-| `GET /data-entities/{id}/business-requirements` | object_guard(DataEntity, VIEW) | — | the BRs that use an entity, with CRUD |
+| `GET /data-entities/{id}/business-requirements` | object_guard(DataEntity, VIEW) | — | the live process steps that use an entity (step I/O, PS-8): one row per step with its chart (`bfc_set_code`) and `directions` (`I`, `O`), to-be first. The path keeps its name |
 | **Solutions** | | | |
 | `GET /projects/{project_id}/solutions` · `POST` | project_ctx(VIEW / EDIT, `SOLUTION`) | solution_name, description, category_code | solution incl. generated `solution_number`; names unique among live solutions (S5-5) |
 | `GET /solutions/{id}` · `PATCH` · `DELETE` · `PATCH …/restore` | object_guard(Solution; writes: `SOLUTION`) | fields, row_version | solution |

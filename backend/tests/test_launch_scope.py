@@ -112,6 +112,11 @@ def test_the_script_retires_every_tick_audited_switches_the_two_rules_off_and_a_
     changed = db.scalar(select(func.count()).select_from(AuditEvent).where(
         AuditEvent.event_type == "CONTROL_RULE_CHANGED", AuditEvent.project_id == ed["p"]))
     assert changed == 2
+    house = db.scalars(select(AuditEvent).where(AuditEvent.event_type == "CONTROL_RULE_CHANGED",
+                                                AuditEvent.project_id.is_(None))).all()
+    assert len(house) == 2 and all(e.detail.get("house") and e.detail.get("operator") == "Test operator"
+                                   for e in house)
+    assert all(r.row_version > 1 for r in rules if r.project_id is None)
     # the step I/O stays (it is the record now), and the removal the ticks refused goes through
     assert client.get(f"{API}/data-entities/{w['invoice']['data_entity_id']}/business-requirements",
                       headers=ed["h"]).json()

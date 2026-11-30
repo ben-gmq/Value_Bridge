@@ -747,3 +747,12 @@ place.
   the server owner; count it if that path ever matters. The request dialog's "neither created this account nor reset
   its password" is not true under the single-owner setting (local only). Her HIGH (an unchanged reset or first password
   still holds admin rights after 30 days) was fixed in the build; her MEDIUM (no single-owner test) was added.
+- **2026-11-30 · G2 (`sara` on the build; one MEDIUM, LOWs):** (M3, MEDIUM, local-only phase) "entity → live process
+  steps by step I/O" is written five times (`control_reports.py` ×3, `reports.py`, `data_entity.py`) — one helper in
+  `step_io` before the next rule change, so coverage and the control panel can't disagree. (L5) `seed_project_templates`
+  retires template rows with no `deleted_by` or event — consistent with deviation 7d, unrecorded. (L7) the route
+  `GET /data-entities/{id}/business-requirements` now returns process steps; rename at the next API-contract pass.
+  (L4b) the script skips retired projects, so one restored later keeps both PS-6 rules on. The refusal path of
+  `apply_launch_scope` is deliberately untested (Grade 2). Fixed in the build: lock order (L3), exit 1 on a refusal
+  (L4), operator on the house event (L1), house-event test (L2), stale docstring (L6). The entity page's "used by N
+  requirements" heading was found by ui-verifier and fixed (now counts process steps).

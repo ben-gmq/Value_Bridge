@@ -137,7 +137,8 @@ def _entity_out(e: DataEntity) -> dict:
 
 
 def data_migration_map(db: Session, project_id: int) -> dict:
-    """§7.9 data_migration_map: for each live entity a live to-be BR uses, the systems holding it today (AS_IS / BOTH
+    """§7.9 data_migration_map: for each live entity a live to-be process step reads or writes (step I/O, with or
+    without a BR — PS-8), the systems holding it today (AS_IS / BOTH
     applications supporting an as-is step that uses it) and the systems it goes to. Headline = entities needing a data
     ownership decision: seen on as-is with no system, or held by two or more."""
     on = components.enabled(db, project_id)

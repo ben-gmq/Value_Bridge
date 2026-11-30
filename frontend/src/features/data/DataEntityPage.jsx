@@ -277,7 +277,7 @@ export default function DataEntityPage() {
   return (
     <Page title={title} crumb={entity ? entityLabel(entity) : undefined}
       subtitle={entity && fieldsQ.isSuccess && usedQ.isSuccess
-        && t('data.detailSubtitle', { fields: t('data.fieldsN', { n: fields.length }), used: t('data.reqsN', { n: used.length }) })}
+        && t('data.detailSubtitle', { fields: t('data.fieldsN', { n: fields.length }), used: t('data.stepsN', { n: used.length }) })}
       actions={entity && canEdit && (retired
         ? <Button variant="contained" disabled={restoreEntity.isPending} onClick={() => { setError(''); restoreEntity.mutate(); }}>{t('data.restore')}</Button>
         : (<>
