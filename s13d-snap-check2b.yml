@@ -1,0 +1,279 @@
+- generic [ref=f4e1]:
+  - generic [ref=f4e7]:
+    - navigation [ref=f4e364]:
+      - link [ref=f4e365] [cursor=pointer]:
+        - /url: /
+        - generic [ref=f4e11]: VB
+        - paragraph [ref=f4e12]: Value Bridge
+      - generic [ref=f4e14]:
+        - paragraph [ref=f4e15]: ENGAGEMENT
+        - paragraph [ref=f4e16]: Order to cash demo
+      - generic [ref=f4e17]:
+        - generic [ref=f4e18]:
+          - paragraph [ref=f4e19]: SCOPE
+          - link [ref=f4e366] [cursor=pointer]:
+            - /url: /p/1
+            - text: Dashboard
+          - link [ref=f4e367] [cursor=pointer]:
+            - /url: /p/1/processes
+            - text: Business functions
+          - link [ref=f4e368] [cursor=pointer]:
+            - /url: /p/1/dfd
+            - text: Data flow diagram
+          - link [ref=f4e369] [cursor=pointer]:
+            - /url: /p/1/data
+            - text: Data entities
+          - link [ref=f4e370] [cursor=pointer]:
+            - /url: /p/1/br-fr
+            - text: Solutions
+          - link [ref=f4e371] [cursor=pointer]:
+            - /url: /p/1/br-fr/frs
+            - text: Function requirements
+          - link [ref=f4e372] [cursor=pointer]:
+            - /url: /p/1/interfaces
+            - text: Interfaces
+        - generic [ref=f4e41]:
+          - paragraph [ref=f4e42]: CONTROL
+          - link [ref=f4e373] [cursor=pointer]:
+            - /url: /p/1/br-fr/effort
+            - text: Effort
+          - link [ref=f4e374] [cursor=pointer]:
+            - /url: /p/1/baselines
+            - text: Baselines
+        - generic [ref=f4e49]:
+          - paragraph [ref=f4e50]: ADMIN
+          - link [ref=f4e375] [cursor=pointer]:
+            - /url: /p/1/settings
+            - text: Settings
+      - button [ref=f4e376] [cursor=pointer]:
+        - generic [ref=f4e55]: UE
+        - generic [ref=f4e56]:
+          - paragraph [ref=f4e57]: UAT Editor
+          - paragraph [ref=f4e58]: User · FTC
+    - generic [ref=f4e59]:
+      - banner [ref=f4e60]:
+        - list [ref=f4e377]:
+          - listitem [ref=f4e62]:
+            - generic [ref=f4e63]: Scope
+          - listitem [ref=f4e64]:
+            - link [ref=f4e378] [cursor=pointer]:
+              - /url: /p/1/dfd
+              - text: Data flow diagram
+          - listitem [ref=f4e68]:
+            - generic [ref=f4e71]: 01.02 Fulfilment
+        - link [ref=f4e379] [cursor=pointer]:
+          - /url: /p/1/baselines
+          - text: Working · no baseline yet
+        - button [ref=f4e380] [cursor=pointer]
+      - main [ref=f4e77]:
+        - generic [ref=f4e78]:
+          - generic [ref=f4e79]:
+            - generic [ref=f4e80]:
+              - heading [level=1] [ref=f4e381]: Data flow diagrams
+              - paragraph [ref=f4e82]: One diagram for each function whose children are processes. Pick one on the left; wider diagrams of a higher level open from the function chart.
+            - group [ref=f4e382]:
+              - button [pressed] [ref=f4e383] [cursor=pointer]: To-be chart
+              - button [ref=f4e384] [cursor=pointer]: As-is chart
+          - generic [ref=f4e87]:
+            - generic [ref=f4e88]:
+              - heading [level=2] [ref=f4e385]: 3 diagrams
+              - generic [ref=f4e91]:
+                - generic [ref=f4e94]:
+                  - textbox [ref=f4e386]:
+                    - /placeholder: Search code or name
+                  - group [aria-hidden]
+                - navigation [ref=f4e387]:
+                  - link [ref=f4e388] [cursor=pointer]:
+                    - /url: /p/1/dfd?node=2
+                    - generic [ref=f4e101]: "01.01"
+                    - generic [ref=f4e102]:
+                      - paragraph [ref=f4e103]: Order capture
+                      - generic [ref=f4e104]:
+                        - generic [ref=f4e105]: 2 ready
+                        - generic [ref=f4e108]: 1 partly
+                        - generic [ref=f4e111]: 0 not
+                    - generic [ref=f4e114]: 3 processes
+                  - link [ref=f4e389] [cursor=pointer]:
+                    - /url: /p/1/dfd?node=3
+                    - generic [ref=f4e116]: "01.02"
+                    - generic [ref=f4e117]:
+                      - paragraph [ref=f4e118]: Fulfilment
+                      - generic [ref=f4e119]:
+                        - generic [ref=f4e120]: 2 ready
+                        - generic [ref=f4e123]: 1 partly
+                        - generic [ref=f4e126]: 0 not
+                    - generic [ref=f4e129]: 3 processes
+                  - link [ref=f4e390] [cursor=pointer]:
+                    - /url: /p/1/dfd?node=5
+                    - generic [ref=f4e131]: "02.01"
+                    - generic [ref=f4e132]:
+                      - paragraph [ref=f4e133]: Billing
+                      - generic [ref=f4e134]:
+                        - generic [ref=f4e135]: 2 ready
+                        - generic [ref=f4e138]: 0 partly
+                        - generic [ref=f4e141]: 0 not
+                    - generic [ref=f4e144]: 2 processes
+            - region [ref=f4e391]:
+              - generic [ref=f4e146]:
+                - generic [ref=f4e147]:
+                  - generic [ref=f4e149]:
+                    - generic [ref=f4e150]: "01.02"
+                    - generic [ref=f4e151]: To-be chart
+                  - heading [level=2] [ref=f4e392]: Fulfilment — data flow diagram
+                - generic [ref=f4e153]:
+                  - group [ref=f4e393]:
+                    - button [pressed] [ref=f4e394] [cursor=pointer]: Diagram
+                    - button [ref=f4e395] [cursor=pointer]: Table
+                  - link [ref=f4e396] [cursor=pointer]:
+                    - /url: /p/1/processes?node=3
+                    - text: Open in the function chart
+                  - button [ref=f4e398] [cursor=pointer]: Copy as Mermaid
+                  - button [ref=f4e399] [cursor=pointer]: Reset layout
+              - generic [ref=f4e162]:
+                - generic [ref=f4e164]:
+                  - generic [ref=f4e165]:
+                    - paragraph [ref=f4e166]: 3 steps · 4 stores · 1 outside parties · 3 triggers · 10 flows
+                    - generic [ref=f4e167]:
+                      - generic [ref=f4e168]: Process step
+                      - generic [ref=f4e170]: Data store
+                      - generic [ref=f4e172]: Outside party
+                      - generic [ref=f4e174]: Trigger
+                    - generic [ref=f4e176] [cursor=pointer]:
+                      - switch [ref=f4e400]
+                      - generic [ref=f4e182]: Show the order (derived from the data)
+                  - region [ref=f4e401]:
+                    - application [ref=f4e184]:
+                      - generic [ref=f4e186]:
+                        - generic:
+                          - img:
+                            - group [ref=f4e402] [cursor=pointer]:
+                              - generic [ref=f4e190]: Order line
+                          - img:
+                            - group [ref=f4e403] [cursor=pointer]:
+                              - generic [ref=f4e195]: Product
+                          - img:
+                            - group [ref=f4e404] [cursor=pointer]:
+                              - generic [ref=f4e200]: Shipment line
+                          - img:
+                            - group [ref=f4e405] [cursor=pointer]:
+                              - generic [ref=f4e205]: Address
+                          - img:
+                            - group [ref=f4e406] [cursor=pointer]:
+                              - generic [ref=f4e210]: Order line
+                          - img:
+                            - group [ref=f4e407] [cursor=pointer]:
+                              - generic [ref=f4e215]: Shipment line
+                          - img:
+                            - group [ref=f4e408] [cursor=pointer]:
+                              - generic [ref=f4e220]: delivery note
+                          - img:
+                            - group [ref=f4e409] [cursor=pointer]
+                          - img:
+                            - group [ref=f4e410] [cursor=pointer]
+                          - img:
+                            - group [ref=f4e411] [cursor=pointer]
+                          - generic:
+                            - generic [ref=f4e233]:
+                              - paragraph [ref=f4e234]: Department
+                              - paragraph [ref=f4e235]: WH Warehouse
+                            - generic [ref=f4e238]:
+                              - paragraph [ref=f4e239]: AI
+                              - paragraph [ref=f4e240]: UAT Bot Three
+                            - group [ref=f4e241]:
+                              - generic [ref=f4e242]:
+                                - generic [ref=f4e245]:
+                                  - generic [ref=f4e246]: 01.02.02
+                                  - generic [ref=f4e247]: BR-0005
+                                - paragraph [ref=f4e249]: Ship goods
+                            - group [ref=f4e250]:
+                              - generic [ref=f4e251]:
+                                - generic [ref=f4e254]:
+                                  - generic [ref=f4e255]: 01.02.01
+                                  - paragraph [ref=f4e256]: No output data
+                                - paragraph [ref=f4e258]: Pick goods
+                            - group [ref=f4e259]:
+                              - generic [ref=f4e260]:
+                                - generic [ref=f4e263]:
+                                  - generic [ref=f4e264]: 01.02.04
+                                  - generic [ref=f4e265]: BR-0008
+                                - paragraph [ref=f4e267]: UAT 10c unassigned process
+                            - group [ref=f4e268]:
+                              - generic [ref=f4e272]:
+                                - generic [ref=f4e273]:
+                                  - paragraph [ref=f4e274]: Outside party
+                                  - generic [ref=f4e275]: EXT-0001
+                                - paragraph [ref=f4e276]: Customer
+                            - group [ref=f4e277]:
+                              - generic [ref=f4e282]:
+                                - paragraph [ref=f4e283]: Address
+                                - generic [ref=f4e284]: DE-0002
+                            - group [ref=f4e285]:
+                              - generic [ref=f4e290]:
+                                - paragraph [ref=f4e291]: Shipment line
+                                - generic [ref=f4e292]: DE-0005
+                            - group [ref=f4e293]:
+                              - paragraph [ref=f4e296]: Customer calls
+                            - group [ref=f4e297]:
+                              - paragraph [ref=f4e300]: Month-end close
+                            - group [ref=f4e301]:
+                              - paragraph [ref=f4e304]: UAT Quarter close
+                            - group [ref=f4e305]:
+                              - generic [ref=f4e310]:
+                                - paragraph [ref=f4e311]: Order line
+                                - generic [ref=f4e312]: DE-0004
+                            - group [ref=f4e313]:
+                              - generic [ref=f4e318]:
+                                - paragraph [ref=f4e319]: Product
+                                - generic [ref=f4e320]: DE-0008
+                      - generic [ref=f4e420]:
+                        - button [ref=f4e421] [cursor=pointer]
+                        - button [ref=f4e422] [cursor=pointer]
+                        - button [ref=f4e423] [cursor=pointer]
+                      - link [ref=f4e424] [cursor=pointer]:
+                        - /url: https://reactflow.dev/attribution
+                        - text: React Flow
+                - generic [ref=f4e334]:
+                  - heading [level=2] [ref=f4e425]: This diagram
+                  - generic [ref=f4e337]:
+                    - generic [ref=f4e338]: To-be chart
+                    - heading [level=3] [ref=f4e426]: Performed by
+                    - generic [ref=f4e342]:
+                      - generic [ref=f4e343]:
+                        - paragraph [ref=f4e344]: WH Warehouse
+                        - generic [ref=f4e345]: "2"
+                      - generic [ref=f4e346]:
+                        - paragraph [ref=f4e347]: UAT Bot Three
+                        - generic [ref=f4e348]: "1"
+                    - heading [level=3] [ref=f4e427]: Checks
+                    - generic [ref=f4e351]:
+                      - paragraph [ref=f4e352]: 1 steps below this node have a gap that blocks the baseline freeze — see the steps marked 'gap'.
+                      - generic [ref=f4e353] [cursor=pointer]:
+                        - generic [ref=f4e354]:
+                          - generic [ref=f4e355]: 01.02.01
+                          - paragraph [ref=f4e356]: Pick goods
+                        - generic [ref=f4e357]: No output data
+                    - separator [ref=f4e359]
+                    - paragraph [ref=f4e360]: "Click a box to see its details here; double-click a step to open it in the chart. Drag from a box's dot to draw a flow: it is saved as the step's data, as on the step. Click a flow to remove it. Drag a box to place it; the position is saved."
+      - contentinfo [ref=f4e361]:
+        - generic [ref=f4e362]: FORTIENCE CONSULTING · VALUE BRIDGE
+        - generic [ref=f4e363]: © 2026 Fortience Consulting Inc. All rights reserved.
+  - dialog [active] [ref=f4e430]:
+    - heading "Connect an outside party" [level=2] [ref=f4e431]
+    - generic [ref=f4e433]:
+      - paragraph [ref=f4e434]: EXT-0001 Customer sends data into 01.02.01 Pick goods. Name the data entity, or give the flow a label.
+      - generic [ref=f4e435]:
+        - generic: Data entity (optional)
+        - generic [ref=f4e436]:
+          - combobox "Data entity (optional)" [ref=f4e437] [cursor=pointer]
+          - textbox [aria-hidden]
+          - group [aria-hidden]:
+            - generic: Data entity (optional)
+      - generic [ref=f4e438]:
+        - generic: Label (optional)
+        - generic [ref=f4e439]:
+          - textbox "Label (optional)" [ref=f4e440]
+          - group [aria-hidden]:
+            - generic: Label (optional)
+    - generic [ref=f4e441]:
+      - button "Cancel" [ref=f4e442] [cursor=pointer]
+      - button "Connect" [ref=f4e443] [cursor=pointer]

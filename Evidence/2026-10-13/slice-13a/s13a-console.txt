@@ -1,0 +1,123 @@
+Total messages: 3 (Errors: 0, Warnings: 0)
+
+[ERROR] Failed to load resource: the server responded with a status of 401 (Unauthorized) @ http://localhost:5182/auth/me:0
+[ERROR] Warning: Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version.%s TO_BE_DFD-LIVE_ROWS 
+    at div
+    at http://localhost:5182/node_modules/.vite/5182/deps/styled-BtN47reh.js?v=9d24c7a8:3190:50
+    at div
+    at http://localhost:5182/node_modules/.vite/5182/deps/styled-BtN47reh.js?v=9d24c7a8:3190:50
+    at Paper (http://localhost:5182/node_modules/.vite/5182/deps/ToggleButton-CiDfuw0C.js?v=9d24c7a8:1066:16)
+    at http://localhost:5182/node_modules/.vite/5182/deps/styled-BtN47reh.js?v=9d24c7a8:3190:50
+    at Alert (http://localhost:5182/node_modules/.vite/5182/deps/@mui_material.js?v=ef8484bf:1723:16)
+    at div
+    at http://localhost:5182/node_modules/.vite/5182/deps/styled-BtN47reh.js?v=9d24c7a8:3190:50
+    at Grid (http://localhost:5182/node_modules/.vite/5182/deps/@mui_material.js?v=ef8484bf:623:128)
+    at div
+    at http://localhost:5182/node_modules/.vite/5182/deps/styled-BtN47reh.js?v=9d24c7a8:3190:50
+    at DialogContent (http://localhost:5182/node_modules/.vite/5182/deps/@mui_material.js?v=ef8484bf:5106:16)
+    at div
+    at http://localhost:5182/node_modules/.vite/5182/deps/styled-BtN47reh.js?v=9d24c7a8:3190:50
+    at Paper (http://localhost:5182/node_modules/.vite/5182/deps/ToggleButton-CiDfuw0C.js?v=9d24c7a8:1066:16)
+    at http://localhost:5182/node_modules/.vite/5182/deps/styled-BtN47reh.js?v=9d24c7a8:3190:50
+    at div
+    at http://localhost:5182/node_modules/.vite/5182/deps/styled-BtN47reh.js?v=9d24c7a8:3190:50
+    at Transition (http://localhost:5182/node_modules/.vite/5182/deps/Checkbox-Do0-z-JA.js?v=9d24c7a8:313:14)
+    at Fade (http://localhost:5182/node_modules/.vite/5182/deps/ToggleButton-CiDfuw0C.js?v=9d24c7a8:6243:16)
+    at FocusTrap (http://localhost:5182/node_modules/.vite/5182/deps/ToggleButton-CiDfuw0C.js?v=9d24c7a8:7904:10)
+    at div
+    at http://localhost:5182/node_modules/.vite/5182/deps/styled-BtN47reh.js?v=9d24c7a8:3190:50
+    at Portal (http://localhost:5182/node_modules/.vite/5182/deps/ToggleButton-CiDfuw0C.js?v=9d24c7a8:3915:10)
+    at Modal (http://localhost:5182/node_modules/.vite/5182/deps/ToggleButton-CiDfuw0C.js?v=9d24c7a8:8273:16)
+    at http://localhost:5182/node_modules/.vite/5182/deps/styled-BtN47reh.js?v=9d24c7a8:3190:50
+    at Dialog (http://localhost:5182/node_modules/.vite/5182/deps/@mui_material.js?v=ef8484bf:4738:16)
+    at ConfirmDialog (http://localhost:5182/src/components/ConfirmDialog.jsx:7:33)
+    at div
+    at http://localhost:5182/node_modules/.vite/5182/deps/styled-BtN47reh.js?v=9d24c7a8:3190:50
+    at Box (http://localhost:5182/node_modules/.vite/5182/deps/@mui_material.js?v=ef8484bf:19:17)
+    at Page (http://localhost:5182/src/components/Page.jsx:9:24)
+    at ComponentsPage (http://localhost:5182/src/features/settings/ComponentsPage.jsx:21:24)
+    at Gated (http://localhost:5182/src/app/App.jsx?t=1791910714112:87:18)
+    at main
+    at http://localhost:5182/node_modules/.vite/5182/deps/styled-BtN47reh.js?v=9d24c7a8:3190:50
+    at Box (http://localhost:5182/node_modules/.vite/5182/deps/@mui_material.js?v=ef8484bf:19:17)
+    at div
+    at http://localhost:5182/node_modules/.vite/5182/deps/styled-BtN47reh.js?v=9d24c7a8:3190:50
+    at Box (http://localhost:5182/node_modules/.vite/5182/deps/@mui_material.js?v=ef8484bf:19:17)
+    at div
+    at http://localhost:5182/node_modules/.vite/5182/deps/styled-BtN47reh.js?v=9d24c7a8:3190:50
+    at Box (http://localhost:5182/node_modules/.vite/5182/deps/@mui_material.js?v=ef8484bf:19:17)
+    at AppShell (http://localhost:5182/src/components/AppShell.jsx:900:28)
+    at RequireAuth (http://localhost:5182/src/app/App.jsx?t=1791910714112:150:24)
+    at RenderedRoute (http://localhost:5182/node_modules/.vite/5182/deps/react-router-dom.js?v=a8f78a90:4204:26)
+    at Routes (http://localhost:5182/node_modules/.vite/5182/deps/react-router-dom.js?v=a8f78a90:4886:19)
+    at App
+    at AuthProvider (http://localhost:5182/src/app/AuthContext.jsx:11:32)
+    at Router (http://localhost:5182/node_modules/.vite/5182/deps/react-router-dom.js?v=a8f78a90:4838:29)
+    at BrowserRouter (http://localhost:5182/node_modules/.vite/5182/deps/react-router-dom.js?v=a8f78a90:7287:26)
+    at QueryClientProvider (http://localhost:5182/node_modules/.vite/5182/deps/@tanstack_react-query.js?v=ebfd3fd2:44:30)
+    at DefaultPropsProvider (http://localhost:5182/node_modules/.vite/5182/deps/styled-BtN47reh.js?v=9d24c7a8:4704:33)
+    at RtlProvider (http://localhost:5182/node_modules/.vite/5182/deps/styles-BojAA3gZ.js?v=9d24c7a8:290:24)
+    at ThemeProvider$2 (http://localhost:5182/node_modules/.vite/5182/deps/styles-BojAA3gZ.js?v=9d24c7a8:257:10)
+    at ThemeProvider$1 (http://localhost:5182/node_modules/.vite/5182/deps/styles-BojAA3gZ.js?v=9d24c7a8:397:10)
+    at CssVarsProvider (http://localhost:5182/node_modules/.vite/5182/deps/styles-BojAA3gZ.js?v=9d24c7a8:757:11)
+    at ThemeProvider (http://localhost:5182/node_modules/.vite/5182/deps/styles-BojAA3gZ.js?v=9d24c7a8:1987:26) @ http://localhost:5182/@vite/client:298
+[ERROR] Warning: Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version.%s TO_BE_DFD-LIVE_ROWS 
+    at div
+    at http://localhost:5182/node_modules/.vite/5182/deps/styled-BtN47reh.js?v=9d24c7a8:3190:50
+    at div
+    at http://localhost:5182/node_modules/.vite/5182/deps/styled-BtN47reh.js?v=9d24c7a8:3190:50
+    at Paper (http://localhost:5182/node_modules/.vite/5182/deps/ToggleButton-CiDfuw0C.js?v=9d24c7a8:1066:16)
+    at http://localhost:5182/node_modules/.vite/5182/deps/styled-BtN47reh.js?v=9d24c7a8:3190:50
+    at Alert (http://localhost:5182/node_modules/.vite/5182/deps/@mui_material.js?v=ef8484bf:1723:16)
+    at div
+    at http://localhost:5182/node_modules/.vite/5182/deps/styled-BtN47reh.js?v=9d24c7a8:3190:50
+    at Grid (http://localhost:5182/node_modules/.vite/5182/deps/@mui_material.js?v=ef8484bf:623:128)
+    at div
+    at http://localhost:5182/node_modules/.vite/5182/deps/styled-BtN47reh.js?v=9d24c7a8:3190:50
+    at DialogContent (http://localhost:5182/node_modules/.vite/5182/deps/@mui_material.js?v=ef8484bf:5106:16)
+    at div
+    at http://localhost:5182/node_modules/.vite/5182/deps/styled-BtN47reh.js?v=9d24c7a8:3190:50
+    at Paper (http://localhost:5182/node_modules/.vite/5182/deps/ToggleButton-CiDfuw0C.js?v=9d24c7a8:1066:16)
+    at http://localhost:5182/node_modules/.vite/5182/deps/styled-BtN47reh.js?v=9d24c7a8:3190:50
+    at div
+    at http://localhost:5182/node_modules/.vite/5182/deps/styled-BtN47reh.js?v=9d24c7a8:3190:50
+    at Transition (http://localhost:5182/node_modules/.vite/5182/deps/Checkbox-Do0-z-JA.js?v=9d24c7a8:313:14)
+    at Fade (http://localhost:5182/node_modules/.vite/5182/deps/ToggleButton-CiDfuw0C.js?v=9d24c7a8:6243:16)
+    at FocusTrap (http://localhost:5182/node_modules/.vite/5182/deps/ToggleButton-CiDfuw0C.js?v=9d24c7a8:7904:10)
+    at div
+    at http://localhost:5182/node_modules/.vite/5182/deps/styled-BtN47reh.js?v=9d24c7a8:3190:50
+    at Portal (http://localhost:5182/node_modules/.vite/5182/deps/ToggleButton-CiDfuw0C.js?v=9d24c7a8:3915:10)
+    at Modal (http://localhost:5182/node_modules/.vite/5182/deps/ToggleButton-CiDfuw0C.js?v=9d24c7a8:8273:16)
+    at http://localhost:5182/node_modules/.vite/5182/deps/styled-BtN47reh.js?v=9d24c7a8:3190:50
+    at Dialog (http://localhost:5182/node_modules/.vite/5182/deps/@mui_material.js?v=ef8484bf:4738:16)
+    at ConfirmDialog (http://localhost:5182/src/components/ConfirmDialog.jsx:7:33)
+    at div
+    at http://localhost:5182/node_modules/.vite/5182/deps/styled-BtN47reh.js?v=9d24c7a8:3190:50
+    at Box (http://localhost:5182/node_modules/.vite/5182/deps/@mui_material.js?v=ef8484bf:19:17)
+    at Page (http://localhost:5182/src/components/Page.jsx:9:24)
+    at ComponentsPage (http://localhost:5182/src/features/settings/ComponentsPage.jsx:21:24)
+    at Gated (http://localhost:5182/src/app/App.jsx?t=1791910714112:87:18)
+    at main
+    at http://localhost:5182/node_modules/.vite/5182/deps/styled-BtN47reh.js?v=9d24c7a8:3190:50
+    at Box (http://localhost:5182/node_modules/.vite/5182/deps/@mui_material.js?v=ef8484bf:19:17)
+    at div
+    at http://localhost:5182/node_modules/.vite/5182/deps/styled-BtN47reh.js?v=9d24c7a8:3190:50
+    at Box (http://localhost:5182/node_modules/.vite/5182/deps/@mui_material.js?v=ef8484bf:19:17)
+    at div
+    at http://localhost:5182/node_modules/.vite/5182/deps/styled-BtN47reh.js?v=9d24c7a8:3190:50
+    at Box (http://localhost:5182/node_modules/.vite/5182/deps/@mui_material.js?v=ef8484bf:19:17)
+    at AppShell (http://localhost:5182/src/components/AppShell.jsx:900:28)
+    at RequireAuth (http://localhost:5182/src/app/App.jsx?t=1791910714112:150:24)
+    at RenderedRoute (http://localhost:5182/node_modules/.vite/5182/deps/react-router-dom.js?v=a8f78a90:4204:26)
+    at Routes (http://localhost:5182/node_modules/.vite/5182/deps/react-router-dom.js?v=a8f78a90:4886:19)
+    at App
+    at AuthProvider (http://localhost:5182/src/app/AuthContext.jsx:11:32)
+    at Router (http://localhost:5182/node_modules/.vite/5182/deps/react-router-dom.js?v=a8f78a90:4838:29)
+    at BrowserRouter (http://localhost:5182/node_modules/.vite/5182/deps/react-router-dom.js?v=a8f78a90:7287:26)
+    at QueryClientProvider (http://localhost:5182/node_modules/.vite/5182/deps/@tanstack_react-query.js?v=ebfd3fd2:44:30)
+    at DefaultPropsProvider (http://localhost:5182/node_modules/.vite/5182/deps/styled-BtN47reh.js?v=9d24c7a8:4704:33)
+    at RtlProvider (http://localhost:5182/node_modules/.vite/5182/deps/styles-BojAA3gZ.js?v=9d24c7a8:290:24)
+    at ThemeProvider$2 (http://localhost:5182/node_modules/.vite/5182/deps/styles-BojAA3gZ.js?v=9d24c7a8:257:10)
+    at ThemeProvider$1 (http://localhost:5182/node_modules/.vite/5182/deps/styles-BojAA3gZ.js?v=9d24c7a8:397:10)
+    at CssVarsProvider (http://localhost:5182/node_modules/.vite/5182/deps/styles-BojAA3gZ.js?v=9d24c7a8:757:11)
+    at ThemeProvider (http://localhost:5182/node_modules/.vite/5182/deps/styles-BojAA3gZ.js?v=9d24c7a8:1987:26) @ http://localhost:5182/@vite/client:298
