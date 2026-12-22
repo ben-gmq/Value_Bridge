@@ -30,7 +30,7 @@ place.
   purge execution).
 - **Fix:** split the settings — the web server loads only `DATABASE_URL` (vb_app); alembic and the owner scripts read
   `MIGRATION_DATABASE_URL` themselves. Before the first non-local deploy (Azure, D-35).
-- **Built 2026-12-22 (go-live G3), awaiting Sara's review and merge:** the server's settings no longer know the owner
+- **Built 2026-12-22 (go-live G3), reviewed by Sara the same day, awaiting merge:** the server's settings no longer know the owner
   login; migrations and owner jobs read it through `owner_config` (`.env.owner`, or the job's environment);
   `services/login_guard` refuses to start a server that can reach it. Existing checkouts run `scripts.split_env`
   once. **root cause:** one settings file served both the web server and the owner jobs · **files:**
@@ -264,11 +264,11 @@ place.
 - **B15 needs a migration** (found 2026-12-22): `ck_code_behaviour_present` limits which lists may carry a
   behaviour, and SOLUTION_STATUS and BR_STATUS are not among them. Moved to the later database change
   with B7, B8 and B13 (Ren 2026-12-22; Ben told).
-- **Built 2026-12-22, awaiting Sara's review and merge:** B1 (the export record), B2, B6, B12, B17, B22, B24 (4551924; full suite 1394 passed on
+- **Built 2026-12-22, reviewed by Sara, awaiting merge:** B1 (the export record), B2, B6, B12, B17, B22, B24 (4551924; full suite 1394 passed on
   PostgreSQL 18, Python 3.14). B2 counts through `ix_audit_event_project`; no new index is needed (measured
   2026-12-22: 0.04 ms on 400,000 rows). B9, B10, B11 built the same day with the
   rebuilt G3 pieces 1 and 2 (`test_login_guard.py`, `test_restore_guard.py`, `test_purge_run.py`, `docs/DEPLOY.md`),
-  awaiting the same review.
+  under the same review.
 - **Sara's review of all G3 work, 2026-12-22:** no critical; H1 (two operating-system accounts could not share the
   archive folders), H2 (the guide's admins could never remove a project), M1–M4 and L1–L7 fixed the same day,
   and N1–N5 (all LOW) of her second look at the fixes (`test_g3_review.py`). M5: CI runs the suite on PostgreSQL 16 and Python 3.11 after the push. Left open:

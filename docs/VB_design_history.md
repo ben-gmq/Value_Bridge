@@ -44,12 +44,8 @@ Nothing here is in the spec yet.
   change is warned at every freeze while its live row differs from that change's own target, even after a later
   baseline has frozen the edit in. Built: the warning stops when the team undoes the edit or when a later change naming
   the same requirement is approved. Open: should it also stop once a later baseline has frozen the row as it is?
-- **AR-29 (2026-12-22, sara H2 on G3) — how many admins a new server needs.** AR-25 meant three to be enough. In the
-  database, with every account made in the app, it takes four before any two may remove a project: an account's creator
-  may not ask for its rights (AR-24), so admin 3 is tied to both admin 1 and admin 2. Built: the guide says four
-  (`docs/DEPLOY.md` §2). Open: keep four, or add an owner command that makes an ordinary account with no admin as its
-  creator, so that admins 1 and 3 or 2 and 3 form a pair (the guards allow it; no migration).
 (The Change requests questions CR-1…CR-3 of 2026-11-03 are decided: §3.)
+(The number of admins a new server needs, 2026-12-22, is decided: AR-29, §3.)
 (The materialised-risk question of 2026-11-02 is decided: RK-7, §3. The ERD-as-SVG question of 2026-10-29: CC-7, §3.)
 
 
@@ -87,6 +83,7 @@ Nothing here is in the spec yet.
   (`CR_STATUS` behaviours, `CR_IMPACT_TYPE`), criteria 64–66 and 66a–66c, and §12.1 (change requests built).
 - **2026-12-22** — SB-2 folded into §4 `export_dfd` and `export_erd`: exports are recorded and go only into
   approved tools.
+- **2026-12-22** — AR-29 folded into the access model (§7.8 platform admin): a new server has four platform admins.
 
 ---
 
@@ -635,6 +632,15 @@ migration 0079.
 |---|---|---|
 | AR-28 | **The number of approvers is a per-installation setting, 2 or 1.** Default 2; never below 2 on an installation holding client data or on a server; 1 only on one declared `LOCAL_SINGLE_OWNER`, set only by the owner command naming an operator, every change logged; the admin page shows a banner while it is 1; every approval made under it is recorded "approved alone"; the 24-hour wait, typed confirmation and the approver's 30-day rule (A-Q1) are unchanged. Under 1 the same live admin may request, approve, and run a removal (A-Q2), and AR-24 / AR-18 give way; the server refuses to start unless the host also declares single-owner (A-Q3) and serves the app to this computer only — FRONTEND_URL on localhost (Ben, 2026-10-28: "YES"); a SHARED installation stays shared (A-Q4); an approval made alone never runs once the setting is back at 2 (A-Q5) | the fixed "second admin" of Q-67…Q-85, AR-13, AR-18, AR-24 |
 
+**2026-12-22 — how many admins a new server needs (sara H2 on G3).** AR-25 meant three to be enough. With every
+account made in the app it takes four before any two may remove a project: an account's creator may not ask for its
+rights (AR-24), so admin 3 is tied to both admin 1 and admin 2. Lilly offered (a) keep four or (b) a new owner command
+that makes three enough, and recommended (a). Ben, via Ren: *"keep four admins"*.
+
+| # | Decision | Supersedes / answers |
+|---|---|---|
+| AR-29 | **A new server has four platform admins.** Admins 3 and 4 are each one recorded Fortience IS LEGACY grant naming admin 2 as the one who asked, and are the first independent pair (`docs/DEPLOY.md` §2). Kept as built; no owner command to make three enough | AR-25 (which meant three to be enough) |
+
 ### Ben's ruling, 2026-10-28 — the System gap report's step rule (slice 1f, RP-1)
 
 Ben, via Ren, 2026-10-28, on design review round 1 finding D1 (HIGH) of `docs/slice1f_spec.md`: option (a), *check per
@@ -789,7 +795,7 @@ and merge."* Built on `ren/2026-11-27_lilly-value-bridge-pw4-pw5`.
 | PW-4 | **A password reset holds admin rights.** An admin-rights request or approval is refused for a user reset in the app (`PASSWORD_RESET`) in the last 30 days, and always when the requester or approver did that reset; the pending request shows the last in-app reset (who, when). Ren's call (Ben may reverse it): a new account's first password does not start the 30 days — else no new user could be made an admin for a month. Sara's HIGH on the build, added and told to Ben: whatever its age, a password someone else set (a reset or a first password) holds admin rights until the user changes it. Under the single-owner setting (0079) the "you did the reset" rule stands aside, as AR-24 does; the 30 days and the unchanged-password rule stand. App-only: the grant guard and `seeds.owner_grant` do not read it (no migration) | AR-24 (extended to resets) |
 | PW-5 | **An account an admin creates changes its password at first sign-in,** as after a reset (PW-2): `create_user` records `PASSWORD_SET_AT_CREATION`. The first-run setup admin and owner-script admins are not forced | A-14, PW-2 |
 
-### Ben's rulings, 2026-12-22 — the review backlog before go-live (go-live G3, SB-1…SB-9)
+### Ben's rulings, 2026-12-22 — the review backlog before go-live (go-live G3, SB-1…SB-10)
 
 Ben, through Ren, 2026-12-22, on Lilly's ten-line list: *"I'll follow the recommendation for #2 to #10."* Line 1 (is the
 old PC, which holds G3 pieces 1 and 2, still available) is not answered. Item ids A1…D11 are those of
@@ -806,6 +812,7 @@ old PC, which holds G3 pieces 1 and 2, still available) is not answered. Item id
 | SB-7 | **The 78 minor lines are accepted for now** (C1…C78) | VB-005 |
 | SB-8 | **The 11 lines that no longer apply are closed** (D1…D11) | VB-005 |
 | SB-9 | **VB-006 is closed** (phone layout, fixed in slice 9) | VB-006 |
+| SB-10 | **The S4-2 write-up, lost with the old PC, is not rewritten; it is off the G3 list.** Ben, via Ren, later the same day: *"Drop the S4-2 write-up and rely on Sara's review."* The ruling S4-2 itself (Slice 4, `import_row`) is unchanged | the write-up owed under G3 |
 
 ### Ben's rulings, 2026-12-04 and 2026-12-05 — after a restore (go-live G3 piece 2, RG-1…RG-4)
 

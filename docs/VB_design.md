@@ -4800,9 +4800,9 @@ one optional wall per project:
   account counts as having made that admin: they may neither request nor approve its rights, and never pair with it
   on any approval (AR-24); an account's creator never changes, and an account made in the app names a live platform
   admin as its creator (AR-27). The first two admins come from the owner-run command line, recorded; after that only
-  requests, or an owner-run recorded LEGACY grant naming the admin who asked (AR-16, AR-19) — a fresh install's third
-  admin is one such grant by Fortience IS (AR-25), dated by the database except on a named test or demo database
-  (AR-26). Removing admin rights is one admin's action (AR-17). A purge approval additionally needs the approver's
+  requests, or an owner-run recorded LEGACY grant naming the admin who asked (AR-16, AR-19), dated by the database
+  except on a named test or demo database (AR-26). A new server has four platform admins: the third and the fourth
+  are each one such grant by Fortience IS, and are the first two who can remove a project together (AR-25, AR-29). Removing admin rights is one admin's action (AR-17). A purge approval additionally needs the approver's
   grant to be at least 30 days old (AR-20) — the first admin's creation counts as their grant (AR-15). The FTC default rate card stays a fixed default in code (SC-10).
   **"A second admin" is the installation's approvers setting (AR-28, migration 0079):** 2 by default and on every
   installation holding client data or on a server; 1 only on one the owner declared `LOCAL_SINGLE_OWNER` and set to 1
