@@ -793,10 +793,10 @@ old PC, which holds G3 pieces 1 and 2, still available) is not answered. Item id
 | # | Decision | Supersedes / answers |
 |---|---|---|
 | SB-1 | **The 19 backlog lines already fixed are closed** (A1…A19) | VB-005 |
-| SB-2 | **Diagram exports: a rule and a record.** Mermaid text is pasted only into tools Fortience has approved, never a public site such as mermaid.live, whose link carries the whole diagram; and every export is written to the audit log (B1). The record is not built yet | B1; D-21 (what the export is for) unchanged |
+| SB-2 | **Diagram exports: a rule and a record.** Mermaid text is pasted only into tools Fortience has approved, never a public site such as mermaid.live, whose link carries the whole diagram; and every export is written to the audit log (B1). **Built 2026-12-22:** `DIAGRAM_EXPORTED` (who, which diagram, never the text); the button states the rule | B1; D-21 (what the export is for) unchanged |
 | SB-3 | **Two lines are closed as already settled in the code:** hiding a default status is refused (`code_lists.PINNED`, B14); both reports count AS_IS and BOTH systems as migrated (`reports.SUPPORTING`, B23) | B14, B23 |
 | SB-4 | **Fixed inside G3:** B2, B6, B9, B10, B11, B12, B15, B17, B22, B24 | VB-005 |
-| SB-5 | **One separate database change after G3, before real client data:** B7 (the database stamps audit times), B8 (permanent records cannot be bulk-emptied), B13 (effort-rate keys locked) | VB-005 |
+| SB-5 | **One separate database change after G3, before real client data:** B7 (the database stamps audit times), B8 (permanent records cannot be bulk-emptied), B13 (effort-rate keys locked), and B15, moved here from SB-4 because it needs a migration (Ren, 2026-12-22; Ben told) | VB-005 |
 | SB-6 | **After go-live, as a numbered list:** B3, B4, B5, B16, B18, B19, B20, B21 | VB-005 |
 | SB-7 | **The 78 minor lines are accepted for now** (C1…C78) | VB-005 |
 | SB-8 | **The 11 lines that no longer apply are closed** (D1…D11) | VB-005 |

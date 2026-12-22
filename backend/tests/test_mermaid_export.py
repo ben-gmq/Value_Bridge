@@ -15,6 +15,7 @@ import re
 import pytest
 from fastapi import HTTPException
 
+from models import AuditEvent
 from services import render
 from tests.test_dfd_api import ext_flow, io, party, performer, starts, trigger
 from tests.test_erd_api import field, fk, pk
@@ -370,6 +371,21 @@ def test_json_is_422_naming_the_import_slice_and_an_invisible_target_is_404(clie
     assert export(client, ed, kind, target, headers=ed["out"], format="json").status_code == 404
     assert export(client, ed, kind, 99999999).status_code == 404
     assert export(client, ed, kind, target, headers=ed["rv"]).status_code == 200    # a read
+
+
+def test_each_export_is_recorded_once_without_the_text_and_a_refused_one_is_not(client, ed, diagram, db):
+    """SB-2: who exported which diagram; a wrong format or a project one cannot see leaves nothing."""
+    parent = diagram["parent"]["bfc_node_id"]
+    assert export(client, ed, "dfd", parent, format="png").status_code == 422
+    assert export(client, ed, "erd", ed["p"], headers=ed["out"]).status_code == 404
+    text_of(client, ed, "dfd", parent)
+    text_of(client, ed, "erd", ed["p"])
+    assert client.get(f"{API}/bfc-nodes/{parent}/dfd", headers=ed["h"]).status_code == 200      # looking is not exporting
+    got = db.query(AuditEvent).filter_by(event_type="DIAGRAM_EXPORTED").order_by(AuditEvent.audit_event_id).all()
+    assert [(e.project_id, e.target_table, e.target_id, e.detail) for e in got] == [
+        (ed["p"], "bfc_node", parent, {"diagram": "DFD", "format": "mermaid"}),
+        (ed["p"], "project", ed["p"], {"diagram": "ERD", "format": "mermaid", "subject_area": None})]
+    assert all(e.app_user_id for e in got)
 
 
 def test_the_export_is_the_same_scope_rules_as_the_graph(client, ed, diagram):

@@ -6,7 +6,7 @@ a 404. A write names the component it needs: the chart's DFD component for trigg
 (DR7-D1); the performer only its chart, whatever the DFD setting (S10c-2, Ben 2026-10-14)."""
 from typing import Annotated
 
-from fastapi import Depends
+from fastapi import Depends, Request
 from fastapi.responses import JSONResponse, PlainTextResponse
 from pydantic import Field
 from sqlalchemy.orm import Session
@@ -19,7 +19,7 @@ from schemas.process_flow import (DfdGraphOut, LayoutItem, PerformerIn, ProcessC
                                   SetCopyOut, StepTriggerIn, StepTriggerOut, TriggerIn, TriggerOut, TriggerPatch,
                                   VolumeIn, VolumeOut)
 from schemas.scope import BfcNodeOut
-from services import (bfc, bfc_set, components, diagram_layout, flow_import, lifecycle, process_flow, process_volume,
+from services import (audit, bfc, bfc_set, components, diagram_layout, flow_import, lifecycle, process_flow, process_volume,
                       render)
 from services import trigger as trigger_service
 
@@ -56,11 +56,15 @@ def dfd_graph(id: int, node: BfcNode = Depends(_node_r.dep), db: Session = Depen
 
 
 @router.get("/bfc-nodes/{id}/dfd/export", response_class=PlainTextResponse, **_node_r.route)
-def export_dfd(id: int, format: str = "mermaid", order: bool = False, node: BfcNode = Depends(_node_r.dep),
+def export_dfd(id: int, request: Request, format: str = "mermaid", order: bool = False,
+               node: BfcNode = Depends(_node_r.dep), user: AppUser = Depends(current_user),
                db: Session = Depends(get_db)):
-    """The DFD as Mermaid text (§9.8, R2-S7); `order=true` adds the derived order, dashed."""
+    """The DFD as Mermaid text (§9.8, R2-S7); `order=true` adds the derived order, dashed. Recorded (SB-2)."""
     render.check_format(format)
-    return PlainTextResponse(render.export_dfd(process_flow.generate_dfd(db, node), with_order=order))
+    text = render.export_dfd(process_flow.generate_dfd(db, node), with_order=order)
+    audit.diagram_exported(db, _uid(user), node.project_id, "DFD", "bfc_node", node.bfc_node_id,
+                           request.client.host if request.client else None)
+    return PlainTextResponse(text)
 
 
 _LAYOUT = "/projects/{project_id}/diagram-layouts/{diagram_type}/{scope_key}"

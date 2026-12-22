@@ -5,7 +5,7 @@ Every route declares one guard. Project-scoped collections use project_ctx; ever
 /<things>/{id} uses object_guard, so a row in a project you cannot see is a 404. There is no
 "create a requirement" route: a BR appears with its process step (D-2, §7.3).
 """
-from fastapi import Depends, Response
+from fastapi import Depends, Request, Response
 from fastapi.responses import PlainTextResponse
 from sqlalchemy.orm import Session
 
@@ -36,7 +36,7 @@ from schemas.function_requirement import (BrFrIn, BrFrOut, BrFrPatch, BrFrSoluti
                                          WarningsOut)
 from schemas.solution import (BrSolutionIn, BrSolutionOut, BrSolutionPatch, SolutionBrOut, SolutionIn,
                              SolutionListOut, SolutionOut, SolutionPatch)
-from services import bfc, br_flows, br_lines, business_requirement as br_service, client_org, data_entity as de_service
+from services import audit, bfc, br_flows, br_lines, business_requirement as br_service, client_org, data_entity as de_service
 from services import components, external_entity as ext_service, lifecycle, raci, render, stamp, step_io, step_retire
 from services import effort as effort_service, interface as iface_service, scope_summary as summary_service
 from services import application as app_service, function_requirement as fr_service, solution as sol_service
@@ -798,11 +798,14 @@ def erd_graph(project_id: int, subject_area: int | None = None, db: Session = De
 
 
 @router.get("/projects/{project_id}/erd/export", response_class=PlainTextResponse, **_read.route)
-def erd_export(project_id: int, format: str = "mermaid", subject_area: int | None = None,
-               db: Session = Depends(get_db)):
-    """The logical ERD as Mermaid erDiagram text (§7.4 export_erd, R2-S7)."""
+def erd_export(project_id: int, request: Request, format: str = "mermaid", subject_area: int | None = None,
+               user: AppUser = Depends(current_user), db: Session = Depends(get_db)):
+    """The logical ERD as Mermaid erDiagram text (§7.4 export_erd, R2-S7). Recorded (SB-2)."""
     render.check_format(format)
-    return PlainTextResponse(render.export_erd(de_service.generate_erd(db, project_id, subject_area)))
+    text = render.export_erd(de_service.generate_erd(db, project_id, subject_area))
+    audit.diagram_exported(db, _uid(user), project_id, "ERD", "project", project_id,
+                           request.client.host if request.client else None, subject_area=subject_area)
+    return PlainTextResponse(text)
 
 
 # ---- external parties (D-24a) -------------------------------------------------------------

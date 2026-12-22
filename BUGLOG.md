@@ -256,9 +256,9 @@ place.
   record), B2, B6, B9–B12, B15, B17, B22, B24; one database change after G3, before real client data — B7, B8,
   B13; after go-live — B3, B4, B5, B16, B18–B21. The lines below keep their original wording.
 - **B15 needs a migration** (found 2026-12-22): `ck_code_behaviour_present` limits which lists may carry a
-  behaviour, and SOLUTION_STATUS and BR_STATUS are not among them. Proposed, not decided: build it with B7, B8
-  and B13.
-- **Built 2026-12-22, awaiting Sara's review and merge:** B2, B6, B12, B17, B22, B24 (4551924; full suite 1394 passed on
+  behaviour, and SOLUTION_STATUS and BR_STATUS are not among them. Moved to the later database change
+  with B7, B8 and B13 (Ren 2026-12-22; Ben told).
+- **Built 2026-12-22, awaiting Sara's review and merge:** B1 (the export record), B2, B6, B12, B17, B22, B24 (4551924; full suite 1394 passed on
   PostgreSQL 18, Python 3.14). B2 counts in the audit log, which has no index for it: add one with the later database
   change. B9, B10, B11 wait for G3 pieces 1 and 2.
 - R2-S11 · `design-auditor`, round 2, 2026-09-28 · LOW, conditional · **If Entra ID single
