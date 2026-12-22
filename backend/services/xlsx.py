@@ -63,6 +63,15 @@ def refuse(message: str, status: int = 422) -> HTTPException:
     return HTTPException(status, message)
 
 
+class HostileFile(HTTPException):
+    """A refusal no honest workbook meets: a document type or entity declaration, or a file that expands past the caps.
+    The same 422 to the caller; the route also records it (B6). `reason` is a fixed code, never text from the file."""
+
+    def __init__(self, reason: str, message: str) -> None:
+        super().__init__(422, message)
+        self.reason = reason
+
+
 def sheet_label(name: str) -> str:
     """A sheet name as it may appear in a message: untrusted, cut to 31 characters."""
     return "'" + str(name)[:SHEET_NAME_CAP] + "'"
@@ -138,7 +147,7 @@ def zip_prepass(body: bytes) -> None:
     with archive:
         members = archive.infolist()
         if len(members) > MAX_MEMBERS:
-            raise refuse("The workbook has too many parts.")
+            raise HostileFile("TOO_MANY_PARTS", "The workbook has too many parts.")
         try:
             strings_parts = _shared_string_parts(archive)
         except HTTPException:
@@ -157,9 +166,10 @@ def zip_prepass(body: bytes) -> None:
                         seen += len(chunk)
                         total += len(chunk)
                         if total > MAX_DECOMPRESSED_BYTES:
-                            raise refuse("The workbook expands to more than 100 MB.")
+                            raise HostileFile("EXPANDS_TOO_FAR", "The workbook expands to more than 100 MB.")
                         if is_strings and seen > MAX_SHARED_STRINGS_BYTES:
-                            raise refuse("The workbook's text table expands to more than 20 MB.")
+                            raise HostileFile("EXPANDS_TOO_FAR",
+                                              "The workbook's text table expands to more than 20 MB.")
                         if first:
                             is_xml = is_xml or _looks_xml(chunk)
                             if is_xml:
@@ -168,8 +178,8 @@ def zip_prepass(body: bytes) -> None:
                         if is_xml:
                             window = (tail + chunk).lower()
                             if b"<!doctype" in window or b"<!entity" in window:
-                                raise refuse("The workbook contains an XML document type "
-                                             "declaration, which is not accepted.")
+                                raise HostileFile("XML_DECLARATION", "The workbook contains an XML document "
+                                                  "type declaration, which is not accepted.")
                             tail = window[-16:]
             except HTTPException:
                 raise
@@ -249,7 +259,8 @@ def _unreadable(exc: BaseException) -> HTTPException:
     seen = 0
     while exc is not None and seen < 10:
         if isinstance(exc, DefusedXmlException):
-            return refuse("The workbook contains an XML entity declaration, which is not accepted.")
+            return HostileFile("XML_DECLARATION",
+                               "The workbook contains an XML entity declaration, which is not accepted.")
         exc, seen = exc.__cause__ or exc.__context__, seen + 1
     return refuse("The file is not a readable .xlsx workbook.")
 

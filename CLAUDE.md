@@ -49,7 +49,8 @@ only; once Ben decides, it moves to history §3 and the spec is rewritten to the
   id as `VB_INSTANCE_ID` in `.env`, or the server refuses to start; `VB_ARCHIVE_DIR` / `VB_ARCHIVE_KEY_DIR` point
   outside the repo (unset = files stay owed); then `scripts.write_archives` writes the backlog (Q-77). IS schedules
   `scripts.weekly_check --actor-email <admin> --operator <name>` weekly (exit 1 = a file or held archive failed); the
-  Removals tab warns once its last run is over 8 days old (U5).
+  Removals tab warns once its last run is over 8 days old (U5). IS also schedules `scripts.purge_import_rows` daily
+  (exit 1 = client upload rows are past 90 days, Q14).
   **Slice 17 deploy:** read 0076's NOTICEs (every admin recorded or skipped — a skipped one needs an IS grant); IS
   confirms `SELECT fn_backdating_allowed()` is false on production. Admins are then made only by a request a second
   admin approves (on a declared single-owner local install the setting may be 1 — see 0079 below); `seeds.create_admin` runs on the owner URL with `--operator` (`--actor-email` once an admin exists)

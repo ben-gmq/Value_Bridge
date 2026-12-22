@@ -5197,6 +5197,9 @@ SQL (§5.6).
 
 ```
 login(email, password, remember_me):
+    one attempt per address at a time (advisory lock)
+    if 5 LOGIN_FAILED for this address in 15 minutes, since its last good sign-in or reset:   # SB-4 (B2)
+        AUDIT_EVENT('LOGIN_REFUSED', detail={email}); raise 429   # same for an unknown address
     user = APP_USER where lower(email) = lower(:email)
     ok = verify(password, user.password_hash if user else DUMMY_HASH)
         # a real bcrypt check runs for an unknown email too, so timing reveals no accounts
@@ -5246,7 +5249,8 @@ reset_password(actor, user_id):                     # platform admin (A-14, PW-1
     return temp                                     # shown to the admin once; Cache-Control: no-store
 
 change_password(user, current, new):                # the user, temporary session included (PW-2)
-    lock the user row; verify(current) else AUDIT_EVENT('PASSWORD_CHANGE_FAILED') and 422
+    lock the user row; 429 after 5 PASSWORD_CHANGE_FAILED in 15 minutes (SB-4)
+    verify(current) else AUDIT_EVENT('PASSWORD_CHANGE_FAILED') and 422
     require 10 <= len(new) <= 200 and new != current
     UPDATE password_hash; AUDIT_EVENT('PASSWORD_CHANGED')
     return a fresh token for this session           # every other session ends (PW-3)
@@ -5942,7 +5946,8 @@ purge_import_rows():                       # daily scheduled job (§15), as the 
     # The header survives — who imported what, when, with what counts and outcome. The
     # payload — raw client cells, people's names — does not; nor does the file name, which can
     # identify a person. The app role's only DELETE grants are import_row and diagram_layout
-    # (§6.6). consistency_check.purge_overdue makes a forgotten or failing run visible.
+    # (§6.6). consistency_check.purge_overdue makes a forgotten or failing run visible, and the command exits 1
+    # while anything is overdue, so its daily schedule reports it (SB-4).
 ```
 
 ### 7.13 The control framework (D-13…D-19)

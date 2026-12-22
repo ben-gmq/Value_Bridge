@@ -15,7 +15,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from models import AppUser, BrDataEntity, BrDataField, ControlRule, Project
-from services import audit, control, lifecycle
+from services import access, audit, control, lifecycle
 
 APPLIED = "LAUNCH_SCOPE_APPLIED"
 RULES_OFF = ("org_impact_heatmap", "stakeholder_engagement")      # PS-6: hidden for the first launch
@@ -96,6 +96,11 @@ def apply(db: Session, actor_email: str, operator: str) -> dict:
     actor = _actor(db, actor_email)
     out = {"house_rules_off": _switch_off_house(db, actor.app_user_id, operator), "projects": []}
     for p in db.scalars(select(Project).order_by(Project.project_id)).all():    # every tick; rules on live projects
+        if not access.hold_for_script(db, p.project_id):                         # B12: run it again if cancelled
+            db.commit()
+            out["projects"].append({"project_id": p.project_id, "entity_ticks": 0, "attribute_ticks": 0,
+                                    "rules_off": [], "refused": [], "skipped": True})
+            continue
         entities, fields = _retire_ticks(db, actor.app_user_id, p.project_id, operator)
         db.commit()
         rules, refused = _switch_off_project(db, actor, p.project_id) if p.is_active else ([], [])

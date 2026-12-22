@@ -14,6 +14,9 @@ def main() -> None:
     args = ap.parse_args()
     with SessionLocal() as db:
         for row in br_lines.backfill(db, args.actor_email):
+            if row.get("skipped"):
+                print(f"project {row['project_id']}: skipped, a request to remove it is open")
+                continue
             done = "already backfilled" if row["count"] is None else f"{row['count']} lines copied"
             print(f"project {row['project_id']}: {done}")
 

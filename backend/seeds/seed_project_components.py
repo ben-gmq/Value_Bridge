@@ -14,6 +14,9 @@ def main() -> None:
     args = ap.parse_args()
     with SessionLocal() as db:
         for row in components.backfill(db, args.actor_email):
+            if row.get("skipped"):
+                print(f"project {row['project_id']}: skipped, a request to remove it is open")
+                continue
             print(f"project {row['project_id']}: {len(row['added'])} components switched on")
 
 

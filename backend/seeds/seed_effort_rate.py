@@ -13,6 +13,9 @@ def main() -> None:
     args = ap.parse_args()
     with SessionLocal() as db:
         for row in effort.backfill(db, args.actor_email):
+            if row.get("skipped"):
+                print(f"project {row['project_id']}: skipped, a request to remove it is open")
+                continue
             print(f"project {row['project_id']}: {row['rate_cells_seeded']} cells seeded"
                   + (f", unresolved {row['rate_cells_unresolved']}" if row["rate_cells_unresolved"] else ""))
 

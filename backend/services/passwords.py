@@ -36,6 +36,8 @@ CHANGE_FAILED = "PASSWORD_CHANGE_FAILED"
 PASSWORD_EVENTS = (RESET, CHANGED, RESET_BY_CLI, SET_AT_CREATION)
 TEMPORARY = (RESET, SET_AT_CREATION)
 RESET_HOLD = timedelta(days=30)                          # PW-4
+MAX_GUESSES, GUESS_WINDOW = 5, timedelta(minutes=15)     # B2 (SB-4): sign-in and change password alike
+TOO_MANY = "Too many wrong passwords. Wait 15 minutes and try again, or ask an administrator to reset it."
 
 # No 0/O, 1/l/I: the admin reads it out or pastes it into a chat.
 _ALPHABET = "abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789"
@@ -113,6 +115,15 @@ def reset_password(db: Session, actor: AppUser, user_id: int) -> str:
     return password
 
 
+def _too_many_guesses(db: Session, user_id: int) -> bool:
+    """B2: five wrong current passwords in 15 minutes, counted since the password was last set."""
+    mine = (AuditEvent.target_table == AppUser.__tablename__, AuditEvent.target_id == user_id)
+    since = select(func.max(AuditEvent.audit_event_id)).where(*mine, AuditEvent.event_type.in_(PASSWORD_EVENTS))
+    return db.scalar(select(func.count()).select_from(AuditEvent).where(
+        *mine, AuditEvent.event_type == CHANGE_FAILED, AuditEvent.occurred_at > func.now() - GUESS_WINDOW,
+        AuditEvent.audit_event_id > func.coalesce(since.scalar_subquery(), 0))) >= MAX_GUESSES
+
+
 def change_password(db: Session, user: AppUser, remember_me: bool, current: str, new: str,
                     source_ip: str | None) -> str:
     """The signed-in user changes their own password. Returns a fresh token for this session; every other session
@@ -120,6 +131,8 @@ def change_password(db: Session, user: AppUser, remember_me: bool, current: str,
     a change and an admin reset) cannot both check against the same old hash."""
     locked = db.scalar(select(AppUser).where(AppUser.app_user_id == user.app_user_id)
                        .with_for_update().execution_options(populate_existing=True))
+    if _too_many_guesses(db, user.app_user_id):              # under the row lock, so guesses are counted in turn
+        raise HTTPException(429, TOO_MANY)
     if not verify_password(current, locked.password_hash):
         audit.record(db, CHANGE_FAILED, actor_id=user.app_user_id, target_table=AppUser.__tablename__,
                      target_id=user.app_user_id, source_ip=source_ip)

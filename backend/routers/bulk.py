@@ -6,6 +6,8 @@ The upload is the raw request body (application/vnd.openxmlformats-officedocumen
 never multipart, so nothing is spooled to disk (A-4a-7); BodyLimitMiddleware has already capped
 it at 10 MB before this module runs. The display name arrives percent-encoded in X-VB-File-Name
 (4a-R8) and is never used as a path or a Content-Disposition."""
+from contextlib import contextmanager
+
 from fastapi import Depends, Header, HTTPException, Request
 from fastapi.responses import Response
 from pydantic import BaseModel, ConfigDict, Field
@@ -15,7 +17,7 @@ from auth.dependencies import current_user
 from database import get_db
 from models import AppUser, ImportBatch
 from routers.guards import GuardedRouter, object_guard, project_ctx
-from services import bulk, flow_import, xlsx
+from services import audit, bulk, flow_import, xlsx
 
 router = GuardedRouter(tags=["bulk"])
 _read = project_ctx("VIEW")
@@ -56,6 +58,19 @@ def _ip(request: Request) -> str | None:
     return request.client.host if request.client else None
 
 
+@contextmanager
+def _recorded(db: Session, user: AppUser, project_id: int, target: str, request: Request):
+    """B6 (SB-4): a hostile file is refused as before, and the attempt is kept — who, which import, why, from where."""
+    try:
+        yield
+    except xlsx.HostileFile as e:
+        db.rollback()
+        audit.record(db, "IMPORT_VALIDATE_REFUSED", actor_id=user.app_user_id, project_id=project_id,
+                     detail={"target": target, "reason": e.reason}, source_ip=_ip(request))
+        db.commit()
+        raise
+
+
 @router.get("/projects/{project_id}/bulk/templates/{target}", **_edit.route)
 def template(project_id: int, target: str, db: Session = Depends(get_db)):
     """`target` is a target's slug, or `data-model`: both sheets in one workbook (S4-12)."""
@@ -70,9 +85,12 @@ def export(project_id: int, target: str, db: Session = Depends(get_db)):
 
 
 @router.post("/projects/{project_id}/bulk/{target}/check", **_edit.route)
-def check(project_id: int, target: str, body: bytes = Depends(_upload), db: Session = Depends(get_db)):
+def check(project_id: int, target: str, request: Request, body: bytes = Depends(_upload),
+          user: AppUser = Depends(current_user), db: Session = Depends(get_db)):
     """The file-level checks alone; nothing is staged (the data-model wizard, before step 1 commits)."""
-    return bulk.check_file(db, project_id, bulk.target_for(target), body)
+    t = bulk.target_for(target)
+    with _recorded(db, user, project_id, t.slug, request):
+        return bulk.check_file(db, project_id, t, body)
 
 
 @router.post("/projects/{project_id}/bulk/process-flow/validate", status_code=201, **_edit.route)
@@ -88,11 +106,12 @@ def validate_flow(project_id: int, anchor_bfc_node_id: int, mode: str = "merge",
 
 
 @router.post("/projects/{project_id}/bulk/{target}/validate", status_code=201, **_edit.route)
-def validate(project_id: int, target: str, body: bytes = Depends(_upload),
+def validate(project_id: int, target: str, request: Request, body: bytes = Depends(_upload),
              file_name: str | None = Header(default=None, alias="X-VB-File-Name"),
              user: AppUser = Depends(current_user), db: Session = Depends(get_db)):
     t = bulk.target_for(target)
-    batch = bulk.validate(db, user.app_user_id, project_id, t, body, bulk.clean_file_name(file_name))
+    with _recorded(db, user, project_id, t.slug, request):
+        batch = bulk.validate(db, user.app_user_id, project_id, t, body, bulk.clean_file_name(file_name))
     return bulk.preview(db, batch)
 
 

@@ -192,6 +192,15 @@ def pending_project_ids(db: Session) -> set[int]:
         ProjectPurge.cancelled_at.is_(None))))
 
 
+def hold_for_script(db: Session, project_id: int) -> bool:
+    """B12 (SB-4): for an operator script that writes to every project. True: the project may be written, and no removal
+    request can open until this transaction ends (the request takes the project row FOR UPDATE). False: one is open —
+    leave the project alone, so what is removed is what was approved."""
+    db.execute(select(Project.project_id).where(Project.project_id == project_id)
+               .with_for_update(read=True, key_share=True))
+    return project_id not in pending_project_ids(db)
+
+
 def require_not_pending(db: Session, project_id: int) -> None:
     """Slice 16 (Q-73): while a request to remove this project is open, every write to it is refused (409
     PURGE_PENDING), so the archive file and the purge see a project that no longer changes. Reads still work. Called by

@@ -19,6 +19,9 @@ def main() -> None:
     house = ", ".join(out["house_rules_off"]) or "nothing to switch"
     print(f"company defaults switched off: {house}")
     for row in out["projects"]:
+        if row.get("skipped"):
+            print(f"project {row['project_id']}: skipped, a request to remove it is open")
+            continue
         rules = ", ".join(row["rules_off"]) or "none"
         print(f"project {row['project_id']}: {row['entity_ticks']} entity ticks and {row['attribute_ticks']} "
               f"attribute ticks retired; rules switched off: {rules}")

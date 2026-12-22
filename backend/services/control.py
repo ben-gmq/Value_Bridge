@@ -19,7 +19,8 @@ from sqlalchemy.orm import Session
 from database import SessionLocal
 from models import AppUser, AuditEvent, Baseline, ControlRule, FunctionRequirement, OrgRole, Project, Risk
 from models.control import REGISTRY
-from services import audit, baseline, benefit as benefit_service, components, control_reports, function_requirement, reports
+from services import (access, audit, baseline, benefit as benefit_service, components, control_reports,
+                      function_requirement, reports)
 from services.lifecycle import check_version
 
 CENT = Decimal("0.01")
@@ -123,6 +124,10 @@ def backfill(db: Session, actor_email: str | None) -> dict:
     if actor is None or not actor.is_active or not actor.is_platform_admin:
         raise SystemExit("--actor-email must be an active platform admin")
     for p in db.scalars(select(Project).where(Project.is_active).order_by(Project.project_id)).all():
+        if not access.hold_for_script(db, p.project_id):                         # B12
+            db.commit()
+            out["projects"].append({"project_id": p.project_id, "added": [], "skipped": True})
+            continue
         added = copy_to_project(db, p.project_id, actor.app_user_id, enabled=False)          # CB-5
         if added:
             audit.record(db, "CONTROL_RULES_SEEDED", actor_id=actor.app_user_id, project_id=p.project_id,

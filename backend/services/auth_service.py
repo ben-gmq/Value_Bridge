@@ -2,12 +2,12 @@
 from datetime import UTC, datetime
 
 from fastapi import HTTPException
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
 from auth.security import create_token, hash_password, verify_password
 from config import get_settings
-from models import AppUser
+from models import AppUser, AuditEvent
 from services import audit, passwords
 from services.user_admin import check_ftc_address
 
@@ -16,15 +16,35 @@ BAD_LOGIN = "Incorrect email or password"
 _DUMMY_HASH = hash_password("value-bridge-timing-equaliser")
 
 
+def _too_many_failures(db: Session, email: str) -> bool:
+    """B2 (SB-4): five failed sign-ins for one address in 15 minutes. Counted by the address typed, account or not, so
+    the refusal reveals nothing; a good sign-in, or a password reset by an admin or the server owner, starts the count
+    again. A refused attempt is not a failure, so the wait ends 15 minutes after the fifth wrong password at the latest."""
+    since = select(func.max(AuditEvent.audit_event_id)).join(AppUser, func.lower(AppUser.email) == email).where(
+        ((AuditEvent.event_type == "LOGIN_OK") & (AuditEvent.app_user_id == AppUser.app_user_id))
+        | (AuditEvent.event_type.in_((passwords.RESET, passwords.RESET_BY_CLI))
+           & (AuditEvent.target_table == AppUser.__tablename__) & (AuditEvent.target_id == AppUser.app_user_id)))
+    failed = db.scalar(select(func.count()).select_from(AuditEvent).where(
+        AuditEvent.event_type == "LOGIN_FAILED", AuditEvent.detail["email"].astext == email,
+        AuditEvent.occurred_at > func.now() - passwords.GUESS_WINDOW,
+        AuditEvent.audit_event_id > func.coalesce(since.scalar_subquery(), 0)))
+    return failed >= passwords.MAX_GUESSES
+
+
 def login(db: Session, email: str, password: str, remember_me: bool,
           source_ip: str | None) -> tuple[str, AppUser, bool]:
-    user = db.scalars(select(AppUser).where(func.lower(AppUser.email) == email.strip().lower())
-                      ).one_or_none()
+    typed = email.strip().lower()[:254]
+    # One attempt per address at a time, so guesses sent together cannot all pass the count before any is written.
+    db.execute(text("SELECT pg_advisory_xact_lock(4243, hashtext(:e))"), {"e": typed})
+    if _too_many_failures(db, typed):
+        audit.record(db, "LOGIN_REFUSED", detail={"email": typed}, source_ip=source_ip)
+        db.commit()
+        raise HTTPException(429, passwords.TOO_MANY)
+    user = db.scalars(select(AppUser).where(func.lower(AppUser.email) == typed)).one_or_none()
     ok = verify_password(password, user.password_hash if user else _DUMMY_HASH)
     if user is None or not user.is_active or not ok:
         # Same message either way — never distinguish "no such user" from "wrong password".
-        audit.record(db, "LOGIN_FAILED", detail={"email": email.strip().lower()[:254]},
-                     source_ip=source_ip)
+        audit.record(db, "LOGIN_FAILED", detail={"email": typed}, source_ip=source_ip)
         db.commit()
         raise HTTPException(401, BAD_LOGIN)
     temporary = passwords.is_temporary(db, user.app_user_id)      # G1: an admin-set password opens only its change

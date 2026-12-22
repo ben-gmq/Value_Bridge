@@ -24,6 +24,9 @@ def main() -> None:
         out = control.backfill(db, args.actor_email)
     print(f"house rules added: {', '.join(out['house_added']) or 'none'}")
     for row in out["projects"]:
+        if row.get("skipped"):
+            print(f"project {row['project_id']}: skipped, a request to remove it is open")
+            continue
         print(f"project {row['project_id']}: {', '.join(row['added']) or 'nothing to add'}")
 
 

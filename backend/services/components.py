@@ -16,7 +16,7 @@ from fastapi import HTTPException
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from models import (AppUser, ApplicationBfcNode, Application, AuditEvent, BfcNode, BfcNodeExternalFlow,
+from models import (AppUser, Base, ApplicationBfcNode, Application, AuditEvent, BfcNode, BfcNodeExternalFlow,
                     BfcNodeTrigger, BrFunctionRequirement, BrSystemFlow, BrSolution, CodeMaster, FunctionRequirement, ProcessTrigger, Project,
                     ProjectComponent, ProjectTemplateComponent, Solution, Issue, IssueBr, Stakeholder, Phase,
                     Risk, SolutionDependency, SolutionPhase, Benefit, BenefitSolution, ChangeRequest)
@@ -132,6 +132,31 @@ FREEZE_GATES: dict[str, Gate] = {
 ALWAYS = Gate()
 
 
+# B22 (SB-4): link and detail tables a baseline leaves out while a component is off. COMPONENT_ROWS probes the things
+# themselves; a live row here would otherwise be missing from a signed baseline without a word.
+GATED_LINKS = ("br_system_flow", "application_bfc_node", "br_solution", "br_function_requirement", "fr_interface",
+               "fr_interface_data_entity", "application_solution", "issue_br", "benefit_solution")
+# Gated tables whose live rows are expected while the component is off: every project keeps its rate card.
+GATED_EXEMPT = frozenset({"effort_rate"})
+
+
+def _closed_links(db: Session, project_id: int, on: frozenset[str]) -> list[dict]:
+    """Live rows of GATED_LINKS whose gate is closed under `on`, named by the component that is off."""
+    out = []
+    for name in GATED_LINKS:
+        gate = FREEZE_GATES[name]
+        if gate.open(on):
+            continue
+        t = Base.metadata.tables[name]
+        (pk,) = t.primary_key.columns
+        where = (t.c.project_id == project_id, t.c.is_active)
+        n = db.scalar(select(func.count()).select_from(t).where(*where))
+        if n:
+            ids = db.scalars(select(pk).where(*where).order_by(pk).limit(_SAMPLE))
+            out.append({"component": sorted(gate.all_of - on)[0], "count": n, "sample": [f"{name} {i}" for i in ids]})
+    return out
+
+
 # DR7-P2: the component(s) a row needs on before a restore may bring it back live.
 ROW_COMPONENTS: dict[type, tuple[str, ...]] = {
     Solution: ("SOLUTION",),
@@ -208,7 +233,7 @@ def rows_in_off_component(db: Session, project_id: int) -> list[dict]:
             n, names = probe(db, project_id)
             if n:
                 out.append({"component": code, "count": n, "sample": names})
-    return out
+    return out + _closed_links(db, project_id, on)
 
 
 # ---- reading ------------------------------------------------------------------------------
@@ -427,8 +452,13 @@ def backfill(db: Session, actor_email: str) -> list[dict]:
     missing_codes = [c for c in ALL if c not in labels]
     if missing_codes:
         raise SystemExit(f"Run seeds.seed_code_master first: missing {', '.join(missing_codes)}")
+    from services import access                              # access imports this module
     out = []
     for p in db.scalars(select(Project).order_by(Project.project_id)).all():
+        if not access.hold_for_script(db, p.project_id):                         # B12
+            db.commit()
+            out.append({"project_id": p.project_id, "added": [], "skipped": True})
+            continue
         # Only projects created before 7a: no row at all, live or retired. A project created since
         # chose its components, and an admin's switch-off must survive every later run (DR7-P1).
         chose = db.scalar(select(func.count()).select_from(AuditEvent).where(     # sara M1: provenance

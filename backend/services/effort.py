@@ -69,11 +69,17 @@ def backfill(db: Session, actor_email: str) -> list[dict]:
     """CLI: fill missing cells in every project, one transaction and one audit event per project.
     The actor must be an active platform admin; the OS user and host are recorded (DR6c-S1)."""
     from models import AppUser, Project
+    from services import access
     actor = db.scalars(select(AppUser).where(func.lower(AppUser.email) == actor_email.strip().lower())).one_or_none()
     if actor is None or not actor.is_active or not actor.is_platform_admin:
         raise SystemExit("--actor-email must be an active platform admin")
     out = []
     for p in db.scalars(select(Project).order_by(Project.project_id)).all():
+        if not access.hold_for_script(db, p.project_id):                         # B12
+            db.commit()
+            out.append({"project_id": p.project_id, "rate_cells_seeded": 0, "rate_cells_unresolved": [],
+                        "skipped": True})
+            continue
         result = seed_rate_card(db, p.project_id, actor.app_user_id, only_missing=True)
         if result["rate_cells_seeded"] or result["rate_cells_unresolved"]:                  # sara L-6
             audit.record(db, "RATE_CARD_SEEDED", actor_id=actor.app_user_id, project_id=p.project_id,

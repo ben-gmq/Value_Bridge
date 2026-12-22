@@ -14,7 +14,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from models import AppUser, AuditEvent, BfcNode, BrRequirementLine, BusinessRequirement, CodeMaster, Project
-from services import audit, lifecycle
+from services import access, audit, lifecycle
 from services.code_master import resolve, validate_required_code
 
 KIND, PRIORITY = "BR_LINE_KIND", "BR_PRIORITY"
@@ -134,6 +134,10 @@ def backfill(db: Session, actor_email: str) -> list[dict]:
         raise SystemExit("--actor-email must be an active platform admin")
     out = []
     for p in db.scalars(select(Project).order_by(Project.project_id)).all():
+        if not access.hold_for_script(db, p.project_id):                         # B12
+            db.commit()
+            out.append({"project_id": p.project_id, "count": None, "skipped": True})
+            continue
         if db.scalar(select(func.count()).select_from(AuditEvent).where(
                 AuditEvent.project_id == p.project_id, AuditEvent.event_type == BACKFILLED)):
             out.append({"project_id": p.project_id, "count": None})
