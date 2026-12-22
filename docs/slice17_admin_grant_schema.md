@@ -512,11 +512,9 @@ pre-check proves it on each database.
      admin 2's BOOTSTRAP, admins 1 and 2 are each other's makers.
   2. **The creator rule narrows pairs in a small team.** Each admin's makers are up to three people, and a creator's
      tie lasts forever.
-     - Practical guidance for IS and the admins: the admin who creates a new account should also be the one who asks
-       for it. Then that account has one maker instead of two, and stays independent of the rest.
-     - Example: admin 1 creates admin 3's account and asks IS for its LEGACY grant. Admins 2 and 3 then form an
-       independent pair. If admin 2 had created the account, admin 3 would be independent of nobody among the first
-       two, and a fourth admin would again need IS.
+     - An account's creator may not also ask for its rights (AR-24, the guard in 0076), so an admin made in the app always
+       has two makers. Admin 3 is therefore tied to both admin 1 and admin 2, and the first independent pair is
+       admins 3 and 4 (`docs/DEPLOY.md` §2, The admins; history AR-29).
   3. **A pre-17 admin the backfill skips** cannot take part in any approval until IS records a LEGACY grant for them.
   4. **`created_by` at INSERT is app-trusted.** The database refuses a missing or non-admin creator and any later
      change, but it cannot prove the named admin is the one acting. That is VB-011's ground, accepted by Ben until the

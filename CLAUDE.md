@@ -56,7 +56,8 @@ only; once Ben decides, it moves to history §3 and the spec is rewritten to the
   **Slice 17 deploy:** read 0076's NOTICEs (every admin recorded or skipped — a skipped one needs an IS grant); IS
   confirms `SELECT fn_backdating_allowed()` is false on production. Admins are then made only by a request a second
   admin approves (on a declared single-owner local install the setting may be 1 — see 0079 below); `seeds.create_admin` runs on the owner URL with `--operator` (`--actor-email` once an admin exists)
-  for the first two only; any other admin is an IS grant, `seeds.owner_grant` (AR-16, AR-25). IS also confirms the app
+  for the first two only; any other admin is an IS grant, `seeds.owner_grant` (AR-16, AR-25). Four admins before
+  any two can remove a project (`docs/DEPLOY.md` §2). IS also confirms the app
   login has no TEMP on the database and no CREATE on `public`, and that the owner login is named exactly `vb_owner`
   (the guards name it; another name fails closed). Tests make admins only
   through `tests/admin_team.py` (`promote`, `legacy`) — the flag cannot be set by SQL (two exceptions:

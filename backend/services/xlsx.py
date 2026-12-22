@@ -99,10 +99,10 @@ def _check_xml_head(name: str, head: bytes) -> None:
     """An XML part must be UTF-8 (all Excel writes), so the DTD scan below sees plain bytes:
     a UTF-16 or EBCDIC part could otherwise spell <!DOCTYPE in bytes the scan cannot read."""
     if head.startswith((b"\xff\xfe", b"\xfe\xff")) or b"\x00" in head[:4]:
-        raise refuse(f"The file is not a valid workbook: part {name[:100]} is not UTF-8.")
+        raise HostileFile("NOT_UTF8", f"The file is not a valid workbook: part {name[:100]} is not UTF-8.")
     m = _DECLARED_ENCODING.search(head[:200])
     if m and m.group(1).lower().replace(b"_", b"-") not in (b"utf-8", b"utf8"):
-        raise refuse(f"The file is not a valid workbook: part {name[:100]} is not UTF-8.")
+        raise HostileFile("NOT_UTF8", f"The file is not a valid workbook: part {name[:100]} is not UTF-8.")
 
 
 _OVERRIDE = re.compile(rb"<Override\b[^>]*>", re.IGNORECASE)

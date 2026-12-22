@@ -44,6 +44,11 @@ Nothing here is in the spec yet.
   change is warned at every freeze while its live row differs from that change's own target, even after a later
   baseline has frozen the edit in. Built: the warning stops when the team undoes the edit or when a later change naming
   the same requirement is approved. Open: should it also stop once a later baseline has frozen the row as it is?
+- **AR-29 (2026-12-22, sara H2 on G3) — how many admins a new server needs.** AR-25 meant three to be enough. In the
+  database, with every account made in the app, it takes four before any two may remove a project: an account's creator
+  may not ask for its rights (AR-24), so admin 3 is tied to both admin 1 and admin 2. Built: the guide says four
+  (`docs/DEPLOY.md` §2). Open: keep four, or add an owner command that makes an ordinary account with no admin as its
+  creator, so that admins 1 and 3 or 2 and 3 form a pair (the guards allow it; no migration).
 (The Change requests questions CR-1…CR-3 of 2026-11-03 are decided: §3.)
 (The materialised-risk question of 2026-11-02 is decided: RK-7, §3. The ERD-as-SVG question of 2026-10-29: CC-7, §3.)
 

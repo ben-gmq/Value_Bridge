@@ -37,7 +37,8 @@ PASSWORD_EVENTS = (RESET, CHANGED, RESET_BY_CLI, SET_AT_CREATION)
 TEMPORARY = (RESET, SET_AT_CREATION)
 RESET_HOLD = timedelta(days=30)                          # PW-4
 MAX_GUESSES, GUESS_WINDOW = 5, timedelta(minutes=15)     # B2 (SB-4): sign-in and change password alike
-TOO_MANY = "Too many wrong passwords. Wait 15 minutes and try again, or ask an administrator to reset it."
+TOO_MANY = ("Too many wrong passwords. Wait 15 minutes and try again, or ask an administrator to reset it. "
+            "Administrators: ask Fortience IS.")
 
 # No 0/O, 1/l/I: the admin reads it out or pastes it into a chat.
 _ALPHABET = "abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789"
@@ -115,12 +116,18 @@ def reset_password(db: Session, actor: AppUser, user_id: int) -> str:
     return password
 
 
+def recent():
+    """Only events of the last 15 minutes that belong to no project, as every sign-in and password event does: with both
+    conditions the count reads ix_audit_event_project, not the whole audit log (G3 sara M3)."""
+    return AuditEvent.project_id.is_(None), AuditEvent.occurred_at > func.now() - GUESS_WINDOW
+
+
 def _too_many_guesses(db: Session, user_id: int) -> bool:
     """B2: five wrong current passwords in 15 minutes, counted since the password was last set."""
-    mine = (AuditEvent.target_table == AppUser.__tablename__, AuditEvent.target_id == user_id)
+    mine = (*recent(), AuditEvent.target_table == AppUser.__tablename__, AuditEvent.target_id == user_id)
     since = select(func.max(AuditEvent.audit_event_id)).where(*mine, AuditEvent.event_type.in_(PASSWORD_EVENTS))
     return db.scalar(select(func.count()).select_from(AuditEvent).where(
-        *mine, AuditEvent.event_type == CHANGE_FAILED, AuditEvent.occurred_at > func.now() - GUESS_WINDOW,
+        *mine, AuditEvent.event_type == CHANGE_FAILED,
         AuditEvent.audit_event_id > func.coalesce(since.scalar_subquery(), 0))) >= MAX_GUESSES
 
 

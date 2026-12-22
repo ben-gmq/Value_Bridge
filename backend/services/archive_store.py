@@ -8,10 +8,16 @@ Two small interfaces, so the writer runs unchanged on a local folder now and on 
   first freeze end up under the same recorded version (criterion 18). Key material never enters the database.
 
 Local: files under VB_ARCHIVE_DIR created O_EXCL, fsynced with their folder, then made read-only; keys as one
-file per version under VB_ARCHIVE_KEY_DIR, owner-only. Both folders sit outside the repo, and neither inside the
-other (B9): `from_settings` refuses anything else."""
+file per version under VB_ARCHIVE_KEY_DIR. Both folders sit outside the repo, and neither inside the other (B9):
+`from_settings` refuses anything else.
+
+Who may read them follows the folder IS made. A folder with the set-group-id bit and group write (mode 2770) is shared:
+the web server's account and the operator's, two accounts in one group, both work in it (docs/DEPLOY.md §2; sara H1).
+Any other folder stays private to the account that writes it. A folder that may not be read is an error, never "empty":
+an empty answer would mean "no key" and "nothing was removed"."""
 import os
 import re
+import stat
 from pathlib import Path
 
 from cryptography.hazmat.primitives.keywrap import aes_key_unwrap, aes_key_wrap
@@ -44,11 +50,40 @@ def _fsync_dir(path: Path) -> None:
         os.close(fd)
 
 
-def _create_once(path: Path, data: bytes, mode: int) -> None:
+def _shared(root: Path) -> bool:
+    both = stat.S_ISGID | stat.S_IWGRP
+    return root.stat().st_mode & both == both
+
+
+def _make_folders(root: Path, folder: Path) -> None:
+    """`folder` and its parents below `root`, each with its mode set outright: mkdir's own mode is cut by the umask and
+    never reaches the parents, so one account would lock the other out."""
+    root.mkdir(parents=True, exist_ok=True, mode=0o700)
+    mode = 0o2770 if _shared(root) else 0o700
+    for p in reversed([folder, *folder.parents]):
+        if root not in p.parents:
+            continue
+        try:
+            p.mkdir()
+        except FileExistsError:
+            continue                                               # made earlier, or by the other account just now
+        os.chmod(p, mode)
+
+
+def _listing(folder: Path) -> list[str]:
+    """The names in a folder; none if it does not exist. A folder this account may not read raises."""
+    try:
+        return os.listdir(folder)
+    except (FileNotFoundError, NotADirectoryError):
+        return []
+
+
+def _create_once(root: Path, path: Path, data: bytes, private: int) -> None:
     """Write a private temporary file in full, fsync it, set the final mode, then hard-link it to the final name —
     atomic, and refused if the name exists (FileExistsError) — so a crash or a short write never leaves a partial
-    file under the final name (sara M1). Then fsync the folder."""
-    path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    file under the final name (sara M1). Then fsync the folder. `private` is the mode in an unshared folder."""
+    _make_folders(root, path.parent)
+    mode = 0o440 if _shared(root) else private
     tmp = path.parent / f".tmp-{os.getpid()}-{os.urandom(6).hex()}"
     try:
         with open(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as f:
@@ -73,7 +108,7 @@ class LocalStore:
 
     def put_once(self, name: str, data: bytes) -> None:
         try:
-            _create_once(self._path(name), data, 0o444)
+            _create_once(self.root, self._path(name), data, 0o444)
         except FileExistsError as exc:
             raise AlreadyExists(name) from exc
 
@@ -81,21 +116,20 @@ class LocalStore:
         return self._path(name).read_bytes()
 
     def exists(self, name: str) -> bool:
-        return self._path(name).exists()
+        try:
+            self._path(name).stat()
+        except (FileNotFoundError, NotADirectoryError):
+            return False
+        return True
 
     def project_ids(self, instance_id: str) -> list[int]:
-        folder = self.root / instance_id
-        if not folder.is_dir():
-            return []
-        return sorted(int(p.name) for p in folder.iterdir() if p.is_dir() and p.name.isascii() and p.name.isdigit())
+        return sorted(int(n) for n in _listing(self.root / instance_id) if n.isascii() and n.isdigit())
 
     def names(self, prefix: str) -> list[str]:
         """Every stored name under `<instance>/<project_id>/` (the purge's proof that a destroyed key reads nothing)."""
         folder = self.root / prefix.rstrip("/")
-        if not folder.is_dir():
-            return []
-        return sorted(f"{prefix.rstrip('/')}/{p.name}" for p in folder.iterdir()
-                      if p.is_file() and not p.name.startswith(".tmp-"))
+        return sorted(f"{prefix.rstrip('/')}/{n}" for n in _listing(folder)
+                      if not n.startswith(".tmp-") and stat.S_ISREG((folder / n).stat().st_mode))
 
 
 class LocalKeys:
@@ -103,15 +137,13 @@ class LocalKeys:
         self.root = Path(root)
 
     def _versions(self, name: str) -> list[int]:
-        if not self.root.exists():
-            return []
-        return sorted(int(p.name.rsplit("@", 1)[1]) for p in self.root.glob(f"{name}@*"))
+        found = (REF.match(n) for n in _listing(self.root))
+        return sorted(int(m[2]) for m in found if m and m[1] == name)
 
     def project_ids(self, instance_id: str) -> list[int]:
-        if not self.root.is_dir():
-            return []
-        found = (REF.match(p.name) for p in self.root.glob(f"{key_name(instance_id, 0)[:-1]}*@*"))
-        return sorted({int(m[1].rsplit("-", 1)[1]) for m in found if m})
+        found = (REF.match(n) for n in _listing(self.root))
+        ids = {int(m[1].rsplit("-", 1)[1]): m[1] for m in found if m and m[1].startswith(f"vb-{instance_id}-proj-")}
+        return sorted(p for p, name in ids.items() if name == key_name(instance_id, p))
 
     def current_ref(self, instance_id: str, project_id: int, create: bool) -> str | None:
         """The newest version's ref; with `create`, version 1 is made if the project has none (O_EXCL, so a racing
@@ -123,7 +155,7 @@ class LocalKeys:
         if not create:
             return None
         try:
-            _create_once(self.root / f"{name}@1", os.urandom(32), 0o400)
+            _create_once(self.root, self.root / f"{name}@1", os.urandom(32), 0o400)
         except FileExistsError:
             pass
         return f"{name}@1"

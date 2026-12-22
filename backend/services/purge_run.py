@@ -398,6 +398,14 @@ def _proof_before(store, keys, files: list[str], name: str) -> tuple[str | None,
     return gone, False
 
 
+def _keys_there(c: Connection, store, keys) -> None:
+    """G3 sara M2: an unmounted key folder reads as "the key was already gone", which would be false evidence."""
+    from services.restore_guard import keys_not_there
+    why = keys_not_there(c, store, keys, _instance(c))
+    if why:
+        raise Refused(f"{why} Nothing was destroyed.")
+
+
 def destroy_keys(eng, purge_id: int, executor_email: str, store, keys) -> list[KeyResult]:
     """For an executed DELETE: write the tombstone (so no writer ever makes a key or a file for this project again),
     then destroy this project's own key on this instance, prove a stored file that decrypted before no longer does,
@@ -412,6 +420,7 @@ def destroy_keys(eng, purge_id: int, executor_email: str, store, keys) -> list[K
         try:
             with eng.begin() as c:
                 instance = _instance(c)                                  # sara H2: this host's id, checked
+                _keys_there(c, store, keys)
                 pp = _one(c, "SELECT project_purge_id, purge_kind, project_id, executed_at, repurge_of_purge_id "
                              "FROM project_purge WHERE project_purge_id = :i", i=purge_id)
                 if pp is None or pp.purge_kind != "DELETE" or pp.executed_at is None:
@@ -485,6 +494,7 @@ def remove(eng, purge_id: int, executor_email: str, confirm: Callable[[Plan], st
     if store is None or keys is None:
         raise Refused("VB_ARCHIVE_DIR and VB_ARCHIVE_KEY_DIR must be set: the run ends by destroying the project's keys.")
     with eng.begin() as c:
+        _keys_there(c, store, keys)                       # before anything is deleted, not after
         plan = execute(c, purge_id, executor_email, confirm)
     if on_removed:
         on_removed(plan)

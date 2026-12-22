@@ -58,6 +58,13 @@ class Findings:
     undone: list[Tombstone] = field(default_factory=list)    # removed once, in the database again
     behind: list[Counter] = field(default_factory=list)
     unreadable: list[str] = field(default_factory=list)      # tombstones nobody can act on: IS looks at them
+    unrecorded: list[tuple[int, int]] = field(default_factory=list)   # (request, project) removed, but no tombstone
+
+    @property
+    def warning(self) -> str:
+        """M4: no reason to stop, but a later restore to before these removals would not be noticed."""
+        return "; ".join(f"removal {i} of project {p} has no record in the archive store: run python -m "
+                         f"scripts.purge_project {i} --keys-only" for i, p in self.unrecorded)
 
     @property
     def clear(self) -> bool:
@@ -120,7 +127,11 @@ def find(c: Session | Connection, store, keys, ids: list[str]) -> Findings:
                           {"p": [t.project_id for t in tombs]}))
     highest = _highest_ids(store, keys, ids, tombs)
     behind = [Counter(t, n, highest[t]) for t in COUNTED if (n := next_id(c, t)) <= highest[t]]
-    return Findings([t for t in tombs if t.project_id in alive], behind, bad)
+    known = {t.project_id for t in tombs} | {int(n.rsplit("/", 1)[1]) for n in bad}
+    done = c.execute(text("SELECT project_purge_id, project_id FROM project_purge WHERE purge_kind = 'DELETE' "
+                          "AND executed_at IS NOT NULL ORDER BY project_purge_id")).all()
+    return Findings([t for t in tombs if t.project_id in alive], behind, bad,
+                    [(r.project_purge_id, r.project_id) for r in done if r.project_id not in known])
 
 
 def not_there(c: Session | Connection, store, keys, ids: list[str]) -> str | None:
@@ -132,6 +143,18 @@ def not_there(c: Session | Connection, store, keys, ids: list[str]) -> str | Non
                          "OR EXISTS (SELECT 1 FROM project_purge WHERE executed_at IS NOT NULL)"))
     if used and not any((store.root / i).is_dir() for i in ids):
         return f"{store.root} holds no folder for instance {ids[0]}: the wrong archive folder?"
+    return keys_not_there(c, store, keys, ids[0])
+
+
+def keys_not_there(c: Session | Connection, store, keys, instance_id: str) -> str | None:
+    """M2: files were written under this instance's keys, yet the key folder holds not one of them: it is not mounted, or
+    it is lost. Going on would make second keys under the same names, and record a removed project's key as "already
+    gone" while the real one lives on. A removed project's key is gone by design, so it is not missed."""
+    used = c.scalars(text("SELECT DISTINCT project_id FROM baseline_archive WHERE written_at IS NOT NULL "
+                          "AND key_ref LIKE :k"), {"k": f"vb-{instance_id}-proj-%"}).all()
+    used = [p for p in used if not store.exists(f"{instance_id}/purged/{p}")]
+    if used and not set(used) & set(keys.project_ids(instance_id)):
+        return f"{keys.root} holds none of the keys the archive files were written with: is the key folder mounted?"
     return None
 
 
@@ -140,6 +163,14 @@ def check_startup(db: Session, settings) -> None:
     shared = row.installation_kind == "SHARED"
     ids = [row.instance_id, *row.prior_instance_ids]
     target = archive_store.from_settings(settings)
+    try:
+        _check(db, target, ids, shared)
+    except PermissionError as exc:
+        raise RestoreNotFinished(f"The web server's account may not read {exc.filename}: give the archive folders to the "
+                                 "group it shares with the operator (docs/DEPLOY.md, First install)") from exc
+
+
+def _check(db: Session, target, ids: list[str], shared: bool) -> None:
     why = "VB_ARCHIVE_DIR and VB_ARCHIVE_KEY_DIR are not set" if target is None else not_there(db, *target, ids)
     if why:
         if shared:
@@ -150,6 +181,8 @@ def check_startup(db: Session, settings) -> None:
     if target is None:
         return
     found = find(db, *target, ids)
+    if found.warning:
+        log.warning("%s", found.warning)
     if not found.clear:
         raise RestoreNotFinished(f"This database was restored to before a removal: {found}. The owner runs python -m "
                                  "scripts.repurge before the server may start (docs/DEPLOY.md, After a restore)")

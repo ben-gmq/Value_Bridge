@@ -25,7 +25,7 @@ from sqlalchemy.orm import Session
 from database import SessionLocal
 from models import Baseline, BaselineArchive
 from models.baseline import SHADOW_TABLES
-from services import audit, instance
+from services import audit, instance, restore_guard
 from services.archive_store import AlreadyExists, KeyMissing, key_name
 from services.freeze_set import NULL_SENTINEL, SEP, at_spec, columns_for, shadow_columns
 
@@ -249,6 +249,9 @@ def write_pending(store, keys, *, limit: int = 50, baseline_id: int | None = Non
     from config import get_settings
     with SessionLocal() as db:                         # sara H1: never write under another instance's names
         instance.check_startup(db, get_settings().vb_instance_id, get_settings().vb_installation_kind)
+        why = restore_guard.keys_not_there(db, store, keys, instance.ids(db)[0])
+        if why:                                        # G3 sara M2: never a second key under a lost folder's names
+            raise restore_guard.RestoreNotFinished(why)
     done = {"written": 0, "adopted": 0, "failed": 0}
     for _ in range(limit):
         with SessionLocal() as tx:

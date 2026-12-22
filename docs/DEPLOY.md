@@ -1,6 +1,6 @@
 # Value Bridge — deploy and restore guide
 
-**For:** Fortience IS, who run the server, and the two platform admins, who approve.
+**For:** Fortience IS, who run the server, and the platform admins, who approve.
 **Covers:** first install, updates, scheduled jobs, backups, removing a project, and what to do after a restore.
 **Not here:** why the rules exist (design §6.6 and §15; `docs/slice16_archive_purge_spec.md`). One-off steps of past
 slices for a database that already holds projects are in `CLAUDE.md`, "First time on a machine".
@@ -21,15 +21,19 @@ Run every command from `backend/`, one at a time, and read its output before the
 - **The web server must not be able to read `.env.owner`.** Run the web server under its own operating-system account;
   give `.env.owner` to the operator's account, mode 600. The server refuses to start on a shared installation if it can
   read that file, and anywhere if the owner login is in its environment or its `.env`.
-- The operator's account also needs to read `.env`.
+- **The two accounts share one group** (called `vb` below; it holds only these two). Through it both can use the archive
+  folders, and the operator can read `.env`. `.env` belongs to the web server's account, group `vb`, mode 640.
 
 ## 2. First install
 
 1. **Database** (PostgreSQL 16, by the database administrator): create the logins `vb_owner` and `vb_app` and a database
    owned by `vb_owner`. `vb_app` needs CONNECT only: no TEMP on the database, no CREATE on schema `public`. Do **not** use
    `scripts/bootstrap_local_db.sh`; it is for a developer's machine.
-2. **Folders:** create the archive file folder and the archive key folder. Both outside the code, neither inside the
-   other. The server refuses anything else, and on a shared installation it refuses if they do not exist.
+2. **Accounts and folders:** create the web server's account, the operator's account and the group `vb` that holds both.
+   Create the archive file folder and the archive key folder, both outside the code, neither inside the other, each with
+   `install -d -m 2770 -g vb <folder>`. **The mode matters:** the leading 2 and the group's write right tell the app
+   that two accounts work here. Without them each account locks the other out, and a removal stops before its keys are
+   destroyed. The server refuses folders inside the code, and on a shared installation it refuses if they do not exist.
 3. **Settings:** copy `.env.example` to `.env` and `.env.owner.example` to `.env.owner` and fill them in. In `.env` also set
    `VB_INSTANCE_ID` (a short name for this installation, such as `ftc-prod-1`), `VB_ARCHIVE_DIR`, `VB_ARCHIVE_KEY_DIR`,
    and `FRONTEND_URL` (the real https address). Keep `ALLOW_FIRST_RUN_SETUP=false`.
@@ -42,23 +46,43 @@ Run every command from `backend/`, one at a time, and read its output before the
    - `./venv/bin/python -m scripts.stamp_instance <VB_INSTANCE_ID> --operator "<your name>"`
    - `./venv/bin/python -m scripts.instance_settings --declare-kind SHARED --operator "<your name>"` — this cannot be
      undone; from here every removal and every new admin needs two people.
-6. **The first two admins**, each typing their own password:
+6. **The first two admins**, each typing their own password (two more follow, below):
    - `./venv/bin/python -m seeds.create_admin --email <admin 1> --name "<name>" --operator "<your name>"`
    - `./venv/bin/python -m seeds.create_admin --email <admin 2> --name "<name>" --operator "<your name>" --actor-email <admin 1>`
 7. **First-launch scope:**
    `./venv/bin/python -m scripts.apply_launch_scope --actor-email <admin 1> --operator "<your name>"`
 8. **Check before starting:** in the database, `SELECT fn_backdating_allowed()` must be false.
-9. **Start the web server**, then set up the scheduled jobs (section 4) and rehearse one restore (section 7) before any
-   client data goes in.
+9. **Start the web server**, then make admins 3 and 4 (next), set up the scheduled jobs (section 4) and rehearse one
+   removal and one restore (sections 6 and 7) with both operating-system accounts, before any client data goes in.
+
+### The admins
+
+**A server needs four platform admins before any two of them can remove a project.** Two admins are independent only if
+neither made the other: created the account, or asked for the admin rights. Admin 1 asked for admin 2. The app needs
+an admin to create an account, and a different one must ask for its rights, so admin 3 is tied to both. Admins 3 and 4
+are the first independent pair. Do this on the first day, because of the 30 days in step 4:
+
+1. Admin 1 creates the accounts of admins 3 and 4 in the app (Administration → Users).
+2. Each of the two signs in once and chooses their own password.
+3. **Admin 2** asks for the rights of both; the operator records it, once for each:
+   `./venv/bin/python -m seeds.owner_grant --email <admin 3> --reason "<why>" --operator "<your name>" --actor-email <admin 2>`
+4. `./venv/bin/python -m scripts.repurge --check` names every pair that can remove a project, or the day a pair can.
+   **It must name admins 3 and 4 before client data goes in.** An approver must have been an admin for 30 days, so
+   no removal is possible in the first 30 days.
+
+If one of the two leaves, no pair is left: make a new admin the same way at once, and run `--check` again.
 
 ## 3. Updating an installation
 
 1. Stop the web server and take a database backup.
-2. **Once, on an installation from before the login split:** `./venv/bin/python -m scripts.split_env` moves the owner
-   login from `.env` to `.env.owner`. Then give `.env.owner` to the operator's account.
-3. Install the new version, then `./venv/bin/alembic upgrade head`, `seeds.seed_code_master`,
+2. Install the new version.
+3. **Once, on an installation from before the login split:** `./venv/bin/python -m scripts.split_env` moves the owner
+   login from `.env` to `.env.owner`. Both files then belong to whoever ran it, mode 600: give `.env.owner` to the
+   operator's account, and `.env` back to the web server's account (group `vb`, mode 640). If the archive folders are
+   already in use, give them and everything in them to the group `vb`: folders mode 2770, files 440.
+4. `./venv/bin/alembic upgrade head`, `seeds.seed_code_master`,
    `seeds.seed_project_templates`, and `seeds.seed_control_rules --actor-email <admin>`. All are safe to run again.
-4. Start the web server. If it stops, its last line says what to do.
+5. Start the web server. If it stops, its last line says what to do.
 
 ## 4. Scheduled jobs
 
@@ -82,11 +106,14 @@ Each ends with exit code 1 when something needs a person; the scheduler must rep
 
 ## 6. Removing a project (by contract)
 
-1. Admin 1 requests it in the app (Administration → Removals); admin 2 approves. Then wait 24 hours.
-2. `./venv/bin/python -m scripts.purge_project <request number> --actor-email <admin 2>`
+1. One admin requests it in the app (Administration → Removals); an independent one approves (section 2, The admins:
+   at first only admins 3 and 4 can do this for each other). Then wait 24 hours.
+2. `./venv/bin/python -m scripts.purge_project <request number> --actor-email <the approver>`
 3. Read the list, then type `<client code>/<project code>`. **Answer promptly:** the project stays locked while the prompt
    waits.
-4. If a key is listed as outstanding, run the same command again with `--keys-only`.
+4. If a key is listed as outstanding, or the command stopped after "Removed", run it again with `--keys-only`, **the same
+   day.** Until it succeeds the archive folder has no record of this removal, so a later restore could bring the client's
+   data back unnoticed. The server's log and `scripts.repurge --check` name such a removal.
 
 ## 7. After a restore
 
@@ -95,27 +122,34 @@ must be gone. The archive folder remembers, so the server compares the two and r
 
 1. **Restore the database only. Never roll the archive file or key folder back with it.** They are what remembers the
    removals.
-2. Leave the web server stopped.
-3. `./venv/bin/python -m scripts.repurge --check` says what there is to do and changes nothing. "Nothing to do": go to
-   step 6.
-4. With both platform admins at the keyboard:
-   `./venv/bin/python -m scripts.repurge --operator "<your name>" --requester-email <admin 1> --approver-email <admin 2>`
+2. Leave the web server stopped, and pause the scheduled jobs (section 4).
+3. If the backup is from an older version: `./venv/bin/alembic upgrade head`.
+4. **Compare the user list with what it should be.** A restore also brings back old passwords, people who had left, and
+   admin rights that had been taken away. Nobody whose rights were taken away may act in step 6.
+5. `./venv/bin/python -m scripts.repurge --check` says what there is to do and changes nothing. It also names the admins
+   who can do it together. "Nothing to do": go to step 8.
+6. With two of those admins at the keyboard:
+   `./venv/bin/python -m scripts.repurge --operator "<your name>" --requester-email <admin> --approver-email <admin>`
    - It moves the number counters forward, so no new project, baseline or removal request reuses an old number.
    - Each admin types their **own** password: the one in use at the restore point, if it has changed since.
    - Each project is shown again; type its `<client code>/<project code>`, promptly.
    - The database still requires two different, independent admins, the approver an admin for at least 30 days. Only the
      24-hour wait is skipped, because the removal was already approved once.
-5. Run `--check` again. It must say "Nothing to do".
-6. **Before users come back, compare the user list with what it should be.** A restore also brings back old passwords,
-   people who had left, and admin rights that had been taken away.
-7. Start the web server. Tell Ben, and the client contact of any project that was removed again.
+7. Run `--check` again. It must say "Nothing to do".
+8. Correct what step 4 found. Start the web server and the scheduled jobs. Tell Ben, and the client contact of any
+   project that was removed again.
+
+If `--check` names no pair, the restore point is from before the admins were made or before their 30 days were over.
+The server then stays down: choose a later restore point if there is one, and call Ben.
 
 If the tool says **"created after removal … call IS"**, a new project has taken an old number. Do not go on: nothing may
 be removed until someone has checked which project it is.
 
 **Copying production to a test server:** give the copy its own identity before starting it:
-`./venv/bin/python -m scripts.stamp_instance <new id> --operator "<your name>" --restamp`, with its own archive folders. A
-copy's record will list production's keys as outstanding. That is correct: a copy can never destroy them.
+`./venv/bin/python -m scripts.stamp_instance <new id> --operator "<your name>" --restamp`. Its archive folders are its own:
+**a copy of production's file folder,** which holds the record of every removed project, and **a new, empty key folder.**
+Never copy the keys. Never make an empty file folder: a removed client's data would then go live on the test server
+without a word. A copy's record will list production's keys as outstanding. That is correct: a copy can never destroy them.
 
 ## 8. When the server will not start
 
@@ -126,5 +160,7 @@ copy's record will list production's keys as outstanding. That is correct: a cop
 | `The web server can read .env.owner` | give that file to the operator's account only, mode 600 |
 | `VB_ARCHIVE_DIR is inside a code folder`, `must be two separate folders` | move the folders (section 2, step 2) |
 | `… are not set`, `is not a folder on this host`, `holds no folder for instance` | the archive folders are missing or not mounted; fix that, never create an empty one in their place |
+| `holds none of the keys …: is the key folder mounted?` | mount it. If the keys are really lost, the old archive files can never be read again (the baselines are still in the database): call Ben, then give the installation a new identity (`scripts.stamp_instance <new id> --operator "<your name>" --restamp`, the same id in `VB_INSTANCE_ID`), so that new keys get new names |
+| `The web server's account may not read …` | the group or mode of the archive folders (section 2, step 2) |
 | `This database was restored to before a removal` | section 7 |
 | `VB_INSTANCE_ID is … but this database is stamped …` | the wrong database, or a copy not yet given its own identity |

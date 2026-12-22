@@ -19,6 +19,9 @@ class OwnerLoginReachable(RuntimeError):
     pass
 
 
+# Every setting that carries vb_owner's login: the test one has the same password on a developer's machine.
+OWNER_KEYS = (owner_config.KEY, f"TEST_{owner_config.KEY}", "VB_ALEMBIC_URL")      # the last: environment only
+
 # True for the tables' owner, any member of that role, and a superuser.
 HAS_OWNER_RIGHTS = text("SELECT pg_has_role(session_user, relowner, 'MEMBER') FROM pg_class "
                         "WHERE oid = 'public.vb_instance'::regclass")
@@ -29,11 +32,14 @@ def check_startup(db: Session, environ: Mapping[str, str] | None = None, env_fil
     environ = os.environ if environ is None else environ
     env_file = env_file or Settings.model_config["env_file"]
     owner_file = owner_file or owner_config.OWNER_FILE
-    if environ.get(owner_config.KEY):
-        raise OwnerLoginReachable(f"{owner_config.KEY} is in the web server's environment: remove it. Only migrations "
+    held = next((k for k in OWNER_KEYS if environ.get(k)), None)
+    if held:
+        raise OwnerLoginReachable(f"{held} is in the web server's environment: remove it. Only migrations "
                                   "and the operator's jobs hold the owner login")
-    if dotenv_values(env_file).get(owner_config.KEY):
-        raise OwnerLoginReachable(f"{owner_config.KEY} is in the web server's .env: run python -m scripts.split_env, "
+    values = dotenv_values(env_file)
+    held = next((k for k in OWNER_KEYS[:2] if values.get(k)), None)
+    if held:
+        raise OwnerLoginReachable(f"{held} is in the web server's .env: run python -m scripts.split_env, "
                                   "which moves it to .env.owner")
     if db.scalar(HAS_OWNER_RIGHTS):
         raise OwnerLoginReachable("DATABASE_URL signs in with the database owner's rights: the web server must use the "

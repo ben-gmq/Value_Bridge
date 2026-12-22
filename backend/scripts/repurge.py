@@ -1,7 +1,8 @@
 """After a restore, before the server starts: move the id counters on and remove again every project whose removal the
 restore undid (services/repurge; docs/DEPLOY.md, After a restore). Run from backend/, as the owner, by Fortience IS, on
 the host that holds the archive folders:
-    ./venv/bin/python -m scripts.repurge --check                         # say what there is to do; changes nothing
+    ./venv/bin/python -m scripts.repurge --check                         # say what there is to do, and which two admins
+                                                                         # could do it; changes nothing
     ./venv/bin/python -m scripts.repurge --operator "<your name>" \\
         --requester-email <admin 1> --approver-email <admin 2>
 Both platform admins are at the keyboard and each types their own password: the one in use at the restore point. The
@@ -47,9 +48,26 @@ def _again(eng, tomb, requester: int, approver: int, a, store, keys) -> bool:
     return all(k.destroyed for k in results)
 
 
+def _show_pairs(eng) -> None:
+    ready, waiting = repurge.pairs(eng)
+    if ready:
+        print("Admins who can remove a project together (requester, approver):")
+        for r, a in ready:
+            print(f"  {_plain(r)}, {_plain(a)}")
+        return
+    print("WARNING: no two admins can remove a project today, so a removal undone by a restore could not be done again "
+          "and the server would stay down (docs/DEPLOY.md, The admins).")
+    for r, a, day in waiting:
+        print(f"  {_plain(r)}, {_plain(a)}: from {day:%Y-%m-%d}")
+
+
 def _run(eng, store, keys, a) -> bool:
     """True when nothing is left to do."""
     found = repurge.look(eng, store, keys)
+    if found.warning:
+        print(f"WARNING: {found.warning}.")
+    if a.check:
+        _show_pairs(eng)
     if found.clear:
         print("Nothing to do: no removed project is back, and the id counters are past every id in the archive store.")
         return True
@@ -93,6 +111,9 @@ def main() -> None:
         done = _run(eng, *target, a)
     except KeysOutstanding as exc:
         raise SystemExit(str(exc)) from None
+    except PermissionError as exc:
+        raise SystemExit(f"This account may not use {exc.filename}: it must be in the group that owns the archive "
+                         "folders (docs/DEPLOY.md, First install).") from None
     except Refused as exc:
         raise SystemExit(f"Refused: {exc} Run again with --check to see what is left.") from None
     finally:

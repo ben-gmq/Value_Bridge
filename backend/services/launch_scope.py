@@ -78,6 +78,10 @@ def _switch_off_project(db: Session, actor: AppUser, project_id: int) -> tuple[l
                         .order_by(ControlRule.analysis_code)).all():
         if not r.is_enabled:
             continue
+        if not access.hold_for_script(db, project_id):    # B12: each commit gives the project back; hold it again
+            db.rollback()
+            refused.append(f"{r.analysis_code}: a request to remove the project is open")
+            continue
         values = {f: getattr(r, f) for f in control.EDITABLE}
         values["is_enabled"] = False
         try:

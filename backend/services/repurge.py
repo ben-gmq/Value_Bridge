@@ -10,6 +10,7 @@ import getpass
 import json
 import socket
 from collections.abc import Callable
+from datetime import datetime
 
 from sqlalchemy import text
 from sqlalchemy.engine import Connection, Engine
@@ -68,6 +69,26 @@ def advance_counters(eng: Engine, store, keys, operator: str) -> list[restore_gu
             _event(c, "RESTORE_COUNTERS_ADVANCED", None, None, {"operator": operator, "counters": {
                 m.table: {"next_was": m.next_id, "next_is": m.highest_used + 1} for m in moved}})
     return moved
+
+
+def pairs(eng: Engine) -> tuple[list[tuple[str, str]], list[tuple[str, str, datetime]]]:
+    """Who can remove a project: every (requester, approver) the database accepts today, then every pair that only waits
+    for the approver's 30 days, with the day it ends. The database's own functions decide (0076, 0079). Two admins of
+    whom one made the other never pair, so an installation can have admins and still no pair (G3 sara H2)."""
+    with eng.begin() as c:
+        _owner(c)
+        alone = c.scalar(text("SELECT public.fn_approvers_required()")) == 1
+        rows = c.execute(text(
+            "SELECT r.email AS requester, a.email AS approver, g.approved_at + interval '30 days' AS ready_on, "
+            "       g.approved_at <= statement_timestamp() - interval '30 days' AS ready "
+            "FROM app_user r CROSS JOIN app_user a CROSS JOIN LATERAL ("
+            "  SELECT approved_at FROM platform_admin_grant WHERE target_user_id = a.app_user_id "
+            "  AND approved_at IS NOT NULL ORDER BY approved_at DESC, platform_admin_grant_id DESC LIMIT 1) g "
+            "WHERE r.is_active AND r.is_platform_admin AND a.is_active AND a.is_platform_admin "
+            "AND (:alone OR public.fn_admin_grant_independent(a.app_user_id, r.app_user_id)) "
+            "ORDER BY 1, 2"), {"alone": alone}).all()
+    return ([(r.requester, r.approver) for r in rows if r.ready],
+            [(r.requester, r.approver, r.ready_on) for r in rows if not r.ready])
 
 
 def check_admin(eng: Engine, email: str, ask: Callable[[str], str], operator: str) -> int:

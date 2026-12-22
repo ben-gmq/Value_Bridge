@@ -53,6 +53,7 @@ def install(app: FastAPI) -> None:
     @app.exception_handler(DataError)
     async def _data(_: Request, exc: DataError):
         if getattr(exc.orig, "sqlstate", None) == "22003":                   # B17: an id or figure past the column
+            log.warning("number out of range", exc_info=exc)                 # it may be our own arithmetic
             return JSONResponse({"detail": "A number is too large."}, status_code=422)
         log.exception("data error", exc_info=exc)
         return JSONResponse({"detail": "Something went wrong."}, status_code=500)
