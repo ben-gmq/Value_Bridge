@@ -563,7 +563,7 @@ class ScopeTotalsOut(BaseModel):
     frs: int
     frs_traced: int                   # distinct FRs reached from any area — the table's total row
     frs_without_br: int
-    effort_days: float                # every live FR
+    effort_days: float                # every live FR but those under a rejected solution (SB-12), as each figure below
     traced_effort_days: float         # distinct traced FRs — the table's total row
     untraced_effort_days: float
     # slice 12 (docs/slice12_kpis.md)

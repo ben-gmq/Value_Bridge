@@ -813,6 +813,10 @@ old PC, which holds G3 pieces 1 and 2, still available) is not answered. Item id
 | SB-8 | **The 11 lines that no longer apply are closed** (D1…D11) | VB-005 |
 | SB-9 | **VB-006 is closed** (phone layout, fixed in slice 9) | VB-006 |
 | SB-10 | **The S4-2 write-up, lost with the old PC, is not rewritten; it is off the G3 list.** Ben, via Ren, later the same day: *"Drop the S4-2 write-up and rely on Sara's review."* The ruling S4-2 itself (Slice 4, `import_row`) is unchanged | the write-up owed under G3 |
+| SB-11 | **Two more tables cannot be bulk-emptied: `vb_instance` and `baseline_archive`** (Ben, 2026-12-22: *"yes to all three"*). Built the same day, migration 0093 | SB-5 (which protected five) |
+| SB-12 | **The home page's effort leaves out FRs under a rejected solution, as the effort page does** (Ben, same answer). The business-area rows and the total row follow the tile; the FR counts keep those FRs (Ren for Ben, on Lilly's plan). Built the same day | S6c-8, extended to the home page |
+| SB-13 | **The to-be data flow diagram shows no system of a rejected solution,** unless another solution of the step uses it too (Ben, same answer). Built the same day | criterion 87 |
+| SB-14 | **"The owner-login and audit-trail fix" (Ren's record, 2026-12-04) needs no further build:** VB-011 covers the owner login, 0089 and 0090 the audit trail. Ren's reading of a record with no finer wording, not a new answer from Ben | `docs/VB_remaining_work.md`, after G3 (2) |
 
 ### Ben's rulings, 2026-12-04 and 2026-12-05 — after a restore (go-live G3 piece 2, RG-1…RG-4)
 

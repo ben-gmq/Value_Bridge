@@ -192,7 +192,7 @@ only; once Ben decides, it moves to history §3 and the spec is rewritten to the
    must re-seed.
 2. `audit_event` is append-only by grant **and** trigger; even the owner role cannot UPDATE it. Off a test database
    (`fn_is_test_database()`, by whole name) the database also overwrites `occurred_at` and refuses TRUNCATE of the permanent
-   records (0089, 0090), so a script that ages an event or empties `app_user` works only there.
+   records (0089, 0090, 0093), so a script that ages an event or empties `app_user` works only there.
 3. `request.client.host` is not always an IP — `services/audit.py` stores only valid addresses.
 4. `code_master.created_by` (and `control_rule`'s on house rows) is nullable **only** because seeded library rows have
    no author. Both are two-tier library tables in the test harness (`conftest.TWO_TIER`).

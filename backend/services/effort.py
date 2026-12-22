@@ -239,14 +239,19 @@ def rederive_on_type_change(db: Session, fr: FunctionRequirement, new_type_code_
 
 
 # ---- the summary --------------------------------------------------------------------------------
+def rejected_solution_ids(db: Session, project_id: int) -> set[int]:
+    """The solutions whose FRs stay out of every effort total (S6c-8): the one definition, for this page's headline and
+    the home page's effort (scope_summary, SB-12)."""
+    return set(db.scalars(select(Solution.solution_id).join(CodeMaster, CodeMaster.code_id == Solution.status_code_id)
+                          .where(Solution.project_id == project_id, CodeMaster.behaviour_code == "NOT_AN_ANSWER")))
+
+
 def summary(db: Session, project_id: int) -> dict:
     """Live FRs. Headline excludes FRs under rejected solutions (S6c-8); types grouped by code_id with the
     label from the code row, so a retired type still shows (DR6c-D5)."""
-    rejected = select(Solution.solution_id).join(CodeMaster, CodeMaster.code_id == Solution.status_code_id).where(
-        Solution.project_id == project_id, CodeMaster.behaviour_code == "NOT_AN_ANSWER")
     base = select(FunctionRequirement).where(FunctionRequirement.project_id == project_id, FunctionRequirement.is_active)
     frs = list(db.scalars(base))
-    rej_ids = set(db.scalars(rejected))
+    rej_ids = rejected_solution_ids(db, project_id)
     sols = {s.solution_id: s for s in db.scalars(select(Solution).where(Solution.project_id == project_id))}
     unconfirmed = {(r.fr_type_code_id, r.complexity_code_id) for r in db.scalars(select(EffortRate).where(
         EffortRate.project_id == project_id, EffortRate.is_active, EffortRate.row_version == 1,

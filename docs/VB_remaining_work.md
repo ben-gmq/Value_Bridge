@@ -29,7 +29,9 @@ internal server for consultants until all four are Done.
 
 **After G3, before real client data:** (1) one database change for B7, B8, B13 and B15 (SB-5): **built 2026-12-22**,
 migrations 0089–0092. **Deploy step (once, at G4):** read what 0092 prints: each status a project added itself, kept as
-reports treat it today. (2) The owner-login and audit-trail fix Ben agreed (Ren's record, 2026-12-04): not started.
+reports treat it today. (2) The owner-login and audit-trail fix
+(Ren's record, 2026-12-04): covered by VB-011, 0089 and 0090, nothing more to build (SB-14). (3) SB-11…SB-13, migration
+0093: **built 2026-12-22**, no deploy step beyond `upgrade head`.
 
 **Small leftovers (done with G2, 2026-11-30):** switch off the RACI control rules (`org_impact_heatmap`,
 `stakeholder_engagement`, PS-6); new-project templates start with the hidden modules off; trim the panel's unused

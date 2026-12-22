@@ -73,3 +73,46 @@ def test_the_total_row_counts_a_shared_fr_once_and_keeps_untraced_effort_apart(c
     assert t["frs_traced"] + t["frs_without_br"] == t["frs"]
     assert t["traced_effort_days"] + t["untraced_effort_days"] == t["effort_days"] == before["totals"]["effort_days"]
     assert t["untraced_effort_days"] > 0
+
+
+def test_effort_leaves_out_a_rejected_solution_everywhere_and_agrees_with_the_effort_page(client, world, db):
+    """SB-12: tile, area rows and total row drop the same FRs the effort page's headline drops; the FR counts keep them."""
+    pid, before = _summary(client, world, db)
+    h = world["admin"]
+    frs = db.scalars(select(FunctionRequirement).where(FunctionRequirement.project_id == pid, FunctionRequirement.is_active,
+                                                       FunctionRequirement.solution_id.is_not(None))).all()
+    sid = next(f.solution_id for f in frs if f.effort_days)
+    gone = float(sum(f.effort_days or 0 for f in frs if f.solution_id == sid))
+    assert gone > 0
+    # one of its FRs is linked to no requirement, so the untraced figure must drop it too
+    lost = next(f for f in frs if f.solution_id == sid and f.effort_days)
+    for ln in db.scalars(select(BrFunctionRequirement).where(BrFunctionRequirement.fr_id == lost.fr_id,
+                                                            BrFunctionRequirement.is_active)).all():
+        assert client.delete(f"{API}/business-requirements/{ln.br_id}/function-requirements/{ln.br_function_requirement_id}",
+                             headers=h, params={"row_version": ln.row_version}).status_code == 200
+
+    def read():
+        s = client.get(f"{API}/projects/{pid}/scope-summary", headers=h).json()
+        page = client.get(f"{API}/projects/{pid}/effort-summary", headers=h).json()
+        assert s["totals"]["effort_days"] == float(page["total_days"])                                  # tile = effort page
+        assert s["totals"]["traced_effort_days"] + s["totals"]["untraced_effort_days"] == s["totals"]["effort_days"]
+        return s
+
+    def status(code):
+        s = client.get(f"{API}/solutions/{sid}", headers=h).json()
+        r = client.patch(f"{API}/solutions/{sid}", headers=h, json={"row_version": s["row_version"], "status_code": code})
+        assert r.status_code == 200, r.text
+        return s["status_code"]
+
+    linked = read()
+    assert linked["totals"]["untraced_effort_days"] == float(lost.effort_days)
+    was = status("REJECTED")
+    after = read()
+    assert after["totals"]["effort_days"] == before["totals"]["effort_days"] - gone
+    assert after["totals"]["untraced_effort_days"] == 0
+    assert sum(a["effort_days"] for a in after["areas"]) == after["totals"]["traced_effort_days"]    # no FR in two areas here
+    assert [a["frs"] for a in after["areas"]] == [a["frs"] for a in linked["areas"]]
+    for k in ("frs", "frs_traced", "frs_without_br"):
+        assert after["totals"][k] == linked["totals"][k]
+    status(was)
+    assert read() == linked

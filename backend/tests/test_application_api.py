@@ -12,7 +12,7 @@ from models import AuditEvent
 from services import consistency
 from tests.test_dfd_api import as_is_root
 from tests.test_scope_api import API, ed, node  # noqa: F401 — ed is a fixture
-from tests.test_solution_api import sol, two_brs
+from tests.test_solution_api import link, sol, two_brs
 from tests.test_step_retire import restore, retire
 
 
@@ -328,3 +328,32 @@ def test_link_ids_are_addressed_only_under_their_owner_and_reviewers_cannot_link
 def test_a_code_that_upper_cases_past_30_characters_is_422(client, ed):
     """sara L1: "ß".upper() == "SS"."""
     app(client, ed, code="ß" * 16, name="Long", expect=422)
+
+
+# ---- the to-be diagram -------------------------------------------------------------------------
+def test_the_to_be_diagram_shows_no_system_of_a_rejected_solution(client, ed):
+    """SB-13: hidden while its only solution for the step is rejected, kept while another one uses it too, back on return."""
+    br, other_br, step_a = two_brs(client, ed)
+    portal, crm_fit = sol(client, ed, "Order portal", "TECHNOLOGY"), sol(client, ed, "CRM fit", "TECHNOLOGY")
+    only, shared = app(client, ed, "PORTAL", "Portal"), app(client, ed, "CRM", "CRM")
+    for s, a in ((portal, only), (portal, shared), (crm_fit, shared)):
+        assert allocate(client, ed, s, a).status_code == 201
+    for b, s in ((br, portal), (br, crm_fit), (other_br, portal)):
+        assert link(client, ed, b["br_id"], s["solution_id"]).status_code == 201
+
+    def shown():
+        g = client.get(f"{API}/bfc-nodes/{step_a['parent_bfc_node_id']}/dfd", headers=ed["rv"])
+        assert g.status_code == 200, g.text
+        return {p["node_name"]: [x["application_code"] for x in p["systems"]] for p in g.json()["processes"]}
+
+    def status(code):
+        cur = client.get(f"{API}/solutions/{portal['solution_id']}", headers=ed["h"]).json()
+        assert client.patch(f"{API}/solutions/{portal['solution_id']}", headers=ed["h"],
+                            json={"row_version": cur["row_version"], "status_code": code}).status_code == 200
+
+    both = {"Take order": ["CRM", "PORTAL"], "Approve order": ["CRM", "PORTAL"]}
+    assert shown() == both
+    status("REJECTED")
+    assert shown() == {"Take order": ["CRM"], "Approve order": []}
+    status("AGREED")
+    assert shown() == both

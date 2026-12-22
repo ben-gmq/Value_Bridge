@@ -14,7 +14,7 @@ from fastapi import HTTPException
 
 from models import (Application, ApplicationBfcNode, ApplicationSolution, BfcNode, BfcNodeDataEntity,
                     BfcNodeExternalFlow, BfcNodeOrgRole, BfcNodeTrigger, BrDataEntity, BrSolution,
-                    BusinessRequirement, DataEntity, ExternalEntity, OrgRole, OrgUnit, ProcessTrigger)
+                    BusinessRequirement, DataEntity, ExternalEntity, OrgRole, OrgUnit, ProcessTrigger, Solution)
 from services import components, dfd_rule, diagram_layout
 
 
@@ -370,7 +370,8 @@ def _lanes(db: Session, steps: list[BfcNode]) -> tuple[list[dict], dict[int, str
 
 def _systems(db: Session, node: BfcNode, steps: list[BfcNode]) -> dict[int, list[dict]]:
     """The supporting systems in each box (§9.8): as-is ← application_bfc_node; to-be ← BR →
-    br_solution → application_solution, only while SOLUTION and APPLICATION are on (OR-2)."""
+    br_solution → application_solution, only while SOLUTION and APPLICATION are on (OR-2). A rejected solution brings
+    no system (SB-13), as in the application gap; one another solution of the step also uses stays."""
     ids = [s.bfc_node_id for s in steps]
     out: dict[int, list[dict]] = {i: [] for i in ids}
     if not ids:
@@ -383,12 +384,14 @@ def _systems(db: Session, node: BfcNode, steps: list[BfcNode]) -> dict[int, list
         on = components.enabled(db, node.project_id)
         if not {"SOLUTION", "APPLICATION"} <= on:
             return out
-        rows = db.execute(select(BusinessRequirement.bfc_node_id, Application)
-                          .join(BrSolution, BrSolution.br_id == BusinessRequirement.br_id)
-                          .join(ApplicationSolution, ApplicationSolution.solution_id == BrSolution.solution_id)
-                          .join(Application, Application.application_id == ApplicationSolution.application_id)
-                          .where(BusinessRequirement.bfc_node_id.in_(ids), BusinessRequirement.is_active,
-                                 BrSolution.is_active, ApplicationSolution.is_active)).all()
+        rows = [(nid, app) for nid, app, sol in db.execute(
+            select(BusinessRequirement.bfc_node_id, Application, Solution)
+            .join(BrSolution, BrSolution.br_id == BusinessRequirement.br_id)
+            .join(Solution, Solution.solution_id == BrSolution.solution_id)
+            .join(ApplicationSolution, ApplicationSolution.solution_id == Solution.solution_id)
+            .join(Application, Application.application_id == ApplicationSolution.application_id)
+            .where(BusinessRequirement.bfc_node_id.in_(ids), BusinessRequirement.is_active,
+                   BrSolution.is_active, ApplicationSolution.is_active)) if not sol.is_rejected]
     for nid, app in rows:
         entry = {"application_id": app.application_id, "application_code": app.application_code,
                  "application_name": app.application_name}

@@ -276,11 +276,9 @@ place.
   column-level UPDATE), B15 (three status lists carry a behaviour; every report reads it). `apple` on the schema: no
   critical or high; her M1 and L2–L7 taken. `sara` on the whole change: no critical or high; M1 (the home page counted a
   rejected solution as an answer), M2 (the requirement screen refused an added status) and L1–L4 fixed. Left open:
-  - apple M2 · MEDIUM, owner login only · `vb_instance` can still be emptied and re-inserted as LOCAL_SINGLE_OWNER, which
-    gets round "SHARED stays SHARED" (0079); the settings log keeps the trace. One more table on 0090's list — Ben's call.
-  - apple L1 · LOW · `baseline_archive` can be emptied too; the weekly check then finds nothing to check. Same call.
-  - sara, questions for Ben · LOW · the home tile "Effort in scope" includes FRs tagged to a rejected solution, the effort
-    page's headline does not (S6c-8); the to-be data flow still shows a rejected solution's systems (`process_flow.py`).
+  - (apple M2 and L1, and sara's two questions for Ben: built the same day as SB-11…SB-13, migration 0093.)
+  - own note, 2026-12-22 · LOW · the effort page says its untraced FRs "are already inside the totals above", but the
+    count includes untraced FRs under a rejected solution, which the total leaves out (`effort.summary`).
   - apple L8 · LOW · the app login may rename a project code in raw SQL and then re-point a rate to it; no route does.
   - apple, found on the way · LOW · 0076's NOTICEs, which the slice 17 deploy tells the operator to read, are never
     shown: alembic drops server notices. Print them (as 0092 does) or list the skipped admins another way.

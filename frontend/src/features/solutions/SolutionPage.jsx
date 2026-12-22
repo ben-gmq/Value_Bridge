@@ -45,6 +45,8 @@ export default function SolutionPage() {
     qc.invalidateQueries({ queryKey: keys.solution(solutionId) });
     qc.invalidateQueries({ queryKey: keys.solutions(projectId) });
     qc.invalidateQueries({ queryKey: keys.solutionLinks() });
+    // a status change moves effort in or out of scope and a system on or off the to-be diagram (SB-12, SB-13)
+    for (const k of [keys.scopeSummary, keys.effortSummary, keys.flows]) qc.invalidateQueries({ queryKey: k(projectId) });
   };
   const save = useFormSave({
     save: () => {

@@ -430,7 +430,7 @@ Component EFFORT (needs FUNCTION_REQUIREMENT).
 | `read_rate_card` | `EFFORT_RATE`, `FUNCTION_REQUIREMENT` | R | The grid of FR type × complexity. Per cell, the count and Σ days of live rated FRs **not at the cell's current rate**, visible to everyone (S6c-5). Untouched seeded cells are marked "FTC default, unconfirmed" (S6c-1). A cell above 60 days is flagged |
 | `maintain_rate_card` | `EFFORT_RATE`, `AUDIT_EVENT` | C/U | (FR type × complexity) → standard man-days, per project, at **EDIT** (S6c-3). Seeded from an FTC default at `create_project`, then negotiated with the client. **Every change needs a rationale and writes an audit row with the old and new values** (R2-D7). A cell above 60 man-days needs explicit confirmation (S6c-7). **A rate change never reprices rated FRs**; it reports how many are no longer at the current rate (S6c-2, A-38). **The rate card is frozen with each baseline** (`baseline_effort_rate`, §6.1), so a priced diff can name the card that priced it |
 | `rate_function_requirement` | `FUNCTION_REQUIREMENT` | U | `complexity_code` ∈ SIMPLE / MEDIUM / COMPLEX / VERY_COMPLEX. `effort_days` is **derived** at save from the rate card, and **stored**, so a later rate change cannot silently reprice agreed scope. Re-rating to the current rate is per FR, on purpose, audited (S6c-2) |
-| `effort_summary` | `FUNCTION_REQUIREMENT`, `BR_FUNCTION_REQUIREMENT`, `SOLUTION`, `PHASE` | R | Man-days by FR type, by solution, by phase, by L1 area → the resource plan and the vendor sizing. By solution reads the FR's one tag, so nothing is double-counted; FRs with no tag sum into an **Unassigned** bucket, never dropped. FRs under a REJECTED solution are shown apart, outside the headline total (S6c-8). Informational lines: **untraced** FRs (no BR link: count and days), unrated FRs, days not at current rate. Effort is never summed by BR |
+| `effort_summary` | `FUNCTION_REQUIREMENT`, `BR_FUNCTION_REQUIREMENT`, `SOLUTION`, `PHASE` | R | Man-days by FR type, by solution, by phase, by L1 area → the resource plan and the vendor sizing. By solution reads the FR's one tag, so nothing is double-counted; FRs with no tag sum into an **Unassigned** bucket, never dropped. FRs under a REJECTED solution are shown apart, outside the headline total (S6c-8); the home page's effort tile and business-area table leave them out by the same rule, their FR counts do not (SB-12). Informational lines: **untraced** FRs (no BR link: count and days), unrated FRs, days not at current rate. Effort is never summed by BR |
 | `priced_diff` | `BASELINE_FUNCTION_REQUIREMENT`, `BASELINE_BR_FUNCTION_REQUIREMENT`, `BASELINE_BUSINESS_REQUIREMENT` | R | **Q3, R2-D3.** Only when EFFORT was on in both sides. Per `source_fr_id`, **`effort_b − effort_a`, counted exactly once**: ADDED = +effort, REMOVED = −effort, CHANGED = the delta → **"v1.1: +340 man-days added, −60 removed, +12 re-rated, net +292"**. **Untraced FR effort (no BR link) and unassigned FR effort (no solution tag) are their own lines.** A separate, informational **"effort exposed"** line is the effort of FRs linked to changed BRs — a BR counts as changed when its own row changed or one of its requirement lines was added, changed or removed (a reorder does not; S11-8). It is never added to the net |
 
 ### 4.9 Benefit (D-14)
@@ -3817,9 +3817,9 @@ Grants, not code (S11, R2-S9). The application connects as `vb_app`; migrations 
   grants the braces.
 - **`effort_rate`: column-level `UPDATE`** on the columns the app writes (days, reason, the two code keys, version, author,
   soft delete), never `project_id` (SB-5).
-- **Permanent records cannot be emptied (SB-5).** `project_purge`, `project_purge_key`, `platform_admin_grant`,
-  `vb_instance_setting_log` and `audit_event` refuse `TRUNCATE` for every role, their parents' `CASCADE` included, except on a
-  test database (`fn_is_test_database()`, by whole name). It stops an accident, not an owner who drops the trigger.
+- **Permanent records cannot be emptied (SB-5, SB-11).** `project_purge`, `project_purge_key`, `platform_admin_grant`,
+  `vb_instance_setting_log`, `audit_event`, `vb_instance` and `baseline_archive` refuse `TRUNCATE` for every role, their
+  parents' `CASCADE` included, except on a test database (`fn_is_test_database()`, by whole name). It stops an accident, not an owner who drops the trigger.
 - **`baseline_archive` is not a shadow** (it is the outbox of archive files a baseline owes, AR-2, Q-79): SELECT,
   INSERT and a column-level `UPDATE` on the writer's and the weekly check's columns only; no DELETE.
   `fn_baseline_archive_guard()` makes a written file's record fixed for every role except its check result, set
@@ -6938,8 +6938,8 @@ Each is observable by someone who did not build it.
     UNASSIGNED lane when a process has none, every input/output data entity as a store, and
     the derived order. Called on a process node it returns 422.
 87. **(D-47, D-22)** An as-is DFD shows each process's supporting systems from
-    `application_bfc_node`; a to-be DFD shows them through BR → Solution → Application, and only
-    when `SOLUTION` and `APPLICATION` are both on.
+    `application_bfc_node`; a to-be DFD shows them through BR → Solution → Application, never
+    through a REJECTED solution (SB-13), and only when `SOLUTION` and `APPLICATION` are both on.
 88. **(D-38)** `export_dfd` returns Mermaid text that renders, with one subgraph per lane,
     each trigger as a start node, and the derived order drawn dashed only when asked.
 89. **(D-23)** A childless L4 node can be promoted to a process; in the to-be set its BR is
