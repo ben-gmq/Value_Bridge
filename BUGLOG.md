@@ -284,8 +284,6 @@ place.
     as destroyed while it still exists. Leave it outstanding unless the operator says the key is already gone.
   - sara, 2026-12-22, on N2 · LOW · `database.py:8` says a logged error never carries values; PostgreSQL's own message
     still can. Correct the comment, or log only the error code and statement (`errors.py`).
-  - sara, 2026-12-22 · question for Ben · the priced comparison and the control panel's effort growth still count FRs
-    under a rejected solution, as the spec says; home and the effort page do not. Recommended: keep, as agreed scope.
   - apple L8 · LOW · the app login may rename a project code in raw SQL and then re-point a rate to it; no route does.
   - apple, found on the way · LOW · 0076's NOTICEs, which the slice 17 deploy tells the operator to read, are never
     shown: alembic drops server notices. Print them (as 0092 does) or list the skipped admins another way.

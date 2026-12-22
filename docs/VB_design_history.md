@@ -817,6 +817,7 @@ old PC, which holds G3 pieces 1 and 2, still available) is not answered. Item id
 | SB-12 | **The home page's effort leaves out FRs under a rejected solution, as the effort page does** (Ben, same answer). The business-area rows and the total row follow the tile; the FR counts keep those FRs (Ren for Ben, on Lilly's plan). Built the same day | S6c-8, extended to the home page |
 | SB-13 | **The to-be data flow diagram shows no system of a rejected solution,** unless another solution of the step uses it too (Ben, same answer). Built the same day | criterion 87 |
 | SB-14 | **"The owner-login and audit-trail fix" (Ren's record, 2026-12-04) needs no further build:** VB-011 covers the owner login, 0089 and 0090 the audit trail. Ren's reading of a record with no finer wording, not a new answer from Ben | `docs/VB_remaining_work.md`, after G3 (2) |
+| SB-15 | **The priced baseline comparison and the control panel's effort growth keep counting FRs under a rejected solution:** they are still in the agreed scope. Ben, 2026-12-22, via Ren: *"yes to both, merge into main and keep counting those FRs"*. No code change | SB-12, which stops at the home and effort pages |
 
 ### Ben's rulings, 2026-12-04 and 2026-12-05 — after a restore (go-live G3 piece 2, RG-1…RG-4)
 
