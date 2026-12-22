@@ -259,5 +259,7 @@
   "access.alsoViaProgram": "also via program {code}",
   "access.removeBodyProgram": "{name} is removed from this project's list, but still opens it through program {code}. To take that away, remove them from the program.",
   "access.programMembers": "Through the program",
+  "access.noAccessNow": "No access",
+  "access.removeBodyOff": "{name}'s login is switched off, so they cannot open this project now. Removing them takes them off this project's member list for good.",
   "access.keepsViaProgram": "Keep access through the program:"
 }

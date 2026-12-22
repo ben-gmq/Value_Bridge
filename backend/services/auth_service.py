@@ -8,8 +8,7 @@ from sqlalchemy.orm import Session
 from auth.security import create_token, hash_password, verify_password
 from config import get_settings
 from models import AppUser, AuditEvent
-from services import audit, passwords
-from services.user_admin import check_ftc_address
+from services import audit, passwords, user_admin
 
 BAD_LOGIN = "Incorrect email or password"
 # M10: a real bcrypt check runs even for an unknown email, so timing does not reveal accounts.
@@ -81,13 +80,6 @@ def first_run_setup(db: Session, email: str, display_name: str, password: str) -
     db.execute(select(func.pg_advisory_xact_lock(4242)))
     if not setup_required(db):
         raise HTTPException(409, "Setup is already complete")
-    check_ftc_address(email)
-    user = AppUser(email=email.strip(), display_name=display_name.strip(),
-                   password_hash=hash_password(password), is_platform_admin=True,
-                   user_kind="USER")                  # D-40: an admin falls back to USER (sara 7b L7)
-    db.add(user)
-    db.flush()
-    audit.record(db, "FIRST_ADMIN_CREATED", actor_id=user.app_user_id,
-                 target_table="app_user", target_id=user.app_user_id)
+    user = user_admin.create_platform_admin(db, email, display_name, password, "FIRST_ADMIN_CREATED")
     db.commit()
     return user

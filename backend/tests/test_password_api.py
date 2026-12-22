@@ -191,7 +191,7 @@ def test_the_owner_script_resets_an_admin_only(client, world, owner, db, script)
         script("editor@example.test", NEW, NEW)
     with pytest.raises(SystemExit, match="No user"):
         script("nobody@example.test", NEW, NEW)
-    with pytest.raises(SystemExit, match="must match"):
+    with pytest.raises(SystemExit, match="not the same"):
         script("a2@example.test", NEW, NEW + "x")
     assert sign_in(client, "a2@example.test", PW).status_code == 200                                 # untouched
     script("a2@example.test", NEW, NEW)

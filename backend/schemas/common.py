@@ -333,8 +333,9 @@ class MemberOut(BaseModel):
     user_id: int
     display_name: str
     user_kind: str
+    user_is_active: bool                 # a switched-off user's membership still shows, to be removed (SB-6 B4)
     access_level: str
-    effective_level: str                 # what they hold on the project now: access.level_for (D-71)
+    effective_level: str | None          # what they hold on the project now: access.level_for (D-71); None = switched off
     via: str                             # MEMBER / PROGRAM / STAFF / PLATFORM_ADMIN — where that level comes from
     also_via_program: str | None = None  # D-71: the program they ALSO hold a role through (removing this row keeps it)
     member_note: str | None
@@ -346,10 +347,11 @@ class ProgramAccessOut(BaseModel):
     user_id: int
     display_name: str
     user_kind: str
+    user_is_active: bool
     program_member_id: int
     program_code: str
     access_level: str
-    effective_level: str
+    effective_level: str | None          # None = switched off (SB-6 B4)
     via: str
 
 

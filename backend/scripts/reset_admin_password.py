@@ -13,12 +13,13 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from fastapi import HTTPException  # noqa: E402
 from sqlalchemy import create_engine, text  # noqa: E402
 
 from auth.security import hash_password  # noqa: E402
 from owner_config import owner_url  # noqa: E402
-from services.passwords import MAX_PASSWORD, RESET_BY_CLI  # noqa: E402
-from services.user_admin import MIN_PASSWORD  # noqa: E402
+from services.passwords import RESET_BY_CLI  # noqa: E402
+from services.user_admin import check_password  # noqa: E402
 
 
 def main() -> None:
@@ -28,7 +29,7 @@ def main() -> None:
     args = ap.parse_args()
     if not args.operator.strip():
         raise SystemExit("--operator names the person running this.")
-    eng = create_engine(owner_url())
+    eng = create_engine(owner_url(), hide_parameters=True)      # a refusal never prints the password hash
     try:
         with eng.connect() as c:
             row = c.execute(text("SELECT app_user_id, is_active, is_platform_admin FROM app_user "
@@ -39,8 +40,12 @@ def main() -> None:
             raise SystemExit("Only an active administrator is reset here; reset anyone else in the app "
                              "(Administration → Users → Reset password).")
         pw = getpass.getpass("New password: ")
-        if not MIN_PASSWORD <= len(pw) <= MAX_PASSWORD or pw != getpass.getpass("Repeat: "):
-            raise SystemExit(f"Passwords must match and be {MIN_PASSWORD} to {MAX_PASSWORD} characters")
+        try:
+            check_password(pw)
+        except HTTPException as e:
+            raise SystemExit(e.detail) from None
+        if pw != getpass.getpass("Repeat: "):
+            raise SystemExit("The two passwords are not the same.")
         with eng.begin() as c:
             # Re-checked in the write itself: the admin may have been demoted or deactivated while the prompt waited.
             done = c.execute(text("UPDATE app_user SET password_hash = :h, row_version = row_version + 1 "

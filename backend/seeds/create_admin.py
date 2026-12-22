@@ -13,14 +13,23 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from fastapi import HTTPException  # noqa: E402
 from sqlalchemy import create_engine, text  # noqa: E402
+from sqlalchemy.orm import Session  # noqa: E402
 
-from auth.security import hash_password  # noqa: E402
 from owner_config import owner_url  # noqa: E402
-from services.user_admin import MIN_PASSWORD, check_ftc_address  # noqa: E402
+from services.user_admin import check_ftc_address, check_password, create_platform_admin  # noqa: E402
 
 GRANTED = ("SELECT GREATEST((SELECT count(DISTINCT target_user_id) FROM platform_admin_grant "
            "WHERE approved_at IS NOT NULL), (SELECT count(*) FROM app_user WHERE is_active AND is_platform_admin))")
+
+
+def _say(check, *args) -> None:
+    """A rule the app refuses with is one plain line here, not a trace."""
+    try:
+        check(*args)
+    except HTTPException as e:
+        raise SystemExit(e.detail) from None
 
 
 def main() -> None:
@@ -30,30 +39,27 @@ def main() -> None:
     ap.add_argument("--operator", required=True)
     ap.add_argument("--actor-email")
     args = ap.parse_args()
-    check_ftc_address(args.email)
-    eng = create_engine(owner_url())
+    _say(check_ftc_address, args.email)
+    eng = create_engine(owner_url(), hide_parameters=True)      # a refusal never prints the password hash
     try:
         with eng.connect() as c:
             if c.scalar(text(GRANTED)) >= 2:                           # the database refuses too; say it first
                 raise SystemExit("Two admins have already been granted: ask a platform admin to request admin rights, "
                                  "or record an IS grant with seeds.owner_grant.")
         pw = getpass.getpass("Password: ")
-        if len(pw) < MIN_PASSWORD or pw != getpass.getpass("Repeat: "):
-            raise SystemExit(f"Passwords must match and be at least {MIN_PASSWORD} characters")
-        with eng.begin() as c:
+        _say(check_password, pw)
+        if pw != getpass.getpass("Repeat: "):
+            raise SystemExit("The two passwords are not the same.")
+        with Session(eng) as db, db.begin():
             actor = None
             if args.actor_email:
-                actor = c.scalar(text("SELECT app_user_id FROM app_user WHERE lower(email) = lower(:e)"),
-                                 {"e": args.actor_email})
+                actor = db.scalar(text("SELECT app_user_id FROM app_user WHERE lower(email) = lower(:e)"),
+                                  {"e": args.actor_email})
                 if actor is None:
                     raise SystemExit("No user with the --actor-email address.")
-            c.execute(text("SELECT set_config('vb.operator', :o, true), set_config('vb.grant_actor_id', :a, true)"),
-                      {"o": args.operator, "a": str(actor) if actor else ""})
-            uid = c.execute(text("INSERT INTO app_user (email, display_name, password_hash, is_platform_admin, "
-                                 "user_kind) VALUES (:e, :n, :h, true, 'USER') RETURNING app_user_id"),
-                            {"e": args.email.strip(), "n": args.name.strip(), "h": hash_password(pw)}).scalar_one()
-            c.execute(text("INSERT INTO audit_event (event_type, app_user_id, target_table, target_id) "
-                           "VALUES ('ADMIN_CREATED_BY_CLI', :a, 'app_user', :u)"), {"a": actor or uid, "u": uid})
+            db.execute(text("SELECT set_config('vb.operator', :o, true), set_config('vb.grant_actor_id', :a, true)"),
+                       {"o": args.operator, "a": str(actor) if actor else ""})
+            uid = create_platform_admin(db, args.email, args.name, pw, "ADMIN_CREATED_BY_CLI", actor).app_user_id
     finally:
         eng.dispose()
     print(f"Created platform administrator {args.email} (id {uid}), recorded as run by {args.operator}.")

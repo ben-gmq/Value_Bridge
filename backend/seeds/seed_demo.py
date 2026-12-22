@@ -18,13 +18,12 @@ from pathlib import Path
 
 from sqlalchemy import select
 
-from auth.security import hash_password
 from database import SessionLocal
 from models import AppUser, BrOrgRole, BusinessRequirement
-from services import audit, bfc, bfc_set, client_org, data_entity, external_entity, raci, step_io, trigger
+from services import bfc, bfc_set, client_org, data_entity, external_entity, raci, step_io, trigger
 from services import components, control
 from services.project import create_client, create_project
-from services.user_admin import check_ftc_address, create_user
+from services.user_admin import check_ftc_address, create_platform_admin, create_user
 
 from seeds._guard import assert_throwaway_db
 from seeds.demo_showcase import build_showcase
@@ -59,12 +58,7 @@ def main() -> None:
 
     with SessionLocal() as db, os.fdopen(fd, "w") as fh:
         name = assert_throwaway_db(db, SAFE_MARKERS)
-        admin = AppUser(email=f"uat.admin@{args.domain}", display_name="UAT Admin",
-                        password_hash=hash_password(pw), is_platform_admin=True)
-        db.add(admin)
-        db.flush()
-        audit.record(db, "ADMIN_CREATED_BY_DEMO_SEED", actor_id=admin.app_user_id,
-                     target_table="app_user", target_id=admin.app_user_id)
+        admin = create_platform_admin(db, f"uat.admin@{args.domain}", "UAT Admin", pw, "ADMIN_CREATED_BY_DEMO_SEED")
         db.commit()
         pid = build_project(db, admin, args.domain, pw)
         showcase = build_showcase(db, admin, args.domain, pw)

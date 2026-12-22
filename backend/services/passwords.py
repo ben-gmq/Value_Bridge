@@ -27,7 +27,7 @@ from sqlalchemy.orm import Session
 from auth.security import create_token, hash_password, verify_password
 from models import AppUser, AuditEvent, PlatformAdminGrant
 from services import audit
-from services.user_admin import MIN_PASSWORD, SET_AT_CREATION
+from services.user_admin import SET_AT_CREATION, check_password
 
 RESET = "PASSWORD_RESET"
 CHANGED = "PASSWORD_CHANGED"
@@ -42,7 +42,6 @@ TOO_MANY = ("Too many wrong passwords. Wait 15 minutes and try again, or ask an 
 
 # No 0/O, 1/l/I: the admin reads it out or pastes it into a chat.
 _ALPHABET = "abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789"
-MAX_PASSWORD = 200
 
 
 def temporary_password() -> str:
@@ -145,8 +144,7 @@ def change_password(db: Session, user: AppUser, remember_me: bool, current: str,
                      target_id=user.app_user_id, source_ip=source_ip)
         db.commit()
         raise HTTPException(422, "Your current password is not right")
-    if not MIN_PASSWORD <= len(new) <= MAX_PASSWORD:
-        raise HTTPException(422, f"The new password must be {MIN_PASSWORD} to {MAX_PASSWORD} characters")
+    check_password(new, "The new password")
     if verify_password(new, locked.password_hash):
         raise HTTPException(422, "The new password must be different from the current one")
     locked.password_hash = hash_password(new)

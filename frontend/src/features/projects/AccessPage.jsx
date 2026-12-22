@@ -64,6 +64,12 @@ function AddMember({ projectId, onDone }) {
   );
 }
 
+// The level someone holds now; none while their login is switched off (B4).
+function EffectiveTag({ level }) {
+  if (!level) return <Tag tone="neutral">{t('access.noAccessNow')}</Tag>;
+  return <Tag tone={level === 'VIEW' ? 'neutral' : 'navy'}>{t(`access.level.${level}`)}</Tag>;
+}
+
 const initials = (name = '') => name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
 
 // Mockup 10's three explainer tiles, on our levels: administrators (purple, with their names), can edit, read only.
@@ -152,7 +158,7 @@ export default function AccessPage() {
         </Card>
         <Stack spacing={2} sx={{ minWidth: 0 }}>
           <Card title={t('access.members')} bodySx={{ px: 0, gap: 1.5 }}
-            action={data && <Tag tone="neutral">{t('settings.acc.people', { n: data.members.length })}</Tag>}>
+            action={data && <Tag tone="neutral">{t('settings.acc.people', { n: data.members.filter((m) => m.user_is_active).length })}</Tag>}>
             <Typography sx={{ px: 2.5, fontSize: 13, color: 'text.secondary' }}>{t('access.membersNote')}</Typography>
             <AddMember projectId={projectId} onDone={(msg) => { setNotice(msg); refresh(); }} />
             <Box sx={{ overflowX: 'auto' }}>
@@ -175,19 +181,23 @@ export default function AccessPage() {
                             color: th.vars.palette.text.secondary })}>{initials(row.display_name)}</Avatar>
                           <Box sx={{ minWidth: 0 }}>
                             <Typography sx={{ fontSize: 14, fontWeight: 600, wordBreak: 'break-word' }}>{row.display_name}</Typography>
-                            <Typography sx={{ fontSize: 12.5, color: 'brand.muted' }}>{t(`access.kind.${row.user_kind}`)}</Typography>
+                            <Typography sx={{ fontSize: 12.5, color: 'brand.muted' }}>{t(`access.kind.${row.user_kind}`)}
+                              {!row.user_is_active && ` · ${t('program.userOff')}`}</Typography>
                           </Box>
                         </Box>
                       </TableCell>
                       <TableCell>
-                        <LevelSelect id={`lvl-${row.project_member_id}`} value={row.access_level} kind={row.user_kind}
-                          onChange={(level) => change.mutate({ row, level })} />
+                        {/* B4: a switched-off user's membership can only be removed */}
+                        {row.user_is_active ? (
+                          <LevelSelect id={`lvl-${row.project_member_id}`} value={row.access_level} kind={row.user_kind}
+                            onChange={(level) => change.mutate({ row, level })} />
+                        ) : <Typography sx={{ fontSize: 14, color: 'text.secondary' }}>{t(`access.level.${row.access_level}`)}</Typography>}
                       </TableCell>
                       <TableCell>
-                        <Tag tone={row.effective_level === 'VIEW' ? 'neutral' : 'navy'}>{t(`access.level.${row.effective_level}`)}</Tag>
+                        <EffectiveTag level={row.effective_level} />
                         {row.via === 'STAFF' && (
                           <Typography component="span" sx={{ ml: 1, fontSize: 12.5, color: 'brand.muted' }}>{t('access.viaStaff')}</Typography>)}
-                        {row.also_via_program && (
+                        {row.user_is_active && row.also_via_program && (
                           <Typography component="span" sx={{ ml: 1, fontSize: 12.5, color: 'brand.muted' }}>
                             {t(row.via === 'PROGRAM' ? 'access.viaProgram' : 'access.alsoViaProgram', { code: row.also_via_program })}</Typography>)}
                       </TableCell>
@@ -207,8 +217,9 @@ export default function AccessPage() {
               {data.program_members.map((p) => (
                 <Box key={p.program_member_id} sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
                   <Typography sx={{ fontSize: 14, fontWeight: 600 }}>{p.display_name}</Typography>
-                  <Tag tone={p.effective_level === 'VIEW' ? 'neutral' : 'navy'}>{t(`access.level.${p.effective_level}`)}</Tag>
-                  <Typography sx={{ fontSize: 12.5, color: 'brand.muted' }}>{t('access.viaProgram', { code: p.program_code })}</Typography>
+                  <EffectiveTag level={p.effective_level} />
+                  <Typography sx={{ fontSize: 12.5, color: 'brand.muted' }}>{t('access.viaProgram', { code: p.program_code })}
+                    {!p.user_is_active && ` · ${t('program.userOff')}`}</Typography>
                 </Box>))}
             </Card>)}
           <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: 'minmax(0, 1fr)', sm: 'repeat(3, minmax(0, 1fr))' } }}>
@@ -261,7 +272,8 @@ export default function AccessPage() {
         </DialogActions>
       </Dialog>
       <ConfirmDialog open={Boolean(confirmRemove)} title={t('access.removeTitle')}
-        body={confirmRemove?.also_via_program
+        body={confirmRemove?.user_is_active === false ? t('access.removeBodyOff', { name: confirmRemove.display_name })
+          : confirmRemove?.also_via_program
           ? t('access.removeBodyProgram', { name: confirmRemove.display_name, code: confirmRemove.also_via_program })
           : t(data?.is_restricted ? 'access.removeBody' : 'access.removeBodyOpen', { name: confirmRemove?.display_name })}
         confirmLabel={t('access.remove')}

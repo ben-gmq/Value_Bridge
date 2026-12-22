@@ -41,7 +41,7 @@ background calls (volume, RACI codes).
 
 | Item | Status | Days |
 |---|---|---:|
-| **Review backlog, second part** (SB-6) — 1. one way to create an admin account (B3) · 2. a switched-off user's memberships shown (B4) · 3. a test of every admin-only screen (B5) · 4. two people saving one step (B16) · 5. data link to a party retired at that moment (B18) · 6. imports use the screen's rules (B19) · 7. renamed stakeholder on re-import (B20) · 8. one count of steps using data (B21) | Agreed (Ben 2026-12-22) | ~2.5 |
+| **Review backlog, second part** (SB-6) — 1. one way to create an admin account (B3) · 2. a switched-off user's memberships shown (B4) · 3. a test of every admin-only screen (B5) · 4. two people saving one step (B16) · 5. data link to a party retired at that moment (B18) · 6. imports use the screen's rules (B19) · 7. renamed stakeholder on re-import (B20) · 8. one count of steps using data (B21) | Agreed (Ben 2026-12-22). **1–3 built 2026-12-22**; 4–8 open | ~2.5 |
 | **Confirmed prior process** — tick the real earlier processes, or draw process → process arrows on the DFD (PO-1, history §1) | Open question for Ben; plan owed | ~2 |
 | **Walk an old version** — open an agreed baseline and browse its chart, DFDs, entities, interfaces, organisation, systems read-only (`docs/plans/baseline_viewer_plan_2026-11-17.md`) | Plan, 2 questions for Ben | 3 |
 | **Slim ROI per solution** (PS-3) — needs Effort back on (PS-13) | Waiting | 2 |

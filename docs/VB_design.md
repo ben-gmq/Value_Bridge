@@ -410,7 +410,7 @@ audited and appears in the access review at each freeze (D-72).
 | `manage_program_members` | `PROGRAM_MEMBER`, `AUDIT_EVENT` | C/U | **Program ADMIN** — a platform admin or the program's admins (D-71). The same rules as `manage_members`, one level up: add (ADMIN, EDIT or VIEW, with a note), change level, remove (soft); VIEWER-kind above VIEW and platform admins → 422; one live membership per user per program, re-adding inserts a new row. Each write takes a share lock on the program row. Audited like project members, the program named in the event detail; no platform approval first (D-72). A live membership blocks retiring its program (D-71) |
 | `list_visible_projects` | `PROJECT`, `PROJECT_MEMBER`, `PROGRAM_MEMBER` | R | **`visible_project_ids(user)`**: every live unrestricted project, plus the restricted ones the user is a live member of, plus the restricted ones whose live program the user is a live member of — or all for a platform admin. A project the user cannot see does not appear and returns 404, not 403 — non-existence, not refusal |
 | `enforce_project_scope` | `PROJECT`, `PROJECT_MEMBER`, `PROGRAM_MEMBER`, `PROJECT_COMPONENT` | R | **`require_project(user, project, min_level, component)`** — the single service-layer guard every list and detail query passes through, returning the caller's effective level. **One function, one file** (§9.10). Every route reaches it through exactly one declared guard (R2-S1, §9); a write to a component names it (criterion 49b) |
-| `list_effective_access` | `PROJECT_MEMBER`, `PROGRAM_MEMBER`, `APP_USER` | R | Project ADMIN (D-71). **`effective_access(project)`** — the one list of everyone who can open the project, with their effective level and where it comes from: `PLATFORM_ADMIN`, `STAFF` (counts by kind, open projects), `MEMBER` (direct) or `PROGRAM` (via program X). The Access screen, the restriction and move previews and the freeze access review all read it |
+| `list_effective_access` | `PROJECT_MEMBER`, `PROGRAM_MEMBER`, `APP_USER` | R | Project ADMIN (D-71). **`effective_access(project)`** — the one list of everyone who can open the project, with their effective level and where it comes from: `PLATFORM_ADMIN`, `STAFF` (counts by kind, open projects), `MEMBER` (direct) or `PROGRAM` (via program X); switched-off users who still hold a membership follow, marked, with no level. The Access screen, the restriction and move previews and the freeze access review all read it |
 | `deactivate_user` | `APP_USER` | U | Takes effect on the target's next request, because the JWT carries no role, kind or status claim (S4) |
 | `soft_delete_record` | any soft-deletable business entity | U | **R2-D2, Q4.** Refused with **409 naming the active dependents** (business keys, counted). Nothing cascades, **except a process step** (§4.1 `retire_step_with_dependents`, S3-SR). Audited |
 | `restore_record` | the business entities on the restore allow-list | U | Un-delete (P5). **Only entities on the allow-list** (§7.12). Memberships, control rules, users and `code_master` rows are excluded (R2-S5). **Refused while any parent is inactive** (R2-D2) — restore the parent first |
@@ -5235,15 +5235,23 @@ current_user(token):                               # the per-request dependency
 
 first_run_setup(email, display_name, password):    # PUBLIC; only when enabled and no user exists
     advisory lock; if any APP_USER exists: raise 409
-    insert APP_USER(is_platform_admin=True, user_kind='USER')   # an admin falls back to USER
-    AUDIT_EVENT('FIRST_ADMIN_CREATED')
+    create_platform_admin(email, display_name, password, 'FIRST_ADMIN_CREATED')
     # switched off in every cloud environment (404)
+
+create_platform_admin(email, display_name, password, event_type, actor=None):   # SB-6: the one place an account
+    # is made an admin from birth; called by first-run setup, seeds.create_admin and the demo seed,
+    # each behind its own gate; the database decides whether the account may be born an admin
+    is_ftc_address(email); check_password(password)
+    insert APP_USER(is_platform_admin=True, user_kind='USER')   # an admin falls back to USER
+    AUDIT_EVENT(event_type, actor or the account itself)
+
+check_password(password): 10 to 200 characters, else 422   # every way a person sets a password
 
 create_user(actor, email, display_name, initial_password, user_kind):   # platform admin
     if not is_ftc_address(email):                  # D-11, finding S8
         raise 422 "Value Bridge accounts are FTC staff only. Client-side people are "
                   "recorded as stakeholders."
-    require len(initial_password) >= 10
+    check_password(initial_password)
     require user_kind in (USER, VIEWER)            # required: no API default (D-40)
     insert APP_USER(password_hash=hash(initial_password), user_kind, is_platform_admin=False, ...)
     AUDIT_EVENT(event_type='USER_CREATED', detail={email, user_kind})
@@ -5367,7 +5375,7 @@ set_restriction(actor, project, restricted, confirm_hash=None):   # PUT /project
     preview = {restricted, changed,
                loses: staff whose only source is STAFF (when restricting),
                gains: the same set (when opening),
-               keeps: effective_access(project) rows with source MEMBER or PROGRAM —
+               keeps: effective_access(project) people (active users) with source MEMBER or PROGRAM —
                       level, effective level, note and source}
     # the preview flags kept members whose effective level is lower than their kind allows
     if confirm_hash is None: return {preview, confirm_hash: sha256(preview)}   # writes nothing
@@ -5384,9 +5392,11 @@ set_restriction(actor, project, restricted, confirm_hash=None):   # PUT /project
 effective_access(project):                             # GET /projects/{id}/access, ADMIN
     # access.py — the ONE list of everyone who can open the project (D-71)
     admins  = every active platform admin                                   # source PLATFORM_ADMIN
-    people  = every user with a live project_member (MEMBER) or a live program_member on the
+    people  = every active user with a live project_member (MEMBER) or a live program_member on the
               project's live program (PROGRAM, "via program X"), each with access_to(user, project)
-              — level, winning source, and every source they hold; switched-off users marked inactive
+              — level, winning source, and every source they hold
+    off     = switched-off users who still hold a live membership: listed after the people, marked, with
+              no level; removable, never counted, never in the restriction or move preview
     if project.is_restricted: return {admins, people}
     return {admins, people (EDIT / VIEW memberships listed as "applies when restricted"),
             staff: counts of active non-admin users by kind}                # source STAFF
@@ -6535,7 +6545,7 @@ guard that does not fit its path.**
 | `GET /projects/{project_id}/components` | project_ctx(VIEW) | — | each component, on or off |
 | `PUT /projects/{project_id}/components` | project_ctx(PLATFORM) | component_codes (the whole wanted set), confirm_hash | **without the hash:** the preview — turned on, added by dependency, turned off, blockers, hash; writes nothing (OR-2). **With it:** applied in one transaction; 409 if the preview changed or a blocker remains (a component with live rows cannot be switched off, OR-1). One `PROJECT_COMPONENTS_CHANGED` audit event |
 | `PUT /projects/{project_id}/data-model-depth` | project_ctx(PLATFORM) | data_model_depth, row_version | `KEYS_ONLY` / `FULL` (D-39) |
-| `GET /projects/{project_id}/access` | project_ctx(ADMIN) | — | **effective access** (`access.effective_access`, D-71): the platform admins, and everyone holding a live project or program membership with their effective level and source — direct or "via program X" — plus, on an open project, the staff counts by kind with EDIT / VIEW members listed as "applies when restricted" |
+| `GET /projects/{project_id}/access` | project_ctx(ADMIN) | — | **effective access** (`access.effective_access`, D-71): the platform admins, and every active user holding a live project or program membership with their effective level and source — direct or "via program X" — then switched-off holders, marked, with no level; plus, on an open project, the staff counts by kind with EDIT / VIEW members listed as "applies when restricted" |
 | `GET /projects/{project_id}/members` · `POST …/members` | project_ctx(ADMIN) | user_id, access_level (`ADMIN`/`EDIT`/`VIEW`), member_note | membership. Re-adding a removed member inserts a new row. A VIEWER-kind user above `VIEW`, or a platform admin → 422 (D-71). Switched-off users are listed as inactive. Audited; no platform approval first (D-72) |
 | `PATCH /project-members/{id}` · `DELETE /project-members/{id}` | object_guard(ProjectMember, ADMIN) | access_level, row_version | level change / soft removal. Audited (`MEMBER_*`). The member row carries `also_via_program`, so the screen's confirm says "still has access via program X". **Not restorable** (R2-S5) |
 | `PUT /projects/{project_id}/restriction` | project_ctx(PLATFORM) | is_restricted, confirm_hash | preview → confirm (R2-S3 pattern): the preview names who loses, gains and keeps access — program members included, each with their source — flagging kept members whose level drops; the confirm locks the program, then the project, and recomputes; a stale hash → 409. Applies on each user's next request. `PROJECT_RESTRICTED` / `PROJECT_UNRESTRICTED` |

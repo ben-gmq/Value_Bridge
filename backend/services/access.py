@@ -158,6 +158,21 @@ def who_can_open(db: Session, project: Project) -> dict:
     return {"admins": admins, "members": members, "program_members": program_members, "staff": staff}
 
 
+def switched_off_holders(db: Session, project: Project) -> dict:
+    """SB-6 (B4): the live memberships of switched-off users on the project and on its live program. They open nothing, so
+    who_can_open leaves them out; the member lists show them, marked, so that they can be removed."""
+    members = list(db.execute(select(ProjectMember, AppUser).join(
+        AppUser, AppUser.app_user_id == ProjectMember.app_user_id).where(
+        ProjectMember.project_id == project.project_id, ProjectMember.is_active, ~AppUser.is_active)
+        .order_by(ProjectMember.project_member_id)).all())
+    program_members = list(db.execute(select(ProgramMember, AppUser, Program.program_code).join(
+        AppUser, AppUser.app_user_id == ProgramMember.app_user_id).join(
+        Program, Program.program_id == ProgramMember.program_id).where(
+        ProgramMember.program_id == project.program_id, ProgramMember.is_active, Program.is_active, ~AppUser.is_active)
+        .order_by(ProgramMember.program_member_id)).all())
+    return {"members": members, "program_members": program_members}
+
+
 def require_project(db: Session, user: AppUser, project_id: int, min_level: str,
                     component: str | tuple[str, ...] | None = None, share_lock: bool = True) -> EffectiveAccess:
     """404 → 403 → 409, in that fixed order (slice7_schema §5.2)."""

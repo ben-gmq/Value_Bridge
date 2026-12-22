@@ -12,7 +12,7 @@ from models import AppUser, Program, ProgramMember, Project, ProjectMember
 from services import access, audit
 from services.lifecycle import soft_delete
 
-MIN_PASSWORD = 10
+MIN_PASSWORD, MAX_PASSWORD = 10, 200
 SET_AT_CREATION = "PASSWORD_SET_AT_CREATION"     # PW-5: the admin knows it, so the user changes it at first sign-in
 
 
@@ -22,6 +22,28 @@ def check_ftc_address(email: str) -> None:
     if "@" not in email or domain not in get_settings().email_domains:
         raise HTTPException(422, "Value Bridge accounts are FTC staff only. Client-side people "
                                  "are recorded as stakeholders.")
+
+
+def check_password(password: str, what: str = "The password") -> None:
+    """The one password rule, for every account and every way a person sets a password."""
+    if not MIN_PASSWORD <= len(password) <= MAX_PASSWORD:
+        raise HTTPException(422, f"{what} must be {MIN_PASSWORD} to {MAX_PASSWORD} characters")
+
+
+def create_platform_admin(db: Session, email: str, display_name: str, password: str, event_type: str,
+                          actor_id: int | None = None) -> AppUser:
+    """SB-6 (B3): the only code that makes an account that is an admin from birth. Callers: first-run setup,
+    seeds.create_admin and the demo seed; each keeps its own gate and audit event, and commits. The database still decides
+    whether the account may be born an admin (0078). `actor_id`: the live admin who asked; None = the account itself."""
+    check_ftc_address(email)
+    check_password(password)
+    user = AppUser(email=email.strip(), display_name=display_name.strip(), password_hash=hash_password(password),
+                   is_platform_admin=True, user_kind="USER")     # D-40: an admin falls back to USER (sara 7b L7)
+    db.add(user)
+    db.flush()
+    audit.record(db, event_type, actor_id=actor_id or user.app_user_id, target_table="app_user",
+                 target_id=user.app_user_id)
+    return user
 
 
 def list_users(db: Session) -> list[AppUser]:
@@ -43,8 +65,7 @@ def create_user(db: Session, actor: AppUser, email: str, display_name: str,
     act (set_platform_admin) — never a checkbox on creation (M7). D-40: the kind is required —
     USER edits and VIEWER reads every unrestricted project."""
     check_ftc_address(email)
-    if len(initial_password) < MIN_PASSWORD:
-        raise HTTPException(422, f"The password must be at least {MIN_PASSWORD} characters")
+    check_password(initial_password)
     user = AppUser(email=email.strip(), display_name=display_name.strip(),
                    password_hash=hash_password(initial_password), user_kind=_kind(user_kind),
                    is_platform_admin=False, created_by=actor.app_user_id)

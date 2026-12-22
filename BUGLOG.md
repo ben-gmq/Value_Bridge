@@ -287,6 +287,16 @@ place.
   - apple L8 · LOW · the app login may rename a project code in raw SQL and then re-point a rate to it; no route does.
   - apple, found on the way · LOW · 0076's NOTICEs, which the slice 17 deploy tells the operator to read, are never
     shown: alembic drops server notices. Print them (as 0092 does) or list the skipped admins another way.
+- **Built 2026-12-22 (SB-6, piece A; `test_sb6_admin.py`; no migration):** B3 (`user_admin.create_platform_admin` is the
+  one place an account is made an admin from birth; `check_password`, 10 to 200 characters, is the one password rule),
+  B4 (a project's Access page lists switched-off users who still hold a membership, marked, with no level, removable;
+  the program list and the "what comes back" check already covered them; no route switches a user back on),
+  B5 (the 29 company-level admin routes are pinned, and each refuses an editor, a viewer, a project admin and a program
+  admin). `sara` on the change: nothing above LOW; L1–L4 fixed. Still to build: B16, B18–B21. Left open:
+  - sara L5 · LOW · a program's member list marks a switched-off user but still shows a level in effect ("Can edit") and
+    lets it be changed (`program._member_out`, `ProgramMembers.jsx`); the project's Access page says "No access".
+  - sara L6 · LOW · a display name of only spaces is saved as an empty name (`user_admin.create_platform_admin`,
+    `create_user`): refuse a blank name after trimming.
 - **Sara's review of all G3 work, 2026-12-22:** no critical; H1 (two operating-system accounts could not share the
   archive folders), H2 (the guide's admins could never remove a project), M1–M4 and L1–L7 fixed the same day,
   and N1–N5 (all LOW) of her second look at the fixes (`test_g3_review.py`). M5: CI runs the suite on PostgreSQL 16 and Python 3.11

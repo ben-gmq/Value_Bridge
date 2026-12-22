@@ -141,8 +141,8 @@ def _person(u: AppUser) -> dict:
     return {"user_id": u.app_user_id, "display_name": u.display_name, "user_kind": u.user_kind}
 
 
-def _row(m: ProjectMember, u: AppUser, level: str, via: str, also_via_program: str | None = None) -> dict:
-    return {**_person(u), "project_member_id": m.project_member_id, "access_level": m.access_level,
+def _row(m: ProjectMember, u: AppUser, level: str | None, via: str, also_via_program: str | None = None) -> dict:
+    return {**_person(u), "user_is_active": u.is_active, "project_member_id": m.project_member_id, "access_level": m.access_level,
             "effective_level": level, "via": via, "member_note": m.member_note, "row_version": m.row_version,
             "also_via_program": also_via_program}
 
@@ -153,19 +153,32 @@ def _member_row(db: Session, m: ProjectMember) -> dict:
     r = next((r for r in access.who_can_open(db, p)["members"]
               if r["member"].project_member_id == m.project_member_id), None) if m.is_active else None   # sara B L2
     u = db.get(AppUser, m.app_user_id)
-    if r is None:                                       # a removed row, or one of a switched-off user
-        return _row(m, u, m.access_level, "MEMBER")
+    if r is None:                                       # a removed row, or one of a switched-off user (no level now)
+        return _row(m, u, m.access_level if u.is_active else None, "MEMBER")
     return _row(m, u, r["level"], r["via"], r["also_via_program"])
 
 
+def _holders(db: Session, project: Project, w: dict) -> tuple[list[dict], list[dict]]:
+    """The member rows and the program rows as the lists show them: everyone who can open the project (`w`, from
+    who_can_open), then the switched-off users who still hold a membership, with no level (SB-6 B4)."""
+    off = access.switched_off_holders(db, project)
+    codes = {u.app_user_id: code for _, u, code in off["program_members"]}
+    direct = {u.app_user_id for _, u in off["members"]}
+    members = [_row(r["member"], r["user"], r["level"], r["via"], r["also_via_program"]) for r in w["members"]]
+    members += [_row(m, u, None, "MEMBER", codes.get(u.app_user_id)) for m, u in off["members"]]
+    program_members = [_program_row(r) for r in w["program_members"]]
+    program_members += [_program_row({"program_member": g, "user": u, "level": None, "via": "PROGRAM", "program_code": code})
+                        for g, u, code in off["program_members"] if u.app_user_id not in direct]
+    return members, program_members
+
+
 def list_members(db: Session, project: Project) -> list[dict]:
-    return [_row(r["member"], r["user"], r["level"], r["via"], r["also_via_program"])
-            for r in access.who_can_open(db, project)["members"]]
+    return _holders(db, project, access.who_can_open(db, project))[0]
 
 
 def _program_row(r: dict) -> dict:
     """A person who opens the project through its program only (D-71): no project_member row to change here."""
-    return {**_person(r["user"]), "program_member_id": r["program_member"].program_member_id,
+    return {**_person(r["user"]), "user_is_active": r["user"].is_active, "program_member_id": r["program_member"].program_member_id,
             "access_level": r["program_member"].access_level, "effective_level": r["level"], "via": r["via"],
             "program_code": r["program_code"]}
 
@@ -302,12 +315,12 @@ def set_restriction(db: Session, actor: AppUser, project: Project, restricted: b
 
 
 def effective_access(db: Session, project: Project) -> dict:
-    """Everyone who can open the project, and why (§8.6, D-71). Project admin, by route guard. The access review at
-    each freeze reads this (§4.7, D-72)."""
+    """Everyone who can open the project, and why (§8.6, D-71), and the switched-off users who still hold a membership,
+    marked (B4). Project admin, by route guard. The access review at each freeze reads this (§4.7, D-72)."""
     w = access.who_can_open(db, project)
+    members, program_members = _holders(db, project, w)
     return {"is_restricted": project.is_restricted, "admins": [_person(u) for u in w["admins"]],
-            "members": [_row(r["member"], r["user"], r["level"], r["via"], r["also_via_program"]) for r in w["members"]],
-            "program_members": [_program_row(r) for r in w["program_members"]],
+            "members": members, "program_members": program_members,
             "staff": w["staff"]}
 
 
