@@ -15,14 +15,31 @@ the offline viewer (PS-2).
 ## Before go-live — internal UAT with real data (≈5 days) — **gate, Ben monitors**
 
 Ben 2026-11-18: *"log all those four before go-live, and we're going to monitor that process."* Nothing goes onto the
-internal server for consultants until all four are Done.
+internal server for consultants until all of them are Done (G3.5 added 2026-12-22).
 
 | # | Item | Why it blocks | Days | Status |
 |---|---|---|---:|---|
 | G1 | **Password reset and change** — an admin resets a user's password; every user changes their own | There is none today; Ben was locked out on 2026-11-17 and needed a one-off script | 0.5 | **Built and merged 2026-11-27** (PW-1…PW-3); PW-4 / PW-5 merged (6be162d) |
 | G2 | **Input / output replaces CRUD on the server** (PS-8, PS-14: retire old CRUD ticks once; move the four readers) | The coverage report shows every new requirement as missing output data; removing some data is refused | 1.5 | **Merged 2026-11-30** (main at cda5e84). **Deploy step for Janet (once, at G4):** after `upgrade head`, run `seeds.seed_project_templates`, then `scripts.apply_launch_scope --actor-email <admin> --operator <name>` with the API stopped; it ends with an error if any rule could not be switched off. The next freeze's diff then shows every old CRUD tick as removed (expected, PS-14) |
 | G3 | **Safety pass before real users** — Sara's full production-depth review of everything since sign-off; the VB-005 backlog cleared or accepted with Ben line by line; **VB-011** fixed (the app must use the limited `vb_app` database login, never the owner) | Our own gate before real people and real client data; VB-011 lets a compromised app bypass every database guard | 2 | **Merged 2026-12-22** (`42dddb2`). Pieces 1 (VB-011) and 2 (restore guard, re-removal tool, `docs/DEPLOY.md`) were rebuilt 2026-12-22, the old PC being gone, with B9, B10 and B11; B1, B2, B6, B12, B17, B22 and B24 were built the same day. **Sara reviewed all of it 2026-12-22; her high and medium findings are fixed.** Every checkout made before G3 runs `python -m scripts.split_env` once. The S4-2 write-up is dropped (SB-10) |
+| G3.5 | **Local testing and finish** — made-up data only; parts (a) to (d) below | Ben checks the screens himself and settles the last changes before the server is set up | ~0.5 + (d) | **In progress** (from 2026-12-22) |
 | G4 | **Internal server setup** — HTTPS, nightly backups and one rehearsed restore, production settings (instance declared SHARED, two admins to approve an admin, instance stamp), **four platform admins made on the first day** (no project can be removed until 30 days later), one removal and one restore rehearsed with both operating-system accounts; steps in `docs/DEPLOY.md` | Without backups and a tested restore, real data can be lost | 1 | Parked |
+
+### G3.5 — local testing and finish (SB-16)
+
+Between G3 and G4. Days here are Lilly's own working time; waiting for approvals and Ben's testing time are not counted.
+
+| Part | What | Days | Status |
+|---|---|---:|---|
+| (a) | **Rest of the SB-6 review backlog** — 4. two people saving one step (B16) · 5. data link to a party retired at that moment (B18) · 6. imports use the screen's rules (B19) · 7. renamed stakeholder on re-import (B20) · 8. one count of steps using data (B21). Items 1–3 (B3, B4, B5) built 2026-12-22 | ~0.1 | Item 4–8 plan with Ren |
+| (b) | **Small known fixes** — `npm audit` (7 packages, 2 critical) · VB-014, the slow Coverage report · the `--keys-only` retry (VB-005) · the other open VB-005 lines, each fixed or accepted · a fresh Sara check for L1, L2, L4 (SB-5) and N5 (G3), whose first wording is lost | ~0.3 | Not started |
+| — | **One merge into `main`**, on Ben's yes, after (a) and (b) and before he tests | — | Waits for (a), (b) |
+| (c) | **Local testing environment launched** on this computer with a demo database of its own; then Ben's screen checks and feedback | ~0.1 | Not started |
+| (d) | **UI enhancements from his feedback** | set once his feedback is in | Waits for (c) |
+
+**Left out:** the after-go-live features below, and the screens hidden for the first launch. Ren decides the minor calls
+(which small issues to fix or accept, package updates that pass every test) and tells Ben. G3.5 is done when Ben says
+the screens are good; then G4.
 
 **Shortcut, if Ben wants it:** a first round with **made-up data and our own team only** can start after G1 and G2
 (≈2 days) on a properly set-up server; G3 must be Done before any real client data goes in.
@@ -41,7 +58,6 @@ background calls (volume, RACI codes).
 
 | Item | Status | Days |
 |---|---|---:|
-| **Review backlog, second part** (SB-6) — 1. one way to create an admin account (B3) · 2. a switched-off user's memberships shown (B4) · 3. a test of every admin-only screen (B5) · 4. two people saving one step (B16) · 5. data link to a party retired at that moment (B18) · 6. imports use the screen's rules (B19) · 7. renamed stakeholder on re-import (B20) · 8. one count of steps using data (B21) | Agreed (Ben 2026-12-22). **1–3 built 2026-12-22**; 4–8 open | ~2.5 |
 | **Confirmed prior process** — tick the real earlier processes, or draw process → process arrows on the DFD (PO-1, history §1) | Open question for Ben; plan owed | ~2 |
 | **Walk an old version** — open an agreed baseline and browse its chart, DFDs, entities, interfaces, organisation, systems read-only (`docs/plans/baseline_viewer_plan_2026-11-17.md`) | Plan, 2 questions for Ben | 3 |
 | **Slim ROI per solution** (PS-3) — needs Effort back on (PS-13) | Waiting | 2 |
@@ -50,4 +66,4 @@ background calls (volume, RACI codes).
 | Azure (Container Apps, Key Vault, Entra ID) — only if the internal server is replaced | Later | 4 |
 
 ## Open bugs (re-derive from `BUGLOG.md`)
-VB-014 (Coverage report slow — after go-live) · VB-005 (the review backlog, answered 2026-12-22).
+VB-014 (Coverage report slow) · VB-005 (the review backlog, answered 2026-12-22). Both are in G3.5 (b).
