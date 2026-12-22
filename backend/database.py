@@ -5,7 +5,9 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from config import get_settings
 
-engine = create_engine(get_settings().database_url, pool_pre_ping=True)
+# hide_parameters: an error in the log names the statement, never its values — they are client text, and a log outlives
+# a project removed by contract.
+engine = create_engine(get_settings().database_url, pool_pre_ping=True, hide_parameters=True)
 SessionLocal = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
 
 

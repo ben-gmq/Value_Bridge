@@ -8,13 +8,14 @@ import stat
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import text
+from sqlalchemy.exc import DataError
 
 import scripts.repurge as repurge_script
 import seeds.create_admin as create_admin
 import seeds.owner_grant as owner_grant
 from config import get_settings
 from scripts.split_env import split
-from services import archive, launch_scope, login_guard, repurge, restore_guard, xlsx
+from services import archive, launch_scope, login_guard, purge_run, repurge, restore_guard, xlsx
 from services.archive_store import LocalKeys, LocalStore
 from services.purge_run import Refused
 from tests.admin_team import legacy
@@ -241,3 +242,46 @@ def test_an_out_of_range_number_leaves_a_line_in_the_log(client: TestClient, mon
     with caplog.at_level(logging.WARNING, logger="vb"):
         assert client.get("/auth/setup").status_code == 422
     assert "number out of range" in caplog.text
+
+
+# ---- Sara's second look (N1-N4) ----------------------------------------------------------------------------------------
+
+def test_the_key_retry_never_takes_an_unmounted_folder_for_a_destroyed_key(rich, vault, owner, monkeypatch):  # noqa: F811
+    """N1: the removal committed, then the key share dropped, and no other project has files that would tell."""
+    pp = request(rich)
+    with monkeypatch.context() as m:
+        m.setattr(purge_run, "destroy_keys", lambda *a, **k: [])
+        remove(rich, vault, pp)
+    monkeypatch.setattr(restore_guard, "keys_not_there", lambda *a: None)       # as if it were the only project
+    (vault["root"] / "mount").mkdir()
+    again = lambda keys: purge_run.destroy_keys(owner, pp, rich["a2_email"], vault["store"], keys)  # noqa: E731
+    with pytest.raises(Refused, match="is the key folder mounted"):
+        again(LocalKeys(vault["root"] / "mount"))
+    assert run(owner, "SELECT count(*) FROM project_purge_key WHERE destroyed_at IS NOT NULL")[0] == 0
+    assert not vault["store"].exists(f"test-a/purged/{rich['p']}")
+    assert [(k.destroyed, k.was_present) for k in again(vault["keys"])] == [(True, True)]
+
+
+def test_a_database_error_never_puts_the_values_in_the_log(db):
+    """N2: the values are client text."""
+    with pytest.raises(DataError) as e:
+        db.execute(text("SELECT CAST(:big AS bigint), CAST(:t AS text)"), {"big": "9" * 30, "t": "client secret"})
+    assert "client secret" not in str(e.value) and "SELECT CAST" in str(e.value)
+
+
+def test_the_weekly_check_accepts_the_folder_of_an_earlier_identity(rich, vault, db):  # noqa: F811
+    from scripts.stamp_instance import stamp
+    from services import weekly_check
+    stamp(OWNER_URL, "test-b", restamp=True, operator="IS test")
+    weekly_check.check_reachable(db, vault["store"], vault["keys"], "test-b")
+    (vault["root"] / "empty").mkdir()
+    with pytest.raises(weekly_check.Unreachable):
+        weekly_check.check_reachable(db, LocalStore(vault["root"] / "empty"), vault["keys"], "test-b")
+
+
+def test_a_folder_left_with_the_wrong_mode_by_a_stopped_run_is_repaired(tmp_path):
+    os.chmod(tmp_path, 0o2770)
+    (tmp_path / "test-a").mkdir()
+    os.chmod(tmp_path / "test-a", 0o700)
+    LocalStore(tmp_path).put_once("test-a/7/1.json.enc", b"x")
+    assert mode(tmp_path / "test-a") == 0o2770

@@ -270,14 +270,16 @@ place.
   rebuilt G3 pieces 1 and 2 (`test_login_guard.py`, `test_restore_guard.py`, `test_purge_run.py`, `docs/DEPLOY.md`),
   awaiting the same review.
 - **Sara's review of all G3 work, 2026-12-22:** no critical; H1 (two operating-system accounts could not share the
-  archive folders), H2 (the guide's admins could never remove a project), M1–M4 and L1–L7 fixed the same day
-  (`test_g3_review.py`). M5: CI runs the suite on PostgreSQL 16 and Python 3.11 after the push. Left open:
+  archive folders), H2 (the guide's admins could never remove a project), M1–M4 and L1–L7 fixed the same day,
+  and N1–N5 (all LOW) of her second look at the fixes (`test_g3_review.py`). M5: CI runs the suite on PostgreSQL 16 and Python 3.11 after the push. Left open:
   - sara L8 · LOW, inferred · `archive_store._in_code` takes the folder two above `services/` as the code; in an image
     with the code at `/app` that is `/`, and every archive path is refused. For the Azure work.
   - sara, the sign-in lock · LOW on an internal server · whoever knows an address can keep it locked for as long as they
     go on (five wrong guesses every 15 minutes), all admins at once too. Later fix: count per address and source,
     with a higher cap per address.
   - The two-account set-up is proved by file modes in a test, not yet with two real accounts: rehearse it at G4.
+  - `npm audit`, 2026-12-22 · not triaged · 7 packages with known faults (2 critical: vite, cross-spawn; 4 high; 1 moderate),
+    there before G3. By their descriptions mostly the development server and Windows; `npm audit fix` offers fixes for all.
 - R2-S11 · `design-auditor`, round 2, 2026-09-28 · LOW, conditional · **If Entra ID single
   sign-on is adopted** (D-35, spec §15.4): reject `userType = Guest` (client staff invited to
   FTC's Teams would pass sign-in and break D-11), keep `create_user` the only way an account

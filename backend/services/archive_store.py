@@ -66,7 +66,9 @@ def _make_folders(root: Path, folder: Path) -> None:
         try:
             p.mkdir()
         except FileExistsError:
-            continue                                               # made earlier, or by the other account just now
+            st = p.stat()                                          # made earlier, or by the other account just now
+            if st.st_uid != os.geteuid() or stat.S_IMODE(st.st_mode) == mode:
+                continue                                           # else: ours, from a run stopped before its chmod
         os.chmod(p, mode)
 
 

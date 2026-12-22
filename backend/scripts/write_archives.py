@@ -17,6 +17,7 @@ from database import SessionLocal  # noqa: E402
 from models import BaselineArchive  # noqa: E402
 from services import archive  # noqa: E402
 from services.archive_store import from_settings  # noqa: E402
+from services.restore_guard import RestoreNotFinished  # noqa: E402
 
 
 def main() -> None:
@@ -26,7 +27,10 @@ def main() -> None:
     target = from_settings(get_settings())
     if target is None:
         raise SystemExit("VB_ARCHIVE_DIR and VB_ARCHIVE_KEY_DIR must be set.")
-    done = archive.write_pending(*target, limit=a.limit)
+    try:
+        done = archive.write_pending(*target, limit=a.limit)
+    except (RestoreNotFinished, PermissionError) as exc:
+        raise SystemExit(f"Nothing was written: {exc}") from None
     with SessionLocal() as db:
         owed = db.scalar(select(func.count()).select_from(BaselineArchive).where(BaselineArchive.written_at.is_(None)))
     print(f"Written {done['written']}, adopted {done['adopted']}, failed {done['failed']}; still owed {owed}.")

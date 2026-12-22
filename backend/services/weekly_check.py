@@ -24,7 +24,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from models import AuditEvent, BaselineArchive, CodeMaster, ImportBatch, Project, ProjectPurge, ProjectPurgeKey
-from services import admin_grant, audit, purge
+from services import admin_grant, audit, instance, purge
 
 EVENT = "WEEKLY_CHECK_RAN"
 STALE_AFTER = timedelta(days=8)                         # U5
@@ -40,11 +40,13 @@ class Unreachable(RuntimeError):
 
 
 def check_reachable(db: Session, store, keys, instance_id: str) -> None:
-    """Both folders exist, and once anything is recorded written, this instance's folder exists in the store."""
+    """Both folders exist, and once anything is recorded written, a folder of this instance, under its
+    present id or an earlier one, exists in the store."""
     for root in (store.root, keys.root):
         if not root.is_dir():
             raise Unreachable(f"{root} is not a folder on this host")
-    if (_current_written(db) or _held(db)) and not (store.root / instance_id).is_dir():
+    if (_current_written(db) or _held(db)) and not any(
+            (store.root / i).is_dir() for i in (instance_id, *instance.ids(db))):
         raise Unreachable(f"{store.root} holds no folder for instance {instance_id}: the wrong archive folder?")
 
 

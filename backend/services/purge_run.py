@@ -429,8 +429,9 @@ def destroy_keys(eng, purge_id: int, executor_email: str, store, keys) -> list[K
                                          "AND is_active AND is_platform_admin"), {"e": executor_email})
                 if executor is None:
                     raise Refused("The person running the removal is not a live platform admin.")
-                rows = c.execute(text("SELECT key_name FROM project_purge_key WHERE project_purge_id = :i "
-                                      "AND destroyed_at IS NULL ORDER BY key_name"), {"i": purge_id}).scalars().all()
+                refs = dict(c.execute(text("SELECT key_name, key_refs FROM project_purge_key WHERE project_purge_id = :i "
+                                           "AND destroyed_at IS NULL ORDER BY key_name"), {"i": purge_id}).tuples().all())
+                rows = list(refs)
             own = key_name(instance, pp.project_id)                      # sara H1: exactly this project's key
             tomb = f"{instance}/purged/{pp.project_id}"
             if store.exists(tomb):
@@ -438,6 +439,11 @@ def destroy_keys(eng, purge_id: int, executor_email: str, store, keys) -> list[K
                 if named not in (purge_id, pp.repurge_of_purge_id):        # sara L4: a re-purge's old tombstone
                     raise Refused(f"A tombstone for this project names another removal: {tomb}")
             else:
+                # The tombstone is written before any key goes, so with none yet nobody has destroyed this key: files
+                # were written with it, and if it is not here the folder is not the right one (G3 sara N1).
+                if refs.get(own) and keys.current_ref(instance, pp.project_id, create=False) is None:
+                    raise Refused(f"{keys.root} does not hold this project's key, and no run has destroyed it: is the key "
+                                  "folder mounted? Nothing was destroyed.")
                 store.put_once(tomb, json.dumps({"project_purge_id": purge_id, "purge_kind": "DELETE",
                                                  "executed_at": pp.executed_at.isoformat()}, sort_keys=True).encode())
             files = store.names(f"{instance}/{pp.project_id}/")

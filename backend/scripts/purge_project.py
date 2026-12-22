@@ -78,6 +78,12 @@ def main() -> None:
         if removed:
             raise SystemExit(f"Keys refused: {exc} Any keys not yet destroyed stay outstanding.") from None
         raise SystemExit(f"Refused: {exc} Nothing was deleted.") from None
+    except PermissionError as exc:
+        if removed:
+            raise SystemExit(f"The project is removed, but its keys are outstanding: this account may not use "
+                             f"{exc.filename}. Settle that, then run again with --keys-only.") from None
+        raise SystemExit(f"Refused: this account may not use {exc.filename} (docs/DEPLOY.md, First install). "
+                         "Nothing was deleted.") from None
     except Exception as exc:  # noqa: BLE001 — after the commit, any failure leaves keys outstanding, never hidden
         if removed:
             raise SystemExit(f"The project is removed, but its keys are outstanding ({exc}). "

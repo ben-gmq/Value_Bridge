@@ -67,8 +67,8 @@ are the first independent pair. Do this on the first day, because of the 30 days
 3. **Admin 2** asks for the rights of both; the operator records it, once for each:
    `./venv/bin/python -m seeds.owner_grant --email <admin 3> --reason "<why>" --operator "<your name>" --actor-email <admin 2>`
 4. `./venv/bin/python -m scripts.repurge --check` names every pair that can remove a project, or the day a pair can.
-   **It must name admins 3 and 4 before client data goes in.** An approver must have been an admin for 30 days, so
-   no removal is possible in the first 30 days.
+   **It must name admins 3 and 4 before client data goes in; a day still to come is enough.** An approver must have been
+   an admin for 30 days, so no removal is possible in the first 30 days, and none can be undone by a restore either.
 
 If one of the two leaves, no pair is left: make a new admin the same way at once, and run `--check` again.
 
@@ -139,8 +139,8 @@ must be gone. The archive folder remembers, so the server compares the two and r
 8. Correct what step 4 found. Start the web server and the scheduled jobs. Tell Ben, and the client contact of any
    project that was removed again.
 
-If `--check` names no pair, the restore point is from before the admins were made or before their 30 days were over.
-The server then stays down: choose a later restore point if there is one, and call Ben.
+If `--check` finds something to do and names no pair, the restore point is from before the admins were made or before
+their 30 days were over. The server then stays down: choose a later restore point if there is one, and call Ben.
 
 If the tool says **"created after removal … call IS"**, a new project has taken an old number. Do not go on: nothing may
 be removed until someone has checked which project it is.
@@ -160,7 +160,7 @@ without a word. A copy's record will list production's keys as outstanding. That
 | `The web server can read .env.owner` | give that file to the operator's account only, mode 600 |
 | `VB_ARCHIVE_DIR is inside a code folder`, `must be two separate folders` | move the folders (section 2, step 2) |
 | `… are not set`, `is not a folder on this host`, `holds no folder for instance` | the archive folders are missing or not mounted; fix that, never create an empty one in their place |
-| `holds none of the keys …: is the key folder mounted?` | mount it. If the keys are really lost, the old archive files can never be read again (the baselines are still in the database): call Ben, then give the installation a new identity (`scripts.stamp_instance <new id> --operator "<your name>" --restamp`, the same id in `VB_INSTANCE_ID`), so that new keys get new names |
+| `holds none of the keys …: is the key folder mounted?` | mount it. If the keys are really lost, the old archive files can never be read again (the baselines are still in the database): call Ben, then give the installation a new identity (`scripts.stamp_instance <new id> --operator "<your name>" --restamp`, the same id in `VB_INSTANCE_ID`), so that new keys get new names. Removing a project from before that day then lists its old key as outstanding for good: the key is lost, not hidden |
 | `The web server's account may not read …` | the group or mode of the archive folders (section 2, step 2) |
 | `This database was restored to before a removal` | section 7 |
 | `VB_INSTANCE_ID is … but this database is stamped …` | the wrong database, or a copy not yet given its own identity |
