@@ -11,7 +11,7 @@
   `extra="forbid"`, issue-page project check and system-flag on "Proposed" were all still missing — confirmed open.
 - **Answered by Ben, 2026-12-22** (history SB-1…SB-9): A and D closed · C accepted · B1 both (rule and record) ·
   B14, B23 closed · in G3: B2, B6, B9–B12, B15, B17, B22, B24 · separate database change: B7, B8, B13 · after
-  go-live: B3, B4, B5, B16, B18–B21.
+  go-live: B3, B4, B5, B16, B18–B21. (B15 moved to the database change, SB-5; B7, B8, B13 and B15 built 2026-12-22.)
 - **How to answer:** A — one word ("close"). B — per line. C and D — one word per group unless you want one pulled out.
 
 ## Group A — Already fixed, awaiting your close (recommendation: CLOSE all)

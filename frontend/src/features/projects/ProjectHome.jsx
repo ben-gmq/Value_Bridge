@@ -216,7 +216,7 @@ export default function ProjectHome() {
                       <Typography sx={{ fontSize: 13, color: 'text.secondary' }}>{fmtDate(b.frozen_at)}</Typography>
                       <Typography noWrap sx={{ fontSize: 12.5, color: 'text.secondary' }}>
                         {b.client_approver_name ? t('home.approvedBy', { who: b.client_approver_name })
-                          : b.status_code === 'FROZEN' ? t('home.awaiting') : ''}</Typography>
+                          : b.awaiting_signoff ? t('home.awaiting') : ''}</Typography>
                     </Box>
                     <StatusChip code={b.status_code} label={b.status_label} />
                     {b.is_agreed && <AgreedChip />}

@@ -82,7 +82,7 @@ def test_platform_writes_that_reach_the_project_are_refused_too(client, two):
         assert r.status_code == 409 and r.headers["X-VB-Error"] == "PURGE_PENDING", r.text
     assert "SALES" in fr.json()["detail"]
     assert client.post(f"{API}/code-lists/SOLUTION_STATUS", headers=two["admin"],
-                       json={"code": "PAUSED", "label": "Paused"}).status_code == 201     # writes to no project
+                       json={"code": "PAUSED", "label": "Paused", "behaviour_code": "ANSWER"}).status_code == 201     # writes to no project
 
 
 def test_an_archive_deletion_is_requested_only_from_its_archive(client, two):

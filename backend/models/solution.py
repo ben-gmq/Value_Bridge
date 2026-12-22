@@ -39,6 +39,11 @@ class Solution(AuditMixin, Base):
     def status_code(self) -> str | None:
         return self.status_code_row.code if self.status_code_row is not None else None
 
+    @property
+    def is_rejected(self) -> bool:
+        """The status means "not an answer" (B15, law 5): the one test every report uses, never the code."""
+        return self.status_code_row is not None and self.status_code_row.behaviour_code == "NOT_AN_ANSWER"
+
     __table_args__ = (
         UniqueConstraint("project_id", "solution_number", name="uq_solution_number"),
         UniqueConstraint("solution_id", "project_id", name="uq_solution_project"),

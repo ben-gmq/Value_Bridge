@@ -85,7 +85,7 @@ class _Scope:
 
     def answers(self) -> set[tuple[int, int]]:
         """(BR, solution) pairs where the solution is a live, non-REJECTED answer of the BR (S5-2, D4)."""
-        return {(b, s) for b, s in self.br_sol if self.sols[s].status_code != "REJECTED"}
+        return {(b, s) for b, s in self.br_sol if not self.sols[s].is_rejected}
 
 
 def _sol_out(s: Solution | None) -> dict | None:
@@ -121,7 +121,7 @@ def traceability(db: Session, project_id: int) -> dict:
         return {"solution": _sol_out(s),
                 "applications": (sc.apps_of_sol.get(s.solution_id, []) if s else []) if app_on else None,
                 "tag_answers_br": None if s is None or br_id is None else (br_id, s.solution_id) in answers,
-                "rejected_solution": s is not None and s.status_code == "REJECTED"}
+                "rejected_solution": s is not None and s.is_rejected}
 
     groups: dict[int, dict] = {}
     for br_id, fr_id in sc.br_fr:
@@ -228,7 +228,7 @@ def coverage(db: Session, project_id: int) -> dict:
     lines.append(_line("flow_uncovered", "warning" if fr_on else "information", flows))
     lines.append(_line("fr_rejected_tag", "warning",
                        [{**_fr_out(f), "solution_number": s.solution_number} for f in frs
-                        if (s := sc.live_sol(f.solution_id)) is not None and s.status_code == "REJECTED"]
+                        if (s := sc.live_sol(f.solution_id)) is not None and s.is_rejected]
                        if both else None))
     tech = None
     if both:
@@ -255,7 +255,7 @@ def solution_matrix(db: Session, project_id: int) -> dict:
                 "live_count": None, "rejected_count": None, "technology_share": None}
     cats = [{"code": c.code, "label": c.label} for c in resolve(db, project_id, "SOLUTION_CATEGORY")]
     areas = {n.hier_code: n for n in sc.steps.values() if n.level_no == 1 and not n.is_process}
-    live = {sid: s for sid, s in sc.sols.items() if s.status_code != "REJECTED"}
+    live = {sid: s for sid, s in sc.sols.items() if not s.is_rejected}
     cells: dict[str, dict[str, tuple[set, set]]] = {}
     linked: set[int] = set()
     for br_id, sid in sc.br_sol:

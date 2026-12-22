@@ -10,8 +10,6 @@ from models import BfcNode, BrFunctionRequirement, BrSolution, BusinessRequireme
 from services import baseline, fr_trace, issue as issue_service, process_flow
 from services.consistency import consistency_check
 
-AGREED = {"CONFIRMED", "BASELINED"}
-
 
 def _area(hier_code: str) -> str:
     return hier_code.split(".", 1)[0]
@@ -27,7 +25,9 @@ def summary(db: Session, project_id: int) -> dict:
            if b.bfc_node_id in area_of]
     live_frs = {f.fr_id: f for f in db.scalars(select(FunctionRequirement).where(
         FunctionRequirement.project_id == project_id, FunctionRequirement.is_active)).all()}
-    live_sols = set(db.scalars(select(Solution.solution_id).where(Solution.project_id == project_id, Solution.is_active)))
+    # sara M1: a rejected solution is no answer here either, as in the coverage report
+    answers = {s.solution_id for s in db.scalars(select(Solution).where(Solution.project_id == project_id, Solution.is_active))
+               if not s.is_rejected}
     frs_of: dict[int, set[int]] = {}
     for link in db.scalars(select(BrFunctionRequirement).where(BrFunctionRequirement.project_id == project_id,
                                                              BrFunctionRequirement.is_active)):
@@ -35,7 +35,7 @@ def summary(db: Session, project_id: int) -> dict:
             frs_of.setdefault(link.br_id, set()).add(link.fr_id)
     with_sol = {s.br_id for s in db.scalars(select(BrSolution).where(BrSolution.project_id == project_id,
                                                                     BrSolution.is_active))
-                if s.solution_id in live_sols}
+                if s.solution_id in answers}
 
     rows = {code: {"hier_code": code, "name": n.node_name, "processes": 0, "brs": 0, "confirmed": 0, "with_fr": 0,
                    "with_solution": 0, "fr_ids": set()} for code, n in areas.items()}
@@ -47,7 +47,7 @@ def summary(db: Session, project_id: int) -> dict:
         if r is None:
             continue
         r["brs"] += 1
-        r["confirmed"] += b.status_code in AGREED
+        r["confirmed"] += b.is_agreed
         r["with_fr"] += b.br_id in frs_of
         r["with_solution"] += b.br_id in with_sol
         r["fr_ids"] |= frs_of.get(b.br_id, set())

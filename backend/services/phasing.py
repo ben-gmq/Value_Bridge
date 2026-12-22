@@ -447,7 +447,7 @@ def plan(db: Session, project_id: int) -> dict:
     phases = _live_phases(db, project_id)
     sols = {s.solution_id: s for s in db.scalars(select(Solution).where(Solution.project_id == project_id,
                                                                        Solution.is_active)).unique()}
-    rejected = {i for i, s in sols.items() if s.status_code == "REJECTED"}  # pinned, as effort.summary reads it
+    rejected = {i for i, s in sols.items() if s.is_rejected}
     splits: dict[int, list[SolutionPhase]] = {}
     for sp in db.scalars(select(SolutionPhase).join(Phase, Phase.phase_id == SolutionPhase.phase_id).where(
             SolutionPhase.project_id == project_id, SolutionPhase.is_active, Phase.is_active)):

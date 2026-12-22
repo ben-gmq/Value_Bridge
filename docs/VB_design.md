@@ -837,7 +837,7 @@ erDiagram
         varchar category
         varchar code
         varchar label
-        varchar behaviour_code "FR_TYPE and RACI_TYPE only; immutable once referenced"
+        varchar behaviour_code "behaviour lists only; immutable once referenced"
         int sort_order
         bool is_system
     }
@@ -1611,11 +1611,15 @@ branches on `code`. It branches on **`behaviour_code`**, one nullable column:
 - `CHECK (category <> 'RACI_TYPE' OR behaviour_code IN ('RESPONSIBLE','ACCOUNTABLE','CONSULTED','INFORMED','SUPPORT','OTHER'))`
   (Q7). RASCI's S maps to SUPPORT. RAPID is a **mapping** in the seed, not a sixth vocabulary:
   Decide → ACCOUNTABLE, Perform → RESPONSIBLE, Input → CONSULTED, Recommend / Agree → OTHER.
+- The status and weight lists carry one too, each with its own vocabulary (§8): the CHECK above names every such list.
+- **`SOLUTION_STATUS` (`ANSWER` / `NOT_AN_ANSWER`), `BR_STATUS` (`OPEN` / `AGREED`) and `INTERFACE_PATTERN` (`ONE_WAY` /
+  `TWO_WAY`)** tell the reports what counts as an answer, as agreed and as two-way (SB-5). Their rows carry no copy of the
+  behaviour: readers join `code_master`, and the service refuses to change a behaviour any row, live or retired, uses.
 - **`UNIQUE (code_id, category, behaviour_code)`** is the composite-FK target. The **category** is in it
   because the two vocabularies share `OTHER`, so behaviour alone does not prove which category a code
   belongs to.
 
-Every referencing row carries a **generated constant category** and a **copy of the behaviour**, and
+Every referencing FR and RACI row carries a **generated constant category** and a **copy of the behaviour**, and
 references all three columns **ON UPDATE NO ACTION**:
 
 ```
@@ -2236,7 +2240,8 @@ through `services/effort.rate_for`. **Changing a rate never reprices existing FR
 "not at current rate" count, and re-rating is per FR, audited (S6c-5). The card keys on the **type**, not
 the behaviour. A project override of a global type gets a new `code_id`, and `maintain_fr_types` re-points
 the project's rate rows and FRs to it in one transaction; the surrogate PK keeps a re-pointed rate the same
-row to the diff, not REMOVED + ADDED.
+row to the diff, not REMOVED + ADDED. **A rate never changes what it prices (SB-5):** `fn_effort_rate_key_guard()` refuses
+another project, and another type or size unless it is the company's or this project's own row of the same code.
 
 **Rate changes are audited and frozen (R2-D7)**, because they answer different questions:
 - **Audit** answers *who changed the rate, when, from what, and why*. `change_rationale text NULL` holds
@@ -2694,7 +2699,8 @@ project). `event_type` is a plain varchar, **not** a code_master FK: audit rows 
 the lookup table is mid-migration, and an unknown event type should be recorded, not rejected.
 `source_ip inet` holds only a valid address. `detail jsonb` holds the variable payload. This is the one
 place JSONB earns its keep, because there is no diffing or reporting requirement on it — it is forensic.
-Append-only by grant **and** trigger; even the owner role cannot UPDATE it.
+Append-only by grant **and** trigger; even the owner role cannot UPDATE it. **The database writes `occurred_at`** (SB-5): a
+BEFORE INSERT trigger sets it to `now()`, whatever was sent, except on a test database.
 
 ---
 
@@ -3649,14 +3655,14 @@ re-linking restores the old row and keeps its `source_id` (S1-7).
 | `uq_bnef_grain UNIQUE NULLS NOT DISTINCT (bfc_node_id, external_entity_id, direction, data_entity_id)`; `ck_bnef_direction CHECK (direction IN ('I','O'))`; process guard; when a DE is named, `fk_bnef_io_licence (bfc_node_id, data_entity_id, direction, io_is_active) → bfc_node_data_entity (uq_bnde_live_target)` | `bfc_node_external_flow` | D-24a, R2-D13 — one exchange per (step × party × direction × DE), only on process steps, never contradicting the step's own I/O. A flow with no DE carries a `flow_label` |
 | `node_live_set GENERATED ('AS_IS' if active, else NULL)` + FK `(bfc_node_id, project_id, node_live_set) → bfc_node (uq_bfc_node_set)` ON UPDATE NO ACTION | `bfc_node_org_role` | **D-64, S10d-1 — one RACI per process:** a to-be process's roles live on its BR (`br_org_role`); a live step role exists only on an as-is step. Retired rows are unchecked history |
 | `raci_category GENERATED ('RACI_TYPE')`, `raci_behaviour NOT NULL` + FK `(raci_code_id, raci_category, raci_behaviour) → code_master (uq_code_behaviour_target)` NO ACTION; full grain `(owner, org_role_id, raci_code_id)`; partial `uq_bror_one_accountable (br_id) WHERE is_active AND raci_behaviour = 'ACCOUNTABLE'` and `uq_bnor_one_accountable (bfc_node_id) WHERE is_active AND raci_behaviour = 'ACCOUNTABLE'` | `br_org_role`, `bfc_node_org_role` | **Q7, R2-D9** — at most one Accountable per process, keyed on behaviour, not the letter; the RACI code is provably a RACI_TYPE; a used behaviour is immutable. Several Responsible roles are normal RACI (D-46: the lane is the performer, not a RACI role) |
-| `ck_code_behaviour_present CHECK ((category IN ('FR_TYPE','RACI_TYPE')) = (behaviour_code IS NOT NULL))`; `ck_code_fr_behaviour` (FORM / INTERFACE / REPORT / BATCH / OTHER); `ck_code_raci_behaviour` (RESPONSIBLE / ACCOUNTABLE / CONSULTED / INFORMED / SUPPORT / OTHER); `uq_code_behaviour_target (code_id, category, behaviour_code)`; `uq_code_category_target (code_id, category)`; `uq_code_master_scope (project_id, category, code) NULLS NOT DISTINCT` | `code_master` | D-27, **Q7** — every FR type and RACI code has a behaviour and nothing else has one; the targets carry the category because the vocabularies share `OTHER`; one code per category per tier (global or project) |
+| `ck_code_behaviour_present CHECK ((category IN (<the behaviour lists, §8>)) = (behaviour_code IS NOT NULL))`; one vocabulary CHECK per list, e.g. `ck_code_fr_behaviour` (FORM / INTERFACE / REPORT / BATCH / OTHER); `ck_code_raci_behaviour` (RESPONSIBLE / ACCOUNTABLE / CONSULTED / INFORMED / SUPPORT / OTHER); `uq_code_behaviour_target (code_id, category, behaviour_code)`; `uq_code_category_target (code_id, category)`; `uq_code_master_scope (project_id, category, code) NULLS NOT DISTINCT` | `code_master` | D-27, **Q7** — every code of a behaviour list has a behaviour and nothing else has one; the targets carry the category because the vocabularies share `OTHER`; one code per category per tier (global or project) |
 | `fr_type_behaviour NOT NULL`; `fr_type_category GENERATED ('FR_TYPE')`; `fk_fr_type_code (fr_type_code_id, fr_type_category, fr_type_behaviour) → code_master (uq_code_behaviour_target)` **ON UPDATE NO ACTION**; `uq_fr_behaviour_target (fr_id, project_id, fr_type_behaviour)` | `function_requirement` | D-27 — the FR's behaviour is its type's; the code is provably an FR_TYPE. **Q6 / R2-D8 — a type's behaviour is immutable once any FR references it** |
 | `fr_type_behaviour GENERATED ('INTERFACE' if active, else NULL)` + `fk_fri_fr_behaviour (fr_id, project_id, fr_type_behaviour) → function_requirement (uq_fr_behaviour_target)`; `ck_fri_endpoints_distinct CHECK (source_application_id <> target_application_id)`; both applications `NOT NULL` with `(id, project_id)` FKs | `fr_interface` | **D-27 — interface detail only on an interface-behaviour FR, declaratively**; endpoints distinct and in-project |
 | `interface_is_active GENERATED` + `fk_fide_interface_live (fr_id, project_id, interface_is_active) → fr_interface (uq_fri_live_target)`; `uq_fide_grain (fr_id, data_entity_id)` | `fr_interface_data_entity` | no live carried-entity rows under retired interface detail |
 | `solution_id` **NULLABLE**; `fk_fr_solution (solution_id, project_id)` when present | `function_requirement` | **D-28 / D-52 — the optional solution tag**: the one solution an FR's effort counts toward. "The tag answers at least one of the FR's linked BRs" is service-enforced (it reads two other tables); drift afterwards is the warning `fr_solution_outside_its_brs` |
 | `uq_brfr_grain UNIQUE (br_id, fr_id)` (full); `fk_brfr_br (br_id, project_id) → business_requirement`; `fk_brfr_fr (fr_id, project_id) → function_requirement` | `br_function_requirement` | **D-52 — BR ↔ FR is a stored many-to-many link and the primary mapping**; cross-project pairing is impossible; one id per pair forever (relink restores). The BR's own guards make it reach only a to-be process |
 | `ck_fr_effort_with_complexity CHECK ((complexity_code_id IS NULL) = (effort_days IS NULL))`; `ck_fr_effort_nonneg`; `effort_days` derived at rating, never accepted from a request (law 6) | `function_requirement` | D-13 — an FR is rated or not, never half; a rate-card change never silently reprices a rated FR (S6c-2) |
-| `uq_effort_rate_cell UNIQUE (project_id, fr_type_code_id, complexity_code_id)`; `ck_effort_rate_days_positive CHECK (standard_days > 0 AND standard_days <> 'NaN')`; `ck_effort_rate_rationale CHECK (row_version = 1 OR change_rationale IS NOT NULL)` and not blank; identity PK `effort_rate_id` | `effort_rate` | **R2-D7** — one rate per cell; a changed rate states why; a stable `source_id` survives the override re-pointing (§7.5). *Service-enforced:* a cell above 60 man-days needs confirmation and is flagged (S6c-7) |
+| `uq_effort_rate_cell UNIQUE (project_id, fr_type_code_id, complexity_code_id)`; `ck_effort_rate_days_positive CHECK (standard_days > 0 AND standard_days <> 'NaN')`; `ck_effort_rate_rationale CHECK (row_version = 1 OR change_rationale IS NOT NULL)` and not blank; identity PK `effort_rate_id` | `effort_rate` | **R2-D7** — one rate per cell; a changed rate states why; a stable `source_id` survives the override re-pointing (§7.5), and `trg_effort_rate_key_guard` lets the key move only that way (SB-5). *Service-enforced:* a cell above 60 man-days needs confirmation and is flagged (S6c-7) |
 | `UNIQUE (project_id, sequence_code)` (the PK) + `ck_sequence_code CHECK (sequence_code IN ('DE','BR','FR','ISSUE','SOL','BEN','RSK','CR','DEC','EXT'))` | `project_sequence` | **R2-D14** — the ten series; all ten are seeded by `create_project` and proved by `consistency_check.project_sequence_missing` |
 | `UNIQUE (project_id, de_number)` / `br_number` / `fr_number` / `solution_number` / `ext_number` / `issue_number` | respective | **uniqueness comes from the constraint, never from the generator** |
 | `uq_solution_number`; partial `uq_solution_name_live (project_id, lower(btrim(solution_name))) WHERE is_active`; `ck_sol_name_not_blank` | `solution` | business key quoted in client documents (S5-5) |
@@ -3809,6 +3815,11 @@ Grants, not code (S11, R2-S9). The application connects as `vb_app`; migrations 
 - **No `UPDATE` on `decision`** (A-41), **on any `baseline_*` shadow**, or **on `audit_event`** (append-only by
   grant and trigger; even the owner cannot UPDATE it). The reject triggers (§6.2) are the belt, the revoked
   grants the braces.
+- **`effort_rate`: column-level `UPDATE`** on the columns the app writes (days, reason, the two code keys, version, author,
+  soft delete), never `project_id` (SB-5).
+- **Permanent records cannot be emptied (SB-5).** `project_purge`, `project_purge_key`, `platform_admin_grant`,
+  `vb_instance_setting_log` and `audit_event` refuse `TRUNCATE` for every role, their parents' `CASCADE` included, except on a
+  test database (`fn_is_test_database()`, by whole name). It stops an accident, not an owner who drops the trigger.
 - **`baseline_archive` is not a shadow** (it is the outbox of archive files a baseline owes, AR-2, Q-79): SELECT,
   INSERT and a column-level `UPDATE` on the writer's and the weekly check's columns only; no DELETE.
   `fn_baseline_archive_guard()` makes a written file's record fixed for every role except its check result, set
@@ -6365,11 +6376,11 @@ Seeded by `backend/seeds/seed_code_master.py`, never in Alembic. Resolved only b
 | Category | Codes (seeded) | Used by |
 |---|---|---|
 | `SOLUTION_CATEGORY` | `ORG_AND_RULES`, `PEOPLE`, `PROCESS`, `DATA`, `TECHNOLOGY` — **`is_system`, not project-editable** (S5-4) | `SOLUTION.category_code` — **D-7**, the five operating-model dimensions. Reports and `create_fr` branch on TECHNOLOGY / DATA, so a project cannot rename or retire the five |
-| `SOLUTION_STATUS` | `PROPOSED`, `AGREED`, `IN_DELIVERY`, `DELIVERED`, `REJECTED` | `SOLUTION.status_code`. A new solution starts PROPOSED (S5-5) |
+| `SOLUTION_STATUS` | `PROPOSED`, `AGREED`, `IN_DELIVERY`, `DELIVERED` (behaviour ANSWER), `REJECTED` (NOT_AN_ANSWER) — project-editable; an added code needs a behaviour (SB-5) | `SOLUTION.status_code`. A new solution starts PROPOSED (S5-5). Wherever this spec says a REJECTED solution, it means the behaviour NOT_AN_ANSWER |
 | `APP_LIFECYCLE` | `AS_IS`, `TO_BE`, `BOTH` — **`is_system`, not project-editable** | `APPLICATION.lifecycle_code` — **D-8**. Code branches on `AS_IS` (the allocation rule, §6.2), so the values are fixed |
 | `APP_KIND` | `PACKAGE`, `CUSTOM`, `SAAS`, `PLATFORM`, `RPA`, `INTEGRATION`, `REPORTING` | `APPLICATION.app_kind_code` |
 | `FR_TYPE` | `FORM`, `INTERFACE`, `REPORT`, `BATCH` — **project-editable**; each code carries a **behaviour** ∈ `FORM` / `INTERFACE` / `REPORT` / `BATCH` / `OTHER` (D-27) | `FUNCTION_REQUIREMENT.fr_type_code`. Behaviour decides the FR form's detail panel and membership of the interface list, so a renamed or added type keeps working. **A behaviour is immutable once any FR or rate row references the code** (Q6, R2-D8; the NO ACTION FK, §5.3 CODE_MASTER) |
-| `INTERFACE_PATTERN` | `PUSH`, `PULL`, `BIDIRECTIONAL` | `FR_INTERFACE.pattern_code` — **D-27** |
+| `INTERFACE_PATTERN` | `PUSH`, `PULL` (behaviour ONE_WAY), `BIDIRECTIONAL` (TWO_WAY) — project-editable; an added code needs a behaviour (SB-5) | `FR_INTERFACE.pattern_code` — **D-27**. The pair filter matches a TWO_WAY pattern either way round |
 | `INTERFACE_METHOD` | `API`, `FILE`, `DB`, `MESSAGE`, `MANUAL` | `FR_INTERFACE.method_code` — project-editable |
 | `INTERFACE_FREQUENCY` | `REALTIME`, `NEAR_REALTIME`, `HOURLY`, `DAILY`, `WEEKLY`, `MONTHLY`, `ON_DEMAND` | `FR_INTERFACE.frequency_code` |
 | `EXTERNAL_ENTITY_KIND` | `CUSTOMER`, `SUPPLIER`, `BANK`, `REGULATOR`, `PARTNER`, `OTHER` | `EXTERNAL_ENTITY.kind_code` — **D-24a** |
@@ -6393,7 +6404,7 @@ Seeded by `backend/seeds/seed_code_master.py`, never in Alembic. Resolved only b
 | `TRANSACTION_UNIT` | `INVOICE`, `ORDER`, `CASE`, `DOCUMENT`, `RECORD`, `CALL`, `PAYMENT`, `EMPLOYEE`, `OTHER` — library + project override | `BFC_NODE.transaction_unit_code` — **D-67**, what one transaction of a process is. Optional; never branched on (slice 13c) |
 | `BR_LINE_KIND` | `RULE`, `CALCULATION`, `VALIDATION`, `OUTPUT`, `CONTROL` — project-editable; no behaviour code (nothing branches on a line kind) | `BR_REQUIREMENT_LINE.line_kind_code` — **D-59** (slice 11) |
 | `BR_PRIORITY` | `MUST`, `SHOULD`, `COULD`, `WONT` (MoSCoW) | `BR_REQUIREMENT_LINE.priority_code`, nullable = not yet prioritised. The BR's own priority is the highest of its live lines, derived, never stored — **D-59** (slice 11) |
-| `BR_STATUS` | `DRAFT`, `CONFIRMED`, `BASELINED`, `SUPERSEDED` | `BUSINESS_REQUIREMENT.status_code`. `BASELINED` / `SUPERSEDED` are set only by the baseline freeze (S1-8) |
+| `BR_STATUS` | `DRAFT`, `SUPERSEDED` (behaviour OPEN), `CONFIRMED`, `BASELINED` (AGREED) — project-editable; an added code needs a behaviour (SB-5) | `BUSINESS_REQUIREMENT.status_code`. `BASELINED` / `SUPERSEDED` are set only by the baseline freeze (S1-8) |
 | `FR_FULFILMENT_STATUS` | `SPECIFIED`, `ACCEPTED_BY_VENDOR`, `BUILT`, `TESTED`, `DEFERRED` | `FUNCTION_REQUIREMENT.fulfilment_status_code` — **the vendor boundary is this column, not a table** |
 | `PROJECT_STATUS` | `PLANNING`, `ACTIVE`, `ON_HOLD` (open behaviour); `CLOSED` (closed behaviour) — company-only; entering a closed status sets `closed_on` (AR-8, AR-10) | `PROJECT.status_code` |
 | `BASELINE_STATUS` | `DRAFT`, `FROZEN`, `APPROVED`, `SUPERSEDED` — **`is_system`, not project-editable** | `BASELINE.status_code`. Code compares the values: a CR may target FROZEN or APPROVED, or the SUPERSEDED baseline carrying the agreed approval (Q8, SC-2, §5.3 CHANGE_REQUEST) |
@@ -6418,8 +6429,8 @@ a `CHECK` — a playbook §9.3 deviation:
   in §6.2 must name the literal.
 - **`CODE_MASTER.behaviour_code`**, with one vocabulary per category that has one: `FR_TYPE` → `FORM` /
   `INTERFACE` / `REPORT` / `BATCH` / `OTHER` (D-27), and `RACI_TYPE` → `RESPONSIBLE` / `ACCOUNTABLE` /
-  `CONSULTED` / `INFORMED` / `SUPPORT` / `OTHER` (Q7). It is the stable vocabulary code branches on, so
-  that the labels and codes of those two categories can be configurable.
+  `CONSULTED` / `INFORMED` / `SUPPORT` / `OTHER` (Q7); the status and weight lists' are in the table above. It is the stable
+  vocabulary code branches on, so that the labels and codes of those categories can be configurable.
 - **`PROJECT.data_model_depth`** (`KEYS_ONLY` / `FULL`, D-39), **`APP_USER.user_kind`** (`USER` /
   `VIEWER`, D-40) and **`PROJECT_MEMBER.access_level`** / **`PROGRAM_MEMBER.access_level`** (`ADMIN` /
   `EDIT` / `VIEW`, OR-6, D-71).

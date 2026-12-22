@@ -132,7 +132,7 @@ export function SolutionLinkPanel({ projectId, side, br, solution, disabled }) {
             <Stack direction="row" useFlexGap sx={{ alignItems: 'center', gap: 0.75, flexWrap: 'wrap', minHeight: 24 }}>
               {other(row)}
               {onBr && <Tag tone="neutral">{categoryLabel(row.category_code)}</Tag>}
-              {onBr && (row.status_code === 'REJECTED' ? (
+              {onBr && (row.is_rejected ? (
                 <Tooltip title={t('solutions.links.rejectedTip')}>
                   <Box component="span"><Tag tone="caution">{statusLabel(row.status_code)}</Tag></Box>
                 </Tooltip>

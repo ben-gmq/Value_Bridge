@@ -14,14 +14,16 @@ import { Page } from '../../components/Page';
 import { t } from '../../i18n/t';
 import { SettingsCrumbs } from './settingsKit';
 
-// The behaviour vocabularies (code_master CHECKs, D-27, I-1): a new FR or RACI type or issue status needs one.
+// The behaviour vocabularies (code_master CHECKs, D-27, I-1): a new code in one of these lists needs one.
 const BEHAVIOURS = { FR_TYPE: ['FORM', 'INTERFACE', 'REPORT', 'BATCH', 'OTHER'],
   RACI_TYPE: ['RESPONSIBLE', 'ACCOUNTABLE', 'CONSULTED', 'INFORMED', 'SUPPORT', 'OTHER'],
   ISSUE_STATUS: ['OPEN', 'CLOSED'], PROJECT_STATUS: ['OPEN', 'CLOSED'],
   RISK_PROBABILITY: ['W1', 'W2', 'W3', 'W4', 'W5'], RISK_IMPACT: ['W1', 'W2', 'W3', 'W4', 'W5'],   // slice Risks RK-1
-  RISK_STATUS: ['OPEN', 'CLOSED', 'MATERIALISED'] };
+  RISK_STATUS: ['OPEN', 'CLOSED', 'MATERIALISED'],
+  SOLUTION_STATUS: ['ANSWER', 'NOT_AN_ANSWER'], BR_STATUS: ['OPEN', 'AGREED'],                     // VB-005 B15
+  INTERFACE_PATTERN: ['ONE_WAY', 'TWO_WAY'] };
 
-// One add / rename dialog: a new code (with behaviour for FR and RACI types), or a new wording for an existing one.
+// One add / rename dialog: a new code (with its behaviour where the list has one), or a new wording for an existing one.
 function CodeDialog({ open, title, hint, category, withCode, initial, onSubmit, onClose }) {
   const [code, setCode] = useState('');
   const [label, setLabel] = useState(initial ?? '');

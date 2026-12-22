@@ -306,6 +306,8 @@ def header(db: Session, b: Baseline) -> dict:
     return {"baseline_id": b.baseline_id, "project_id": b.project_id, "version_label": b.version_label,
             "major_no": b.major_no, "minor_no": b.minor_no, "status_code": b.status_code,
             "status_label": b.status_code_row.label if b.status_code_row else None,
+            # FROZEN is read here only (a system list): the home page is told, it never reads the code (B15)
+            "awaiting_signoff": b.status_code == "FROZEN" and b.client_approver_name is None,
             "hash_spec_version": b.hash_spec_version, "data_model_depth": b.data_model_depth, "note": b.note,
             # D-70 [Q-19]: null on both = frozen before 13b, under the D-38 rule
             "dfd_rule_to_be": b.dfd_rule_to_be, "dfd_rule_as_is": b.dfd_rule_as_is,

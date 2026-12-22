@@ -172,7 +172,8 @@ def links_of_br(db: Session, br: BusinessRequirement) -> list[dict]:
                       .where(BrSolution.br_id == br.br_id, BrSolution.is_active)
                       .order_by(Solution.solution_number)).all()
     return [{**_link(link), "solution_number": s.solution_number, "solution_name": s.solution_name,
-             "category_code": s.category_code, "status_code": s.status_code} for link, s in rows]
+             "category_code": s.category_code, "status_code": s.status_code,
+             "is_rejected": s.is_rejected} for link, s in rows]
 
 
 def links_of_solution(db: Session, sol: Solution) -> list[dict]:
@@ -207,4 +208,4 @@ def as_br_link(db: Session, row: BrSolution) -> dict:
     """One link as links_of_br shows it — the shape the BR panel's POST and PATCH return."""
     s = db.get(Solution, row.solution_id)
     return {**_link(row), "solution_number": s.solution_number, "solution_name": s.solution_name,
-            "category_code": s.category_code, "status_code": s.status_code}
+            "category_code": s.category_code, "status_code": s.status_code, "is_rejected": s.is_rejected}

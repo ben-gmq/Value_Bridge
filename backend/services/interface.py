@@ -200,6 +200,7 @@ def interface_list(db: Session, project_id: int, source: int | None = None, targ
             .order_by(DataEntity.de_number)):
         carried.setdefault(fr_id, []).append({"de_number": de_number, "de_name": de_name, "note": note})
     out, unfilterable = [], 0
+    two_way = _two_way(db, project_id)
     for r in rows:
         r["carried"] = carried.get(r["fr_id"], [])
         missing = [m for m, ok in (("endpoints", r["is_described"]), ("method", bool(r["method_code"])),
@@ -211,19 +212,27 @@ def interface_list(db: Session, project_id: int, source: int | None = None, targ
             if not r["is_described"]:
                 unfilterable += 1                                                           # S6b2-2
                 continue
-            if not _pair_matches(r, source, target):
+            if not _pair_matches(r, source, target, two_way):
                 continue
         out.append(r)
     return {"rows": out, "unfilterable_incomplete": unfilterable,
             "generated_at": datetime.now(UTC).isoformat()}                       # the print stamp's time (1f P3)
 
 
-def _pair_matches(r: dict, source: int | None, target: int | None) -> bool:
-    """S6b2-3: direction as stored; a BIDIRECTIONAL interface matches either way round."""
+def _two_way(db: Session, project_id: int) -> set[str]:
+    """The project's two-way pattern codes, by behaviour (B15). Retired rows too: an interface keeps the pattern it
+    holds. A code means one thing in a project — an override keeps the company code's behaviour (R10)."""
+    return set(db.scalars(select(CodeMaster.code).where(
+        CodeMaster.category == "INTERFACE_PATTERN", CodeMaster.behaviour_code == "TWO_WAY",
+        CodeMaster.project_id.is_(None) | (CodeMaster.project_id == project_id))))
+
+
+def _pair_matches(r: dict, source: int | None, target: int | None, two_way: set[str]) -> bool:
+    """S6b2-3: direction as stored; a two-way interface matches either way round."""
     def fits(s, t):
         return (source is None or s == source) and (target is None or t == target)
     src, tgt = r["source_application_id"], r["target_application_id"]
-    return fits(src, tgt) or (r["pattern_code"] == "BIDIRECTIONAL" and fits(tgt, src))
+    return fits(src, tgt) or (r["pattern_code"] in two_way and fits(tgt, src))
 
 
 # ---- consistency_check --------------------------------------------------------------------------

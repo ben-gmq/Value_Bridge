@@ -65,7 +65,7 @@ def _warnings(db: Session, fr: FunctionRequirement, sol: Solution | None) -> lis
     if sol is not None:
         if sol.category_code not in TECH_CATEGORIES:
             out.append("non_technology_solution")
-        if sol.status_code == "REJECTED":                  # S6a-5 (VB-005 sara L-1: behaviour later)
+        if sol.is_rejected:                                # S6a-5
             out.append("rejected_solution")
     same = select(func.count()).select_from(FunctionRequirement).where(
         FunctionRequirement.project_id == fr.project_id, FunctionRequirement.is_active,
@@ -441,7 +441,7 @@ def _tag_warnings(fr: FunctionRequirement, sol: Solution | None) -> list[dict]:
     out = []
     if sol is not None and sol.category_code not in TECH_CATEGORIES:
         out.append({"code": "non_technology_solution", "frs": [fr.fr_number]})
-    if sol is not None and sol.status_code == "REJECTED":
+    if sol is not None and sol.is_rejected:
         out.append({"code": "rejected_solution", "frs": [fr.fr_number]})
     return out
 

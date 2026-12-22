@@ -80,7 +80,7 @@ If one of the two leaves, no pair is left: make a new admin the same way at once
    login from `.env` to `.env.owner`. Both files then belong to whoever ran it, mode 600: give `.env.owner` to the
    operator's account, and `.env` back to the web server's account (group `vb`, mode 640). If the archive folders are
    already in use, give them and everything in them to the group `vb`: folders mode 2770, files 440.
-4. `./venv/bin/alembic upgrade head`, `seeds.seed_code_master`,
+4. `./venv/bin/alembic upgrade head` (read what it prints; `CLAUDE.md` says what each line asks), `seeds.seed_code_master`,
    `seeds.seed_project_templates`, and `seeds.seed_control_rules --actor-email <admin>`. All are safe to run again.
 5. Start the web server. If it stops, its last line says what to do.
 
@@ -122,8 +122,10 @@ must be gone. The archive folder remembers, so the server compares the two and r
 
 1. **Restore the database only. Never roll the archive file or key folder back with it.** They are what remembers the
    removals.
+   Restore a full backup, never the data alone into a ready-made database: a data-only restore gives every audit record
+   today's time.
 2. Leave the web server stopped, and pause the scheduled jobs (section 4).
-3. If the backup is from an older version: `./venv/bin/alembic upgrade head`.
+3. If the backup is from an older version: `./venv/bin/alembic upgrade head`, and read what it prints.
 4. **Compare the user list with what it should be.** A restore also brings back old passwords, people who had left, and
    admin rights that had been taken away. Nobody whose rights were taken away may act in step 6.
 5. `./venv/bin/python -m scripts.repurge --check` says what there is to do and changes nothing. It also names the admins
@@ -145,7 +147,9 @@ their 30 days were over. The server then stays down: choose a later restore poin
 If the tool says **"created after removal … call IS"**, a new project has taken an old number. Do not go on: nothing may
 be removed until someone has checked which project it is.
 
-**Copying production to a test server:** give the copy its own identity before starting it:
+**Copying production to a test server:** never name the copy `vb_test_db` or `vb_<anything>_test_db`: the automatic tests
+wipe a database of that name, and the audit protections are off there. `SELECT fn_is_test_database()` must say false.
+Give the copy its own identity before starting it:
 `./venv/bin/python -m scripts.stamp_instance <new id> --operator "<your name>" --restamp`. Its archive folders are its own:
 **a copy of production's file folder,** which holds the record of every removed project, and **a new, empty key folder.**
 Never copy the keys. Never make an empty file folder: a removed client's data would then go live on the test server

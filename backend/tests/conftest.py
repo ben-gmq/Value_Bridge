@@ -14,8 +14,8 @@ _env = {**dotenv_values(_backend / ".env"), **dotenv_values(_backend / ".env.own
 _worker = os.environ.get("PYTEST_XDIST_WORKER")
 _app_url, _owner_url = make_url(_env["TEST_DATABASE_URL"]), make_url(_env["TEST_MIGRATION_DATABASE_URL"])
 # The session starts by downgrading the database to nothing (sara M3): refuse anything that is not one test database —
-# a name ending in `_test_db` (vb_test_db, vb_<slice>_test_db), never one that merely contains "test" (VB-005).
-if not re.search(r"_test_db$", _app_url.database or "") or _app_url.database != _owner_url.database:
+# vb_test_db or vb_<slice>_test_db, the names 0089's fn_is_test_database knows; never one that merely contains "test".
+if not re.fullmatch(r"vb_([a-z0-9]+_)?test_db", _app_url.database or "") or _app_url.database != _owner_url.database:
     raise SystemExit(f"TEST_DATABASE_URL / TEST_MIGRATION_DATABASE_URL must name the same test database "
                      f"(got {_app_url.database!r} / {_owner_url.database!r}) — refusing to run.")
 

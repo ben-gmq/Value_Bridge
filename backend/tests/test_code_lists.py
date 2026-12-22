@@ -315,8 +315,8 @@ def test_every_value_lookup_is_pinned():
         found |= {code for _, code in re.findall(r'_code_id\(\w+,\s*[^,]+,\s*"([A-Z_]+)",\s*"([A-Z][A-Z0-9_]*)"', src)}
     for path in (ROOT / "frontend" / "src").rglob("*.js*"):
         found |= set(re.findall(r"[cC]ode\)?\s*!?===\s*'([A-Z][A-Z0-9_]*)'", path.read_text()))
-    from services import business_requirement, scope_summary
-    found |= set(business_requirement.SYSTEM_SET_STATUSES) | set(scope_summary.AGREED)
+    from services import business_requirement
+    found |= set(business_requirement.SYSTEM_SET_STATUSES)
     system_codes = {"FROZEN", "SUPERSEDED", "APPROVED", "AS_IS", "TO_BE"}        # BASELINE_STATUS, APP_LIFECYCLE
     missing = found - pinned_codes - NOT_CODE_MASTER - system_codes
     assert missing == set(), f"looked up by value but not in code_lists.PINNED: {sorted(missing)}"

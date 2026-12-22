@@ -352,7 +352,7 @@ export function NodePanel({ projectId, nodeId, path, br, dfd, hasChildren, proce
           {showBr && (brEd.statusSettable && brEd.editable ? (
             <Segmented size="sm" label={t('processes.panel.status')} value={brEd.values.status_code}
               onChange={(s) => brEd.set('status_code', s)} options={brEd.statusOptions} />
-          ) : <BrStatusTag code={brEd.br.status_code} label={brEd.getLabel(brEd.br.status_code)} />)}
+          ) : <BrStatusTag code={brEd.br.status_code} behaviour={brEd.statusBehaviour} label={brEd.getLabel(brEd.br.status_code)} />)}
           {menuItems.length > 0 && (
             <IconButton aria-label={t('processes.panel.menu')} aria-haspopup="menu" disabled={busy}
               onClick={(e) => { setActionError(''); setMenuAt(e.currentTarget); }}><MoreHorizRounded /></IconButton>)}

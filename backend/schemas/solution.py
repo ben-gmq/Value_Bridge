@@ -67,6 +67,7 @@ class BrSolutionOut(_LinkOut):
     solution_name: str
     category_code: str
     status_code: str
+    is_rejected: bool              # by the status's behaviour, so the screen never reads the code (B15)
 
 
 class SolutionBrOut(_LinkOut):

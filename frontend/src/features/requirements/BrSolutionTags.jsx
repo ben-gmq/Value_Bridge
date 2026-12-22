@@ -110,7 +110,7 @@ export function BrSolutionTags({ projectId, br, disabled, onWarnings, bare = fal
                   <Box component="span" sx={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{row.solution_name}</Box>
                 </Link>
               </Tooltip>
-              {row.status_code === 'REJECTED' && (
+              {row.is_rejected && (
                 <Tooltip title={t('solutions.links.rejectedTip')}>
                   <Box component="span" sx={{ display: 'inline-flex' }}>
                     <Tag tone="caution" size="lg" sx={{ height: 22 }}>{statusLabel(row.status_code)}</Tag></Box>

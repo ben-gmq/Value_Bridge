@@ -9,7 +9,7 @@ Value of one link = |target − baseline| × contribution % / 100, in the benefi
 Units are free text grouped by lower(btrim()) (BN-6); a ratio never mixes two units (criterion 128).
 
 **Counting** (spec §4): a live benefit whose status behaviour is LIVE, through a live link, to a live solution whose
-status is not REJECTED. Branches read the behaviour, never a status code (law 5); FORECAST and REJECTED are the codes
+status is not a rejected one. Branches read the behaviour, never a status code (law 5); FORECAST is the code
 looked up by value (pinned). A solution **carries work** with any live FR, rated or not (R1-H1).
 
 Audit: BENEFIT_CREATED / BENEFIT_UPDATED / BENEFIT_SOLUTION_LINKED / BENEFIT_SOLUTION_UNLINKED carry numbers, codes
@@ -31,7 +31,6 @@ from services.function_requirement import TECHNOLOGY
 
 LIVE, ABANDONED = BENEFIT_STATUS_BEHAVIOURS
 FORECAST = "FORECAST"
-REJECTED = "REJECTED"                         # SOLUTION_STATUS, pinned; read as effort.summary reads it
 CENT, HUNDRED = Decimal("0.01"), Decimal(100)
 FIELDS = ("benefit_name", "description", "benefit_type_code", "measure_name", "measure_unit", "baseline_value",
           "target_value", "realisation_date", "accountable_org_role_id", "status_code")
@@ -118,7 +117,7 @@ def link_out(link: BenefitSolution) -> dict:
     return {"benefit_solution_id": link.benefit_solution_id, "benefit_id": b.benefit_id,
             "benefit_number": b.benefit_number, "benefit_name": b.benefit_name, "measure_unit": b.measure_unit,
             "solution_id": s.solution_id, "solution_number": s.solution_number, "solution_name": s.solution_name,
-            "solution_status_code": s.status_code, "solution_rejected": s.status_code == REJECTED,
+            "solution_status_code": s.status_code, "solution_rejected": s.is_rejected,
             "contribution_pct": _s(link.contribution_pct), "value": _s(link_value(b, link.contribution_pct)),
             "row_version": link.row_version}
 
@@ -292,7 +291,7 @@ class _Facts:
         self.on = components.enabled(db, project_id)
         self.sols = {s.solution_id: s for s in db.scalars(select(Solution).where(
             Solution.project_id == project_id, Solution.is_active)).unique()}
-        self.rejected = {sid for sid, s in self.sols.items() if s.status_code == REJECTED}
+        self.rejected = {sid for sid, s in self.sols.items() if s.is_rejected}
         self.frs: dict[int | None, list[FunctionRequirement]] = defaultdict(list)
         for f in db.scalars(select(FunctionRequirement).where(FunctionRequirement.project_id == project_id,
                                                               FunctionRequirement.is_active)).unique():

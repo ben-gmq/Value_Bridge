@@ -2,7 +2,7 @@
 
 **Id prefix:** `VB-###` · **Next id:** VB-016 *(derive it, never trust this line — see the
 `buglog` skill Step 0b)*
-**Open: VB-011, VB-014 and VB-005 (the standing backlog, answered line by line by Ben 2026-12-22; its entry names what is still to build).**
+**Open: VB-014 and VB-005 (the standing backlog, answered line by line by Ben 2026-12-22; its entry names what is still to build).**
 **Archives:** none yet.
 
 **Status of the app:** design signed off 2026-09-28; foundation, Slice 1 (chart, requirements,
@@ -21,24 +21,6 @@ place.
 ---
 
 ## Open
-
-### VB-011 | The web app loads the owner database login, so a compromised app process defeats every database guard | IN PROGRESS
-- **Found:** 2026-10-21, design review of slice 17 (design-auditor S2, HIGH). Predates slices 16–17; both depend on it.
-- **What:** `backend/config.py` makes `migration_database_url` (vb_owner) a required setting of the running web
-  server. Any read of the server's environment (a path bug, a settings dump, code execution, a bad dependency) gives
-  the owner login, which can drop the purge and admin-grant triggers or take the owner-only paths (LEGACY grants,
-  purge execution).
-- **Fix:** split the settings — the web server loads only `DATABASE_URL` (vb_app); alembic and the owner scripts read
-  `MIGRATION_DATABASE_URL` themselves. Before the first non-local deploy (Azure, D-35).
-- **Built 2026-12-22 (go-live G3), reviewed by Sara the same day, awaiting merge:** the server's settings no longer know the owner
-  login; migrations and owner jobs read it through `owner_config` (`.env.owner`, or the job's environment);
-  `services/login_guard` refuses to start a server that can reach it. Existing checkouts run `scripts.split_env`
-  once. **root cause:** one settings file served both the web server and the owner jobs · **files:**
-  `backend/config.py`, `owner_config.py`, `services/login_guard.py`, `scripts/split_env.py`, `alembic/env.py` ·
-  **tests:** `test_login_guard.py`
-- **Severity:** HIGH, not reachable today (local only, no real data).
-- **Ben, 2026-10-21:** accepted until the first non-local deploy; stays HIGH and is a **hard blocker** for that deploy
-  (history, slice 17 rulings; design §15.2).
 
 ### VB-014 | The Coverage report runs two database queries for every requirement with flows | OPEN
 - **type:** BUG (performance) · **found:** 2026-10-28, slice 1f piece 2 (`sara` M1, MEDIUM) · **depends-on:** —
@@ -79,6 +61,26 @@ place.
 ---
 
 ## Closed
+
+### VB-011 | The web app loads the owner database login, so a compromised app process defeats every database guard | CLOSED
+- **Found:** 2026-10-21, design review of slice 17 (design-auditor S2, HIGH). Predates slices 16–17; both depend on it.
+- **What:** `backend/config.py` makes `migration_database_url` (vb_owner) a required setting of the running web
+  server. Any read of the server's environment (a path bug, a settings dump, code execution, a bad dependency) gives
+  the owner login, which can drop the purge and admin-grant triggers or take the owner-only paths (LEGACY grants,
+  purge execution).
+- **Fix:** split the settings — the web server loads only `DATABASE_URL` (vb_app); alembic and the owner scripts read
+  `MIGRATION_DATABASE_URL` themselves. Before the first non-local deploy (Azure, D-35).
+- **Built 2026-12-22 (go-live G3), reviewed by Sara the same day; on `main` as `42dddb2`:** the server's settings no longer know the owner
+  login; migrations and owner jobs read it through `owner_config` (`.env.owner`, or the job's environment);
+  `services/login_guard` refuses to start a server that can reach it. Existing checkouts run `scripts.split_env`
+  once. **root cause:** one settings file served both the web server and the owner jobs · **files:**
+  `backend/config.py`, `owner_config.py`, `services/login_guard.py`, `scripts/split_env.py`, `alembic/env.py` ·
+  **tests:** `test_login_guard.py`
+- **Severity:** HIGH, not reachable today (local only, no real data).
+- **Ben, 2026-10-21:** accepted until the first non-local deploy; stays HIGH and is a **hard blocker** for that deploy
+  (history, slice 17 rulings; design §15.2).
+- **CLOSED 2026-12-22** — Ben, through Ren. **Still to do, once per checkout made before G3** (Ben's main one included):
+  `python -m scripts.split_env` from `backend/`, or the server, alembic and the owner jobs stop.
 
 ### VB-001 | `.xlsx` parser hardening unspecified — no library, size cap, expansion cap or row ceiling | CLOSED
 
@@ -259,16 +261,29 @@ place.
   engagement (spec §12.3, §15.3 restore drill).
 - **Answered line by line by Ben, 2026-12-22** (history SB-1…SB-8; item ids from `docs/G3_vb005_decisions.md`).
   **Closed:** A1–A19, B14, B23, D1–D11. **Accepted for now:** C1–C78. **To build:** in G3 — B1 (the export
-  record), B2, B6, B9–B12, B15, B17, B22, B24; one database change after G3, before real client data — B7, B8,
-  B13; after go-live — B3, B4, B5, B16, B18–B21. The lines below keep their original wording.
+  record), B2, B6, B9–B12, B17, B22, B24 (done); one database change after G3, before real client data — B7, B8,
+  B13, B15 (built, below); after go-live — B3, B4, B5, B16, B18–B21. The lines below keep their original wording.
 - **B15 needs a migration** (found 2026-12-22): `ck_code_behaviour_present` limits which lists may carry a
   behaviour, and SOLUTION_STATUS and BR_STATUS are not among them. Moved to the later database change
   with B7, B8 and B13 (Ren 2026-12-22; Ben told).
-- **Built 2026-12-22, reviewed by Sara, awaiting merge:** B1 (the export record), B2, B6, B12, B17, B22, B24 (4551924; full suite 1394 passed on
+- **Built 2026-12-22, reviewed by Sara, on `main` as `42dddb2`:** B1 (the export record), B2, B6, B12, B17, B22, B24 (4551924; full suite 1394 passed on
   PostgreSQL 18, Python 3.14). B2 counts through `ix_audit_event_project`; no new index is needed (measured
   2026-12-22: 0.04 ms on 400,000 rows). B9, B10, B11 built the same day with the
   rebuilt G3 pieces 1 and 2 (`test_login_guard.py`, `test_restore_guard.py`, `test_purge_run.py`, `docs/DEPLOY.md`),
   under the same review.
+- **Built 2026-12-22 (SB-5; migrations 0089–0092, `test_sb5_guards.py`, `test_migration_0089_0092.py`):** B7 (the database
+  stamps `audit_event.occurred_at`), B8 (five permanent tables refuse TRUNCATE), B13 (a rate keeps its type and size;
+  column-level UPDATE), B15 (three status lists carry a behaviour; every report reads it). `apple` on the schema: no
+  critical or high; her M1 and L2–L7 taken. `sara` on the whole change: no critical or high; M1 (the home page counted a
+  rejected solution as an answer), M2 (the requirement screen refused an added status) and L1–L4 fixed. Left open:
+  - apple M2 · MEDIUM, owner login only · `vb_instance` can still be emptied and re-inserted as LOCAL_SINGLE_OWNER, which
+    gets round "SHARED stays SHARED" (0079); the settings log keeps the trace. One more table on 0090's list — Ben's call.
+  - apple L1 · LOW · `baseline_archive` can be emptied too; the weekly check then finds nothing to check. Same call.
+  - sara, questions for Ben · LOW · the home tile "Effort in scope" includes FRs tagged to a rejected solution, the effort
+    page's headline does not (S6c-8); the to-be data flow still shows a rejected solution's systems (`process_flow.py`).
+  - apple L8 · LOW · the app login may rename a project code in raw SQL and then re-point a rate to it; no route does.
+  - apple, found on the way · LOW · 0076's NOTICEs, which the slice 17 deploy tells the operator to read, are never
+    shown: alembic drops server notices. Print them (as 0092 does) or list the skipped admins another way.
 - **Sara's review of all G3 work, 2026-12-22:** no critical; H1 (two operating-system accounts could not share the
   archive folders), H2 (the guide's admins could never remove a project), M1–M4 and L1–L7 fixed the same day,
   and N1–N5 (all LOW) of her second look at the fixes (`test_g3_review.py`). M5: CI runs the suite on PostgreSQL 16 and Python 3.11

@@ -67,6 +67,8 @@ only; once Ben decides, it moves to history §3 and the spec is rewritten to the
   declares `LOCAL_SINGLE_OWNER`, sets `--approvers 1`, and puts `VB_INSTALLATION_KIND=LOCAL_SINGLE_OWNER` in `.env`
   (else the server refuses to start), and only where `FRONTEND_URL` is localhost — any other address refuses single-owner.
   App code reads the setting only through `services.instance.approvers_required`.
+  **0092 deploy (SB-5):** `upgrade head` prints each status or interface pattern the company or a project added itself, as
+  `<project id or company>:<list>:<code>`. Each keeps today's report treatment; Ben reviews the list before client data goes in.
 - **Run:** `cd backend && ./venv/bin/uvicorn main:app --port 8100 --reload` ·
   `cd frontend && npm run dev` → http://localhost:5180 (proxies `/api` and `/auth`).
 - **Test:** `cd backend && ./venv/bin/pytest -q` (runs as `vb_app` against `vb_test_db`; skips the `slow` mark) ·
@@ -153,8 +155,8 @@ only; once Ben decides, it moves to history §3 and the spec is rewritten to the
    (`models/base.py::AuditMixin`, `alembic/vb_ops.py::audit_columns`). `updated_at` is set by the
    `fn_set_updated_at()` trigger — never `onupdate=`. Stale `row_version` → 409.
 4. **A process is `is_process`, never `level_no = 5`** (D-23). The literal is banned in code.
-5. **Branch on behaviour, never on a code** — FR type, RACI and issue status (`code_master.behaviour_code`,
-   D-27/Q7, I-1). `== 'INTERFACE'` against a type code is a finding.
+5. **Branch on behaviour, never on a code** — every list in `code_lists.BEHAVIOUR_CATEGORIES` (`code_master.behaviour_code`,
+   D-27/Q7, I-1, SB-5); a rejected solution is `Solution.is_rejected`, an agreed BR `BusinessRequirement.is_agreed`. `== 'INTERFACE'` against a type code is a finding.
 6. **Derived values are never accepted from a request body**: `created_by`, `effort_days`,
    `exposure_score`, `row_version` increments, numbers.
 7. **The bare word `role` is banned** in tables, models and routes: `org_role` vs
@@ -188,7 +190,9 @@ only; once Ben decides, it moves to history §3 and the spec is rewritten to the
 1. `TRUNCATE app_user … CASCADE` also empties `code_master` (its audit columns reference
    `app_user`) — the test harness copies the library back from its `vb_test_snapshot` schema after a wipe; a script
    must re-seed.
-2. `audit_event` is append-only by grant **and** trigger; even the owner role cannot UPDATE it.
+2. `audit_event` is append-only by grant **and** trigger; even the owner role cannot UPDATE it. Off a test database
+   (`fn_is_test_database()`, by whole name) the database also overwrites `occurred_at` and refuses TRUNCATE of the permanent
+   records (0089, 0090), so a script that ages an event or empties `app_user` works only there.
 3. `request.client.host` is not always an IP — `services/audit.py` stores only valid addresses.
 4. `code_master.created_by` (and `control_rule`'s on house rows) is nullable **only** because seeded library rows have
    no author. Both are two-tier library tables in the test harness (`conftest.TWO_TIER`).

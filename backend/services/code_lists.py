@@ -17,7 +17,8 @@ from sqlalchemy.orm import Session
 
 from models import AppUser, CodeMaster, EffortRate, Project, ProjectCodeVisibility, Risk
 from models.shared import (FR_BEHAVIOURS, ISSUE_STATUS_BEHAVIOURS, PROJECT_STATUS_BEHAVIOURS, RACI_BEHAVIOURS,
-                           RISK_STATUS_BEHAVIOURS, RISK_WEIGHTS, BENEFIT_STATUS_BEHAVIOURS, CR_STATUS_BEHAVIOURS)
+                           RISK_STATUS_BEHAVIOURS, RISK_WEIGHTS, BENEFIT_STATUS_BEHAVIOURS, CR_STATUS_BEHAVIOURS,
+                           SOLUTION_STATUS_BEHAVIOURS, BR_STATUS_BEHAVIOURS, INTERFACE_PATTERN_BEHAVIOURS)
 from seeds.ftc_rate_card import FTC_DEFAULT_RATE_CARD
 from services import access, audit
 from services.code_master import resolve
@@ -54,9 +55,12 @@ COMPANY_ONLY = frozenset({"PROJECT_TEMPLATE", "PROJECT_STATUS", "ISSUE_STATUS", 
 BEHAVIOUR_CATEGORIES = frozenset({"FR_TYPE", "RACI_TYPE", "ISSUE_STATUS", "PROJECT_STATUS",       # + Q-89 b
                                   "RISK_PROBABILITY", "RISK_IMPACT", "RISK_STATUS",               # + RK-1 (0083)
                                   "BENEFIT_STATUS",                                              # + BN-3 (0085)
-                                  "CR_STATUS"})                                                  # + slice CR (0087)
+                                  "CR_STATUS",                                                   # + slice CR (0087)
+                                  "SOLUTION_STATUS", "BR_STATUS", "INTERFACE_PATTERN"})          # + B15 (0092)
 # Status lists whose every pinned code keeps its behaviour: the application writes them by value (sara A M-2, R1-4).
-FIXED_BEHAVIOUR = frozenset({"ISSUE_STATUS", "RISK_STATUS", "BENEFIT_STATUS", "CR_STATUS"})
+FIXED_BEHAVIOUR = frozenset({"ISSUE_STATUS", "RISK_STATUS", "BENEFIT_STATUS", "CR_STATUS", "SOLUTION_STATUS", "BR_STATUS"})
+# B15 (0092): the rows of these lists hold no copy of the behaviour; readers join code_master.
+READ_BY_JOIN = frozenset({"SOLUTION_STATUS", "BR_STATUS", "INTERFACE_PATTERN"})
 CODE_FORMAT = re.compile(r"^[A-Z][A-Z0-9_]{0,39}$")                # R7
 
 # R12: code columns the re-point never reaches, each with its reason. A code FK in neither this list nor the
@@ -115,7 +119,8 @@ def _behaviour(category: str, behaviour: str | None) -> str | None:
                "ISSUE_STATUS": ISSUE_STATUS_BEHAVIOURS, "PROJECT_STATUS": PROJECT_STATUS_BEHAVIOURS,
                "RISK_PROBABILITY": RISK_WEIGHTS, "RISK_IMPACT": RISK_WEIGHTS,
                "RISK_STATUS": RISK_STATUS_BEHAVIOURS, "BENEFIT_STATUS": BENEFIT_STATUS_BEHAVIOURS,
-               "CR_STATUS": CR_STATUS_BEHAVIOURS}.get(category)
+               "CR_STATUS": CR_STATUS_BEHAVIOURS, "SOLUTION_STATUS": SOLUTION_STATUS_BEHAVIOURS,
+               "BR_STATUS": BR_STATUS_BEHAVIOURS, "INTERFACE_PATTERN": INTERFACE_PATTERN_BEHAVIOURS}.get(category)
     if allowed and behaviour not in allowed:                        # sara 1g L7: a clear 422, not the CHECK's
         raise HTTPException(422, f"Behaviour must be one of {', '.join(allowed)}")
     if category not in BEHAVIOUR_CATEGORIES and behaviour:
@@ -203,15 +208,16 @@ def repoint(db: Session, actor_id: int, project_id: int, category: str, code: st
     return moved
 
 
-def in_use(db: Session, code_ids: list[int], project_id: int | None = None) -> dict[int, int]:
-    """Live rows holding each code id — in one project, or in all (the company behaviour check, R9)."""
+def in_use(db: Session, code_ids: list[int], project_id: int | None = None, retired: bool = False) -> dict[int, int]:
+    """Live rows holding each code id — in one project, or in all (the company behaviour check, R9); `retired` counts
+    retired rows too."""
     if not code_ids:
         return {}
     counts: dict[int, int] = {}
     for c in code_columns(db):
         if (c["table"], c["column"]) in EXCLUDED and c["table"] != "project":
             continue
-        where = f'{c["column"]} = ANY(:ids) AND is_active'
+        where = f'{c["column"]} = ANY(:ids)' + ('' if retired else ' AND is_active')
         if project_id is not None:
             if c["table"] == "project":
                 continue
@@ -362,8 +368,10 @@ def add_project_code(db: Session, actor: AppUser, project: Project, category: st
     if category in COMPANY_ONLY:
         raise HTTPException(409, f"{category} is kept company-wide; a project cannot rename or add to it")
     label = _label(label)
+    # sara L3: FOR SHARE, so the behaviour copied below cannot change until this wording is saved (update_code waits)
     company = db.scalar(select(CodeMaster).where(CodeMaster.project_id.is_(None), CodeMaster.category == category,
-                                                 CodeMaster.code == code))
+                                                 CodeMaster.code == code)
+                        .with_for_update(read=True).execution_options(populate_existing=True))
     mine = db.scalar(select(CodeMaster).where(CodeMaster.project_id == project.project_id,
                                               CodeMaster.category == category, CodeMaster.code == code))
     if mine is not None and mine.is_active:
@@ -434,6 +442,8 @@ def update_code(db: Session, actor: AppUser, row: CodeMaster, row_version: int, 
         _behaviour(row.category, behaviour)
         if row.category in FIXED_BEHAVIOUR and is_pinned(row):        # sara A M-2: reopen writes OPEN by value
             raise HTTPException(409, f"{row.code} is one the application relies on, so its behaviour is fixed")
+        # apple L5, sara L3: a save, or a project's own wording, that holds this code finishes before the checks below
+        db.execute(select(CodeMaster.code_id).where(CodeMaster.code_id == row.code_id).with_for_update())
         company = row.project_id is None
         if not company and db.scalar(select(CodeMaster).where(
                 CodeMaster.project_id.is_(None), CodeMaster.category == row.category, CodeMaster.code == row.code)):
@@ -442,7 +452,10 @@ def update_code(db: Session, actor: AppUser, row: CodeMaster, row_version: int, 
                                                             CodeMaster.category == row.category,
                                                             CodeMaster.code == row.code)):
             raise HTTPException(409, f"Projects have renamed {row.code}, so its behaviour is fixed — add a new code")
-        uses = sum(in_use(db, [row.code_id], None if company else row.project_id).values())
+        # apple L5: in B15's lists, where rows carry no copy of the behaviour, a retired row counts too — restored later,
+        # it would take the changed meaning.
+        uses = sum(in_use(db, [row.code_id], None if company else row.project_id,
+                          retired=row.category in READ_BY_JOIN).values())
         uses += db.scalar(select(func.count()).where(EffortRate.fr_type_code_id == row.code_id)) or 0
         # apple L1: a retired risk still holds its weight through the FK, so it counts here (and only here).
         uses += db.scalar(select(func.count()).where(or_(Risk.probability_code_id == row.code_id,

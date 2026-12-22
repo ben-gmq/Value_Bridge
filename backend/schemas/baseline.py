@@ -29,6 +29,7 @@ class BaselineOut(BaseModel):
     minor_no: int
     status_code: str | None
     status_label: str | None
+    awaiting_signoff: bool
     hash_spec_version: int
     data_model_depth: str
     dfd_rule_to_be: list[str] | None = None          # D-70 [Q-19]: both null = frozen before 13b (the D-38 rule)

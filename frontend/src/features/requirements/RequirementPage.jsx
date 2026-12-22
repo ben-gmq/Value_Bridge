@@ -79,7 +79,7 @@ export default function RequirementPage() {
           {ed.coverage}
           <Card title={t('requirements.record')}>
             <KV k={t('requirements.recordVersion')} v={<Code tone="muted" sx={{ color: 'text.primary' }}>{br.row_version}</Code>} />
-            <KV k={t('requirements.recordStatus')} v={<BrStatusTag code={br.status_code} label={ed.getLabel(br.status_code)} />} />
+            <KV k={t('requirements.recordStatus')} v={<BrStatusTag code={br.status_code} behaviour={ed.statusBehaviour} label={ed.getLabel(br.status_code)} />} />
             {!ed.live && <KV k={t('requirements.recordState')} v={<Tag tone="neutral">{t('processes.retiredChip')}</Tag>} />}
             <Box sx={{ display: 'flex', gap: 1, alignItems: 'flex-start', p: 1.5, borderRadius: '14px', bgcolor: 'background.subtle' }}>
               <LockOutlined sx={{ fontSize: 18, color: 'brand.muted', mt: '1px' }} />

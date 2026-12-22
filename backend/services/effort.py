@@ -240,10 +240,10 @@ def rederive_on_type_change(db: Session, fr: FunctionRequirement, new_type_code_
 
 # ---- the summary --------------------------------------------------------------------------------
 def summary(db: Session, project_id: int) -> dict:
-    """Live FRs. Headline excludes FRs under REJECTED solutions (S6c-8); types grouped by code_id with the
+    """Live FRs. Headline excludes FRs under rejected solutions (S6c-8); types grouped by code_id with the
     label from the code row, so a retired type still shows (DR6c-D5)."""
     rejected = select(Solution.solution_id).join(CodeMaster, CodeMaster.code_id == Solution.status_code_id).where(
-        Solution.project_id == project_id, CodeMaster.code == "REJECTED")
+        Solution.project_id == project_id, CodeMaster.behaviour_code == "NOT_AN_ANSWER")
     base = select(FunctionRequirement).where(FunctionRequirement.project_id == project_id, FunctionRequirement.is_active)
     frs = list(db.scalars(base))
     rej_ids = set(db.scalars(rejected))

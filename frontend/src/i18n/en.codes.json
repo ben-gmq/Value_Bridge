@@ -55,5 +55,10 @@
   "codes.behaviour.W3": "Weight 3",
   "codes.behaviour.W4": "Weight 4",
   "codes.behaviour.W5": "Weight 5 (highest)",
-  "codes.behaviour.CLOSED": "Closed"
+  "codes.behaviour.CLOSED": "Closed",
+  "codes.behaviour.ANSWER": "Counts as an answer",
+  "codes.behaviour.NOT_AN_ANSWER": "Not an answer (rejected)",
+  "codes.behaviour.AGREED": "Agreed",
+  "codes.behaviour.ONE_WAY": "One-way",
+  "codes.behaviour.TWO_WAY": "Two-way"
 }

@@ -7,12 +7,12 @@ import { Tag } from '../../components/kit';
 // process panel's menu and on the requirement page. Flip to true to offer it again.
 export const OFFER_RETIRE_BR = false;
 
-// BR status → tag tone. Presentation only: what a person may set is still SETTABLE_STATUSES on the
-// page and business_requirement.SYSTEM_SET_STATUSES on the server.
+// BR status → tag tone; a status a project added takes the tone of its behaviour (SB-5). Presentation only: what a
+// person may set is SYSTEM_SET_STATUSES in BrEditor and in business_requirement on the server.
 const STATUS_TONE = { DRAFT: 'neutral', CONFIRMED: 'ok', BASELINED: 'purple', SUPERSEDED: 'neutral' };
 
-export function BrStatusTag({ code, label, sx }) {
-  return <Tag tone={STATUS_TONE[code] ?? 'neutral'} sx={sx}>{label}</Tag>;
+export function BrStatusTag({ code, behaviour, label, sx }) {
+  return <Tag tone={STATUS_TONE[code] ?? (behaviour === 'AGREED' ? 'ok' : 'neutral')} sx={sx}>{label}</Tag>;
 }
 
 // The pill box shared by the RACI toggle and the solution tags: field fill, hairline, fully round.

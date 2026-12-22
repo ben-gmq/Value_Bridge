@@ -36,6 +36,11 @@ class BusinessRequirement(AuditMixin, Base):
     def status_code(self) -> str | None:
         return self.status_code_row.code if self.status_code_row is not None else None
 
+    @property
+    def is_agreed(self) -> bool:
+        """The status means the client agreed the requirement (B15, law 5), never read from the code."""
+        return self.status_code_row is not None and self.status_code_row.behaviour_code == "AGREED"
+
     __table_args__ = (
         UniqueConstraint("project_id", "br_number", name="uq_br_number"),
         UniqueConstraint("br_id", "project_id", name="uq_br_project"),

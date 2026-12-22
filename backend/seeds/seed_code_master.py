@@ -27,9 +27,10 @@ LIBRARY: list[tuple[str, bool, list[tuple]]] = [
     ("SOLUTION_CATEGORY", True, [("ORG_AND_RULES", "Organization & rules"), ("PEOPLE", "People"),
                                   ("PROCESS", "Process"), ("DATA", "Data"),
                                   ("TECHNOLOGY", "Technology")]),
-    ("SOLUTION_STATUS", False, [("PROPOSED", "Proposed"), ("AGREED", "Agreed"),
-                                ("IN_DELIVERY", "In delivery"), ("DELIVERED", "Delivered"),
-                                ("REJECTED", "Rejected")]),
+    # VB-005 B15 (migration 0092): a rejected solution is not an answer — coverage, effort and waves leave it out.
+    ("SOLUTION_STATUS", False, [("PROPOSED", "Proposed", "ANSWER"), ("AGREED", "Agreed", "ANSWER"),
+                                ("IN_DELIVERY", "In delivery", "ANSWER"), ("DELIVERED", "Delivered", "ANSWER"),
+                                ("REJECTED", "Rejected", "NOT_AN_ANSWER")]),
     ("APP_LIFECYCLE", True, [("AS_IS", "As-is"), ("TO_BE", "To-be"), ("BOTH", "Both")]),
     # D-67 (slice 13c): what one transaction of a process is. Client vocabulary, never branched on (§3.4).
     ("TRANSACTION_UNIT", False, [("INVOICE", "Invoice"), ("ORDER", "Order"), ("CASE", "Case"), ("DOCUMENT", "Document"),
@@ -38,8 +39,8 @@ LIBRARY: list[tuple[str, bool, list[tuple]]] = [
     ("APP_KIND", False, [("PACKAGE", "Package"), ("CUSTOM", "Custom"), ("SAAS", "SaaS"),
                          ("PLATFORM", "Platform"), ("RPA", "RPA"), ("INTEGRATION", "Integration"),
                          ("REPORTING", "Reporting")]),
-    ("INTERFACE_PATTERN", False, [("PUSH", "Push"), ("PULL", "Pull"),
-                                  ("BIDIRECTIONAL", "Bidirectional")]),
+    ("INTERFACE_PATTERN", False, [("PUSH", "Push", "ONE_WAY"), ("PULL", "Pull", "ONE_WAY"),        # B15 (0092)
+                                  ("BIDIRECTIONAL", "Bidirectional", "TWO_WAY")]),
     ("INTERFACE_METHOD", False, [("API", "API"), ("FILE", "File"), ("DB", "Database"),
                                  ("MESSAGE", "Message"), ("MANUAL", "Manual")]),
     ("INTERFACE_FREQUENCY", False, [("REALTIME", "Real time"), ("NEAR_REALTIME", "Near real time"),
@@ -52,8 +53,8 @@ LIBRARY: list[tuple[str, bool, list[tuple]]] = [
                              ("REJECTED", "Rejected"), ("COMMITTED", "Committed")]),
     ("BASELINE_STATUS", True, [("DRAFT", "Draft"), ("FROZEN", "Frozen"), ("APPROVED", "Approved"),
                                ("SUPERSEDED", "Superseded")]),
-    ("BR_STATUS", False, [("DRAFT", "Draft"), ("CONFIRMED", "Confirmed"),
-                          ("BASELINED", "Baselined"), ("SUPERSEDED", "Superseded")]),
+    ("BR_STATUS", False, [("DRAFT", "Draft", "OPEN"), ("CONFIRMED", "Confirmed", "AGREED"),              # B15 (0092)
+                          ("BASELINED", "Baselined", "AGREED"), ("SUPERSEDED", "Superseded", "OPEN")]),
     # D-59 (slice11_schema §1.3): no behaviour codes — nothing branches on a kind; "highest priority" is sort_order.
     ("BR_LINE_KIND", False, [("RULE", "Rule"), ("CALCULATION", "Calculation"), ("VALIDATION", "Validation"),
                              ("OUTPUT", "Output"), ("CONTROL", "Control")]),

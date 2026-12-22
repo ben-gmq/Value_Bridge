@@ -23,9 +23,10 @@ import { BrLines } from './BrLines';
 import { BrFlows } from './BrFlows';
 import { BrStatusTag, OFFER_RETIRE_BR } from './reqKit';
 
-// S1-8: a person sets Draft or Confirmed. Baselined / Superseded are set by the freeze and are
-// shown read-only (the server refuses them too: business_requirement.SYSTEM_SET_STATUSES).
-const SETTABLE_STATUSES = ['DRAFT', 'CONFIRMED'];
+// S1-8: Baselined / Superseded are set by the freeze and are shown read-only (the server refuses them too:
+// business_requirement.SYSTEM_SET_STATUSES). Every other status, a project's own included, is a person's to set (SB-5).
+const SYSTEM_SET_STATUSES = ['BASELINED', 'SUPERSEDED'];
+const settable = (code) => !SYSTEM_SET_STATUSES.includes(code);
 
 // D-59: business_logic / output_expectation are read-only legacy now — the lines carry what a requirement says.
 const pickBr = (b) => ({ br_statement: b.br_statement ?? '', status_code: b.status_code });
@@ -46,7 +47,7 @@ export function useBrEditor({ projectId, brId, onNotice, embedded = false, crudM
   const qc = useQueryClient();
   const brQ = useQuery({ queryKey: keys.br(brId), queryFn: () => brApi.get(brId), enabled: brId != null });
   const br = brQ.data;
-  const { options: statuses, getLabel } = useCodes(projectId, 'BR_STATUS');
+  const { codes: statusCodes, options: statuses, getLabel } = useCodes(projectId, 'BR_STATUS');
   const form = useEditForm(br, pickBr);
   const [actionError, setActionError] = useState('');
   const [confirmRetire, setConfirmRetire] = useState(false);
@@ -72,7 +73,7 @@ export function useBrEditor({ projectId, brId, onNotice, embedded = false, crudM
       // Only what the user changed: an untouched field never reverts someone else's edit.
       const body = { row_version: form.version };
       for (const k of form.changed) {
-        if (k === 'status_code') { if (SETTABLE_STATUSES.includes(form.base.status_code)) body.status_code = form.values.status_code; }
+        if (k === 'status_code') { if (settable(form.base.status_code)) body.status_code = form.values.status_code; }
         else body[k] = blankToNull(form.values[k]);
       }
       return brApi.update(br.br_id, body);
@@ -121,9 +122,10 @@ export function useBrEditor({ projectId, brId, onNotice, embedded = false, crudM
   const v = form.values;
   const live = br.is_active;
   const editable = live && canEdit;
-  const statusSettable = SETTABLE_STATUSES.includes(form.base.status_code);
+  const statusSettable = settable(form.base.status_code);
+  const statusBehaviour = statusCodes.find((c) => c.code === br.status_code)?.behaviour_code;
   const busy = save.m.isPending || retire.isPending || restore.isPending;
-  const statusOptions = statuses(br.status_code).filter((c) => SETTABLE_STATUSES.includes(c.code)).map((c) => ({ value: c.code, label: c.label }));
+  const statusOptions = statuses(br.status_code).filter((c) => settable(c.code)).map((c) => ({ value: c.code, label: c.label }));
   const labels = { br_statement: t('requirements.statement'), status_code: t('requirements.status') };
   const unsaved = Object.fromEntries(form.changed.map((k) => [labels[k], k === 'status_code' ? getLabel(v[k]) : v[k]]));
   const text = (name, label, rows = 1) => (
@@ -168,7 +170,7 @@ export function useBrEditor({ projectId, brId, onNotice, embedded = false, crudM
         ) : (
           <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5, alignItems: 'flex-start' }}>
             <Typography sx={{ fontSize: 12, color: 'text.secondary' }}>{t('requirements.status')}</Typography>
-            <BrStatusTag code={br.status_code} label={getLabel(br.status_code)} />
+            <BrStatusTag code={br.status_code} behaviour={statusBehaviour} label={getLabel(br.status_code)} />
             {!statusSettable && (
               <Typography sx={{ fontSize: 12, color: 'text.secondary' }}>{t('requirements.statusByFreeze')}</Typography>)}
           </Box>
@@ -213,7 +215,7 @@ export function useBrEditor({ projectId, brId, onNotice, embedded = false, crudM
     dirty: form.dirty, canSave: editable && form.dirty, busy, saveNow, discard,
     coverage: isOn('FUNCTION_REQUIREMENT') ? <CoveragePanel projectId={projectId} brId={br.br_id} /> : null,
     // 10d: the process panel lays the parts out itself (ranked), so it reads these instead of `fields`.
-    values: v, set: form.set, changedCount: form.changed.length, editable, statusSettable, statusOptions,
+    values: v, set: form.set, changedCount: form.changed.length, editable, statusSettable, statusOptions, statusBehaviour,
     refused, saveError: save.error, actionError, clearActionError: () => setActionError(''),
     askRetire: () => { setActionError(''); setConfirmRetire(true); }, restoreNow: () => { setActionError(''); restore.mutate(); },
     frWarnings, setFrWarnings, onLinkWarnings };
