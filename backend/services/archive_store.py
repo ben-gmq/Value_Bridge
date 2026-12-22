@@ -190,9 +190,11 @@ class LocalKeys:
 
 
 def _in_code(path: Path) -> bool:
-    """Inside this code folder, or inside any git checkout: client archives must never reach a repository."""
+    """Inside this code folder, or inside any git checkout: client archives must never reach a repository.
+    os.path.exists, not Path.exists: on Python 3.11 the latter raises on a folder this account may not read, before
+    the restore guard can name it."""
     code = Path(__file__).resolve().parents[2]
-    return any(p == code or (p / ".git").exists() for p in (path, *path.parents))
+    return any(p == code or os.path.exists(p / ".git") for p in (path, *path.parents))
 
 
 def _placed(files: str, keys: str) -> tuple[Path, Path]:
