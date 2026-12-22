@@ -206,14 +206,12 @@ def coverage(db: Session, project_id: int) -> dict:
     flows = None
     if app_on:
         flows = []
-        live = {fl.br_system_flow_id: fl for fl in db.scalars(select(BrSystemFlow).where(
-            BrSystemFlow.project_id == project_id, BrSystemFlow.is_active))}
-        with_flows = {fl.br_id for fl in live.values()}
+        uncovered: dict[int, list[BrSystemFlow]] = {}
+        for fl, covered_by in br_flows.project_coverage(db, project_id):
+            if not covered_by:
+                uncovered.setdefault(fl.br_id, []).append(fl)
         for b in brs:
-            if b.br_id not in with_flows:
-                continue
-            for fid in sorted(fid for fid, covered_by in br_flows.coverage(db, b).items() if not covered_by):
-                fl = live[fid]
+            for fl in uncovered.get(b.br_id, []):
                 src, tgt = sc.apps.get(fl.source_application_id), sc.apps.get(fl.target_application_id)
                 de = des.get(fl.data_entity_id)
                 flows.append({**_br_out(b), "br_system_flow_id": fl.br_system_flow_id,

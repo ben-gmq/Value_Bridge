@@ -37,25 +37,37 @@ def list_flows(db: Session, br: BusinessRequirement) -> list[BrSystemFlow]:
                            .order_by(BrSystemFlow.br_system_flow_id)))
 
 
-def coverage(db: Session, br: BusinessRequirement) -> dict[int, list[str]]:
-    """flow id → the FR numbers that cover it (empty: "no interface yet"). Derived on every read (§3.1)."""
-    flows = list_flows(db, br)
+def _covered(db: Session, flows: list[BrSystemFlow], *links) -> dict[int, list[str]]:
+    """flow id → the FR numbers that cover it, over the BR ↔ FR links that `links` selects."""
     if not flows:
         return {}
     rows = db.execute(
-        select(FunctionRequirement.fr_number, FrInterface.source_application_id, FrInterface.target_application_id,
-               FrInterfaceDataEntity.data_entity_id)
-        .join(BrFunctionRequirement, BrFunctionRequirement.fr_id == FunctionRequirement.fr_id)
+        select(BrFunctionRequirement.br_id, FunctionRequirement.fr_number, FrInterface.source_application_id,
+               FrInterface.target_application_id, FrInterfaceDataEntity.data_entity_id)
+        .join(FunctionRequirement, BrFunctionRequirement.fr_id == FunctionRequirement.fr_id)
         .join(FrInterface, FrInterface.fr_id == FunctionRequirement.fr_id)
         .join(FrInterfaceDataEntity, FrInterfaceDataEntity.fr_id == FunctionRequirement.fr_id)
-        .where(BrFunctionRequirement.br_id == br.br_id, BrFunctionRequirement.is_active,
+        .where(*links, BrFunctionRequirement.is_active,
                FunctionRequirement.is_active, FunctionRequirement.fr_type_behaviour == interface.INTERFACE,
                FrInterface.is_active, FrInterfaceDataEntity.is_active)).all()
     by_key: dict[tuple, list[str]] = {}
-    for number, src, tgt, de in rows:
-        by_key.setdefault((de, src, tgt), []).append(number)
-    return {f.br_system_flow_id: sorted(by_key.get((f.data_entity_id, f.source_application_id,
+    for br_id, number, src, tgt, de in rows:
+        by_key.setdefault((br_id, de, src, tgt), []).append(number)
+    return {f.br_system_flow_id: sorted(by_key.get((f.br_id, f.data_entity_id, f.source_application_id,
                                                     f.target_application_id), [])) for f in flows}
+
+
+def coverage(db: Session, br: BusinessRequirement) -> dict[int, list[str]]:
+    """flow id → the FR numbers that cover it (empty: "no interface yet"). Derived on every read (§3.1)."""
+    return _covered(db, list_flows(db, br), BrFunctionRequirement.br_id == br.br_id)
+
+
+def project_coverage(db: Session, project_id: int) -> list[tuple[BrSystemFlow, list[str]]]:
+    """Every live flow of the project, in id order, with what covers it: two queries at any size (VB-014)."""
+    flows = list(db.scalars(select(BrSystemFlow).where(BrSystemFlow.project_id == project_id, BrSystemFlow.is_active)
+                            .order_by(BrSystemFlow.br_system_flow_id)))
+    cover = _covered(db, flows, BrFunctionRequirement.project_id == project_id)
+    return [(f, cover[f.br_system_flow_id]) for f in flows]
 
 
 def info(db: Session, br: BusinessRequirement, flow: BrSystemFlow) -> list[str]:

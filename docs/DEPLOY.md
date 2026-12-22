@@ -114,6 +114,9 @@ Each ends with exit code 1 when something needs a person; the scheduler must rep
 4. If a key is listed as outstanding, or the command stopped after "Removed", run it again with `--keys-only`, **the same
    day.** Until it succeeds the archive folder has no record of this removal, so a later restore could bring the client's
    data back unnoticed. The server's log and `scripts.repurge --check` name such a removal.
+   If it says the key folder does not hold the key, first check that the folder is mounted. Add `--key-already-gone` only
+   if an earlier run destroyed the key and failed before recording it, or the key is known to be lost. The audit log
+   records that you said so.
 
 ## 7. After a restore
 

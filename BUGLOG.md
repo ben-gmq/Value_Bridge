@@ -2,7 +2,7 @@
 
 **Id prefix:** `VB-###` · **Next id:** VB-016 *(derive it, never trust this line — see the
 `buglog` skill Step 0b)*
-**Open: VB-014 and VB-005 (the standing backlog, answered line by line by Ben 2026-12-22; its entry names what is still to build).**
+**Open: VB-005 (the standing backlog, answered line by line by Ben 2026-12-22; its entry names what is still to build).**
 **Archives:** none yet.
 
 **Status of the app:** design signed off 2026-09-28; foundation, Slice 1 (chart, requirements,
@@ -22,7 +22,9 @@ place.
 
 ## Open
 
-### VB-014 | The Coverage report runs two database queries for every requirement with flows | OPEN
+### VB-014 | The Coverage report runs two database queries for every requirement with flows | CLOSED
+- **FIXED 2026-12-22, G3.5 (b):** `br_flows.project_coverage` reads all flows in two queries at any size. 400 made-up
+  requirements with 800 flows: 524 ms before, 45 ms after, the same rows in the same order. `test_reports_coverage_speed.py`.
 - **type:** BUG (performance) · **found:** 2026-10-28, slice 1f piece 2 (`sara` M1, MEDIUM) · **depends-on:** —
 - **What:** `services/reports.coverage` asks `services/br_flows` for each BR's flows one BR at a time: two queries per
   BR that has flows. Piece 2 removed a third query per BR; the remaining two stay. A project with a few hundred BRs
@@ -279,9 +281,9 @@ place.
   - (apple M2 and L1, and sara's two questions for Ben: built the same day as SB-11…SB-13, migration 0093.)
   - own note, 2026-12-22 · LOW · the effort page says its untraced FRs "are already inside the totals above", but the
     count includes untraced FRs under a rejected solution, which the total leaves out (`effort.summary`).
-  - sara, 2026-12-22, on N1 · LOW, **before the first real removal** · a `--keys-only` retry after the project's tombstone
-    is written does not check that the key folder is there (`purge_run.py:437`): with it unmounted, the key is recorded
-    as destroyed while it still exists. Leave it outstanding unless the operator says the key is already gone.
+  - sara, on N1 · **FIXED 2026-12-22, G3.5 (b)** · a `--keys-only` retry leaves a key it cannot find outstanding. The operator
+    may say it is gone (`--key-already-gone`), recorded as `PURGE_KEY_TAKEN_AS_GONE`; so is a key taken as gone when a
+    project is removed again after a restore. Sara re-read L1, L2, L4, N5 and the six LOW fixes of SB-6 the same day: all hold.
   - sara, 2026-12-22, on N2 · LOW · `database.py:8` says a logged error never carries values; PostgreSQL's own message
     still can. Correct the comment, or log only the error code and statement (`errors.py`).
   - apple L8 · LOW · the app login may rename a project code in raw SQL and then re-point a rate to it; no route does.
@@ -313,8 +315,7 @@ place.
     go on (five wrong guesses every 15 minutes), all admins at once too. Later fix: count per address and source,
     with a higher cap per address.
   - The two-account set-up is proved by file modes in a test, not yet with two real accounts: rehearse it at G4.
-  - `npm audit`, 2026-12-22 · not triaged · 7 packages with known faults (2 critical: vite, cross-spawn; 4 high; 1 moderate),
-    there before G3. By their descriptions mostly the development server and Windows; `npm audit fix` offers fixes for all.
+  - `npm audit` · **FIXED 2026-12-22, G3.5 (b)** · 7 packages with known faults, now 0; no major version changed.
 - R2-S11 · `design-auditor`, round 2, 2026-09-28 · LOW, conditional · **If Entra ID single
   sign-on is adopted** (D-35, spec §15.4): reject `userType = Guest` (client staff invited to
   FTC's Teams would pass sign-in and break D-11), keep `create_user` the only way an account

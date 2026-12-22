@@ -475,12 +475,61 @@ def test_a_retry_whose_proof_file_is_already_unreadable_finishes_with_one_event(
         remove(rich, vault, pp)
     assert run(owner, "SELECT count(*) FROM audit_event WHERE event_type = 'PURGE_KEYS_DESTROYED'")[0] == 0
     monkeypatch.setattr(vault["keys"], "destroy", real)
-    again = lambda: purge_run.destroy_keys(owner, pp, rich["a2_email"], vault["store"], vault["keys"])  # noqa: E731
-    got = again()
+    again = lambda **kw: purge_run.destroy_keys(owner, pp, rich["a2_email"], vault["store"], vault["keys"], **kw)  # noqa: E731
+    got = again()                                              # an unmounted folder would look just the same (VB-005)
+    assert [k.destroyed for k in got] == [False] and "--key-already-gone" in got[0].note
+    assert run(owner, "SELECT count(*) FROM project_purge_key WHERE destroyed_at IS NOT NULL")[0] == 0
+    got = again(key_already_gone=True)
+    said = run(owner, "SELECT detail FROM audit_event WHERE event_type = 'PURGE_KEY_TAKEN_AS_GONE'")[0]
+    assert said["key_name"] == got[0].key_name and said["os_user"]
     assert [(k.destroyed, k.was_present) for k in got] == [(True, False)]
     assert got[0].proof_object_name in vault["mine"] and "already unreadable" in got[0].note
     assert again() == []                                                                # a third run: nothing left
     assert run(owner, "SELECT count(*) FROM audit_event WHERE event_type = 'PURGE_KEYS_DESTROYED'")[0] == 1
+
+
+def test_a_retry_with_the_key_folder_unmounted_leaves_the_key_outstanding(rich, vault, owner, monkeypatch):
+    """VB-005: the first run wrote the tombstone and failed; at the retry the folder is another, empty one, and no other
+    project's file tells. The real key is still there, so nothing may be recorded as destroyed."""
+    from services import restore_guard
+    from services.archive_store import LocalKeys
+    pp = request(rich)
+    with monkeypatch.context() as m:
+        m.setattr(vault["keys"], "destroy", lambda name: (_ for _ in ()).throw(OSError("share dropped")))
+        with pytest.raises(OSError):
+            remove(rich, vault, pp)
+    assert vault["store"].exists(f"test-a/purged/{rich['p']}")
+    monkeypatch.setattr(restore_guard, "keys_not_there", lambda *a: None)
+    (vault["root"] / "mount").mkdir()
+    again = lambda keys, **kw: purge_run.destroy_keys(owner, pp, rich["a2_email"], vault["store"], keys, **kw)  # noqa: E731
+    got = again(LocalKeys(vault["root"] / "mount"))
+    assert [k.destroyed for k in got] == [False] and "is the key folder mounted" in got[0].note
+    assert run(owner, "SELECT count(*) FROM project_purge_key WHERE destroyed_at IS NOT NULL")[0] == 0
+    # the option never hides a key that is there: it is destroyed as usual, and nothing is declared
+    assert [(k.destroyed, k.was_present) for k in again(vault["keys"], key_already_gone=True)] == [(True, True)]
+    assert run(owner, "SELECT count(*) FROM audit_event WHERE event_type = 'PURGE_KEY_TAKEN_AS_GONE'")[0] == 0
+
+
+def test_a_removal_whose_key_was_lost_before_it_can_still_be_finished(rich, vault, owner):
+    """Sara, 2026-12-22: without the operator's word no tombstone would ever be written, and a later restore would bring
+    the client's data back unnoticed."""
+    pp = request(rich)
+    for f in (vault["root"] / "keys").glob(f"vb-test-a-proj-{rich['p']}@*"):
+        f.unlink()
+    with pytest.raises(purge_run.Refused, match="--key-already-gone"):
+        remove(rich, vault, pp)
+    assert not vault["store"].exists(f"test-a/purged/{rich['p']}")
+    got = purge_run.destroy_keys(owner, pp, rich["a2_email"], vault["store"], vault["keys"], key_already_gone=True)
+    assert [(k.destroyed, k.was_present) for k in got] == [(True, False)]
+    assert vault["store"].exists(f"test-a/purged/{rich['p']}")
+    assert run(owner, "SELECT detail->>'basis' FROM audit_event WHERE event_type = 'PURGE_KEY_TAKEN_AS_GONE'")[0] == "operator"
+
+
+def test_a_key_folder_that_drops_during_the_run_leaves_the_key_outstanding(rich, vault, owner, monkeypatch):
+    monkeypatch.setattr(vault["keys"], "destroy", lambda name: False)           # as LocalKeys answers on an empty mount
+    _, results = remove(rich, vault, request(rich))
+    assert [k.destroyed for k in results] == [False] and "still mounted" in results[0].note
+    assert run(owner, "SELECT count(*) FROM project_purge_key WHERE destroyed_at IS NOT NULL")[0] == 0
 
 
 def test_stray_files_in_the_projects_folder_neither_stop_the_run_nor_become_the_proof(rich, vault, owner):

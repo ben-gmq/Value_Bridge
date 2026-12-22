@@ -406,11 +406,14 @@ def _keys_there(c: Connection, store, keys) -> None:
         raise Refused(f"{why} Nothing was destroyed.")
 
 
-def destroy_keys(eng, purge_id: int, executor_email: str, store, keys) -> list[KeyResult]:
+def destroy_keys(eng, purge_id: int, executor_email: str, store, keys, key_already_gone: bool = False) -> list[KeyResult]:
     """For an executed DELETE: write the tombstone (so no writer ever makes a key or a file for this project again),
     then destroy this project's own key on this instance, prove a stored file that decrypted before no longer does,
     and record it — one transaction per key, so a failure leaves it outstanding and this can simply be run again.
-    The database guard (0073) lets a key be marked destroyed only by its executed DELETE."""
+    The database guard (0073) lets a key be marked destroyed only by its executed DELETE.
+
+    A key that files were written with and that is not in the folder stays outstanding: an unmounted folder looks the
+    same as a destroyed key (VB-005). `key_already_gone` is the operator's word that it is gone, and is audited."""
     from services.archive import verify_file
     with eng.connect() as lock:                                          # sara L2: one run at a time per request
         if lock.scalar(text("SELECT session_user")) != "vb_owner":
@@ -441,9 +444,12 @@ def destroy_keys(eng, purge_id: int, executor_email: str, store, keys) -> list[K
             else:
                 # The tombstone is written before any key goes, so with none yet nobody has destroyed this key: files
                 # were written with it, and if it is not here the folder is not the right one (G3 sara N1).
-                if refs.get(own) and keys.current_ref(instance, pp.project_id, create=False) is None:
+                # The operator may still say the key is lost, or this removal could never be recorded in the store.
+                if (refs.get(own) and not key_already_gone
+                        and keys.current_ref(instance, pp.project_id, create=False) is None):
                     raise Refused(f"{keys.root} does not hold this project's key, and no run has destroyed it: is the key "
-                                  "folder mounted? Nothing was destroyed.")
+                                  "folder mounted? Nothing was destroyed. Only if the key is known to be lost, add "
+                                  "--keys-only --key-already-gone.")
                 store.put_once(tomb, json.dumps({"project_purge_id": purge_id, "purge_kind": "DELETE",
                                                  "executed_at": pp.executed_at.isoformat()}, sort_keys=True).encode())
             files = store.names(f"{instance}/{pp.project_id}/")
@@ -453,8 +459,26 @@ def destroy_keys(eng, purge_id: int, executor_email: str, store, keys) -> list[K
                     out.append(KeyResult(name, False, note="not destroyed: not this project's key on this instance "
                                                            "— for the operator"))
                     continue
+                there = keys.current_ref(instance, pp.project_id, create=False) is not None
+                basis = None                                             # why a key nobody can see is taken as gone
+                # the store is asked too: a restored database may be older than the files
+                used = refs[own] or any(_envelope_key(store, f) == name for f in files)
+                if used and not there:
+                    # Removed again after a restore: the first removal destroyed the key, and another key of this
+                    # installation in the folder shows that it is mounted.
+                    known = pp.repurge_of_purge_id is not None and keys.project_ids(instance)
+                    if not known and not key_already_gone:
+                        out.append(KeyResult(name, False, note=(
+                            f"it is not in {keys.root}: is the key folder mounted? Only if an earlier run destroyed it "
+                            "or it is known to be lost, add --key-already-gone")))
+                        continue
+                    basis = "operator" if key_already_gone else "removed again after a restore"
                 proof, read_before = _proof_before(store, keys, files, name)
                 was_present = keys.destroy(name)
+                if there and not was_present:                            # the folder went away while this ran
+                    out.append(KeyResult(name, False, note=f"it was in {keys.root} a moment ago: is the key folder "
+                                                           "still mounted?"))
+                    continue
                 if proof is not None and verify_file(store.get(proof), keys)["first_mismatch"] != "key: unavailable":
                     raise Refused(f"{proof} still decrypts after its key was destroyed — stop and call IS.")
                 with eng.begin() as c:
@@ -465,6 +489,14 @@ def destroy_keys(eng, purge_id: int, executor_email: str, store, keys) -> list[K
                                   {"w": was_present, "i": purge_id, "o": proof, "n": name}).rowcount
                     if n != 1:
                         raise Refused(f"The record of key {name} changed under this run.")
+                    if basis:
+                        c.execute(text("INSERT INTO audit_event (event_type, app_user_id, target_table, target_id, "
+                                       "detail) VALUES ('PURGE_KEY_TAKEN_AS_GONE', :u, 'project_purge', :i, "
+                                       "CAST(:d AS jsonb))"),
+                                  {"u": executor, "i": purge_id, "d": json.dumps(
+                                      {"project_purge_id": purge_id, "purged_project_id": pp.project_id,
+                                       "key_name": name, "basis": basis, "os_user": getpass.getuser(),
+                                       "host": socket.gethostname()}, sort_keys=True)})
                 out.append(KeyResult(name, True, was_present, proof,
                                      "" if read_before or proof is None else "proof file was already unreadable"))
             _keys_destroyed_event(eng, purge_id, pp.project_id, executor)

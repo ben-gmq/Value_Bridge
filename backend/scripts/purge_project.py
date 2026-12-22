@@ -2,6 +2,7 @@
 owner, by an FTC operator (Fortience IS):
     ./venv/bin/python -m scripts.purge_project <request number> --actor-email <your platform-admin email>
     ./venv/bin/python -m scripts.purge_project <request number> --actor-email <email> --keys-only   # retry the keys
+    … --keys-only --key-already-gone   # only when the key is known to be gone or lost
 It connects with MIGRATION_DATABASE_URL (vb_owner) and needs VB_ARCHIVE_DIR / VB_ARCHIVE_KEY_DIR. It prints the client,
 the project, its latest baseline and how many rows of each table will go, then asks you to type
 <client code>/<project code>. The removal is one transaction: on any refusal or error nothing is deleted, no key is
@@ -57,7 +58,10 @@ def main() -> None:
     p.add_argument("purge_id", type=int)
     p.add_argument("--actor-email", required=True)
     p.add_argument("--keys-only", action="store_true")
+    p.add_argument("--key-already-gone", action="store_true")
     a = p.parse_args()
+    if a.key_already_gone and not a.keys_only:
+        p.error("--key-already-gone goes with --keys-only")
     target = from_settings(get_settings())
     store, keys = target if target else (None, None)
     eng = create_engine(owner_url())
@@ -71,7 +75,7 @@ def main() -> None:
             if store is None:
                 raise purge_run.Refused("VB_ARCHIVE_DIR and VB_ARCHIVE_KEY_DIR must be set.")
             removed.append(None)
-            results = purge_run.destroy_keys(eng, a.purge_id, a.actor_email, store, keys)
+            results = purge_run.destroy_keys(eng, a.purge_id, a.actor_email, store, keys, a.key_already_gone)
         else:                                                 # sara N1: the same remove() the tests prove
             _plan, results = purge_run.remove(eng, a.purge_id, a.actor_email, _show, store, keys, on_removed)
     except purge_run.Refused as exc:

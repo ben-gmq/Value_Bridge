@@ -164,12 +164,22 @@ def test_the_tool_removes_the_project_again_and_the_server_starts(restored, vaul
                                               "'PURGE%%' OR event_type LIKE 'RESTORE%%' OR event_type LIKE 'PROJECT_P%%'")}
     assert {"RESTORE_COUNTERS_ADVANCED", "PURGE_REQUESTED", "PURGE_APPROVED", "PROJECT_PURGED",
             "PURGE_KEYS_DESTROYED"} <= set(events)
+    assert events["PURGE_KEY_TAKEN_AS_GONE"]["basis"] == "removed again after a restore"
     assert events["PURGE_APPROVED"]["operator"] == "IS test"
     assert events["PURGE_APPROVED"]["repurge_of_purge_id"] == restored["first"]
     tomb = json.loads(vault["store"].get(f"test-a/purged/{restored['p']}"))
     assert tomb["project_purge_id"] == restored["first"]                        # write-once: the first one stands
     restore_guard.check_startup(db, get_settings())
     assert go(monkeypatch, *FULL) == 0                                          # again: nothing to do
+
+
+def test_removed_again_with_no_key_at_all_in_the_folder_leaves_the_key_outstanding(restored, vault, owner, monkeypatch):  # noqa: F811
+    """VB-005: another key in the folder is what shows it is mounted; an empty one proves nothing."""
+    monkeypatch.setattr(restore_guard, "keys_not_there", lambda *a: None)
+    for f in (vault["root"] / "keys").iterdir():
+        f.unlink()
+    assert go(monkeypatch, *FULL) == 1
+    assert run(owner, "SELECT count(*) FROM project_purge_key WHERE destroyed_at IS NOT NULL")[0] == 0
 
 
 def test_a_restore_to_between_approval_and_removal_replaces_the_old_request(rich, vault, owner, monkeypatch):  # noqa: F811
