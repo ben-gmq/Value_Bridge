@@ -80,6 +80,8 @@ Nothing here is in the spec yet.
 - **2026-11-03** — CR-1…CR-3 folded into §4.11 (new `set_cr_seeds`, `correct_cr_decision`, `cr_register`,
   `retire_change_request` rows), §5.3 CHANGE_REQUEST / CR_IMPACT, the ERD, the §7 pseudo-code, the routes, §11
   (`CR_STATUS` behaviours, `CR_IMPACT_TYPE`), criteria 64–66 and 66a–66c, and §12.1 (change requests built).
+- **2026-12-22** — SB-2 folded into §4 `export_dfd` and `export_erd`: exports are recorded and go only into
+  approved tools.
 
 ---
 
@@ -781,6 +783,24 @@ and merge."* Built on `ren/2026-11-27_lilly-value-bridge-pw4-pw5`.
 |---|---|---|
 | PW-4 | **A password reset holds admin rights.** An admin-rights request or approval is refused for a user reset in the app (`PASSWORD_RESET`) in the last 30 days, and always when the requester or approver did that reset; the pending request shows the last in-app reset (who, when). Ren's call (Ben may reverse it): a new account's first password does not start the 30 days — else no new user could be made an admin for a month. Sara's HIGH on the build, added and told to Ben: whatever its age, a password someone else set (a reset or a first password) holds admin rights until the user changes it. Under the single-owner setting (0079) the "you did the reset" rule stands aside, as AR-24 does; the 30 days and the unchanged-password rule stand. App-only: the grant guard and `seeds.owner_grant` do not read it (no migration) | AR-24 (extended to resets) |
 | PW-5 | **An account an admin creates changes its password at first sign-in,** as after a reset (PW-2): `create_user` records `PASSWORD_SET_AT_CREATION`. The first-run setup admin and owner-script admins are not forced | A-14, PW-2 |
+
+### Ben's rulings, 2026-12-22 — the review backlog before go-live (go-live G3, SB-1…SB-9)
+
+Ben, through Ren, 2026-12-22, on Lilly's ten-line list: *"I'll follow the recommendation for #2 to #10."* Line 1 (is the
+old PC, which holds G3 pieces 1 and 2, still available) is not answered. Item ids A1…D11 are those of
+`docs/G3_vb005_decisions.md`, which lists every backlog line in one place.
+
+| # | Decision | Supersedes / answers |
+|---|---|---|
+| SB-1 | **The 19 backlog lines already fixed are closed** (A1…A19) | VB-005 |
+| SB-2 | **Diagram exports: a rule and a record.** Mermaid text is pasted only into tools Fortience has approved, never a public site such as mermaid.live, whose link carries the whole diagram; and every export is written to the audit log (B1). The record is not built yet | B1; D-21 (what the export is for) unchanged |
+| SB-3 | **Two lines are closed as already settled in the code:** hiding a default status is refused (`code_lists.PINNED`, B14); both reports count AS_IS and BOTH systems as migrated (`reports.SUPPORTING`, B23) | B14, B23 |
+| SB-4 | **Fixed inside G3:** B2, B6, B9, B10, B11, B12, B15, B17, B22, B24 | VB-005 |
+| SB-5 | **One separate database change after G3, before real client data:** B7 (the database stamps audit times), B8 (permanent records cannot be bulk-emptied), B13 (effort-rate keys locked) | VB-005 |
+| SB-6 | **After go-live, as a numbered list:** B3, B4, B5, B16, B18, B19, B20, B21 | VB-005 |
+| SB-7 | **The 78 minor lines are accepted for now** (C1…C78) | VB-005 |
+| SB-8 | **The 11 lines that no longer apply are closed** (D1…D11) | VB-005 |
+| SB-9 | **VB-006 is closed** (phone layout, fixed in slice 9) | VB-006 |
 
 ### Ben's rulings, 2026-11-02 — the risk register (slice Risks, RK-1…RK-6)
 

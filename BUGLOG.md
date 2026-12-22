@@ -2,7 +2,7 @@
 
 **Id prefix:** `VB-###` · **Next id:** VB-016 *(derive it, never trust this line — see the
 `buglog` skill Step 0b)*
-**Open: VB-006, VB-008 and VB-005 (the standing backlog); VB-007, VB-009 and VB-010 closed 2026-10-17 · 44 unworked lines in VB-005 (8 more fixed, awaiting Ben's close) — measured 2026-10-09.**
+**Open: VB-011, VB-014 and VB-005 (the standing backlog, answered line by line by Ben 2026-12-22; its entry names what is still to build).**
 **Archives:** none yet.
 
 **Status of the app:** design signed off 2026-09-28; foundation, Slice 1 (chart, requirements,
@@ -43,7 +43,9 @@ place.
   used by coverage and anything else that walks every BR. About an hour, with the coverage tests as the check.
 - **Severity:** MEDIUM, not reachable today (local only, no real data, no large project yet).
 
-### VB-006 | App shell overflows horizontally on a phone; top nav clips below ~930px | OPEN — FIXED, awaiting Ben's close
+### VB-006 | App shell overflows horizontally on a phone; top nav clips below ~930px | CLOSED
+
+- **CLOSED 2026-12-22** — Ben, through Ren (history SB-9).
 
 - **type:** BUG · **found:** 2026-09-30 by `ui-verifier` (Slice 2a UAT, process chart) · **depends-on:** —
 - **FIXED 2026-10-11, slice 9 (D-51):** the top bar is gone; the shell is the left rail, which becomes a
@@ -249,6 +251,13 @@ place.
 - **type:** register · **opened:** 2026-09-28 per the `buglog` skill Step 0c, replacing VB-004
 - **Repaid at the gate:** worked through with Ben line by line before the first client
   engagement (spec §12.3, §15.3 restore drill).
+- **Answered line by line by Ben, 2026-12-22** (history SB-1…SB-8; item ids from `docs/G3_vb005_decisions.md`).
+  **Closed:** A1–A19, B14, B23, D1–D11. **Accepted for now:** C1–C78. **To build:** in G3 — B1 (the export
+  record), B2, B6, B9–B12, B15, B17, B22, B24; one database change after G3, before real client data — B7, B8,
+  B13; after go-live — B3, B4, B5, B16, B18–B21. The lines below keep their original wording.
+- **B15 needs a migration** (found 2026-12-22): `ck_code_behaviour_present` limits which lists may carry a
+  behaviour, and SOLUTION_STATUS and BR_STATUS are not among them. Proposed, not decided: build it with B7, B8
+  and B13.
 - R2-S11 · `design-auditor`, round 2, 2026-09-28 · LOW, conditional · **If Entra ID single
   sign-on is adopted** (D-35, spec §15.4): reject `userType = Guest` (client staff invited to
   FTC's Teams would pass sign-in and break D-11), keep `create_user` the only way an account
