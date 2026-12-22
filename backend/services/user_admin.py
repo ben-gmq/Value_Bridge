@@ -30,6 +30,14 @@ def check_password(password: str, what: str = "The password") -> None:
         raise HTTPException(422, f"{what} must be {MIN_PASSWORD} to {MAX_PASSWORD} characters")
 
 
+def clean_name(display_name: str) -> str:
+    """The name as saved: trimmed, and never blank."""
+    name = display_name.strip()
+    if not name:
+        raise HTTPException(422, "Enter a name")
+    return name
+
+
 def create_platform_admin(db: Session, email: str, display_name: str, password: str, event_type: str,
                           actor_id: int | None = None) -> AppUser:
     """SB-6 (B3): the only code that makes an account that is an admin from birth. Callers: first-run setup,
@@ -37,7 +45,7 @@ def create_platform_admin(db: Session, email: str, display_name: str, password: 
     whether the account may be born an admin (0078). `actor_id`: the live admin who asked; None = the account itself."""
     check_ftc_address(email)
     check_password(password)
-    user = AppUser(email=email.strip(), display_name=display_name.strip(), password_hash=hash_password(password),
+    user = AppUser(email=email.strip(), display_name=clean_name(display_name), password_hash=hash_password(password),
                    is_platform_admin=True, user_kind="USER")     # D-40: an admin falls back to USER (sara 7b L7)
     db.add(user)
     db.flush()
@@ -66,7 +74,7 @@ def create_user(db: Session, actor: AppUser, email: str, display_name: str,
     USER edits and VIEWER reads every unrestricted project."""
     check_ftc_address(email)
     check_password(initial_password)
-    user = AppUser(email=email.strip(), display_name=display_name.strip(),
+    user = AppUser(email=email.strip(), display_name=clean_name(display_name),
                    password_hash=hash_password(initial_password), user_kind=_kind(user_kind),
                    is_platform_admin=False, created_by=actor.app_user_id)
     db.add(user)

@@ -8,7 +8,7 @@ import { keys } from '../../app/links';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { Card, Tag } from '../../components/kit';
 import { t } from '../../i18n/t';
-import { LevelSelect } from '../projects/AccessPage';
+import { EffectiveTag, LevelSelect } from '../projects/AccessPage';
 
 // D-71: a program's members open every live project in it at their level, restricted ones included. Shown only to the
 // program's admins and platform admins (the server refuses everyone else). A switched-off user's membership stays
@@ -37,7 +37,7 @@ export default function ProgramMembers({ programId }) {
 
   return (
     <Card title={t('program.members')} bodySx={{ px: 0, gap: 1.5 }}
-      action={list.data && <Tag tone="neutral">{t('settings.acc.people', { n: list.data.length })}</Tag>}>
+      action={list.data && <Tag tone="neutral">{t('settings.acc.people', { n: list.data.filter((m) => m.user_is_active).length })}</Tag>}>
       <Typography sx={{ px: 2.5, fontSize: 13, color: 'text.secondary' }}>{t('program.membersNote')}</Typography>
       {(error || list.error || people.error) && (
         <Alert severity="error" sx={{ mx: 2.5 }}>{error || errorText(list.error || people.error)}</Alert>)}
@@ -67,10 +67,13 @@ export default function ProgramMembers({ programId }) {
                   {t(`access.kind.${row.user_kind}`)}{!row.user_is_active && ` · ${t('program.userOff')}`}</Typography>
               </TableCell>
               <TableCell>
-                <LevelSelect id={`plvl-${row.program_member_id}`} value={row.access_level} kind={row.user_kind}
-                  onChange={(lv) => change.mutate({ row, lv })} />
+                {/* As on a project's Access page: a switched-off user's membership can only be removed */}
+                {row.user_is_active ? (
+                  <LevelSelect id={`plvl-${row.program_member_id}`} value={row.access_level} kind={row.user_kind}
+                    onChange={(lv) => change.mutate({ row, lv })} />
+                ) : <Typography sx={{ fontSize: 14, color: 'text.secondary' }}>{t(`access.level.${row.access_level}`)}</Typography>}
               </TableCell>
-              <TableCell><Tag tone={row.effective_level === 'VIEW' ? 'neutral' : 'navy'}>{t(`access.level.${row.effective_level}`)}</Tag></TableCell>
+              <TableCell><EffectiveTag level={row.effective_level} /></TableCell>
               <TableCell align="right" sx={{ pr: 2.5 }}>
                 <Button size="small" color="warning" onClick={() => setConfirm(row)}>{t('access.remove')}</Button>
               </TableCell>
@@ -80,7 +83,8 @@ export default function ProgramMembers({ programId }) {
         </TableBody>
       </Table>
       <ConfirmDialog open={Boolean(confirm)} title={t('access.removeTitle')}
-        body={t('program.removeBody', { name: confirm?.display_name })} confirmLabel={t('access.remove')}
+        body={t(confirm?.user_is_active === false ? 'program.removeBodyOff' : 'program.removeBody', { name: confirm?.display_name })}
+        confirmLabel={t('access.remove')}
         busy={remove.isPending} onClose={() => setConfirm(null)} onConfirm={() => remove.mutate(confirm)} />
       <Snackbar open={Boolean(notice)} autoHideDuration={4000} onClose={() => setNotice('')} message={notice} />
     </Card>

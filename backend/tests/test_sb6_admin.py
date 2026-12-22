@@ -47,6 +47,17 @@ def test_the_one_function_refuses_a_foreign_address_and_a_bad_password(client, d
     assert db.scalar(text("SELECT count(*) FROM app_user")) == 0
 
 
+@pytest.mark.parametrize("name", [" ", "\t\n", "\u3000"])
+def test_a_blank_name_makes_no_account(client, db, world, name):
+    before = db.scalar(text("SELECT count(*) FROM app_user"))
+    with pytest.raises(HTTPException, match="Enter a name"):
+        user_admin.create_platform_admin(db, "a@example.test", name, PW, "FIRST_ADMIN_CREATED")
+    r = client.post(f"{API}/users", headers=world["admin"], json={
+        "email": "a@example.test", "display_name": name, "initial_password": PW, "user_kind": "USER"})
+    assert (r.status_code, r.json()["detail"]) == (422, "Enter a name")
+    assert db.scalar(text("SELECT count(*) FROM app_user")) == before
+
+
 @pytest.mark.parametrize("email,typed,says", [
     ("a@client.example", [PW, PW], "FTC staff only"),
     ("a@example.test", ["x" * 9] * 2, "10 to 200 characters"),
@@ -57,6 +68,13 @@ def test_the_command_says_why_in_one_line_and_makes_nothing(client, db, monkeypa
     monkeypatch.setattr(create_admin.getpass, "getpass", lambda prompt="": next(answers))
     with pytest.raises(SystemExit, match=says):
         script(monkeypatch, create_admin, "--email", email, "--name", "A", "--operator", "IS test")
+    assert db.scalar(text("SELECT count(*) FROM app_user")) == 0
+
+
+def test_the_command_refuses_a_blank_name_before_asking_for_a_password(client, db, monkeypatch):
+    monkeypatch.setattr(create_admin.getpass, "getpass", lambda prompt="": pytest.fail("asked for a password"))
+    with pytest.raises(SystemExit, match="Enter a name"):
+        script(monkeypatch, create_admin, "--email", "a@example.test", "--name", " ", "--operator", "IS test")
     assert db.scalar(text("SELECT count(*) FROM app_user")) == 0
 
 
@@ -111,6 +129,9 @@ def test_switched_off_members_show_after_the_active_ones_and_open_nothing(client
     assert [(p["display_name"], p["user_is_active"], p["access_level"], p["effective_level"], p["program_code"])
             for p in acc["program_members"]] == [("Outsider", False, "VIEW", None, "CSR27")]
     assert client.get(f"{API}/projects/{pid}/members", headers=w["admin"]).json() == acc["members"]
+    of_program = client.get(f"{API}/programs/{w['program_id']}/members", headers=w["admin"]).json()
+    assert [(m["display_name"], m["user_is_active"], m["access_level"], m["effective_level"]) for m in of_program] == [
+        ("Owner", False, "EDIT", None), ("Outsider", False, "VIEW", None)]
 
     pv = client.put(f"{API}/projects/{pid}/restriction", headers=w["admin"], json={"is_restricted": True}).json()
     assert [k["display_name"] for k in pv["keeps"]] == ["Editor"] and pv["keeps_via_program"] == []

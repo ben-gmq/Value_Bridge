@@ -65,7 +65,7 @@ function AddMember({ projectId, onDone }) {
 }
 
 // The level someone holds now; none while their login is switched off (B4).
-function EffectiveTag({ level }) {
+export function EffectiveTag({ level }) {
   if (!level) return <Tag tone="neutral">{t('access.noAccessNow')}</Tag>;
   return <Tag tone={level === 'VIEW' ? 'neutral' : 'navy'}>{t(`access.level.${level}`)}</Tag>;
 }

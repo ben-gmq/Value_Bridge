@@ -154,7 +154,7 @@ class ProgramMemberOut(BaseModel):
     user_kind: str
     user_is_active: bool                 # a switched-off user's membership still shows, to be removed (L1)
     access_level: str
-    effective_level: str
+    effective_level: str | None          # None = switched off
     member_note: str | None
     row_version: int
 

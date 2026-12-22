@@ -18,7 +18,7 @@ from sqlalchemy import create_engine, text  # noqa: E402
 from sqlalchemy.orm import Session  # noqa: E402
 
 from owner_config import owner_url  # noqa: E402
-from services.user_admin import check_ftc_address, check_password, create_platform_admin  # noqa: E402
+from services.user_admin import check_ftc_address, check_password, clean_name, create_platform_admin # noqa: E402
 
 GRANTED = ("SELECT GREATEST((SELECT count(DISTINCT target_user_id) FROM platform_admin_grant "
            "WHERE approved_at IS NOT NULL), (SELECT count(*) FROM app_user WHERE is_active AND is_platform_admin))")
@@ -40,6 +40,7 @@ def main() -> None:
     ap.add_argument("--actor-email")
     args = ap.parse_args()
     _say(check_ftc_address, args.email)
+    _say(clean_name, args.name)
     eng = create_engine(owner_url(), hide_parameters=True)      # a refusal never prints the password hash
     try:
         with eng.connect() as c:

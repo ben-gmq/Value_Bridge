@@ -185,7 +185,8 @@ def _program_share_lock(db: Session, program_id: int) -> None:
 
 
 def _member_out(m: ProgramMember, u: AppUser) -> dict:
-    level = "PLATFORM" if u.is_platform_admin else access._lower(access.KIND_CAP[u.user_kind], m.access_level)
+    level = (None if not u.is_active else "PLATFORM" if u.is_platform_admin
+             else access._lower(access.KIND_CAP[u.user_kind], m.access_level))
     return {"program_member_id": m.program_member_id, "user_id": u.app_user_id, "display_name": u.display_name,
             "user_kind": u.user_kind, "user_is_active": u.is_active, "access_level": m.access_level,
             "effective_level": level, "member_note": m.member_note, "row_version": m.row_version}

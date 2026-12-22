@@ -2,7 +2,7 @@
 
 **Id prefix:** `VB-###` · **Next id:** VB-017 *(derive it, never trust this line — see the
 `buglog` skill Step 0b)*
-**Open: VB-016 and VB-005 (the standing backlog, answered line by line by Ben 2026-12-22; its entry names what is still to build).**
+**Open: VB-005 (the standing backlog, answered line by line by Ben 2026-12-22; its entry names what is still to build).**
 **Archives:** none yet.
 
 **Status of the app:** design signed off 2026-09-28; foundation, Slice 1 (chart, requirements,
@@ -22,7 +22,13 @@ place.
 
 ## Open
 
-### VB-016 | The entity relationship diagram is blank when opened by its address or reloaded | OPEN
+### VB-016 | The entity relationship diagram is blank when opened by its address or reloaded | CLOSED, not a defect
+- **CLOSED 2026-12-22, G3.5 (b), no code changed:** the diagram draws. The cards take about 0.35 s to be laid out, and the check
+  photographed the page before that: "open", "wait" and "picture" were sent to the browser together and ran at the same time.
+  The file times show it: load 1 was opened at 10:40:46.88 and photographed at 10:40:47.05, and its 6 s wait ended at 10:40:53.
+  Repeated one step at a time on the built app, 1400×900, both demo projects: every card and line drawn, nothing touched.
+  Pictures: `Evidence/2026-12-22/g35-b2/` (`01` at 0.1 s, `02` at 4 s). The empty canvas while it lays out is UAT B, below.
+- **For the next browser check:** open, wait and photograph in separate steps, never in one batch.
 - **type:** BUG · **found:** 2026-12-22, `ui-verifier`, G3.5 (b) browser check · **depends-on:** —
 - **What:** `/p/<id>/data/diagram` opened directly shows an empty canvas and an empty overview map, every time (4 of 4, on
   two projects). Opened by clicking through the app it draws. Fit View brings the cards back. No console error, no data lost.
@@ -288,15 +294,18 @@ place.
   critical or high; her M1 and L2–L7 taken. `sara` on the whole change: no critical or high; M1 (the home page counted a
   rejected solution as an answer), M2 (the requirement screen refused an added status) and L1–L4 fixed. Left open:
   - (apple M2 and L1, and sara's two questions for Ben: built the same day as SB-11…SB-13, migration 0093.)
-  - own note, 2026-12-22 · LOW · the effort page says its untraced FRs "are already inside the totals above", but the
+  - own note, 2026-12-22 · **FIXED 2026-12-22, G3.5 (b): the sentence now says the total leaves those out** · the effort page says its untraced FRs "are already inside the totals above", but the
     count includes untraced FRs under a rejected solution, which the total leaves out (`effort.summary`).
   - sara, on N1 · **FIXED 2026-12-22, G3.5 (b)** · a `--keys-only` retry leaves a key it cannot find outstanding. The operator
     may say it is gone (`--key-already-gone`), recorded as `PURGE_KEY_TAKEN_AS_GONE`; so is a key taken as gone when a
     project is removed again after a restore. Sara re-read L1, L2, L4, N5 and the six LOW fixes of SB-6 the same day: all hold.
-  - sara, 2026-12-22, on N2 · LOW · `database.py:8` says a logged error never carries values; PostgreSQL's own message
+  - sara, 2026-12-22, on N2 · **FIXED 2026-12-22, G3.5 (b): the comment corrected; what is logged is unchanged** · `database.py:8` says a logged error never carries values; PostgreSQL's own message
     still can. Correct the comment, or log only the error code and statement (`errors.py`).
-  - apple L8 · LOW · the app login may rename a project code in raw SQL and then re-point a rate to it; no route does.
-  - apple, found on the way · LOW · 0076's NOTICEs, which the slice 17 deploy tells the operator to read, are never
+  - **Accepted for now, Ren 2026-12-22 (G3.5 (b)), five in all:** the next two lines, sara L8 and the sign-in lock under Sara's
+    G3 review below, and the key taken as gone after a restore (the line on N1 above): rare, and always audited.
+  - apple L8 · LOW · **accepted:** needs raw SQL as the app login, and a fix needs a migration · the app login may rename a
+    project code in raw SQL and then re-point a rate to it; no route does.
+  - apple, found on the way · LOW · **accepted:** matters only when a database from before slice 17 is upgraded · 0076's NOTICEs, which the slice 17 deploy tells the operator to read, are never
     shown: alembic drops server notices. Print them (as 0092 does) or list the skipped admins another way.
 - **Built 2026-12-22 (SB-6, piece A; `test_sb6_admin.py`; no migration):** B3 (`user_admin.create_platform_admin` is the
   one place an account is made an admin from birth; `check_password`, 10 to 200 characters, is the one password rule),
@@ -304,9 +313,9 @@ place.
   the program list and the "what comes back" check already covered them; no route switches a user back on),
   B5 (the 29 company-level admin routes are pinned, and each refuses an editor, a viewer, a project admin and a program
   admin). `sara` on the change: nothing above LOW; L1–L4 fixed. Left open:
-  - sara L5 · LOW · a program's member list marks a switched-off user but still shows a level in effect ("Can edit") and
+  - sara L5 · **FIXED 2026-12-22, G3.5 (b): "No access", and removal only, as on the project's page** · a program's member list marks a switched-off user but still shows a level in effect ("Can edit") and
     lets it be changed (`program._member_out`, `ProgramMembers.jsx`); the project's Access page says "No access".
-  - sara L6 · LOW · a display name of only spaces is saved as an empty name (`user_admin.create_platform_admin`,
+  - sara L6 · **FIXED 2026-12-22, G3.5 (b): refused, "Enter a name" (`user_admin.clean_name`)** · a display name of only spaces is saved as an empty name (`user_admin.create_platform_admin`,
     `create_user`): refuse a blank name after trimming.
 - **Built 2026-12-22 (SB-6 items 4, 5, 6 and 8, in G3.5; `test_sb6_backlog.py`; no migration):** B16 (two requests that
   block each other answer the usual "Updated by another user" 409, `errors.py`), B18 (a data flow locks the outside party
@@ -318,9 +327,9 @@ place.
   and N1–N5 (all LOW) of her second look at the fixes (`test_g3_review.py`). M5: CI runs the suite on PostgreSQL 16 and Python 3.11
   after the push; its first run (50961449248) failed one test, `Path.exists()` raising on an unreadable folder on 3.11
   only, fixed the same day in `archive_store._in_code`. Left open:
-  - sara L8 · LOW, inferred · `archive_store._in_code` takes the folder two above `services/` as the code; in an image
+  - sara L8 · LOW, inferred · **accepted:** only if the app is hosted on Azure; fix it in that work · `archive_store._in_code` takes the folder two above `services/` as the code; in an image
     with the code at `/app` that is `/`, and every archive path is refused. For the Azure work.
-  - sara, the sign-in lock · LOW on an internal server · whoever knows an address can keep it locked for as long as they
+  - sara, the sign-in lock · LOW · **accepted for an internal server only;** look again before the app is reachable from outside · whoever knows an address can keep it locked for as long as they
     go on (five wrong guesses every 15 minutes), all admins at once too. Later fix: count per address and source,
     with a higher cap per address.
   - The two-account set-up is proved by file modes in a test, not yet with two real accounts: rehearse it at G4.

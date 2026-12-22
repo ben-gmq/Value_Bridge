@@ -50,5 +50,5 @@
   "effort.fr.cardFor": "Rate card · {type}",
   "effort.fr.cardHint": "The highlighted row is this FR's complexity.",
   "effort.fr.pickHint": "Press Rate to apply it — the FR takes the rate card's current days.",
-  "effort.untraced": "Information: {n} FR(s), {days} days, are not linked to any business requirement. They are already inside the totals above — not added again."
+  "effort.untraced": "Information: {n} FR(s), {days} days, are not linked to any business requirement. These are not extra days: the total above already counts them, except any under a rejected solution, which it leaves out."
 }
