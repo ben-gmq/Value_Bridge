@@ -3797,7 +3797,7 @@ scheduled decision, not an oversight.
 ### 6.6 Database privileges
 
 Grants, not code (S11, R2-S9). The application connects as `vb_app`; migrations run as `vb_owner`
-(`MIGRATION_DATABASE_URL`).
+(`MIGRATION_DATABASE_URL`, kept in `.env.owner` or the job's own environment, never in the server's settings).
 
 - **The application role does not own the schema.** It holds no DDL and **no `TRUNCATE` anywhere**. Default
   privileges give it SELECT, INSERT and UPDATE on new tables.
@@ -7952,7 +7952,9 @@ target is confirmed.
   purge, LEGACY grants) and the database admin. Platform admins hold none of it (AR-22), so no single platform admin can
   both approve inside the app and act on the database.
 - **The web server never loads the owner login** (VB-011, a hard blocker for the first non-local deploy): the API's
-  settings carry only `vb_app`; migrations and operator jobs read `MIGRATION_DATABASE_URL` in their own job.
+  settings carry only `vb_app`; migrations and operator jobs read `MIGRATION_DATABASE_URL` in their own job. The
+  server refuses to start when the owner login is in its environment or `.env`, when `DATABASE_URL` signs in with the
+  owner's rights, or, on a SHARED installation, when it can read `.env.owner`.
 - **Database**: Azure Database for PostgreSQL Flexible Server (PostgreSQL 16), **private
   access only** — VNet-integrated, no public endpoint. The Container Apps environment sits
   in the same VNet.
@@ -8017,6 +8019,13 @@ back from one wrong freeze, and not evidence.
   rows and the header last. The monthly logical dump ages out within 13 months; the purge
   record states that date. An `AUDIT_EVENT('PROJECT_PURGED')` keeps the project code, client,
   date, actors and reason — no content. Slice 16 holds the design.
+- **A restore to before a removal stops the server** (RG-1…RG-3). At start-up the server compares the database with
+  the archive store, which is never rolled back: a removed project that is in the database again, or an id counter
+  behind an id the store has seen, refuses the start. The owner runs `scripts.repurge`: it moves the counters on, then
+  removes each project again as an ordinary DELETE request with two independent admins, each typing their own
+  password; only the 24-hour wait is waived. A SHARED installation also refuses to start without its archive folders;
+  a local or dev one warns. The archive and key folders sit outside the code, neither inside the other. Steps:
+  `docs/DEPLOY.md`.
 - **Restore drill before first client use** (§12.3): (a) point-in-time restore to a new
   server; (b) recover one project's baseline from the archive into a side database, with
   hashes verified. The result is recorded in the session handoff.

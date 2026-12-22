@@ -21,9 +21,11 @@ only; once Ben decides, it moves to history §3 and the spec is rewritten to the
   A parallel session uses its own pair (`--port 81xx`, `VB_API_PORT=81xx VB_WEB_PORT=51xx npm run dev`)
   and its own database; never stop a server by pattern (`pkill -f vite`) — stop your own by PID.
 - **First time on a machine:** `cd backend && VB_EMAIL_DOMAINS=fortience.com ./scripts/bootstrap_local_db.sh`
-  (creates roles `vb_owner`/`vb_app`, databases `vb_db`/`vb_test_db`, writes a gitignored `.env`),
+  (creates roles `vb_owner`/`vb_app`, databases `vb_db`/`vb_test_db`, writes gitignored `.env` and `.env.owner`),
   then `./venv/bin/alembic upgrade head && ./venv/bin/python -m seeds.seed_code_master && ./venv/bin/python -m seeds.seed_project_templates && ./venv/bin/python -m seeds.seed_control_rules`
   (no house control rules → `create_project` is 409).
+  **Servers:** `docs/DEPLOY.md` (first install, updates, jobs, backups, after a restore).
+  **VB-011 split (every checkout, once):** `python -m scripts.split_env`, or alembic, the owner jobs and the server stop.
   **Control-A deploy (and every later control slice that adds a rule):** `seeds.seed_control_rules --actor-email <admin>`
   adds the house rules and copies any a live project lacks (idempotent). Copies into a live project arrive switched
   off — measured, no verdict, "not yet agreed" — until someone switches them on (CB-5); a new project's arrive on.
@@ -45,7 +47,7 @@ only; once Ben decides, it moves to history §3 and the spec is rewritten to the
   before their next freeze, or their next diff counts four added rate rows.
   **Slice 15 deploy:** `seed_code_master` stops while any project still holds its own wave status (a project-tier
   PHASE_STATUS row or hide, now company-only — W-4); clear those with Ben, then re-run it.
-  **Slice 16 deploy (every database, once):** after `upgrade head`, `scripts.stamp_instance <id>` (owner) and the same
+  **Slice 16 deploy (every database, once):** after `upgrade head`, `scripts.stamp_instance <id> --operator <name>` (owner) and the same
   id as `VB_INSTANCE_ID` in `.env`, or the server refuses to start; `VB_ARCHIVE_DIR` / `VB_ARCHIVE_KEY_DIR` point
   outside the repo (unset = files stay owed); then `scripts.write_archives` writes the backlog (Q-77). IS schedules
   `scripts.weekly_check --actor-email <admin> --operator <name>` weekly (exit 1 = a file or held archive failed); the
@@ -78,7 +80,8 @@ only; once Ben decides, it moves to history §3 and the spec is rewritten to the
 - **Upload routes:** a route taking more than the 1 MB default body registers in `services/body_limit.ROUTE_CAPS`
   (ordered, first match wins), and is refused with 401 before reading when there is no Bearer header.
 - **Two database roles (§6.6):** the app connects as `vb_app` (SELECT/INSERT/UPDATE, **no DELETE**
-  except `diagram_layout` and `import_row`); migrations run as `vb_owner` (`MIGRATION_DATABASE_URL`).
+  except `diagram_layout` and `import_row`); migrations and owner jobs run as `vb_owner`,
+  its login read only through `owner_config.owner_url()` (`.env.owner`); the server refuses to start if it can reach it.
 
 ## Source of truth (read the code, don't guess)
 - **Routing:** `backend/main.py`. `/auth/*` at the root; everything else under one
@@ -166,7 +169,7 @@ only; once Ben decides, it moves to history §3 and the spec is rewritten to the
 ## Parallel sessions (up to ~20 a day)
 - **One git worktree per slice**, at `.worktrees/<branch>` inside the repo (gitignored) — never a
   sibling folder. Branch from `main`; merge back through review. Give each worktree its own
-  copied `backend/.env` with its own `TEST_*` database — pytest wipes its test DB, so two never share one.
+  copied `backend/.env` and `.env.owner` with its own `TEST_*` database — pytest wipes its test DB, so two never share one.
 - **Migrations only on `main`, in order.** A slice branch that needs a table rebases onto the
   latest `main` before creating its migration, so revision ids never fork. Two slices never
   add migrations at the same time — coordinate on `main`.

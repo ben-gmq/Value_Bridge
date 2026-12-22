@@ -802,6 +802,18 @@ old PC, which holds G3 pieces 1 and 2, still available) is not answered. Item id
 | SB-8 | **The 11 lines that no longer apply are closed** (D1…D11) | VB-005 |
 | SB-9 | **VB-006 is closed** (phone layout, fixed in slice 9) | VB-006 |
 
+### Ben's rulings, 2026-12-04 and 2026-12-05 — after a restore (go-live G3 piece 2, RG-1…RG-4)
+
+Ben, through Ren (Ren's records of 2026-12-04 and 2026-12-07). First built on the old PC and lost with it; rebuilt
+2026-12-22 after Ben: *"My old PC is gone now, so I cannot have access to it."*
+
+| # | Decision | Supersedes / answers |
+|---|---|---|
+| RG-1 | **The server refuses to start until the re-removal is done** when a restore brought a removed project back | Q-83 ("before the restored database takes traffic"), Q-85 (which had the app answer 404 for the project) |
+| RG-2 | **A database declared SHARED refuses to start without its archive store; a local or dev one starts with a warning** (Ren, on Lilly's plan) | — |
+| RG-3 | **Both platform admins type their own password into `scripts.repurge`,** checked against their accounts. The database still enforces that the approver is not the requester, and the 30-day rule | Q-85 (who approves while the server is down) |
+| RG-4 | **`scripts.repurge` also moves the project and baseline id counters on** past every id in the archive store, and the removal-request counter, without which the re-removal could reuse the first one's number | spec §18 S3 (which put it in `stamp_instance`) |
+
 ### Ben's rulings, 2026-11-02 — the risk register (slice Risks, RK-1…RK-6)
 
 Ben, via Ren, 2026-11-02: *"all six questions (Q1–Q6) as you recommended, (a) each"* — plan

@@ -22,7 +22,7 @@ place.
 
 ## Open
 
-### VB-011 | The web app loads the owner database login, so a compromised app process defeats every database guard | OPEN
+### VB-011 | The web app loads the owner database login, so a compromised app process defeats every database guard | IN PROGRESS
 - **Found:** 2026-10-21, design review of slice 17 (design-auditor S2, HIGH). Predates slices 16–17; both depend on it.
 - **What:** `backend/config.py` makes `migration_database_url` (vb_owner) a required setting of the running web
   server. Any read of the server's environment (a path bug, a settings dump, code execution, a bad dependency) gives
@@ -30,6 +30,12 @@ place.
   purge execution).
 - **Fix:** split the settings — the web server loads only `DATABASE_URL` (vb_app); alembic and the owner scripts read
   `MIGRATION_DATABASE_URL` themselves. Before the first non-local deploy (Azure, D-35).
+- **Built 2026-12-22 (go-live G3), awaiting Sara's review and merge:** the server's settings no longer know the owner
+  login; migrations and owner jobs read it through `owner_config` (`.env.owner`, or the job's environment);
+  `services/login_guard` refuses to start a server that can reach it. Existing checkouts run `scripts.split_env`
+  once. **root cause:** one settings file served both the web server and the owner jobs · **files:**
+  `backend/config.py`, `owner_config.py`, `services/login_guard.py`, `scripts/split_env.py`, `alembic/env.py` ·
+  **tests:** `test_login_guard.py`
 - **Severity:** HIGH, not reachable today (local only, no real data).
 - **Ben, 2026-10-21:** accepted until the first non-local deploy; stays HIGH and is a **hard blocker** for that deploy
   (history, slice 17 rulings; design §15.2).
@@ -260,7 +266,9 @@ place.
   with B7, B8 and B13 (Ren 2026-12-22; Ben told).
 - **Built 2026-12-22, awaiting Sara's review and merge:** B1 (the export record), B2, B6, B12, B17, B22, B24 (4551924; full suite 1394 passed on
   PostgreSQL 18, Python 3.14). B2 counts in the audit log, which has no index for it: add one with the later database
-  change. B9, B10, B11 wait for G3 pieces 1 and 2.
+  change. B9, B10, B11 built the same day with the
+  rebuilt G3 pieces 1 and 2 (`test_login_guard.py`, `test_restore_guard.py`, `test_purge_run.py`, `docs/DEPLOY.md`),
+  awaiting the same review.
 - R2-S11 · `design-auditor`, round 2, 2026-09-28 · LOW, conditional · **If Entra ID single
   sign-on is adopted** (D-35, spec §15.4): reject `userType = Guest` (client staff invited to
   FTC's Teams would pass sign-in and break D-11), keep `create_user` the only way an account
