@@ -22,6 +22,7 @@ TABLE_UPDATE = "SELECT has_table_privilege('vb_app', 'effort_rate', 'UPDATE')"
 
 
 def test_down_and_up_again(client, ed, owner):
+    command.downgrade(_cfg(), "0092")                                 # 0093 adds to the triggers counted here
     assert q(owner, BEHAVIOURS) == SEEDED
     assert (q(owner, TRIGGERS)[0][0], q(owner, FUNCTIONS)[0][0], q(owner, TABLE_UPDATE)[0][0]) == (7, 4, False)
     command.downgrade(_cfg(), "0088")

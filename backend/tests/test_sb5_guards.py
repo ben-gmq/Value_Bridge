@@ -27,7 +27,8 @@ from tests.test_interface_api import listing, put, world_
 from tests.test_scope_api import API, ed  # noqa: F401 — ed is a fixture
 from tests.test_solution_api import link, links, sol, two_brs
 
-PERMANENT = ("project_purge", "project_purge_key", "platform_admin_grant", "vb_instance_setting_log", "audit_event")
+PERMANENT = ("project_purge", "project_purge_key", "platform_admin_grant", "vb_instance_setting_log", "audit_event",
+             "vb_instance", "baseline_archive")                                      # the last two by 0093 (SB-11)
 OLD_EVENT = "INSERT INTO audit_event (event_type, occurred_at) VALUES ('PASSWORD_RESET', now() - interval '40 days') "
 
 
@@ -84,7 +85,20 @@ def test_no_permanent_record_can_be_emptied_directly_or_through_a_parent(world, 
             assert f"{table} is a permanent record" in refused_on(c, f"TRUNCATE {table} CASCADE")
         assert "is a permanent record" in refused_on(c, "TRUNCATE app_user CASCADE")          # the accident B8 names
         assert "is a permanent record" in refused_on(c, "TRUNCATE project CASCADE")
+        assert "is a permanent record" in refused_on(c, "TRUNCATE baseline CASCADE")
         assert c.execute(text("SELECT count(*) FROM audit_event")).scalar_one() > 0
+
+
+def test_a_shared_installation_cannot_be_emptied_and_stamped_again_as_single_owner(world, owner):
+    """SB-11: the way round 0079's "a shared installation stays shared" that TRUNCATE left open."""
+    with as_production(owner) as c:
+        c.execute(text("SELECT set_config('vb.operator', 'Test', true)"))
+        if not c.execute(text("SELECT count(*) FROM vb_instance")).scalar_one():
+            c.execute(text("INSERT INTO vb_instance (instance_id) VALUES ('sb-eleven')"))
+        c.execute(text("UPDATE vb_instance SET installation_kind = 'SHARED'"))
+        assert "vb_instance is a permanent record" in refused_on(c, "TRUNCATE vb_instance")
+        assert "DELETE on vb_instance is not allowed" in refused_on(c, "DELETE FROM vb_instance")
+        assert "stays shared" in refused_on(c, "UPDATE vb_instance SET installation_kind = 'LOCAL_SINGLE_OWNER'")
 
 
 # ---- B13: a rate keeps what it prices -----------------------------------------------------------------------------
