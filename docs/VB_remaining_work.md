@@ -31,7 +31,7 @@ Between G3 and G4. Days here are Lilly's own working time; waiting for approvals
 
 | Part | What | Days | Status |
 |---|---|---:|---|
-| (a) | **Rest of the SB-6 review backlog** — 4. two people saving one step (B16) · 5. data link to a party retired at that moment (B18) · 6. imports use the screen's rules (B19) · 7. renamed stakeholder on re-import (B20) · 8. one count of steps using data (B21). Items 1–3 (B3, B4, B5) built 2026-12-22 | ~0.1 | Item 4–8 plan with Ren |
+| (a) | **Rest of the SB-6 review backlog** — 4. two people saving one step (B16) · 5. data link to a party retired at that moment (B18) · 6. the Requirements and Functional Requirements imports use the screen's rules (B19) · 8. one count of steps using data (B21). Items 1–3 (B3, B4, B5) built 2026-12-22; item 7 and the Issues part of item 6 wait, below | ~0.1 | **Built 2026-12-22**, not yet on `main` |
 | (b) | **Small known fixes** — `npm audit` (7 packages, 2 critical) · VB-014, the slow Coverage report · the `--keys-only` retry (VB-005) · the other open VB-005 lines, each fixed or accepted · a fresh Sara check for L1, L2, L4 (SB-5) and N5 (G3), whose first wording is lost | ~0.3 | Not started |
 | — | **One merge into `main`**, on Ben's yes, after (a) and (b) and before he tests | — | Waits for (a), (b) |
 | (c) | **Local testing environment launched** on this computer with a demo database of its own; then Ben's screen checks and feedback | ~0.1 | Not started |
@@ -58,6 +58,7 @@ background calls (volume, RACI codes).
 
 | Item | Status | Days |
 |---|---|---:|
+| **Two Issues import fixes** (SB-17) — the Issues import uses the screen's rules (Issues part of B19) · a stakeholder renamed after an export can no longer make another person the raiser on re-import (B20) | Waiting until Issues is switched on; do both before that | ~0.1 of Lilly's own time |
 | **Confirmed prior process** — tick the real earlier processes, or draw process → process arrows on the DFD (PO-1, history §1) | Open question for Ben; plan owed | ~2 |
 | **Walk an old version** — open an agreed baseline and browse its chart, DFDs, entities, interfaces, organisation, systems read-only (`docs/plans/baseline_viewer_plan_2026-11-17.md`) | Plan, 2 questions for Ben | 3 |
 | **Slim ROI per solution** (PS-3) — needs Effort back on (PS-13) | Waiting | 2 |

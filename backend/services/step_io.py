@@ -3,6 +3,8 @@
 Kept in its own module so business_requirement, bfc and (later) flow_import can all call it
 without importing each other. Nothing else writes step I/O.
 """
+from typing import NamedTuple
+
 from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -50,6 +52,42 @@ def ensure_step_io(db: Session, actor_id: int, node: BfcNode, data_entity_id: in
 def list_links(db: Session, node: BfcNode) -> list[BfcNodeDataEntity]:
     return list(db.scalars(select(BfcNodeDataEntity).where(
         BfcNodeDataEntity.bfc_node_id == node.bfc_node_id, BfcNodeDataEntity.is_active)))
+
+
+class StepUse(NamedTuple):
+    """One live process step reading ("I") or writing ("O") one live data entity."""
+    bfc_node_id: int
+    bfc_set_code: str
+    hier_code: str
+    node_name: str
+    data_entity_id: int
+    direction: str
+
+
+def live_uses(db: Session, project_id: int, data_entity_id: int | None = None) -> list[StepUse]:
+    """THE answer to "which process steps use this data" (PS-8; B21): a live step I/O row, on a live process step of
+    either chart, naming a live entity. The coverage report, the control panel and the entity page all read it here;
+    a caller wanting one chart keeps the rows of that `bfc_set_code`. The diagrams keep their own reads of a set of
+    entities (`process_flow._cross_area`, `_boundary`)."""
+    q = (select(BfcNode.bfc_node_id, BfcNode.bfc_set_code, BfcNode.hier_code, BfcNode.node_name,
+                BfcNodeDataEntity.data_entity_id, BfcNodeDataEntity.direction)
+         .join(BfcNode, BfcNode.bfc_node_id == BfcNodeDataEntity.bfc_node_id)
+         .join(DataEntity, DataEntity.data_entity_id == BfcNodeDataEntity.data_entity_id)
+         .where(BfcNodeDataEntity.project_id == project_id, BfcNodeDataEntity.is_active, BfcNode.is_active,
+                BfcNode.is_process, DataEntity.is_active)
+         .order_by(BfcNodeDataEntity.bfc_node_data_entity_id))
+    if data_entity_id is not None:
+        q = q.where(BfcNodeDataEntity.data_entity_id == data_entity_id)
+    return [StepUse(*r) for r in db.execute(q)]
+
+
+def steps_by_entity(uses: list[StepUse], bfc_set: str) -> dict[int, set[int]]:
+    """Entity id → the steps of one chart that use it."""
+    out: dict[int, set[int]] = {}
+    for u in uses:
+        if u.bfc_set_code == bfc_set:
+            out.setdefault(u.data_entity_id, set()).add(u.bfc_node_id)
+    return out
 
 
 def link(db: Session, actor_id: int, node: BfcNode, data_entity_id: int, direction: str) -> BfcNodeDataEntity:

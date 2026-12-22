@@ -15,7 +15,7 @@ from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
 from models import BfcNode, BrFunctionRequirement, BrSolution, BusinessRequirement, FunctionRequirement, Solution
-from services import audit, components, effort, fr_trace, interface, lifecycle, numbering
+from services import audit, components, effort, errors, fr_trace, interface, lifecycle, numbering
 from services.code_master import resolve, validate_required_code
 
 log = logging.getLogger("vb")
@@ -56,6 +56,16 @@ def _type(db: Session, project_id: int, fr_type_code: str):
 
 
 fr_type = _type                                            # public name for other services (slice 11c, sara M1)
+
+
+def retype_refusal(db: Session, fr: FunctionRequirement, new_type) -> errors.Refusal | None:
+    """Criterion 102: an interface FR holding interface detail keeps an interface type. One rule for the screen's save
+    and the import's preview (B19)."""
+    if (fr.fr_type_behaviour == "INTERFACE" and new_type.behaviour_code != "INTERFACE"       # behaviour, not code
+            and interface.live_detail_exists(db, fr.fr_id)):
+        return errors.Refusal("INTERFACE_DETAIL", f"{fr.fr_number} has interface detail. Remove it first, or keep an "
+                              "interface type", 409)
+    return None
 
 
 def _warnings(db: Session, fr: FunctionRequirement, sol: Solution | None) -> list[str]:
@@ -225,16 +235,16 @@ def update_fr(db: Session, actor_id: int, fr: FunctionRequirement, row_version: 
             setattr(fr, k, fields[k])
     moved = solution_id is not _UNSET and (sol.solution_id if sol else None) != fr.solution_id
     if moved and sol is not None:
-        _require_answers_some_br(db, fr, sol)              # slice10b Q-3: the register's "at least one" rule
+        if refused := tag_refusal(db, fr.fr_number, _linked_br_ids(db, fr.fr_id), sol):     # slice10b Q-3
+            raise refused.http()
     retyped = False
     if moved:
         fr.solution_id = sol.solution_id if sol else None
     if fr_type_code is not None and fr_type_code != fr.fr_type_code:
         ftype = _type(db, fr.project_id, fr_type_code)
-        if (fr.fr_type_behaviour == "INTERFACE" and ftype.behaviour_code != "INTERFACE"   # behaviour, not code
-                and interface.live_detail_exists(db, fr.fr_id)):                         # criterion 102
-            raise HTTPException(409, "This FR has interface detail. Remove it first, or keep an interface type")
-        moved_days = effort.rederive_on_type_change(db, fr, ftype.code_id)                  # D-13; 422 if no cell
+        if refused := retype_refusal(db, fr, ftype):
+            raise refused.http()
+        moved_days = effort.rederive_on_type_change(db, fr, ftype)                          # D-13; 422 if no cell
         fr.fr_type_code_id, fr.fr_type_behaviour = ftype.code_id, ftype.behaviour_code
         retyped = True
     if status_code is not None:
@@ -297,22 +307,24 @@ def _require_answers_br(db: Session, br: BusinessRequirement, sol: Solution) -> 
                                  "Add it to this requirement's solutions first.")
 
 
-def _require_answers_some_br(db: Session, fr: FunctionRequirement, sol: Solution) -> None:
+def tag_refusal(db: Session, fr_number: str | None, br_ids: list[int], sol: Solution,
+                lock: bool = True) -> errors.Refusal | None:
     """The register rule (Q-3): with live BR links, the tag must be a live solution of at least one of those BRs
-    (that pairing held FOR SHARE, DR10b-S2). With none, any live solution of the project — `no_br` warns."""
-    br_ids = _linked_br_ids(db, fr.fr_id)
+    (that pairing held FOR SHARE, DR10b-S2). With none, any live solution of the project — `no_br` warns. One rule for
+    the screen's save and the import's preview (B19), which passes the BRs the row will have and takes no lock."""
     if not br_ids:
-        return
-    row = db.scalars(select(BrSolution).where(BrSolution.br_id.in_(br_ids), BrSolution.solution_id == sol.solution_id,
-                                              BrSolution.is_active)
-                     .order_by(BrSolution.br_solution_id).limit(1)
-                     .with_for_update(read=True, of=BrSolution)).one_or_none()
-    if row is None:
+        return None
+    q = (select(BrSolution).where(BrSolution.br_id.in_(br_ids), BrSolution.solution_id == sol.solution_id,
+                                  BrSolution.is_active).order_by(BrSolution.br_solution_id).limit(1))
+    if lock:
+        q = q.with_for_update(read=True, of=BrSolution)
+    if db.scalars(q).one_or_none() is None:
         numbers = ", ".join(db.scalars(select(BusinessRequirement.br_number)
                                        .where(BusinessRequirement.br_id.in_(br_ids))
                                        .order_by(BusinessRequirement.br_number)))
-        raise HTTPException(422, f"{sol.solution_number} answers none of the requirements {fr.fr_number} serves "
-                                 f"({numbers}). Add it to one of them first.")
+        return errors.Refusal("SOLUTION_ANSWERS_NO_BR", f"{sol.solution_number} answers none of the requirements "
+                              f"{fr_number or 'this FR'} serves ({numbers}). Add it to one of them first.")
+    return None
 
 
 def fr_solution_outside_its_brs(db: Session, project_id: int | None, fr_ids=None) -> list[dict]:

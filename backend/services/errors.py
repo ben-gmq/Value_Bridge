@@ -1,10 +1,11 @@
 """Shared error handling (playbook §7). The backend always answers with a `detail` string."""
 import logging
+from dataclasses import dataclass
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
-from sqlalchemy.exc import DataError, IntegrityError
+from sqlalchemy.exc import DataError, IntegrityError, OperationalError
 from sqlalchemy.orm.exc import StaleDataError
 
 log = logging.getLogger("vb")
@@ -13,6 +14,20 @@ CONFLICT = "Updated by another user. Please refresh."
 # A stale row_version is the one 409 the UI answers with ConflictDialog; every other 409
 # (blockers, duplicates, retired rows) shows its detail. The header tells them apart.
 STALE_HEADERS = {"X-VB-Error": "STALE"}
+# B16: PostgreSQL undid this request because another user's was in its way (deadlock, serialization failure).
+CLASH_SQLSTATES = frozenset({"40P01", "40001"})
+
+
+@dataclass(frozen=True)
+class Refusal:
+    """One business rule's refusal, worded once (B19). A save raises it (`http`); an import's preview puts its
+    `code` and `message` on the row. A rule function returns a Refusal or None, and never raises."""
+    code: str
+    message: str
+    status: int = 422
+
+    def http(self) -> HTTPException:
+        return HTTPException(self.status, self.message)
 
 
 def _flatten(exc: RequestValidationError) -> str:
@@ -48,6 +63,15 @@ def install(app: FastAPI) -> None:
             return JSONResponse({"detail": "That change conflicts with related records."},
                                 status_code=409)
         log.exception("integrity error")
+        return JSONResponse({"detail": "Something went wrong."}, status_code=500)
+
+    @app.exception_handler(OperationalError)
+    async def _operational(_: Request, exc: OperationalError):
+        code = getattr(exc.orig, "sqlstate", None)
+        if code in CLASH_SQLSTATES:                                          # nothing was saved: refresh and redo
+            log.warning("two requests clashed: %s", code)
+            return JSONResponse({"detail": CONFLICT}, status_code=409, headers=STALE_HEADERS)
+        log.exception("database error", exc_info=exc)
         return JSONResponse({"detail": "Something went wrong."}, status_code=500)
 
     @app.exception_handler(DataError)

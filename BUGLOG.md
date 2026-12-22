@@ -292,11 +292,16 @@ place.
   B4 (a project's Access page lists switched-off users who still hold a membership, marked, with no level, removable;
   the program list and the "what comes back" check already covered them; no route switches a user back on),
   B5 (the 29 company-level admin routes are pinned, and each refuses an editor, a viewer, a project admin and a program
-  admin). `sara` on the change: nothing above LOW; L1–L4 fixed. Still to build: B16, B18–B21. Left open:
+  admin). `sara` on the change: nothing above LOW; L1–L4 fixed. Left open:
   - sara L5 · LOW · a program's member list marks a switched-off user but still shows a level in effect ("Can edit") and
     lets it be changed (`program._member_out`, `ProgramMembers.jsx`); the project's Access page says "No access".
   - sara L6 · LOW · a display name of only spaces is saved as an empty name (`user_admin.create_platform_admin`,
     `create_user`): refuse a blank name after trimming.
+- **Built 2026-12-22 (SB-6 items 4, 5, 6 and 8, in G3.5; `test_sb6_backlog.py`; no migration):** B16 (two requests that
+  block each other answer the usual "Updated by another user" 409, `errors.py`), B18 (a data flow locks the outside party
+  first, `bfc.link_external_flow`), B19 for the BR and FR imports (the screen's save and the import's preview call the same
+  rule functions, each returning an `errors.Refusal`), B21 (`step_io.live_uses` is the one read of "which process steps
+  use this data"). **Waits until Issues is switched on (SB-17):** the Issues part of B19, and B20.
 - **Sara's review of all G3 work, 2026-12-22:** no critical; H1 (two operating-system accounts could not share the
   archive folders), H2 (the guide's admins could never remove a project), M1–M4 and L1–L7 fixed the same day,
   and N1–N5 (all LOW) of her second look at the fixes (`test_g3_review.py`). M5: CI runs the suite on PostgreSQL 16 and Python 3.11

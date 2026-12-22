@@ -44,6 +44,13 @@ def list_brs(db: Session, project_id: int, include_retired: bool = False) -> lis
     return list(db.scalars(q.order_by(BusinessRequirement.br_number)))
 
 
+def status_refusal(status_code: str) -> errors.Refusal | None:
+    """S1-8: the freeze alone sets these. One rule for the screen's save and the import's preview (B19)."""
+    if status_code in SYSTEM_SET_STATUSES:
+        return errors.Refusal("SYSTEM_SET", f"{status_code.title()} is set by the baseline freeze, not by hand")
+    return None
+
+
 def update_br(db: Session, actor_id: int, br: BusinessRequirement, row_version: int,
               fields: dict, status_code: str | None, commit: bool = True) -> BusinessRequirement:
     """`commit=False` (slice 1e): the import's form — flush only, the pipeline owns the transaction."""
@@ -52,8 +59,8 @@ def update_br(db: Session, actor_id: int, br: BusinessRequirement, row_version: 
         if k in fields:
             setattr(br, k, fields[k])
     if status_code is not None:
-        if status_code in SYSTEM_SET_STATUSES:
-            raise HTTPException(422, f"{status_code.title()} is set by the baseline freeze, not by hand")
+        if refused := status_refusal(status_code):
+            raise refused.http()
         br.status_code_id = validate_required_code(db, br.project_id, "BR_STATUS", status_code,
                                                    "status_code").code_id
     br.updated_by = actor_id

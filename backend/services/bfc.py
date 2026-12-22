@@ -272,6 +272,8 @@ def link_external_flow(db: Session, actor_id: int, node: BfcNode, external_entit
     if not (node.is_active and node.is_process):
         raise HTTPException(422, "External parties exchange data with a process step only")
     ext = db.get(ExternalEntity, external_entity_id)
+    if ext is not None and ext.project_id == node.project_id:
+        lifecycle.lock_for_share(db, ext)                     # B18 (VB-009's class): a party retire waits for this flow
     if ext is None or ext.project_id != node.project_id or not ext.is_active:
         raise HTTPException(422, "Choose an active external party in this project")
     if data_entity_id is not None:

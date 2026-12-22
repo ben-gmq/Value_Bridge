@@ -8,9 +8,9 @@ from decimal import ROUND_HALF_UP, Decimal
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from models import (ApplicationBfcNode, BfcNode, BfcNodeDataEntity, BfcNodeOrgRole, BrOrgRole, DataEntity, Issue, OrgRole,
+from models import (ApplicationBfcNode, BfcNode, BfcNodeOrgRole, BrOrgRole, DataEntity, Issue, OrgRole,
                     OrgUnit, Stakeholder)
-from services import baseline, components, reports
+from services import baseline, components, reports, step_io
 from services.code_master import resolve
 
 CHURN = ("ADDED", "CHANGED", "REMOVED")                    # a MOVED (re-order) is not churn
@@ -149,21 +149,13 @@ def data_migration_map(db: Session, project_id: int) -> dict:
     sc = reports._Scope(db, project_id)
     ents = {e.data_entity_id: e for e in db.scalars(select(DataEntity).where(
         DataEntity.project_id == project_id, DataEntity.is_active))}
-    to_be: dict[int, set[int]] = {}               # entity → live to-be process steps whose live I/O names it (PS-8)
-    for step_id, de_id in db.execute(select(BfcNodeDataEntity.bfc_node_id, BfcNodeDataEntity.data_entity_id).where(
-            BfcNodeDataEntity.project_id == project_id, BfcNodeDataEntity.is_active)):
-        step = sc.steps.get(step_id)
-        if step is not None and step.is_process and de_id in ents:
-            to_be.setdefault(de_id, set()).add(step_id)
+    uses = [u for u in step_io.live_uses(db, project_id) if u.data_entity_id in ents]   # two reads, no snapshot
+    to_be = step_io.steps_by_entity(uses, "TO_BE")
     if not to_be:
         return {**out, "headline": _head(reason="NO_TO_BE_ENTITIES")}
     steps = {n.bfc_node_id: n for n in db.scalars(select(BfcNode).where(
         BfcNode.project_id == project_id, BfcNode.is_active, BfcNode.bfc_set_code == "AS_IS", BfcNode.is_process))}
-    as_is: dict[int, set[int]] = {}
-    for step_id, de_id in db.execute(select(BfcNodeDataEntity.bfc_node_id, BfcNodeDataEntity.data_entity_id).where(
-            BfcNodeDataEntity.project_id == project_id, BfcNodeDataEntity.is_active)):
-        if step_id in steps and de_id in ents:
-            as_is.setdefault(de_id, set()).add(step_id)
+    as_is = step_io.steps_by_entity(uses, "AS_IS")
     support: dict[int, set[int]] = {}
     for step_id, app_id in db.execute(select(ApplicationBfcNode.bfc_node_id, ApplicationBfcNode.application_id).where(
             ApplicationBfcNode.project_id == project_id, ApplicationBfcNode.is_active)):
@@ -372,12 +364,8 @@ def master_data_candidates(db: Session, project_id: int) -> dict:
     area_of = _live_areas(sc)
     ents = {e.data_entity_id: e for e in db.scalars(select(DataEntity).where(
         DataEntity.project_id == project_id, DataEntity.is_active))}
-    used: dict[int, set[int]] = {}                # entity → live to-be process steps whose live I/O names it (PS-8)
-    for step_id, de_id in db.execute(select(BfcNodeDataEntity.bfc_node_id, BfcNodeDataEntity.data_entity_id).where(
-            BfcNodeDataEntity.project_id == project_id, BfcNodeDataEntity.is_active)):
-        step = sc.steps.get(step_id)
-        if step is not None and step.is_process and de_id in ents:
-            used.setdefault(de_id, set()).add(step_id)
+    uses = [u for u in step_io.live_uses(db, project_id) if u.data_entity_id in ents]   # two reads, no snapshot
+    used = step_io.steps_by_entity(uses, "TO_BE")
     if not used:
         return {**out, "headline": _head(reason="NO_ENTITIES_USED")}
     rows = []

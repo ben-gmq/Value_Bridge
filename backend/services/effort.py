@@ -33,9 +33,21 @@ def rate_for(db: Session, project_id: int, fr_type_code_id: int, complexity_code
     return db.scalars(q).one_or_none()
 
 
-def _no_cell(db: Session, type_code_id: int, complexity_code_id: int) -> HTTPException:
-    t, c = db.get(CodeMaster, type_code_id), db.get(CodeMaster, complexity_code_id)
-    return HTTPException(422, f"No rate card entry for {t.label} × {c.label}")          # criterion 104
+def find_rate(db: Session, project_id: int, fr_type: CodeMaster, complexity: CodeMaster,
+              lock: bool = True) -> tuple[EffortRate | None, errors.Refusal | None]:
+    """The rate for a type × complexity, or why there is none (criterion 104). One rule for the screen's save and the
+    import's preview (B19), which reads without a lock."""
+    rate = rate_for(db, project_id, fr_type.code_id, complexity.code_id, lock=lock)
+    if rate is None:
+        return None, errors.Refusal("NO_RATE_CELL", f"No rate card entry for {fr_type.label} × {complexity.label}")
+    return rate, None
+
+
+def type_refusal(fr_type: CodeMaster) -> errors.Refusal | None:
+    """An FR of a retired type is not rated until its type changes (N1); shared as find_rate is (B19)."""
+    if not fr_type.is_active:
+        return errors.Refusal("TYPE_RETIRED", f"The FR type {fr_type.label} is retired. Change the type first.", 409)
+    return None
 
 
 # ---- seeding ------------------------------------------------------------------------------------
@@ -194,8 +206,8 @@ def rate_fr(db: Session, actor_id: int, fr: FunctionRequirement, row_version: in
     components.require_on(db, fr.project_id, "EFFORT")          # S1: the screen and the import share the check
     lifecycle.lock(db, fr)                                      # lock, then check (DR6c-D2)
     lifecycle.check_live(fr, row_version)
-    if not fr.fr_type_code_row.is_active:
-        raise HTTPException(409, f"The FR type {fr.fr_type_code_row.label} is retired. Change the type first.")
+    if refused := type_refusal(fr.fr_type_code_row):
+        raise refused.http()
     if complexity_code is None and fr.complexity_code_id is None:
         return fr                                                                           # nothing to change (sara L-3)
     before = {"previous_complexity_code": fr.complexity_code,
@@ -205,9 +217,9 @@ def rate_fr(db: Session, actor_id: int, fr: FunctionRequirement, row_version: in
         rate = None
     else:
         cx = validate_required_code(db, fr.project_id, "FR_COMPLEXITY", complexity_code, "complexity_code")
-        rate = rate_for(db, fr.project_id, fr.fr_type_code_id, cx.code_id)
-        if rate is None:
-            raise _no_cell(db, fr.fr_type_code_id, cx.code_id)
+        rate, refused = find_rate(db, fr.project_id, fr.fr_type_code_row, cx)
+        if refused:
+            raise refused.http()
         if (fr.complexity_code_id, fr.effort_days) == (cx.code_id, rate.standard_days):
             return fr                                                                       # already at this rate (L-3)
         fr.complexity_code_id, fr.effort_days = cx.code_id, rate.standard_days                # together (D-13)
@@ -225,14 +237,14 @@ def rate_fr(db: Session, actor_id: int, fr: FunctionRequirement, row_version: in
     return fr
 
 
-def rederive_on_type_change(db: Session, fr: FunctionRequirement, new_type_code_id: int) -> tuple | None:
+def rederive_on_type_change(db: Session, fr: FunctionRequirement, new_type: CodeMaster) -> tuple | None:
     """Inside update_fr: a rated FR takes the new type's current rate; no cell → 422 (whole PATCH).
     Returns (old_days, new_days) when the days moved, so the caller can say so (DR6c-P2)."""
     if fr.complexity_code_id is None:
         return None
-    rate = rate_for(db, fr.project_id, new_type_code_id, fr.complexity_code_id)
-    if rate is None:
-        raise _no_cell(db, new_type_code_id, fr.complexity_code_id)
+    rate, refused = find_rate(db, fr.project_id, new_type, fr.complexity_code_row)
+    if refused:
+        raise refused.http()
     old = fr.effort_days
     fr.effort_days = rate.standard_days
     return (old, rate.standard_days) if old != rate.standard_days else None

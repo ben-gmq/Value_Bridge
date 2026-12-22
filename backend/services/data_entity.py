@@ -5,7 +5,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from models import BfcNode, BfcNodeDataEntity, DataEntity, DataField, Project
-from services import components, diagram_layout, numbering
+from services import components, diagram_layout, numbering, step_io
 from services.code_master import validate_required_code
 from services import lifecycle
 from services.process_flow import steps_under
@@ -192,16 +192,11 @@ def restore_field(db: Session, actor_id: int, f: DataField) -> DataField:
 def used_by(db: Session, de: DataEntity) -> list[dict]:
     """The entity page's "Used by processes" (PS-8): one row per live process step whose live I/O names the entity,
     in either chart, its direction codes merged ("I" before "O"). To-be first, then by hier code."""
-    rows = db.execute(select(BfcNode.bfc_node_id, BfcNode.bfc_set_code, BfcNode.hier_code, BfcNode.node_name,
-                             BfcNodeDataEntity.direction)
-                      .join(BfcNode, BfcNode.bfc_node_id == BfcNodeDataEntity.bfc_node_id)
-                      .where(BfcNodeDataEntity.data_entity_id == de.data_entity_id, BfcNodeDataEntity.is_active,
-                             BfcNode.is_active, BfcNode.is_process)).all()
     out: dict[int, dict] = {}
-    for node_id, set_code, code, name, direction in rows:
-        r = out.setdefault(node_id, {"bfc_node_id": node_id, "bfc_set_code": set_code, "hier_code": code,
-                                     "node_name": name, "directions": []})
-        r["directions"] = [d for d in ("I", "O") if d in r["directions"] or d == direction]
+    for u in step_io.live_uses(db, de.project_id, de.data_entity_id):
+        r = out.setdefault(u.bfc_node_id, {"bfc_node_id": u.bfc_node_id, "bfc_set_code": u.bfc_set_code,
+                                           "hier_code": u.hier_code, "node_name": u.node_name, "directions": []})
+        r["directions"] = [d for d in ("I", "O") if d in r["directions"] or d == u.direction]
 
     def order(r: dict) -> tuple:
         return (r["bfc_set_code"] != "TO_BE", [int(p) if p.isdigit() else 0 for p in r["hier_code"].split(".")])

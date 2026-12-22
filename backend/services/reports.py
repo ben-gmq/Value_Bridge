@@ -14,12 +14,12 @@ from openpyxl.utils import get_column_letter
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from models import (AppUser, Application, ApplicationBfcNode, ApplicationSolution, BfcNode, BfcNodeDataEntity,
+from models import (AppUser, Application, ApplicationBfcNode, ApplicationSolution, BfcNode,
                     BrFunctionRequirement, BrSolution, BrSystemFlow, BusinessRequirement, DataEntity, FunctionRequirement,
                     Project, Solution)
 from models.shared import FR_BEHAVIOURS
 from services import (area_match, audit, br_flows, components, function_requirement as fr_service,
-                      interface as iface_service, xlsx)
+                      interface as iface_service, step_io, xlsx)
 from services.code_master import resolve
 
 BEHAVIOUR_ORDER = ("FORM", "BATCH", "INTERFACE", "REPORT", "OTHER")
@@ -172,15 +172,10 @@ def coverage(db: Session, project_id: int) -> dict:
         DataEntity.project_id == project_id, DataEntity.is_active))}
     # PS-8 / PS-14: data use is step I/O at process grain, never a BR's CRUD tick. A BR has an output when a live 'O'
     # row sits on its own live to-be process step; an entity is referenced by any live process step in either chart.
-    io_rows = [(node, de, direction, set_code) for node, de, direction, set_code in db.execute(
-        select(BfcNodeDataEntity.bfc_node_id, BfcNodeDataEntity.data_entity_id, BfcNodeDataEntity.direction,
-               BfcNode.bfc_set_code)
-        .join(BfcNode, BfcNode.bfc_node_id == BfcNodeDataEntity.bfc_node_id)
-        .where(BfcNodeDataEntity.project_id == project_id, BfcNodeDataEntity.is_active, BfcNode.is_active,
-               BfcNode.is_process)) if de in des]
-    output_steps = {node for node, _, direction, set_code in io_rows if direction == "O" and set_code == "TO_BE"}
+    uses = step_io.live_uses(db, project_id)
+    output_steps = {u.bfc_node_id for u in uses if u.direction == "O" and u.bfc_set_code == "TO_BE"}
     with_output = {b.br_id for b in brs if b.bfc_node_id in output_steps}
-    referenced = {de for _, de, _, _ in io_rows}
+    referenced = {u.data_entity_id for u in uses}
     linked_brs = {b for b, _ in sc.br_fr}
     linked_frs = {f for _, f in sc.br_fr}
     answered = {b for b, _ in answers}

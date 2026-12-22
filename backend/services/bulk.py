@@ -40,10 +40,10 @@ from sqlalchemy.orm import Session, aliased
 from sqlalchemy.types import Text
 
 from config import get_settings
-from models import (AppUser, AuditEvent, BfcNode, BrFunctionRequirement, BrSolution, BusinessRequirement, CodeMaster,
+from models import (AppUser, AuditEvent, BfcNode, BrFunctionRequirement, BusinessRequirement, CodeMaster,
                     DataEntity, DataField, FrInterface, FunctionRequirement, ImportBatch, ImportRow, Issue, IssueBr,
                     OrgUnit, Solution, Stakeholder)
-from services import audit, code_master, components, effort, errors, interface, xlsx
+from services import audit, code_master, components, effort, errors, xlsx
 from services import business_requirement as br_service
 from services import function_requirement as fr_service
 from services import issue as issue_service
@@ -919,6 +919,13 @@ def picker_codes(db: Session, project_id: int, category: str) -> set[str]:
     return {r.code for r in code_master.resolve(db, project_id, category, for_picker=True)}
 
 
+def refuse(r: "Staged", refused: errors.Refusal | None, column: str, **params) -> bool:
+    """B19: put a service's own refusal, if there is one, on the row. True when it was refused."""
+    if refused is not None:
+        r.errors.append(msg(refused.code, refused.message.rstrip(".") + ".", column, **params))
+    return refused is not None
+
+
 def changed(current, value) -> bool:
     return not _same(current, value)
 
@@ -1125,9 +1132,8 @@ def _br_validate(ctx: Ctx, rows: list[Staged]) -> None:
             new = r.cells["status_code"]
             if new is None:
                 r.errors.append(msg("REQUIRED", "A BR needs a status.", "status_code"))
-            elif new in br_service.SYSTEM_SET_STATUSES:
-                r.errors.append(msg("SYSTEM_SET", f"{new} is set by the baseline freeze, not by hand.",
-                                    "status_code", value=new))
+            elif refuse(r, br_service.status_refusal(new), "status_code", value=new):
+                pass
             elif new not in statuses:
                 r.errors.append(msg("CODE_UNKNOWN", f"{_q(new)} is not a status this project offers.",
                                     "status_code", value=new))
@@ -1378,32 +1384,20 @@ def _fr_validate(ctx: Ctx, rows: list[Staged]) -> None:
                                     "off in this project.", "solution_number", component="SOLUTION"))   # S1
             else:
                 r.pins["solution_number"] = sol.solution_id
-                if final_ids and not db.scalar(select(func.count()).select_from(BrSolution).where(
-                        BrSolution.solution_id == sol.solution_id, BrSolution.is_active,
-                        BrSolution.br_id.in_(final_ids))):
-                    r.errors.append(msg("SOLUTION_ANSWERS_NO_BR", f"{sol.solution_number} answers none of this "
-                                        "row's BRs. Add it to one of them first.", "solution_number",
-                                        key=sol.solution_number))
+                refuse(r, fr_service.tag_refusal(db, fr.fr_number if fr else None, final_ids, sol, lock=False),
+                       "solution_number", key=sol.solution_number)
 
         # type and complexity: the rate cells update_fr and rate_fr will need (P3c, N1, criterion 124)
         final_type = fr.fr_type_code_row if fr is not None and "fr_type_code" not in diff else \
             types.get(v["fr_type_code"])
         if fr is not None and "fr_type_code" in diff and final_type is not None:
-            if (fr.fr_type_behaviour == "INTERFACE" and final_type.behaviour_code != "INTERFACE"   # behaviour
-                    and interface.live_detail_exists(db, fr.fr_id)):
-                r.errors.append(msg("INTERFACE_DETAIL", f"{fr.fr_number} has interface detail. Remove it on screen "
-                                    "first, or keep an interface type.", "fr_type_code"))
-            if fr.complexity_code_id is not None and \
-                    effort.rate_for(db, pid, final_type.code_id, fr.complexity_code_id, lock=False) is None:
-                r.errors.append(msg("NO_RATE_CELL", f"No rate card entry for {final_type.label} × "
-                                    f"{fr.complexity_code_row.label}.", "fr_type_code"))
+            refuse(r, fr_service.retype_refusal(db, fr, final_type), "fr_type_code")
+            if fr.complexity_code_id is not None:
+                refuse(r, effort.find_rate(db, pid, final_type, fr.complexity_code_row, lock=False)[1], "fr_type_code")
         if rating and final_type is not None and v["complexity_code"] in cxs:
-            if not final_type.is_active:
-                r.errors.append(msg("TYPE_RETIRED", "This FR's type is retired: change the type first.",
-                                    "complexity_code"))                                          # N1
-            elif effort.rate_for(db, pid, final_type.code_id, cxs[v["complexity_code"]].code_id, lock=False) is None:
-                r.errors.append(msg("NO_RATE_CELL", f"No rate card entry for {final_type.label} × "
-                                    f"{cxs[v['complexity_code']].label}.", "complexity_code"))
+            if not refuse(r, effort.type_refusal(final_type), "complexity_code"):                 # N1
+                refuse(r, effort.find_rate(db, pid, final_type, cxs[v["complexity_code"]], lock=False)[1],
+                       "complexity_code")
         stored_days = str(fr.effort_days) if fr is not None and fr.effort_days is not None else None
         if "EFFORT" in on and c["effort_days"] is not None and changed(stored_days, c["effort_days"]):
             r.warnings.append(msg("EFFORT_DERIVED", "Effort days are derived from the rate card; your value was "
