@@ -1,8 +1,8 @@
 # Value Bridge — BUGLOG
 
-**Id prefix:** `VB-###` · **Next id:** VB-016 *(derive it, never trust this line — see the
+**Id prefix:** `VB-###` · **Next id:** VB-017 *(derive it, never trust this line — see the
 `buglog` skill Step 0b)*
-**Open: VB-005 (the standing backlog, answered line by line by Ben 2026-12-22; its entry names what is still to build).**
+**Open: VB-016 and VB-005 (the standing backlog, answered line by line by Ben 2026-12-22; its entry names what is still to build).**
 **Archives:** none yet.
 
 **Status of the app:** design signed off 2026-09-28; foundation, Slice 1 (chart, requirements,
@@ -21,6 +21,15 @@ place.
 ---
 
 ## Open
+
+### VB-016 | The entity relationship diagram is blank when opened by its address or reloaded | OPEN
+- **type:** BUG · **found:** 2026-12-22, `ui-verifier`, G3.5 (b) browser check · **depends-on:** —
+- **What:** `/p/<id>/data/diagram` opened directly shows an empty canvas and an empty overview map, every time (4 of 4, on
+  two projects). Opened by clicking through the app it draws. Fit View brings the cards back. No console error, no data lost.
+- **Not caused by the package update:** the build with the old packages is blank 4 of 4 too.
+- **Tried, no help:** waiting for `useNodesInitialized` before the fit in `ErdPage.FitOnArea`, as the data flow diagram does (that
+  diagram opens correctly by its address). So the cards are not merely out of view. **root cause:** unknown.
+- **Severity:** MEDIUM. Pictures: `Evidence/2026-12-22/g35-b/` (`05-*`, `09-*`, `10-*`).
 
 ### VB-014 | The Coverage report runs two database queries for every requirement with flows | CLOSED
 - **FIXED 2026-12-22, G3.5 (b):** `br_flows.project_coverage` reads all flows in two queries at any size. 400 made-up
