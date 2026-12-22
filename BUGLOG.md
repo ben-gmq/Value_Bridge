@@ -258,6 +258,9 @@ place.
 - **B15 needs a migration** (found 2026-12-22): `ck_code_behaviour_present` limits which lists may carry a
   behaviour, and SOLUTION_STATUS and BR_STATUS are not among them. Proposed, not decided: build it with B7, B8
   and B13.
+- **Built 2026-12-22, awaiting Sara's review and merge:** B2, B6, B12, B17, B22, B24 (4551924; full suite 1394 passed on
+  PostgreSQL 18, Python 3.14). B2 counts in the audit log, which has no index for it: add one with the later database
+  change. B9, B10, B11 wait for G3 pieces 1 and 2.
 - R2-S11 · `design-auditor`, round 2, 2026-09-28 · LOW, conditional · **If Entra ID single
   sign-on is adopted** (D-35, spec §15.4): reject `userType = Guest` (client staff invited to
   FTC's Teams would pass sign-in and break D-11), keep `create_user` the only way an account
