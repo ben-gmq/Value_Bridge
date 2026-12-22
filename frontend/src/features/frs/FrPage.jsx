@@ -5,6 +5,7 @@ import { Alert, Box, Button, Snackbar, TextField } from '@mui/material';
 import { errorText, isStale } from '../../api/client';
 import { frApi, solutionApi } from '../../api/scope';
 import { keys } from '../../app/links';
+import { refreshScope } from '../../app/refreshScope';
 import { useCanEdit } from '../../app/useCanEdit';
 import { useCodes } from '../../app/useCodes';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
@@ -43,6 +44,7 @@ export default function FrPage() {
     qc.invalidateQueries({ queryKey: keys.fr(frId) });
     qc.invalidateQueries({ queryKey: keys.frs(projectId) });
     qc.invalidateQueries({ queryKey: keys.frTrace() });
+    refreshScope(qc, projectId);
   };
   const save = useFormSave({
     save: () => {

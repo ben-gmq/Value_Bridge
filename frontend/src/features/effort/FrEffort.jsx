@@ -6,6 +6,7 @@ import LockOutlined from '@mui/icons-material/LockOutlined';
 import { errorText, isStale } from '../../api/client';
 import { effortApi } from '../../api/scope';
 import { keys } from '../../app/links';
+import { refreshScope } from '../../app/refreshScope';
 import { useCanEdit } from '../../app/useCanEdit';
 import { useCodes } from '../../app/useCodes';
 import { Card, PurpleTile, SectionLabel, Segmented, Tag } from '../../components/kit';
@@ -40,7 +41,7 @@ export function FrEffort({ projectId, fr, onRated }) {
     onSuccess: (row) => {
       setError('');
       qc.invalidateQueries({ queryKey: keys.rateCard(projectId) });
-      qc.invalidateQueries({ queryKey: keys.effortSummary(projectId) });
+      refreshScope(qc, projectId);
       onRated(row);
     },
     onError: (err) => setError(isStale(err) ? t('frs.staleAction') : errorText(err, t('common.saveFailed'))),

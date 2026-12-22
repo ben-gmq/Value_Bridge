@@ -5,6 +5,7 @@ import { Alert, Box, Button, Snackbar, TextField } from '@mui/material';
 import { errorText, isStale } from '../../api/client';
 import { solutionApi } from '../../api/scope';
 import { keys } from '../../app/links';
+import { refreshScope } from '../../app/refreshScope';
 import { useCanEdit } from '../../app/useCanEdit';
 import { useCodes } from '../../app/useCodes';
 import { useComponents } from '../../app/useComponents';
@@ -46,7 +47,7 @@ export default function SolutionPage() {
     qc.invalidateQueries({ queryKey: keys.solutions(projectId) });
     qc.invalidateQueries({ queryKey: keys.solutionLinks() });
     // a status change moves effort in or out of scope and a system on or off the to-be diagram (SB-12, SB-13)
-    for (const k of [keys.scopeSummary, keys.effortSummary, keys.flows]) qc.invalidateQueries({ queryKey: k(projectId) });
+    refreshScope(qc, projectId);
   };
   const save = useFormSave({
     save: () => {

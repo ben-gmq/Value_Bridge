@@ -9,6 +9,7 @@ import LinkOffRounded from '@mui/icons-material/LinkOffRounded';
 import { errorText, isStale } from '../../api/client';
 import { appApi } from '../../api/scope';
 import { keys, links } from '../../app/links';
+import { refreshScope } from '../../app/refreshScope';
 import { useCanEdit } from '../../app/useCanEdit';
 import { useCodes } from '../../app/useCodes';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
@@ -68,6 +69,7 @@ export function AppLinkPanel({ projectId, title, empty, ownerKey, api, rowId, al
   const refresh = () => {
     qc.invalidateQueries({ queryKey: keys.appLinks() });
     qc.invalidateQueries({ queryKey: keys.applications(projectId) });     // the register's counts
+    refreshScope(qc, projectId);
   };
   const stale = () => { refresh(); setError(t('applications.links.stale')); };
   const unlink = useMutation({

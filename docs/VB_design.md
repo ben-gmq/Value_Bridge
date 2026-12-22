@@ -4185,8 +4185,9 @@ generate_dfd(node):       # GET /bfc-nodes/{id}/dfd; object_guard(BfcNode, "VIEW
                     applications (code), AI (label), unassigned last                    # D-46
       "processes":  {…, lane_key, br_number (to-be only), data_processing_desc, rank,
                      systems: supporting applications — as-is ← APPLICATION_BFC_NODE;
-                              to-be ← BR → BR_SOLUTION → APPLICATION_SOLUTION, only while SOLUTION and
-                              APPLICATION are on (OR-2), else empty}                  # D-8, D-22 rule per chart
+                              to-be ← BR → BR_SOLUTION → APPLICATION_SOLUTION, never through a REJECTED
+                              solution (SB-13), only while SOLUTION and APPLICATION are on (OR-2),
+                              else empty}                                             # D-8, D-22 rule per chart
       "stores":     data entities read or written in scope,
       "externals":  external parties in scope,
       "triggers":   {process_trigger_id, trigger_name, trigger_kind, schedule_note} linked in scope,

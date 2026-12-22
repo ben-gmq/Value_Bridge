@@ -9,6 +9,7 @@ import EditRounded from '@mui/icons-material/EditRounded';
 import { errorText, isStale } from '../../api/client';
 import { brApi, solutionApi } from '../../api/scope';
 import { keys, links } from '../../app/links';
+import { refreshScope } from '../../app/refreshScope';
 import { useCodes } from '../../app/useCodes';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { Code, SectionLabel, Tag } from '../../components/kit';
@@ -78,6 +79,7 @@ export function BrSolutionTags({ projectId, br, disabled, onWarnings, bare = fal
     qc.invalidateQueries({ queryKey: keys.solutionLinks() });
     qc.invalidateQueries({ queryKey: keys.solutions(projectId) });   // the register's counts
     qc.invalidateQueries({ queryKey: keys.frTrace() });             // each FR row's "answers this BR" flag
+    refreshScope(qc, projectId);
   };
   const unlink = useMutation({
     mutationFn: (row) => brApi.unlinkSolution(br.br_id, row.br_solution_id, row.row_version),

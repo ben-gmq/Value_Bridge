@@ -9,6 +9,7 @@ import EditRounded from '@mui/icons-material/EditRounded';
 import { errorText, isStale } from '../../api/client';
 import { bfcApi, brApi, solutionApi } from '../../api/scope';
 import { keys, links } from '../../app/links';
+import { refreshScope } from '../../app/refreshScope';
 import { useCanEdit } from '../../app/useCanEdit';
 import { useCodes } from '../../app/useCodes';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
@@ -90,6 +91,7 @@ export function SolutionLinkPanel({ projectId, side, br, solution, disabled }) {
     qc.invalidateQueries({ queryKey: keys.solutionLinks() });
     qc.invalidateQueries({ queryKey: keys.solutions(projectId) });   // the register's counts
     qc.invalidateQueries({ queryKey: keys.frTrace() });             // BR → FR is derived through links
+    refreshScope(qc, projectId);
   };
   const brIdOf = (row) => (onBr ? br.br_id : row.br_id);
   const unlink = useMutation({

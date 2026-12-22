@@ -10,6 +10,7 @@ import LinkRounded from '@mui/icons-material/LinkRounded';
 import { errorText, isStale } from '../../api/client';
 import { brApi, frApi, solutionApi } from '../../api/scope';
 import { keys, links } from '../../app/links';
+import { refreshScope } from '../../app/refreshScope';
 import { useCodes } from '../../app/useCodes';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { Code, SectionLabel, Tag } from '../../components/kit';
@@ -100,7 +101,7 @@ export function BrFrLinks({ projectId, br, disabled, solutionsOn, warnings, setW
     qc.invalidateQueries({ queryKey: keys.frTrace() });          // this list and the Coverage panel
     qc.invalidateQueries({ queryKey: keys.frs(projectId) });     // the register's BR counts and tags
     qc.invalidateQueries({ queryKey: keys.solutionLinks() });
-    qc.invalidateQueries({ queryKey: keys.effortSummary(projectId) });
+    refreshScope(qc, projectId);
   };
   const took = (res) => { const l = warningList(res?.warnings); if (l.length) setWarnings(() => l); };
   const fail = (err) => {
