@@ -12,7 +12,7 @@ from database import engine as app_engine
 from models import AppUser
 from seeds.demo_showcase import build_showcase
 from services import purge_run
-from tests.conftest import PW, has_state, restore_state, save_state
+from tests.conftest import PW, has_state, login, restore_state, restrict, save_state
 from tests.admin_team import owner_user
 from tests.test_baseline import bid, freeze, scope
 from tests.test_project_purge_record import INSERT, backdate, owner, promote, run  # noqa: F401 — owner is a fixture
@@ -448,3 +448,132 @@ def test_a_removal_takes_the_projects_decisions_through_their_guard_and_no_other
     assert plan.counts["decision"] == 2
     assert run(owner, "SELECT count(*) FROM decision WHERE project_id = :p", p=rich["p"])[0] == 0
     assert run(owner, "SELECT decision_id FROM decision")[0] == kept
+
+
+# ---- G3 B11: the paths of removal and key destruction no test had walked (sara L-a, L-h, key-destruction tests) -------
+
+def stage(owner, p, user, n) -> None:
+    """An import batch of `n` staged rows in project p."""
+    b = run(owner, "INSERT INTO import_batch (project_id, target_entity, file_name, uploaded_by_user_id, status_code_id) "
+                   "SELECT :p, 'DATA_ENTITY', 'x.xlsx', :u, code_id FROM code_master WHERE category = 'IMPORT_STATUS' "
+                   "AND code = 'VALIDATING' AND project_id IS NULL RETURNING import_batch_id", p=p, u=user)[0]
+    run(owner, "INSERT INTO import_row (import_batch_id, target_entity, row_kind, sheet_row_no, verdict, is_valid) "
+               "SELECT :b, 'DATA_ENTITY', 'DATA_ENTITY', g, 'INSERT', true FROM generate_series(2, :n + 1) g", b=b, n=n)
+
+
+def test_a_retry_whose_proof_file_is_already_unreadable_finishes_with_one_event(rich, vault, owner, monkeypatch):
+    """The key went, then the record failed: the retry finds nothing to destroy, proves it on a file that already
+    fails, says so, and the whole story leaves exactly one PURGE_KEYS_DESTROYED."""
+    pp = request(rich)
+    real = vault["keys"].destroy
+
+    def gone_then_crash(name):
+        real(name)
+        raise OSError("connection lost after the key went")
+    monkeypatch.setattr(vault["keys"], "destroy", gone_then_crash)
+    with pytest.raises(OSError, match="connection lost"):
+        remove(rich, vault, pp)
+    assert run(owner, "SELECT count(*) FROM audit_event WHERE event_type = 'PURGE_KEYS_DESTROYED'")[0] == 0
+    monkeypatch.setattr(vault["keys"], "destroy", real)
+    again = lambda: purge_run.destroy_keys(owner, pp, rich["a2_email"], vault["store"], vault["keys"])  # noqa: E731
+    got = again()
+    assert [(k.destroyed, k.was_present) for k in got] == [(True, False)]
+    assert got[0].proof_object_name in vault["mine"] and "already unreadable" in got[0].note
+    assert again() == []                                                                # a third run: nothing left
+    assert run(owner, "SELECT count(*) FROM audit_event WHERE event_type = 'PURGE_KEYS_DESTROYED'")[0] == 1
+
+
+def test_stray_files_in_the_projects_folder_neither_stop_the_run_nor_become_the_proof(rich, vault, owner):
+    folder = vault["root"] / "files" / "test-a" / str(rich["p"])
+    for name, data in (("0-stray.txt", b"not json"), ("0-list.json", b"[1, 2]"), ("0-ref.json", b'{"key_ref": 5}'),
+                       ("0-bytes.bin", bytes(range(256)))):                             # "0-": listed first
+        (folder / name).write_bytes(data)
+    _, results = remove(rich, vault, request(rich))
+    assert [k.destroyed for k in results] == [True] and results[0].proof_object_name in vault["mine"]
+    assert len(list(folder.glob("0-*"))) == 4                                           # left alone, for the operator
+
+
+def test_two_runs_never_destroy_the_same_requests_keys_together(rich, vault, owner, monkeypatch):
+    pp, real = request(rich), vault["keys"].destroy
+    monkeypatch.setattr(vault["keys"], "destroy", lambda name: (_ for _ in ()).throw(OSError("vault unreachable")))
+    with pytest.raises(OSError):
+        remove(rich, vault, pp)
+    monkeypatch.setattr(vault["keys"], "destroy", real)
+    files = vault_state(vault)
+    with owner.connect() as other:
+        other.execute(text("SELECT pg_advisory_lock(hashtext('vb_purge_keys'), CAST(:i AS integer))"), {"i": pp})
+        with pytest.raises(purge_run.Refused, match="Another run"):
+            purge_run.destroy_keys(owner, pp, rich["a2_email"], vault["store"], vault["keys"])
+        assert vault_state(vault) == files
+        other.execute(text("SELECT pg_advisory_unlock(hashtext('vb_purge_keys'), CAST(:i AS integer))"), {"i": pp})
+    got = purge_run.destroy_keys(owner, pp, rich["a2_email"], vault["store"], vault["keys"])
+    assert [k.destroyed for k in got] == [True]                                         # and the lock was given back
+
+
+def test_a_key_record_that_changed_under_the_run_is_refused(rich, vault, owner, monkeypatch):
+    """The exactly-one-row check: somebody else recorded this key while the vault was working."""
+    pp = request(rich)
+    real = vault["keys"].destroy
+
+    def recorded_meanwhile(name):
+        run(owner, "UPDATE project_purge_key SET destroyed_at = now(), was_present = true, destroyed_by_purge_id = :i "
+                   "WHERE project_purge_id = :i AND key_name = :n", i=pp, n=name)
+        return real(name)
+    monkeypatch.setattr(vault["keys"], "destroy", recorded_meanwhile)
+    with pytest.raises(purge_run.Refused, match="changed under this run"):
+        remove(rich, vault, pp)
+    assert run(owner, "SELECT count(*) FROM audit_event WHERE event_type = 'PURGE_KEYS_DESTROYED'")[0] == 0
+
+
+def test_a_tombstone_of_another_removal_stops_the_keys(rich, vault, owner):
+    """Only the removal a re-removal names may already have a tombstone (sara L4); any other one is a stop."""
+    pp = request(rich)
+    vault["store"].put_once(f"test-a/purged/{rich['p']}", b'{"project_purge_id": 4711}')
+    with pytest.raises(purge_run.Refused, match="names another removal"):
+        remove(rich, vault, pp)
+    assert all(verifies(vault, f) is None for f in vault["mine"])                       # no key was touched
+
+
+def test_import_rows_are_counted_and_taken_by_their_batchs_project(rich, owner):
+    """sara L-a: import_row has no project_id, so the purge proves it by the rule it deletes by. Here a join written by
+    hand proves it instead, with staged rows in the removed project and in another."""
+    by_hand = ("SELECT count(*) FROM import_row r JOIN import_batch b ON b.import_batch_id = r.import_batch_id "
+               "WHERE b.project_id = :p")
+    solo = rich["world"]["p_solo"]
+    for p, n in ((rich["p"], 3), (solo, 2)):
+        stage(owner, p, rich["a1"], n)
+    assert (run(owner, by_hand, p=rich["p"])[0], run(owner, by_hand, p=solo)[0]) == (3, 2)
+    plan = purge(owner, request(rich), rich["a2_email"])
+    assert plan.counts["import_row"] == 3
+    assert (run(owner, by_hand, p=rich["p"])[0], run(owner, by_hand, p=solo)[0]) == (0, 2)
+    assert run(owner, "SELECT count(*) FROM import_row")[0] == 2
+
+
+def test_baselines_stay_readable_while_a_removal_waits_for_its_operator(rich, owner):
+    """sara L-h, criterion 8: the prompt waits inside the transaction, after the project is locked; readers go on."""
+    pp = request(rich)
+    seen = []
+
+    def confirm(plan):
+        with app_engine.begin() as c:
+            c.execute(text("SET LOCAL lock_timeout = '2s'"))
+            for p in (rich["p"], rich["world"]["p_solo"]):
+                seen.append(c.execute(text("SELECT count(*) FROM baseline b JOIN baseline_bfc_node n "
+                                           "USING (baseline_id) WHERE b.project_id = :p"), {"p": p}).scalar())
+        return plan.expected
+    with owner.begin() as c:
+        purge_run.execute(c, pp, rich["a2_email"], confirm)
+        with app_engine.begin() as r:                                                   # deleted, not yet committed
+            r.execute(text("SET LOCAL lock_timeout = '2s'"))
+            seen.append(r.execute(text("SELECT count(*) FROM baseline WHERE project_id = :p"), {"p": rich["p"]}).scalar())
+    assert len(seen) == 3 and all(seen)
+
+
+def test_no_event_left_behind_names_the_project_as_its_target(client, rich, owner):
+    """sara L-h, criterion 10: the project's own events go with it, however they name it."""
+    named = "SELECT count(*) FROM audit_event WHERE target_table = 'project' AND target_id = :p"
+    admin = login(client, "admin@example.test")
+    restrict(client, admin, rich["p"])                                       # PROJECT_RESTRICTED
+    assert run(owner, named, p=rich["p"])[0] > 0
+    purge(owner, request(rich), rich["a2_email"])
+    assert run(owner, named, p=rich["p"])[0] == 0

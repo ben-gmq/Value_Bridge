@@ -16,7 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from sqlalchemy import create_engine, text  # noqa: E402
 
 from auth.security import hash_password  # noqa: E402
-from config import get_settings  # noqa: E402
+from owner_config import owner_url  # noqa: E402
 from services.user_admin import MIN_PASSWORD, check_ftc_address  # noqa: E402
 
 GRANTED = ("SELECT GREATEST((SELECT count(DISTINCT target_user_id) FROM platform_admin_grant "
@@ -31,7 +31,7 @@ def main() -> None:
     ap.add_argument("--actor-email")
     args = ap.parse_args()
     check_ftc_address(args.email)
-    eng = create_engine(get_settings().migration_database_url)
+    eng = create_engine(owner_url())
     try:
         with eng.connect() as c:
             if c.scalar(text(GRANTED)) >= 2:                           # the database refuses too; say it first

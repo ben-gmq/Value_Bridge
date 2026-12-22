@@ -15,7 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from sqlalchemy import create_engine, text  # noqa: E402
 from sqlalchemy.engine import Connection  # noqa: E402
 
-from config import get_settings  # noqa: E402
+from owner_config import owner_url  # noqa: E402
 
 
 def legacy_grant(c: Connection, user_id: int, reason: str, operator: str, actor_id: int, days: int = 0) -> int:
@@ -44,7 +44,7 @@ def main() -> None:
     ap.add_argument("--operator", required=True)
     ap.add_argument("--actor-email", required=True)
     a = ap.parse_args()
-    eng = create_engine(get_settings().migration_database_url)
+    eng = create_engine(owner_url())
     try:
         with eng.begin() as c:
             ids = {e: c.scalar(text("SELECT app_user_id FROM app_user WHERE lower(email) = lower(:e)"), {"e": e})

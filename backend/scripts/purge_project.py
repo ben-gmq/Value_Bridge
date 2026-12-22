@@ -18,6 +18,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from sqlalchemy import create_engine  # noqa: E402
 
 from config import get_settings  # noqa: E402
+from owner_config import owner_url  # noqa: E402
 from services import purge_run  # noqa: E402
 from services.archive_store import from_settings  # noqa: E402
 
@@ -59,7 +60,7 @@ def main() -> None:
     a = p.parse_args()
     target = from_settings(get_settings())
     store, keys = target if target else (None, None)
-    eng = create_engine(get_settings().migration_database_url)
+    eng = create_engine(owner_url())
     removed = []                                              # sara L3: the removal has committed once this is set
 
     def on_removed(plan: purge_run.Plan) -> None:

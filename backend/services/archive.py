@@ -291,10 +291,10 @@ def write_soon(baseline_id: int) -> None:
     owed for scripts.write_archives; any failure is logged and recorded on the row, never raised (criterion 4)."""
     from config import get_settings
     from services.archive_store import from_settings
-    target = from_settings(get_settings())
-    if target is None:
-        return
     try:
+        target = from_settings(get_settings())
+        if target is None:
+            return
         write_pending(*target, limit=2, baseline_id=baseline_id)
     except Exception:                                                          # noqa: BLE001
         log.exception("archive writer failed after baseline %s; its files stay owed", baseline_id)

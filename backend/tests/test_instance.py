@@ -26,7 +26,7 @@ def refused(eng, sql, **params) -> str:
 def test_the_start_up_check_refuses_every_mismatch(db):
     with pytest.raises(instance.NotStamped, match="no archive identity"):
         instance.check_startup(db, "test-a")
-    stamp(OWNER_URL, "test-a", restamp=False)
+    stamp(OWNER_URL, "test-a", restamp=False, operator="IS test")
     with pytest.raises(instance.NotStamped, match="not set"):
         instance.check_startup(db, None)
     with pytest.raises(instance.NotStamped, match="stamped 'test-a'"):
@@ -35,11 +35,11 @@ def test_the_start_up_check_refuses_every_mismatch(db):
 
 
 def test_a_restamp_keeps_every_prior_id_and_nothing_else_changes_it(db, owner):
-    stamp(OWNER_URL, "prod-1", restamp=False)
+    stamp(OWNER_URL, "prod-1", restamp=False, operator="IS test")
     with pytest.raises(SystemExit, match="Already stamped"):
-        stamp(OWNER_URL, "uat-1", restamp=False)
-    stamp(OWNER_URL, "uat-1", restamp=True)
-    stamp(OWNER_URL, "dev-1", restamp=True)
+        stamp(OWNER_URL, "uat-1", restamp=False, operator="IS test")
+    stamp(OWNER_URL, "uat-1", restamp=True, operator="IS test")
+    stamp(OWNER_URL, "dev-1", restamp=True, operator="IS test")
     assert instance.ids(db) == ["dev-1", "prod-1", "uat-1"]
     assert "never takes back" in refused(owner, "UPDATE vb_instance SET instance_id = 'prod-1', "
                                                 "prior_instance_ids = prior_instance_ids || instance_id::text")

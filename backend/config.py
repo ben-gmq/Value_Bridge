@@ -7,8 +7,8 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
-    database_url: str                      # the application role (vb_app) — DML only (§6.6)
-    migration_database_url: str            # the owner role (vb_owner) — migrations only
+    database_url: str                      # the application role (vb_app) — DML only (§6.6); the owner's
+    #                                        login is never a setting here (VB-011: owner_config, login_guard)
     jwt_secret_key: str                    # env only, never a fallback (§9.1)
     row_token_key: str                     # signs import row tokens; never the JWT secret (4a-R3)
     frontend_url: str = "http://localhost:5180"

@@ -8,7 +8,8 @@ Two small interfaces, so the writer runs unchanged on a local folder now and on 
   first freeze end up under the same recorded version (criterion 18). Key material never enters the database.
 
 Local: files under VB_ARCHIVE_DIR created O_EXCL, fsynced with their folder, then made read-only; keys as one
-file per version under VB_ARCHIVE_KEY_DIR, owner-only. Both folders sit outside the repo."""
+file per version under VB_ARCHIVE_KEY_DIR, owner-only. Both folders sit outside the repo, and neither inside the
+other (B9): `from_settings` refuses anything else."""
 import os
 import re
 from pathlib import Path
@@ -25,6 +26,10 @@ class AlreadyExists(Exception):
 
 class KeyMissing(Exception):
     """unwrap with a key ref whose key is gone (destroyed, or another instance's)."""
+
+
+class Misplaced(RuntimeError):
+    """B9: an archive folder set inside the code, or one inside the other."""
 
 
 def key_name(instance_id: str, project_id: int) -> str:
@@ -78,6 +83,12 @@ class LocalStore:
     def exists(self, name: str) -> bool:
         return self._path(name).exists()
 
+    def project_ids(self, instance_id: str) -> list[int]:
+        folder = self.root / instance_id
+        if not folder.is_dir():
+            return []
+        return sorted(int(p.name) for p in folder.iterdir() if p.is_dir() and p.name.isascii() and p.name.isdigit())
+
     def names(self, prefix: str) -> list[str]:
         """Every stored name under `<instance>/<project_id>/` (the purge's proof that a destroyed key reads nothing)."""
         folder = self.root / prefix.rstrip("/")
@@ -95,6 +106,12 @@ class LocalKeys:
         if not self.root.exists():
             return []
         return sorted(int(p.name.rsplit("@", 1)[1]) for p in self.root.glob(f"{name}@*"))
+
+    def project_ids(self, instance_id: str) -> list[int]:
+        if not self.root.is_dir():
+            return []
+        found = (REF.match(p.name) for p in self.root.glob(f"{key_name(instance_id, 0)[:-1]}*@*"))
+        return sorted({int(m[1].rsplit("-", 1)[1]) for m in found if m})
 
     def current_ref(self, instance_id: str, project_id: int, create: bool) -> str | None:
         """The newest version's ref; with `create`, version 1 is made if the project has none (O_EXCL, so a racing
@@ -138,9 +155,27 @@ class LocalKeys:
         return bool(found)
 
 
+def _in_code(path: Path) -> bool:
+    """Inside this code folder, or inside any git checkout: client archives must never reach a repository."""
+    code = Path(__file__).resolve().parents[2]
+    return any(p == code or (p / ".git").exists() for p in (path, *path.parents))
+
+
+def _placed(files: str, keys: str) -> tuple[Path, Path]:
+    f, k = Path(files).resolve(), Path(keys).resolve()
+    for name, p in (("VB_ARCHIVE_DIR", f), ("VB_ARCHIVE_KEY_DIR", k)):
+        if _in_code(p):
+            raise Misplaced(f"{name} is inside a code folder ({p}): set it outside the repository")
+    if f == k or f in k.parents or k in f.parents:
+        raise Misplaced("VB_ARCHIVE_DIR and VB_ARCHIVE_KEY_DIR must be two separate folders, neither inside the "
+                        "other: the files are backed up, the keys never")
+    return f, k
+
+
 def from_settings(settings) -> tuple[LocalStore, LocalKeys] | None:
     """The configured store and keys, or None where archiving is not set up (a dev machine): the rows stay owed,
     visibly, until a configured run writes them."""
     if not settings.vb_archive_dir or not settings.vb_archive_key_dir:
         return None
-    return LocalStore(settings.vb_archive_dir), LocalKeys(settings.vb_archive_key_dir)
+    files, keys = _placed(settings.vb_archive_dir, settings.vb_archive_key_dir)
+    return LocalStore(files), LocalKeys(keys)

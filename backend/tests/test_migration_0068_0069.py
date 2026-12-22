@@ -48,7 +48,7 @@ def test_a_written_file_refuses_the_downgrade(client, ed, owner):
 
 def test_a_stamped_database_refuses_the_0069_downgrade(owner):
     """0069: the restore identity is never dropped with a stamp on it."""
-    stamp(OWNER_URL, "test-a", restamp=False)
+    stamp(OWNER_URL, "test-a", restamp=False, operator="IS test")
     with pytest.raises(Exception, match="stamped: downgrade refused"):
         command.downgrade(_cfg(), "0068")
     assert q(owner, "SELECT instance_id FROM vb_instance") == [("test-a",)]

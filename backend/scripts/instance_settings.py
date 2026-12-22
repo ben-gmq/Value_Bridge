@@ -16,7 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from sqlalchemy import create_engine, text  # noqa: E402
 from sqlalchemy.exc import DBAPIError  # noqa: E402
 
-from config import get_settings  # noqa: E402
+from owner_config import owner_url  # noqa: E402
 from services import instance  # noqa: E402
 
 KINDS = ("SHARED", "LOCAL_SINGLE_OWNER")
@@ -56,7 +56,7 @@ def main() -> None:
     p.add_argument("--approvers", type=int, choices=(1, 2))
     p.add_argument("--operator", help="who is making the change (recorded in the setting log)")
     a = p.parse_args()
-    url = get_settings().migration_database_url
+    url = owner_url()
     if a.show or (a.declare_kind is None and a.approvers is None):
         eng = create_engine(url)
         with eng.connect() as c:

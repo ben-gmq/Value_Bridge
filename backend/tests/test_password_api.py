@@ -174,9 +174,7 @@ def test_who_may_reset_whom(client, world, owner):
 def script(monkeypatch):
     import scripts.reset_admin_password as mod
 
-    class _S:
-        migration_database_url = OWNER_URL
-    monkeypatch.setattr(mod, "get_settings", lambda: _S())
+    monkeypatch.setattr(mod, "owner_url", lambda: OWNER_URL)
 
     def go(email, *answers, operator="IS test"):
         it = iter(answers)

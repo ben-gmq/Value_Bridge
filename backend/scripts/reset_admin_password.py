@@ -16,7 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from sqlalchemy import create_engine, text  # noqa: E402
 
 from auth.security import hash_password  # noqa: E402
-from config import get_settings  # noqa: E402
+from owner_config import owner_url  # noqa: E402
 from services.passwords import MAX_PASSWORD, RESET_BY_CLI  # noqa: E402
 from services.user_admin import MIN_PASSWORD  # noqa: E402
 
@@ -28,7 +28,7 @@ def main() -> None:
     args = ap.parse_args()
     if not args.operator.strip():
         raise SystemExit("--operator names the person running this.")
-    eng = create_engine(get_settings().migration_database_url)
+    eng = create_engine(owner_url())
     try:
         with eng.connect() as c:
             row = c.execute(text("SELECT app_user_id, is_active, is_platform_admin FROM app_user "

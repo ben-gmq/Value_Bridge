@@ -28,7 +28,7 @@ INSTANCE = "test-a"
 @pytest.fixture
 def arch(tmp_path, monkeypatch):
     """A stamped database and this test's own archive and key folders (S9); the wipe un-stamps."""
-    stamp(OWNER_URL, INSTANCE, restamp=False)
+    stamp(OWNER_URL, INSTANCE, restamp=False, operator="IS test")
     s = get_settings()
     monkeypatch.setattr(s, "vb_instance_id", INSTANCE)
     monkeypatch.setattr(s, "vb_archive_dir", str(tmp_path / "files"))
@@ -232,7 +232,7 @@ def test_a_tombstoned_project_gets_no_key_and_no_file(client, ed, db, arch, unde
     """Criterion 16 (R4, S6): a tombstone under this id or a prior one stops the writer before any key is made."""
     store, keys = arch
     if under == "prior":
-        stamp(OWNER_URL, "test-b", restamp=True)
+        stamp(OWNER_URL, "test-b", restamp=True, operator="IS test")
         monkeypatch.setattr(get_settings(), "vb_instance_id", "test-b")
     store.put_once(f"{INSTANCE}/purged/{ed['p']}", b'{"project_purge_id": 1}')
     scope(client, ed)

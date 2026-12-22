@@ -10,14 +10,14 @@ from alembic import context
 from sqlalchemy import create_engine, pool
 
 import models  # noqa: F401  — registers every model on Base.metadata
-from config import get_settings
 from models.base import Base
+from owner_config import owner_url
 
 target_metadata = Base.metadata
 
 
 def _url() -> str:
-    return os.environ.get("VB_ALEMBIC_URL") or get_settings().migration_database_url
+    return os.environ.get("VB_ALEMBIC_URL") or owner_url()
 
 
 def run_migrations_online() -> None:

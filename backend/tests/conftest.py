@@ -7,7 +7,8 @@ from pathlib import Path
 from dotenv import dotenv_values
 from sqlalchemy.engine import make_url
 
-_env = dotenv_values(Path(__file__).resolve().parents[1] / ".env")
+_backend = Path(__file__).resolve().parents[1]
+_env = {**dotenv_values(_backend / ".env"), **dotenv_values(_backend / ".env.owner")}     # VB-011: split files
 # pytest-xdist (`-n 6`): each worker runs against its own test database, `<TEST db>_<worker>` (e.g. vb_test_db_gw0),
 # created beforehand by scripts/make_test_worker_dbs.sh — the suite wipes its database, so workers never share one.
 _worker = os.environ.get("PYTEST_XDIST_WORKER")

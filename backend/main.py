@@ -11,7 +11,7 @@ from database import SessionLocal
 from routers import (admin, auth, baselines, benefits, bulk, change_requests, code_lists, control, decisions, issues,
                      phasing, process_flow, projects, purge, reports, risks, scope)
 from routers.guards import GuardedRouter
-from services import errors, instance
+from services import errors, instance, login_guard, restore_guard
 from services.body_limit import BodyLimitMiddleware
 
 logging.basicConfig(level=logging.INFO)
@@ -20,9 +20,12 @@ settings = get_settings()          # refuses to start without the required env (
 
 @asynccontextmanager
 async def lifespan(_app):
-    """Slice 16 (schema §3.4): refuse to serve a database whose archive identity is not this host's."""
+    """Refuse to serve while holding the owner login (VB-011), a database whose archive identity is not this host's
+    (slice 16, schema §3.4), or one restored to before a removal (G3)."""
     with SessionLocal() as db:
+        login_guard.check_startup(db)
         instance.check_startup(db, settings.vb_instance_id, settings.vb_installation_kind)
+        restore_guard.check_startup(db, settings)
     yield
 
 
