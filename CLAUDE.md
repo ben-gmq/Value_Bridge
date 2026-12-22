@@ -80,6 +80,8 @@ only; once Ben decides, it moves to history §3 and the spec is rewritten to the
   Files it must **upload** have to sit inside the repo: stage them in `.playwright-mcp/<slice>/` (gitignored).
 - **Demo/UAT data:** `VB_ALLOW_DEMO_SEED=1 ./venv/bin/python -m seeds.seed_demo --secrets-out <file outside the repo>`
   against a throwaway database whose name contains `uat` or `demo`; it refuses anything else.
+  **Ben's demo environment:** `backend/scripts/local_demo.sh` starts all of it (web 5181, API 8111, its own database cluster
+  and sign-in file in `~/.vb-demo`); it needs no `.env`. Never point tests at it.
 - **Upload routes:** a route taking more than the 1 MB default body registers in `services/body_limit.ROUTE_CAPS`
   (ordered, first match wins), and is refused with 401 before reading when there is no Bearer header.
 - **Two database roles (§6.6):** the app connects as `vb_app` (SELECT/INSERT/UPDATE, **no DELETE**
