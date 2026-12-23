@@ -20,7 +20,7 @@ from tests.test_bulk_import import batch, codes_of, commit
 from tests.test_code_lists import code_id
 from tests.test_function_requirement_api import fr, patch
 from tests.test_scope_api import API, ed  # noqa: F401 — ed is a fixture
-from tests.test_br_systems import name
+from tests.br_system_rows import name
 
 URL = API + "/projects/{p}/bulk/function-requirements/{what}"
 TAG = "sheet:FUNCTION_REQUIREMENT"

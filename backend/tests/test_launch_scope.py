@@ -12,14 +12,14 @@ from sqlalchemy import func, select
 
 from models import AuditEvent, BrDataEntity, BrDataField, ControlRule
 from services import launch_scope
-from tests.test_application_api import allocate, app, as_is_steps, support
+from tests.test_application_api import app, as_is_steps, support
 from tests.test_br_attributes import save, w  # noqa: F401 — w is a fixture
 from tests.test_br_flows import flow
+from tests.br_system_rows import name
 from tests.test_control_b import mig
 from tests.test_dfd_api import io
 from tests.test_reports_coverage import lines, nums
 from tests.test_scope_api import API, ed, entity, node  # noqa: F401 — ed is a fixture
-from tests.test_solution_api import link, sol
 from tests.test_step_retire import _br
 
 ADMIN = "admin@example.test"
@@ -56,9 +56,10 @@ def test_migration_map_reads_to_be_step_io_and_targets_come_from_the_requirement
     io(client, ed, key_in, customer, "I")
     ecc, new = app(client, ed, "ECC", "SAP ECC", "AS_IS"), app(client, ed, "NEW", "New platform", "TO_BE")
     assert support(client, ed, key_in["bfc_node_id"], ecc).status_code == 201
-    s = sol(client, ed, "New order entry", "TECHNOLOGY")
-    assert link(client, ed, _br(client, ed, take["bfc_node_id"])["br_id"], s["solution_id"]).status_code == 201
-    assert allocate(client, ed, s, new).status_code == 201
+    br = _br(client, ed, take["bfc_node_id"])
+    name(client, ed, br, new, "FIT")
+    name(client, ed, br, ecc)                                                      # as-is only: never a future system
+    name(client, ed, br, app(client, ed, "CRM", "CRM", "TO_BE"), "NOT_USED", "Too costly")
     out = mig(client, ed)
     assert out["headline"]["in_scope"] == 2
     assert [e["de_name"] for e in out["new_data"]] == ["Promotion"]
@@ -83,7 +84,7 @@ def _live(db, model):
     return db.scalar(select(func.count()).select_from(model).where(model.is_active))
 
 
-def test_the_script_retires_every_tick_audited_switches_the_two_rules_off_and_a_rerun_changes_nothing(
+def test_the_script_retires_every_tick_audited_switches_the_hidden_rules_off_and_a_rerun_changes_nothing(
         client, ed, w, db):
     save(client, ed, w["br1"], [(w["invoice"], "R"), (w["order"], "C")], [(w["oid"], "C"), (w["amt"], "C")])
     s1_io = {(r["data_entity_id"], r["direction"]): r for r in client.get(
@@ -108,13 +109,13 @@ def test_the_script_retires_every_tick_audited_switches_the_two_rules_off_and_a_
         ["br_data_entity"] * 4 + ["br_data_field"] * 2
     rules = db.scalars(select(ControlRule).where(ControlRule.analysis_code.in_(launch_scope.RULES_OFF),
                                                  ControlRule.is_active)).all()
-    assert rules and all(not r.is_enabled and r.change_rationale == "PS-6" for r in rules)
+    assert rules and all(not r.is_enabled and r.change_rationale == launch_scope.RULES_OFF[r.analysis_code] for r in rules)
     changed = db.scalar(select(func.count()).select_from(AuditEvent).where(
         AuditEvent.event_type == "CONTROL_RULE_CHANGED", AuditEvent.project_id == ed["p"]))
-    assert changed == 2
+    assert changed == len(launch_scope.RULES_OFF) == 3                # the solution matrix too (UF-3)
     house = db.scalars(select(AuditEvent).where(AuditEvent.event_type == "CONTROL_RULE_CHANGED",
                                                 AuditEvent.project_id.is_(None))).all()
-    assert len(house) == 2 and all(e.detail.get("house") and e.detail.get("operator") == "Test operator"
+    assert len(house) == 3 and all(e.detail.get("house") and e.detail.get("operator") == "Test operator"
                                    for e in house)
     assert all(r.row_version > 1 for r in rules if r.project_id is None)
     # the step I/O stays (it is the record now), and the removal the ticks refused goes through

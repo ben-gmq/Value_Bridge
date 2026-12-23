@@ -7,11 +7,10 @@ from tests.test_application_api import app
 from tests.test_baseline import scope
 from tests.test_br_flows import flow
 from tests.test_br_fr import lnk, set_components, two_brs
+from tests.br_system_rows import name, none_needed
 from tests.test_function_requirement_api import fr
 from tests.test_interface_api import put as put_iface
-from tests.test_reports_traceability import _set_status
 from tests.test_scope_api import API, ed, entity, node  # noqa: F401 — ed is a fixture
-from tests.test_solution_api import link, sol
 from tests.test_step_retire import _br
 
 
@@ -39,52 +38,50 @@ def test_br_and_data_entity_lines(client, ed):
     assert [ln["severity"] for ln in (out["br_without_output_de"], out["de_unreferenced"])] == ["information"] * 2
 
 
-def test_solution_and_fr_lines(client, ed):
-    """br_without_solution skips an answered BR but not one answered only by a REJECTED solution (S5-2);
-    br_without_fr, fr_without_br (a warning) and fr_without_solution each list one row and leave one out."""
-    b1, b2, _, _ = two_brs(client, ed)
-    good, gone = sol(client, ed, "Approval matrix", "PEOPLE"), sol(client, ed, "Old habit", "PROCESS")
-    assert link(client, ed, b1["br_id"], good["solution_id"]).status_code == 201
-    assert link(client, ed, b2["br_id"], gone["solution_id"]).status_code == 201
-    _set_status(client, ed, gone, "REJECTED")
-    tagged = fr(client, ed, "Approval form", solution_id=good["solution_id"])
+def test_the_system_and_fr_lines(client, ed):
+    """A BR has a system only when one will do the work: ruled out and as-is only do not count, "no system needed" is an
+    answer. br_without_fr, fr_without_br (a warning) and fr_without_system each list one row and leave one out."""
+    s = scope(client, ed)
+    b3, b4, b5 = (_br(client, ed, node(client, ed, n, s["group"]["bfc_node_id"], is_process=True)["bfc_node_id"])
+                  for n in ("Check stock", "Ship order", "Close order"))
+    erp, old = app(client, ed, "ERP", "New ERP", "TO_BE"), app(client, ed, "OLD", "Old ERP", "AS_IS")
+    name(client, ed, s["br1"], erp)                                            # not judged yet is still a system
+    name(client, ed, s["br2"], erp, "NOT_USED", "Too costly")
+    name(client, ed, b3, old)
+    none_needed(client, ed, b4)
+    on_erp = fr(client, ed, "Order form", application_id=erp["application_id"])
     loose = fr(client, ed, "Loose form")
-    lnk(client, ed, b1, tagged)
+    feed = fr(client, ed, "Order feed", "INTERFACE")                           # never on fr_without_system
+    for f in (on_erp, feed):
+        lnk(client, ed, s["br1"], f)
     out = lines(client, ed)
-    assert nums(out["br_without_solution"], "br_number") == [b2["br_number"]]
-    assert nums(out["br_without_fr"], "br_number") == [b2["br_number"]]
+    assert nums(out["br_without_system"], "br_number") == sorted(b["br_number"] for b in (s["br2"], b3, b5))
+    assert nums(out["br_without_fr"], "br_number") == sorted(b["br_number"] for b in (s["br2"], b3, b4, b5))
     assert nums(out["fr_without_br"], "fr_number") == [loose["fr_number"]]
-    assert out["fr_without_br"]["severity"] == "warning"
-    assert nums(out["fr_without_solution"], "fr_number") == [loose["fr_number"]]
+    assert nums(out["fr_without_system"], "fr_number") == [loose["fr_number"]]
     assert out["fr_without_br"]["rows"][0]["fr_id"] == loose["fr_id"]
+    assert [out[c]["severity"] for c in ("br_without_system", "fr_without_system", "fr_without_br")] == [
+        "information", "information", "warning"]
 
 
-def test_tag_lines_outside_reach_rejected_and_technology(client, ed):
-    """An FR on BR1 tagged to BR2's solution is outside its BRs and a reach hint for BR2; a REJECTED tag is its own
-    warning; a TECHNOLOGY answer with no FR is a warning (D5), one with an FR is not."""
+def test_an_fr_on_a_system_its_requirements_do_not_use_is_on_one_warning_line(client, ed):
     b1, b2, _, _ = two_brs(client, ed)
-    s1, s2 = sol(client, ed, "Order portal", "TECHNOLOGY"), sol(client, ed, "Credit engine", "TECHNOLOGY")
-    bare = sol(client, ed, "Data lake", "TECHNOLOGY")
-    gone = sol(client, ed, "Old habit", "PROCESS")
-    for b, s in ((b1, s1), (b2, s2), (b2, bare), (b1, gone)):
-        assert link(client, ed, b["br_id"], s["solution_id"]).status_code == 201
-    home = fr(client, ed, "Portal page", solution_id=s1["solution_id"])
-    away = fr(client, ed, "Credit check", solution_id=s2["solution_id"])
-    old = fr(client, ed, "Paper form", solution_id=gone["solution_id"])
-    for f in (home, away, old):
+    a, b, c = (app(client, ed, code, f"{code} app", "TO_BE") for code in ("AAA", "BBB", "CCC"))
+    name(client, ed, b1, a, "FIT")
+    name(client, ed, b1, b, "NOT_USED", "Too costly")
+    good, unused, outside = (fr(client, ed, f"On {x['application_code']}", application_id=x["application_id"])
+                             for x in (a, b, c))
+    for f in (good, unused, outside):
         lnk(client, ed, b1, f)
-    _set_status(client, ed, gone, "REJECTED")
     out = lines(client, ed)
-    outside = [(r["fr_number"], r["solution_number"]) for r in out["fr_solution_outside_its_brs"]["rows"]]
-    assert (away["fr_number"], s2["solution_number"]) in outside and home["fr_number"] not in dict(outside)
-    assert [(r["fr_number"], r["br_number"]) for r in out["solution_reach_without_link"]["rows"]] == [
-        (away["fr_number"], b2["br_number"])]
-    assert [(r["fr_number"], r["solution_number"]) for r in out["fr_rejected_tag"]["rows"]] == [
-        (old["fr_number"], gone["solution_number"])]
-    assert nums(out["tech_solution_without_fr"], "solution_number") == [bare["solution_number"]]
-    assert [out[c]["severity"] for c in ("fr_solution_outside_its_brs", "solution_reach_without_link",
-                                         "fr_rejected_tag", "tech_solution_without_fr")] == [
-        "warning", "information", "warning", "warning"]
+    assert [(r["fr_number"], r["fr_name"], r["application_code"]) for r in out["fr_on_unused_system"]["rows"]] == [
+        (unused["fr_number"], "On BBB", "BBB")]
+    assert [(r["fr_number"], r["application_code"]) for r in out["fr_system_outside_its_brs"]["rows"]] == [
+        (outside["fr_number"], "CCC")]
+    assert {out[c]["severity"] for c in ("fr_on_unused_system", "fr_system_outside_its_brs")} == {"warning"}
+    name(client, ed, b2, b, "FIT")                                             # one of its requirements uses it: clear
+    lnk(client, ed, b2, unused)
+    assert lines(client, ed)["fr_on_unused_system"]["rows"] == []
 
 
 def test_flow_uncovered_lists_the_flow_no_interface_fr_covers(client, ed):
@@ -104,21 +101,21 @@ def test_flow_uncovered_lists_the_flow_no_interface_fr_covers(client, ed):
 
 
 def test_components_off_are_null_and_an_outsider_gets_404(client, ed, world):
-    """A1: with only the base components on, every line that needs FR, SOLUTION or APPLICATION is null, not empty;
+    """A1: with only the base components on, every line that needs FR or APPLICATION is null, not empty;
     flow_uncovered drops to information with FR off. A project you cannot see is 404."""
     two_brs(client, ed)
     set_components(client, world, ed["p"], ["APPLICATION"])
     out = lines(client, ed)
-    for code in ("br_without_solution", "br_without_fr", "fr_without_br", "fr_without_solution",
-                 "fr_solution_outside_its_brs", "solution_reach_without_link", "fr_rejected_tag",
-                 "tech_solution_without_fr"):
+    for code in ("br_without_fr", "fr_without_br", "fr_without_system", "fr_on_unused_system",
+                 "fr_system_outside_its_brs"):
         assert out[code]["rows"] is None, code
+    assert len(out["br_without_system"]["rows"]) == 2                          # its own component only
     assert out["flow_uncovered"] == {"code": "flow_uncovered", "severity": "information", "rows": []}
     assert len(out["br_without_output_de"]["rows"]) == 2 and out["de_unreferenced"]["rows"] == []
-    set_components(client, world, ed["p"], ["SOLUTION"])
-    out = lines(client, ed)                                 # SOLUTION alone: its own line only (sara 1f-2 L5)
-    assert len(out["br_without_solution"]["rows"]) == 2 and out["br_without_fr"]["rows"] is None
-    assert out["fr_without_solution"]["rows"] is None and out["tech_solution_without_fr"]["rows"] is None
+    set_components(client, world, ed["p"], ["FUNCTION_REQUIREMENT", "SOLUTION"])
+    out = lines(client, ed)                                                    # solutions play no part any more
+    assert out["br_without_system"]["rows"] is None and out["fr_without_system"]["rows"] is None
+    assert len(out["br_without_fr"]["rows"]) == 2 and not [c for c in out if "solution" in c]
     set_components(client, world, ed["p"], [])
     assert lines(client, ed)["flow_uncovered"]["rows"] is None
     lines(client, ed, headers=ed["out"], expect=404)

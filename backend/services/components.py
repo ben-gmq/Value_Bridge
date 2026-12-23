@@ -25,12 +25,11 @@ from services import audit
 CATEGORY = "PROJECT_COMPONENT"
 ALL = ("SOLUTION", "FUNCTION_REQUIREMENT", "APPLICATION", "EFFORT", "ISSUE", "TO_BE_DFD", "AS_IS",
        "WBS", "BENEFIT", "RISK", "CHANGE_REQUEST", "PHASING")
-# OR-2 [Q-3, Q-4]: a component that reads another's tables needs it on. Code facts, not data.
+# OR-2 [Q-3, Q-4]: a component that reads another's tables needs it on. Code facts, not data. BENEFIT and PHASING stand
+# alone since UF-3: a benefit or a wave is live without solutions; only its split over solutions needs them.
 COMPONENT_REQUIRES: dict[str, frozenset[str]] = {
     "EFFORT": frozenset({"FUNCTION_REQUIREMENT"}),
-    "BENEFIT": frozenset({"SOLUTION"}),
     "CHANGE_REQUEST": frozenset({"EFFORT"}),
-    "PHASING": frozenset({"SOLUTION"}),                                   # W-3: waves split solutions
 }
 # Components with screens today; the rest can be switched on but show "not yet available" (§7 risk 4).
 BUILT = frozenset({"SOLUTION", "FUNCTION_REQUIREMENT", "APPLICATION", "EFFORT", "ISSUE", "TO_BE_DFD", "AS_IS",
@@ -124,7 +123,7 @@ FREEZE_GATES: dict[str, Gate] = {
     "effort_rate": Gate(all_of=frozenset({"EFFORT"})),
     "issue": Gate(all_of=frozenset({"ISSUE"})),                                          # slice14 schema §3.5
     "issue_br": Gate(all_of=frozenset({"ISSUE"})),
-    "phase": Gate(all_of=frozenset({"PHASING", "SOLUTION"})),                            # slice15 schema §3.5
+    "phase": Gate(all_of=frozenset({"PHASING"})),                                        # slice15 schema §3.5, UF-3
     "solution_phase": Gate(all_of=frozenset({"PHASING", "SOLUTION"})),
     "solution_dependency": Gate(all_of=frozenset({"PHASING", "SOLUTION"})),
     "benefit": Gate(all_of=frozenset({"BENEFIT"})),                                     # slice Benefits §7
@@ -136,7 +135,8 @@ ALWAYS = Gate()
 # B22 (SB-4): link and detail tables a baseline leaves out while a component is off. COMPONENT_ROWS probes the things
 # themselves; a live row here would otherwise be missing from a signed baseline without a word.
 GATED_LINKS = ("br_system_flow", "br_application", "application_bfc_node", "br_solution", "br_function_requirement", "fr_interface",
-               "fr_interface_data_entity", "application_solution", "issue_br", "benefit_solution")
+               "fr_interface_data_entity", "application_solution", "issue_br", "benefit_solution",
+               "solution_phase", "solution_dependency")                 # UF-3: live while PHASING is on, SOLUTION off
 # Gated tables whose live rows are expected while the component is off: every project keeps its rate card.
 GATED_EXEMPT = frozenset({"effort_rate"})
 

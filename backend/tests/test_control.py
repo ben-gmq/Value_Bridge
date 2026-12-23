@@ -221,8 +221,8 @@ def test_components_off_are_not_measured_never_zero(client, ed, world):
     assert {r["analysis_code"]: r["reason"] for r in out["rows"]} == {
         "priced_diff": "NO_AGREED_BASELINE", "coverage": "COMPONENTS_OFF", "solution_matrix": "SOLUTION_OFF",
         "interface_load": "FUNCTION_REQUIREMENT_OFF", "requirement_volatility": "NO_BASELINE_PAIR",
-        "org_impact_heatmap": "SOLUTION_OFF", "stakeholder_engagement": "ISSUE_OFF",
-        "data_migration_map": "APPLICATION_OFF", "process_change_intensity": "SOLUTION_OFF",
+        "org_impact_heatmap": "COMPONENTS_OFF", "stakeholder_engagement": "ISSUE_OFF",
+        "data_migration_map": "APPLICATION_OFF", "process_change_intensity": "COMPONENTS_OFF",
         "master_data_candidates": "NO_ENTITIES_USED", "fr_unlinked": "FUNCTION_REQUIREMENT_OFF",
         "risk_register": "RISK_OFF", "benefit_gap": "BENEFIT_OFF"}
     assert {r["verdict"] for r in out["rows"]} == {"NOT_MEASURED"}

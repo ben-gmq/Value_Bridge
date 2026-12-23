@@ -16,7 +16,8 @@ import { Volatility } from './Volatility';
 
 // Slice 1f (spec §4): one Reports page, a Segmented choice of the reports (?tab=). Every report is read-only and
 // worked out on each read; the screen never adds anything up itself.
-const TAB_ANALYSIS = { org_impact: 'org_impact_heatmap', engagement: 'stakeholder_engagement' };     // PS-6
+const TAB_ANALYSIS = { org_impact: 'org_impact_heatmap', engagement: 'stakeholder_engagement',       // PS-6
+  solution_matrix: 'solution_matrix' };                                                              // UF-3
 const TABS = ['traceability', 'coverage', 'solution_matrix', 'application_gap', 'volatility', 'org_impact', 'engagement',
   'data_migration', 'change_intensity', 'master_data'].filter((v) => !isAnalysisHidden(TAB_ANALYSIS[v]));
 

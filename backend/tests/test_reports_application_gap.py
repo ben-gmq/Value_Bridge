@@ -1,8 +1,8 @@
 """System gap (docs/slice1f_spec.md §3.4, function 67; D-8, RP-1, criterion 10d). Grade 2: the report is the
 migration backlog a client plans from; a system missing from it is a system nobody plans to replace, noticed when
 someone checks a step. Proven on one built fixture: 10d, RP-1 (two systems on one area, only one allocated — the other
-is still listed), the net-new line, retiring (A7), a TO_BE system as today's support kept apart (S6b-5), a REJECTED
-answer not counted as allocation, an unmatched area with its reason, the input counts on an empty project (D3), a
+is still listed), the net-new line, retiring (A7), a TO_BE system as today's support kept apart (S6b-5), a system
+marked not used, or as-is only, not counted as allocation, an unmatched area with its reason, the input counts on an empty project (D3), a
 component off (A1), level 2 and its bound, an outsider's 404, and the print stamp now accepting the report (N4).
 
 Deliberately uncovered (spec §5): very large charts; NAME_ELSEWHERE and CODE_SAME_NAME_DIFFERS here (the pairing is
@@ -10,12 +10,11 @@ area_match, proven by test_process_volume)."""
 from sqlalchemy import select
 
 from models import BfcNode
-from tests.test_application_api import allocate, app, support
+from tests.test_application_api import app, support
 from tests.test_br_fr import set_components
+from tests.br_system_rows import name as judge_system
 from tests.test_reports_print_stamp import stamp
-from tests.test_reports_traceability import _set_status
 from tests.test_scope_api import API, ed, node  # noqa: F401 — ed is a fixture
-from tests.test_solution_api import link, sol
 from tests.test_step_retire import _br
 
 
@@ -46,14 +45,11 @@ def world_(client, ed, db):
     old_take, old_bill = as_is_node(db, ed, "Take order").bfc_node_id, as_is_node(db, ed, "Bill order").bfc_node_id
     for step_id, c in ((old_take, "ECC"), (old_take, "LEGACY"), (old_take, "NEWAPP"), (old_bill, "CRM")):
         assert support(client, ed, step_id, apps[c]).status_code == 201
-    portal = sol(client, ed, "Order portal", "TECHNOLOGY")
-    assert link(client, ed, _br(client, ed, take["bfc_node_id"])["br_id"], portal["solution_id"]).status_code == 201
-    for c in ("ECC", "NEWAPP"):
-        assert allocate(client, ed, portal, apps[c]).status_code == 201
-    dropped = sol(client, ed, "Billing engine", "TECHNOLOGY")                   # answers Billing, but REJECTED
-    assert link(client, ed, _br(client, ed, bill["bfc_node_id"])["br_id"], dropped["solution_id"]).status_code == 201
-    assert allocate(client, ed, dropped, apps["CRM"]).status_code == 201
-    _set_status(client, ed, dropped, "REJECTED")
+    order, billing = _br(client, ed, take["bfc_node_id"]), _br(client, ed, bill["bfc_node_id"])
+    judge_system(client, ed, order, apps["ECC"], "GAP")
+    judge_system(client, ed, order, apps["NEWAPP"])                              # not judged yet still counts
+    judge_system(client, ed, order, apps["LEGACY"])                              # as-is only: never a future system
+    judge_system(client, ed, billing, apps["CRM"], "NOT_USED", "Replaced")       # ruled out
     return {"take": take, "bill": bill, "old_take": old_take}
 
 
@@ -65,7 +61,7 @@ def test_per_system_gaps_retiring_and_the_to_be_support_line(client, ed, db):
     world_(client, ed, db)
     g = gap(client, ed)
     assert g["level"] == 1 and g["counts"] == {"as_is_processes": 2, "support_links": 3, "to_be_allocations": 2}
-    # 10d (Bill order: CRM's only answer is REJECTED) and RP-1 (Sales: ECC is allocated, LEGACY still listed)
+    # 10d (Bill order: CRM is marked not used) and RP-1 (Sales: ECC is allocated, LEGACY still listed)
     assert pairs(g["unallocated"]) == {("Sales", "Take order", "LEGACY"), ("Finance", "Bill order", "CRM")}
     assert pairs(g["unsupported"]) == {("Sales", "Take order", "NEWAPP")}            # net-new: no as-is support
     assert [a["application_code"] for a in g["retiring"]] == ["CRM", "LEGACY"]       # A7: ECC is allocated
@@ -91,6 +87,8 @@ def test_an_empty_project_returns_zero_inputs_and_an_outsider_gets_404(client, e
 
 
 def test_a_component_off_makes_every_part_null(client, ed, world):
-    set_components(client, world, ed["p"], ["FUNCTION_REQUIREMENT", "APPLICATION", "SOLUTION"])     # AS_IS off
+    set_components(client, world, ed["p"], ["FUNCTION_REQUIREMENT", "APPLICATION"])     # AS_IS off
     g = gap(client, ed)
     assert g["counts"] is None and g["unallocated"] is None and g["unmatched"] is None
+    set_components(client, world, ed["p"], ["APPLICATION", "AS_IS"])              # solutions are not needed
+    assert gap(client, ed)["counts"] is not None

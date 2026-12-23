@@ -5,9 +5,9 @@
   "effort.rated": "{n} rated",
   "effort.unrated": "{n} not rated yet — their effort is unknown, not zero",
   "effort.byType": "By FR type",
-  "effort.bySolution": "By solution",
-  "effort.unassigned": "Unassigned (no solution)",
-  "effort.rejected": "Under rejected solutions — not in the total: {n} FRs, {days} days",
+  "effort.bySystem": "By system",
+  "effort.unassigned": "No system (interfaces included)",
+  "effort.notUsed": "On a system marked not used — not in the total: {n} FRs, {days} days",
   "effort.offRate": "{n} FR(s) ({days} days) not at the current rate card value",
   "effort.unconfirmed": "{n} rated FRs use FTC default rates not yet confirmed",
   "effort.count": "FRs",
@@ -41,7 +41,7 @@
   "effort.fr.changed": "Changing the type re-priced this FR from {from} to {to} man-days.",
   "effort.tiles.unrated": "Not rated",
   "effort.tiles.offRate": "Not at the current rate",
-  "effort.tiles.rejected": "Under rejected solutions",
+  "effort.tiles.notUsed": "On a system not used",
   "effort.card.gridTitle": "Man-days by FR type and complexity",
   "effort.card.tileUnconfirmed": "FTC defaults not yet confirmed",
   "effort.card.tileOffRate": "Rated FRs not at the current rate",
@@ -50,5 +50,5 @@
   "effort.fr.cardFor": "Rate card · {type}",
   "effort.fr.cardHint": "The highlighted row is this FR's complexity.",
   "effort.fr.pickHint": "Press Rate to apply it — the FR takes the rate card's current days.",
-  "effort.untraced": "Information: {n} FR(s), {days} days, are not linked to any business requirement. These are not extra days: the total above already counts them, except any under a rejected solution, which it leaves out."
+  "effort.untraced": "Information: {n} FR(s), {days} days, are not linked to any business requirement. These are not extra days: the total above already counts them."
 }

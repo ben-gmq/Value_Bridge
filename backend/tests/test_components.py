@@ -48,8 +48,8 @@ def test_three_templates_with_their_components(client, world):
     t = {x["code"]: x["components"] for x in client.get(f"{API}/project-templates", headers=world["admin"]).json()}
     assert t["REQUIREMENTS_ONLY"] == []                     # first launch (PS-6…PS-12): no hidden component
     assert t["DATA_AND_PROCESS"] == sorted(["TO_BE_DFD", "AS_IS", "APPLICATION"])
-    assert t["FULL_DELIVERY"] == sorted(["SOLUTION", "FUNCTION_REQUIREMENT", "APPLICATION", "TO_BE_DFD", "WBS",
-                                         "PHASING"])
+    assert t["FULL_DELIVERY"] == sorted(["FUNCTION_REQUIREMENT", "APPLICATION", "TO_BE_DFD", "WBS", "PHASING"])
+    assert not any("SOLUTION" in c for c in t.values())                      # UF-3
 
 
 def test_the_template_seed_retires_a_row_it_no_longer_lists(client, world, db):
@@ -81,6 +81,7 @@ def test_create_refuses_a_set_missing_a_dependency_and_names_it(client, world):
     r = new_project(client, world, "BAD2", ["CHANGE_REQUEST", "EFFORT"], expect=422)
     assert "Function requirements" in r["detail"]
     new_project(client, world, "BAD3", ["NOPE"], expect=400)
+    new_project(client, world, "WAVES", ["PHASING", "BENEFIT"])              # UF-3: neither needs Solutions any more
     new_project(client, world, "BAD4", ["ISSUE"], template="NOPE", expect=400)
 
 

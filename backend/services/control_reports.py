@@ -11,7 +11,6 @@ from sqlalchemy.orm import Session
 from models import (ApplicationBfcNode, BfcNode, BfcNodeOrgRole, BrOrgRole, DataEntity, Issue, OrgRole,
                     OrgUnit, Stakeholder)
 from services import baseline, components, reports, step_io
-from services.code_master import resolve
 
 CHURN = ("ADDED", "CHANGED", "REMOVED")                    # a MOVED (re-order) is not churn
 BR, BRL, BFC = "business_requirement", "br_requirement_line", "bfc_node"
@@ -162,14 +161,10 @@ def data_migration_map(db: Session, project_id: int) -> dict:
         app = sc.apps.get(app_id)
         if step_id in steps and app is not None and app.lifecycle_code in reports.SUPPORTING:
             support.setdefault(step_id, set()).add(app_id)
-    answers = sc.answers() if "SOLUTION" in sc.on else None
     app_key = lambda i: sc.apps[i].application_code  # noqa: E731
     rows, new_data = [], []
     for de_id in sorted(to_be, key=lambda i: ents[i].de_number):
-        targets = None
-        if answers is not None:
-            targets = sorted(set().union(*(sc.app_ids_of_sol.get(s, set()) for b, s in answers   # BRs on those steps
-                                           if sc.brs[b].bfc_node_id in to_be[de_id])), key=app_key)
+        targets = sorted({a for b, a in sc.uses if sc.brs[b].bfc_node_id in to_be[de_id]}, key=app_key)
         if de_id not in as_is:
             new_data.append(_entity_out(ents[de_id]))
             continue
@@ -177,7 +172,7 @@ def data_migration_map(db: Session, project_id: int) -> dict:
         state = "NO_SOURCE" if not sources else "CONFLICTING" if len(sources) > 1 else "OK"
         rows.append({**_entity_out(ents[de_id]), "state": state, "as_is_steps": len(as_is[de_id]),
                      "sources": [reports._app_out(sc.apps[i]) for i in sources],
-                     "targets": None if targets is None else [reports._app_out(sc.apps[i]) for i in targets]})
+                     "targets": [reports._app_out(sc.apps[i]) for i in targets]})
     retiring = [_entity_out(ents[i]) for i in sorted(as_is.keys() - to_be.keys(), key=lambda i: ents[i].de_number)]
     figures = {"in_scope": len(to_be), "no_source": sum(1 for r in rows if r["state"] == "NO_SOURCE"),
                "conflicting": sum(1 for r in rows if r["state"] == "CONFLICTING"), "not_seen_on_as_is": len(new_data)}
@@ -197,14 +192,14 @@ def _pct(n: int, total: int) -> Decimal:
 
 
 def org_impact_heatmap(db: Session, project_id: int) -> dict:
-    """§7.9 org_impact_heatmap: per org unit, the share of changes (live to-be BRs with a live, non-rejected solution)
-    one of its roles is Responsible or Accountable on. To-be RACI only; no roll-up to parent units; every change weighs
+    """§7.9 org_impact_heatmap: per org unit, the share of changes (live to-be BRs a system will do or an FR serves,
+    `_Scope.changes`) one of its roles is Responsible or Accountable on. To-be RACI only; no roll-up to parent units; every change weighs
     the same (CB-2, assumption B2). Consulted / Informed are listed, never counted. Headline = the highest share."""
     out = {"generated_at": _now(), "units": None}
     sc = reports._Scope(db, project_id)
-    if "SOLUTION" not in sc.on:
-        return {**out, "headline": _head(reason="SOLUTION_OFF")}
-    changes = {b for b, _ in sc.answers()}
+    changes = sc.changes()
+    if changes is None:
+        return {**out, "headline": _head(reason="COMPONENTS_OFF")}
     units = {u.org_unit_id: u for u in db.scalars(select(OrgUnit).where(
         OrgUnit.project_id == project_id, OrgUnit.is_active))}
     roles = {r.org_role_id: r for r in db.scalars(select(OrgRole).where(
@@ -261,9 +256,10 @@ def stakeholder_engagement(db: Session, project_id: int) -> dict:
     most affected unit with no voice; 0 when every affected unit has one."""
     out = {"generated_at": _now(), "units": None}
     on = components.enabled(db, project_id)
-    for need in ("ISSUE", "SOLUTION"):
-        if need not in on:
-            return {**out, "headline": _head(reason=f"{need}_OFF")}
+    if "ISSUE" not in on:
+        return {**out, "headline": _head(reason="ISSUE_OFF")}
+    if not {"APPLICATION", "FUNCTION_REQUIREMENT"} & on:
+        return {**out, "headline": _head(reason="COMPONENTS_OFF")}
     raised: dict[int, int] = {}
     people: dict[int, list[dict]] = {}
     issues = 0
@@ -316,32 +312,28 @@ def _area_out(n: BfcNode) -> dict:
 
 
 def process_change_intensity(db: Session, project_id: int) -> dict:
-    """§7.9 process_change_intensity: per L1 area, the live to-be process steps carrying a change (a live BR with a live,
-    non-rejected solution, as CB-2) and all its live process steps. Every changed step weighs the same (CC-1); the
-    solution categories are context. Headline = the busiest area's share of all changed steps."""
-    out = {"generated_at": _now(), "categories": None, "areas": None}
+    """§7.9 process_change_intensity: per L1 area, the live to-be process steps carrying a change (a live BR a system
+    will do or an FR serves, as CB-2) and all its live process steps. Every changed step weighs the same (CC-1).
+    Headline = the busiest area's share of all changed steps."""
+    out = {"generated_at": _now(), "areas": None}
     sc = reports._Scope(db, project_id)
-    if "SOLUTION" not in sc.on:
-        return {**out, "headline": _head(reason="SOLUTION_OFF")}
+    changes = sc.changes()
+    if changes is None:
+        return {**out, "headline": _head(reason="COMPONENTS_OFF")}
     area_of = _live_areas(sc)
-    cats = [{"code": c.code, "label": c.label} for c in resolve(db, project_id, "SOLUTION_CATEGORY")]
     steps: dict[int, set[int]] = {}
     for i, n in sc.steps.items():
         if n.is_process and i in area_of:
             steps.setdefault(area_of[i], set()).add(i)
-    changed: dict[int, set[str]] = {}                    # step → the categories of its changes
-    for br_id, sol_id in sc.answers():
-        step = sc.brs[br_id].bfc_node_id
-        if sc.steps[step].is_process and step in area_of:
-            changed.setdefault(step, set()).add(sc.sols[sol_id].category_code)
+    carrying = {sc.brs[b].bfc_node_id for b in changes}
+    changed = {s for s in carrying if sc.steps[s].is_process and s in area_of}
     rows = []
     for area, mine in steps.items():
-        hit = mine & changed.keys()
+        hit = mine & changed
         rows.append({**_area_out(sc.steps[area]), "steps": len(mine), "changed_steps": len(hit),
-                     "share": _pct(len(hit), len(changed)) if changed else None,
-                     "by_category": {c["code"]: sum(1 for s in hit if c["code"] in changed[s]) for c in cats}})
+                     "share": _pct(len(hit), len(changed)) if changed else None})
     rows.sort(key=lambda r: reports._hier_key(r["hier_code"]))
-    out = {**out, "categories": cats, "areas": rows}
+    out = {**out, "areas": rows}
     figures = {"changed_steps": len(changed), "steps": sum(r["steps"] for r in rows), "areas": len(rows)}
     if len(rows) < 2:                                     # one area always reads 100 %
         return {**out, "headline": _head(reason="FEWER_THAN_TWO_AREAS", **figures)}

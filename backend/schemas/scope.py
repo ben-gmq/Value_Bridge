@@ -592,7 +592,7 @@ class ScopeAreaOut(BaseModel):
     brs: int
     confirmed: int
     with_fr: int
-    with_solution: int
+    with_system: int
     frs: int
     effort_days: float
     not_ready_red: int = 0            # S7: to-be processes whose light is red (blocks the freeze) …
@@ -605,11 +605,11 @@ class ScopeTotalsOut(BaseModel):
     brs: int
     confirmed: int
     with_fr: int
-    with_solution: int
+    with_system: int
     frs: int
     frs_traced: int                   # distinct FRs reached from any area — the table's total row
     frs_without_br: int
-    effort_days: float                # every live FR but those under a rejected solution (SB-12), as each figure below
+    effort_days: float                # every live FR but those on a system not used (SB-12), as each figure below
     traced_effort_days: float         # distinct traced FRs — the table's total row
     untraced_effort_days: float
     # slice 12 (docs/slice12_kpis.md)

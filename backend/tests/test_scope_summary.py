@@ -1,6 +1,6 @@
 """The project dashboard's scope figures (services/scope_summary.py), over the showcase demo project, whose
 numbers are counted by hand from seeds/demo_showcase.py: which process each FR was created on, and which
-processes each solution covers."""
+system each requirement names."""
 from sqlalchemy import select
 
 from models import AppUser, BrFunctionRequirement, BusinessRequirement, FunctionRequirement
@@ -22,15 +22,15 @@ def test_figures_per_area_match_the_seed(client, world, db):
     _, s = _summary(client, world, db)
     by = {a["name"]: a for a in s["areas"]}
     assert list(by) == ["Sales", "Procurement", "Logistics", "Finance"]
-    # (processes, requirements, reaching an FR, with a solution, distinct FRs)
-    assert {k: (a["processes"], a["brs"], a["with_fr"], a["with_solution"], a["frs"]) for k, a in by.items()} == {
-        "Sales": (7, 7, 6, 6, 7),             # Cancel order: added after v1.0, no solution or FR
-        "Procurement": (5, 5, 4, 5, 4),       # Evaluate supplier: a solution, no FR
+    # (processes, requirements, reaching an FR, with a system, distinct FRs)
+    assert {k: (a["processes"], a["brs"], a["with_fr"], a["with_system"], a["frs"]) for k, a in by.items()} == {
+        "Sales": (7, 7, 6, 6, 7),             # Cancel order: added after v1.0, no system or FR
+        "Procurement": (5, 5, 4, 5, 4),       # Evaluate supplier: a system, no FR
         "Logistics": (6, 6, 4, 6, 4),         # Count stock and Adjust stock: no FR
-        "Finance": (7, 7, 5, 6, 7),           # Close the month: playbook only; Issue credit note: a bare draft
+        "Finance": (7, 7, 5, 5, 7),           # Close the month: no system needed; Issue credit note: a bare draft
     }
     t = s["totals"]
-    assert (t["processes"], t["brs"], t["with_fr"], t["with_solution"], t["frs"], t["frs_without_br"]) == (25, 25, 19, 23, 22, 0)
+    assert (t["processes"], t["brs"], t["with_fr"], t["with_system"], t["frs"], t["frs_without_br"]) == (25, 25, 19, 22, 22, 0)
     assert t["effort_days"] == sum(a["effort_days"] for a in s["areas"]) > 0
 
 
@@ -75,21 +75,16 @@ def test_the_total_row_counts_a_shared_fr_once_and_keeps_untraced_effort_apart(c
     assert t["untraced_effort_days"] > 0
 
 
-def test_effort_leaves_out_a_rejected_solution_everywhere_and_agrees_with_the_effort_page(client, world, db):
+def test_effort_leaves_out_a_system_not_used_everywhere_and_agrees_with_the_effort_page(client, world, db):
     """SB-12: tile, area rows and total row drop the same FRs the effort page's headline drops; the FR counts keep them."""
     pid, before = _summary(client, world, db)
     h = world["admin"]
-    frs = db.scalars(select(FunctionRequirement).where(FunctionRequirement.project_id == pid, FunctionRequirement.is_active,
-                                                       FunctionRequirement.solution_id.is_not(None))).all()
-    sid = next(f.solution_id for f in frs if f.effort_days)
-    gone = float(sum(f.effort_days or 0 for f in frs if f.solution_id == sid))
-    assert gone > 0
-    # one of its FRs is linked to no requirement, so the untraced figure must drop it too
-    lost = next(f for f in frs if f.solution_id == sid and f.effort_days)
-    for ln in db.scalars(select(BrFunctionRequirement).where(BrFunctionRequirement.fr_id == lost.fr_id,
-                                                            BrFunctionRequirement.is_active)).all():
-        assert client.delete(f"{API}/business-requirements/{ln.br_id}/function-requirements/{ln.br_function_requirement_id}",
-                             headers=h, params={"row_version": ln.row_version}).status_code == 200
+    fr = db.scalar(select(FunctionRequirement).where(FunctionRequirement.project_id == pid,
+                                                     FunctionRequirement.fr_name == "Pick list"))         # on WMS
+    days = float(fr.effort_days)
+    br = db.scalar(select(BusinessRequirement).join(BrFunctionRequirement, BrFunctionRequirement.br_id == BusinessRequirement.br_id)
+                   .where(BrFunctionRequirement.fr_id == fr.fr_id, BrFunctionRequirement.is_active))
+    assert days > 0
 
     def read():
         s = client.get(f"{API}/projects/{pid}/scope-summary", headers=h).json()
@@ -98,23 +93,23 @@ def test_effort_leaves_out_a_rejected_solution_everywhere_and_agrees_with_the_ef
         assert s["totals"]["traced_effort_days"] + s["totals"]["untraced_effort_days"] == s["totals"]["effort_days"]
         return s
 
-    def status(code):
-        s = client.get(f"{API}/solutions/{sid}", headers=h).json()
-        r = client.patch(f"{API}/solutions/{sid}", headers=h, json={"row_version": s["row_version"], "status_code": code})
+    def verdict(code, reason=None):
+        url = f"{API}/business-requirements/{br.br_id}/applications"
+        row = next(x for x in client.get(url, headers=h).json() if x["application_code"] == "WMS")
+        r = client.patch(f"{url}/{row['br_application_id']}", headers=h,
+                         json={"row_version": row["row_version"], "fit_code": code, "fit_reason": reason})
         assert r.status_code == 200, r.text
-        return s["status_code"]
 
     linked = read()
-    assert linked["totals"]["untraced_effort_days"] == float(lost.effort_days)
-    was = status("REJECTED")
+    verdict("NOT_USED", "Picking stays on paper")
     after = read()
-    assert after["totals"]["effort_days"] == before["totals"]["effort_days"] - gone
-    assert after["totals"]["untraced_effort_days"] == 0
+    assert after["totals"]["effort_days"] == before["totals"]["effort_days"] - days
     assert sum(a["effort_days"] for a in after["areas"]) == after["totals"]["traced_effort_days"]    # no FR in two areas here
+    assert after["totals"]["with_system"] == linked["totals"]["with_system"] - 1
     assert [a["frs"] for a in after["areas"]] == [a["frs"] for a in linked["areas"]]
     for k in ("frs", "frs_traced", "frs_without_br"):
         assert after["totals"][k] == linked["totals"][k]
-    status(was)
+    verdict("FIT")
     assert read() == linked
 
 

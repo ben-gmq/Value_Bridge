@@ -151,7 +151,7 @@ def test_the_shared_handler_names_an_out_of_range_number(client, monkeypatch):
 def test_every_gated_table_is_probed_or_exempt_by_name():
     """A new frozen table behind a component gate must be probed here, or a freeze could leave its rows out silently."""
     probed_itself = {"process_trigger", "application", "solution", "function_requirement", "issue", "phase",
-                     "solution_phase", "solution_dependency", "benefit"}
+                     "benefit"}
     gated = {t for t, g in components.FREEZE_GATES.items() if g.all_of or g.any_of}
     assert gated == probed_itself | set(components.GATED_LINKS) | components.GATED_EXEMPT
     for t in components.GATED_LINKS:

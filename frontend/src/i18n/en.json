@@ -83,7 +83,7 @@
   "section.requirements.title": "Business requirements",
   "section.requirements.what": "The function chart, one requirement per process, and CRUD on data entities.",
   "section.brfr.title": "BR–FR map",
-  "section.brfr.what": "Solutions, functional requirements and traceability.",
+  "section.brfr.what": "Business and functional requirements, their systems and traceability.",
   "section.interfaces.title": "Interface list",
   "section.interfaces.what": "Generated from interface-type functional requirements.",
   "section.data.title": "Data entities",

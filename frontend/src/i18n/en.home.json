@@ -26,7 +26,7 @@
   "home.empty": "Nothing in the function chart yet. Start with the business function chart.",
   "home.areaFilter": "Business area",
   "home.allAreas": "All areas",
-  "home.byAreaHintEffort": "Reach = requirements with at least one functional requirement · Effort leaves out rejected solutions",
+  "home.byAreaHintEffort": "Reach = requirements with at least one functional requirement · Effort leaves out systems marked not used",
   "home.brs": "Business requirements",
   "home.agreedNote": "{n} agreed",
   "home.level": "Level {n}",

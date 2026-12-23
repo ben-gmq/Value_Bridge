@@ -156,6 +156,24 @@ def refuse_as_is_restore(db: Session, rows) -> None:
         raise HTTPException(409, f"Now marked as-is only: {', '.join(names)}. Mark it Both before restoring this.")
 
 
+# ---- what the reports read ----------------------------------------------------------------------------------------
+def verdicts(db: Session, project_id: int) -> dict[tuple[int, int], tuple[str, Application]]:
+    """(BR, system) → (verdict behaviour, system) for every live row. The caller keeps the BRs it reports on."""
+    return {(r.br_id, r.application_id): (r.fit_behaviour, a) for r, a in db.execute(
+        select(BrApplication, Application).join(Application, Application.application_id == BrApplication.application_id)
+        .where(BrApplication.project_id == project_id, BrApplication.is_active, Application.is_active))}
+
+
+def will_do(behaviour: str, app: Application) -> bool:
+    """The one rule for "this system does this requirement in the future state", in every report and the to-be DFD:
+    not ruled out, and not a system marked as-is only (nobody can judge one fit or gap until it is marked Both)."""
+    return behaviour != NOT_USED and not is_as_is_only(app)
+
+
+def future_pairs(db: Session, project_id: int) -> set[tuple[int, int]]:
+    return {pair for pair, (behaviour, app) in verdicts(db, project_id).items() if will_do(behaviour, app)}
+
+
 # ---- lists -------------------------------------------------------------------------------------------------------
 def shown(row: BrApplication) -> dict:
     a = row.application_row

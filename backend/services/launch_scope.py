@@ -1,10 +1,10 @@
 """One-off for the first launch (history PS-6, PS-8, PS-14; Ben 2026-11-18): data use is step input / output, so every
-live CRUD tick — entity (br_data_entity) and attribute (br_data_field) — retires once, and the two organisation
-analyses hidden for the launch (PS-6) are switched off on the company defaults and in every live project.
+live CRUD tick — entity (br_data_entity) and attribute (br_data_field) — retires once, and the analyses
+hidden for the launch — the two organisation ones (PS-6) and the solution matrix (UF-3) — are switched off on the company defaults and in every live project.
 
 Idempotent: a tick already retired and a rule already off are left alone, so a rerun writes only its LAUNCH_SCOPE_APPLIED
 marker with zero counts. Every retire is the normal lifecycle soft delete with its own RECORD_DELETED event; every switch
-is a CONTROL_RULE_CHANGED event with the reason "PS-6". Nothing is hard-deleted; baselines keep their frozen CRUD rows.
+is a CONTROL_RULE_CHANGED event with the decision as its reason. Nothing is hard-deleted; baselines keep their frozen CRUD rows.
 The CRUD write routes stay open (launch-hide rule: the server is unchanged), so a tick written after this run is live.
 Called only by scripts/apply_launch_scope.py."""
 import getpass
@@ -18,8 +18,8 @@ from models import AppUser, BrDataEntity, BrDataField, ControlRule, Project
 from services import access, audit, control, lifecycle
 
 APPLIED = "LAUNCH_SCOPE_APPLIED"
-RULES_OFF = ("org_impact_heatmap", "stakeholder_engagement")      # PS-6: hidden for the first launch
-REASON_RULES = "PS-6"
+# hidden for the first launch → the decision, kept as the change's reason
+RULES_OFF = {"org_impact_heatmap": "PS-6", "stakeholder_engagement": "PS-6", "solution_matrix": "UF-3"}
 REASON_CRUD = "PS-14"
 
 
@@ -59,11 +59,11 @@ def _switch_off_house(db: Session, actor_id: int, operator: str) -> list[str]:
                                                   ControlRule.analysis_code.in_(RULES_OFF)).with_for_update(of=ControlRule)):
         if not r.is_enabled:
             continue
-        r.is_enabled, r.change_rationale, r.updated_by = False, REASON_RULES, actor_id
+        r.is_enabled, r.change_rationale, r.updated_by = False, RULES_OFF[r.analysis_code], actor_id
         audit.record(db, "CONTROL_RULE_CHANGED", actor_id=actor_id, project_id=None, target_table="control_rule",
                      target_id=r.control_rule_id,
                      detail={"house": True, **control._change_detail(r.analysis_code, {"is_enabled": (True, False)},
-                                                                     REASON_RULES), **_who(operator)})
+                                                                     RULES_OFF[r.analysis_code]), **_who(operator)})
         done.append(r.analysis_code)
     db.commit()
     return done
@@ -85,7 +85,7 @@ def _switch_off_project(db: Session, actor: AppUser, project_id: int) -> tuple[l
         values = {f: getattr(r, f) for f in control.EDITABLE}
         values["is_enabled"] = False
         try:
-            control.update_rule(db, actor, project_id, r.analysis_code, values, REASON_RULES, r.row_version)
+            control.update_rule(db, actor, project_id, r.analysis_code, values, RULES_OFF[r.analysis_code], r.row_version)
             done.append(r.analysis_code)
         except HTTPException as e:
             db.rollback()

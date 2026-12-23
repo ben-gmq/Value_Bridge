@@ -46,10 +46,10 @@ def test_stamp_rows_and_what_an_incomplete_interface_lacks(client, ed):
     assert header[0:4] == ["Interface", "Name", "Type", "Source → target"] and len(rows) == 2
     done = next(r for r in rows if r[0] == f["fr_number"])
     assert done[3:8] == ["SAP-ECC → SF-CRM", "Push", "API", "Daily", f"{order['de_number']} Sales order (header and lines)"]
-    assert done[11] > 0 and done[12] == "Complete"
+    assert "Solution" not in header and done[10] > 0 and done[11] == "Complete"        # UF-3
     todo = next(r for r in rows if r[0] == bare["fr_number"])
     assert todo[1] == '=HYPERLINK("x")' and todo[3] is None
-    assert todo[12] == "Missing: endpoints, method, data entities"
+    assert todo[11] == "Missing: endpoints, method, data entities"
     cell = next(c for c in ws["B"] if c.value == '=HYPERLINK("x")')
     assert cell.data_type == "s" and cell.quotePrefix                            # text, never a formula
 
@@ -76,5 +76,5 @@ def test_effort_off_leaves_the_column_blank_and_an_outsider_gets_404(client, ed,
                     "WHERE fr_id = :f"), {"f": f["fr_id"]})
     db.commit()
     header, rows = table(export(client, ed))
-    assert header[11] == "Effort (days)" and rows[0][11] is None
+    assert header[10] == "Effort (days)" and rows[0][10] is None
     export(client, ed, headers=ed["out"], expect=404)

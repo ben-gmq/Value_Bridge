@@ -1,14 +1,14 @@
 """The project dashboard's scope figures (mockup "Program dashboard", requirement tiles and the per-area table):
 for each level-1 area of the to-be chart — processes, requirements, how many are confirmed, reach a functional
-requirement or have a solution, and the FRs and effort behind them. Read-only; every number from live rows."""
+requirement or have a system, and the FRs and effort behind them. Read-only; every number from live rows."""
 from decimal import Decimal
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from models import (Application, BfcNode, BrFunctionRequirement, BrSolution, BusinessRequirement, DataEntity,
-                    FunctionRequirement, OrgRole, OrgUnit, Solution)
-from services import baseline, effort, fr_trace, issue as issue_service, process_flow
+from models import (Application, BfcNode, BrFunctionRequirement, BusinessRequirement, DataEntity,
+                    FunctionRequirement, OrgRole, OrgUnit)
+from services import baseline, br_systems, effort, fr_trace, issue as issue_service, process_flow
 from services.consistency import consistency_check
 from services.interface import INTERFACE
 
@@ -29,20 +29,15 @@ def summary(db: Session, project_id: int) -> dict:
            if b.bfc_node_id in area_of]
     live_frs = {f.fr_id: f for f in db.scalars(select(FunctionRequirement).where(
         FunctionRequirement.project_id == project_id, FunctionRequirement.is_active)).all()}
-    # sara M1: a rejected solution is no answer here either, as in the coverage report
-    answers = {s.solution_id for s in db.scalars(select(Solution).where(Solution.project_id == project_id, Solution.is_active))
-               if not s.is_rejected}
     frs_of: dict[int, set[int]] = {}
     for link in db.scalars(select(BrFunctionRequirement).where(BrFunctionRequirement.project_id == project_id,
                                                              BrFunctionRequirement.is_active)):
         if link.fr_id in live_frs:
             frs_of.setdefault(link.br_id, set()).add(link.fr_id)
-    with_sol = {s.br_id for s in db.scalars(select(BrSolution).where(BrSolution.project_id == project_id,
-                                                                    BrSolution.is_active))
-                if s.solution_id in answers}
+    with_system = {b for b, _ in br_systems.future_pairs(db, project_id)}        # as the coverage report counts them
 
     rows = {code: {"hier_code": code, "name": n.node_name, "processes": 0, "brs": 0, "confirmed": 0, "with_fr": 0,
-                   "with_solution": 0, "levels": [0] * LEVELS, "fr_ids": set()} for code, n in areas.items()}
+                   "with_system": 0, "levels": [0] * LEVELS, "fr_ids": set()} for code, n in areas.items()}
     for code in area_of.values():
         if code in rows:
             rows[code]["processes"] += 1
@@ -56,14 +51,14 @@ def summary(db: Session, project_id: int) -> dict:
         r["brs"] += 1
         r["confirmed"] += b.is_agreed
         r["with_fr"] += b.br_id in frs_of
-        r["with_solution"] += b.br_id in with_sol
+        r["with_system"] += b.br_id in with_system
         r["fr_ids"] |= frs_of.get(b.br_id, set())
-    # SB-12: effort leaves out FRs under a rejected solution, in every figure here, as the effort page's headline does
+    # SB-12: effort leaves out FRs on a system not used, in every figure here, as the effort page's headline does
     # (S6c-8). The FR counts keep them: they are still in the register.
-    left_out = effort.rejected_solution_ids(db, project_id)
+    left_out = effort.left_out_fr_ids(db, project_id)
 
     def days(ids) -> float:
-        return float(sum((live_frs[i].effort_days or Decimal(0)) for i in ids if live_frs[i].solution_id not in left_out))
+        return float(sum((live_frs[i].effort_days or Decimal(0)) for i in ids if i not in left_out))
 
     out = []
     for r in sorted(rows.values(), key=lambda x: x["hier_code"]):
@@ -72,7 +67,7 @@ def summary(db: Session, project_id: int) -> dict:
         r["effort_days"] = days(ids)
         out.append(r)
     traced = fr_trace.traced_fr_ids(db, project_id) & set(live_frs)     # VB-005 C3 L1: the one definition
-    totals = {k: sum(r[k] for r in out) for k in ("processes", "brs", "confirmed", "with_fr", "with_solution")}
+    totals = {k: sum(r[k] for r in out) for k in ("processes", "brs", "confirmed", "with_fr", "with_system")}
     # sara M2: the total row is computed here, over DISTINCT FRs — an FR traced from two areas counts in each area's
     # row but once in the total, and an untraced FR is in no area. The tiles read the whole register.
     totals["frs"] = len(live_frs)

@@ -13,6 +13,7 @@ from models import SHADOW_TABLES, AuditEvent, Baseline
 from config import get_settings
 from services import archive, baseline, consistency, freeze_set
 from tests.conftest import OWNER_URL
+from tests.br_system_rows import drop, judge, link_fr, listed, name, none_needed
 from tests.test_application_api import app, retire_app
 from tests.test_application_api import patch as patch_app
 from tests.test_archive import arch, ids, rows as archive_rows  # noqa: F401 — arch is a fixture
@@ -26,48 +27,6 @@ from tests.test_process_volume import freeze_at_spec
 from tests.test_scope_api import API, ed  # noqa: F401 — ed is a fixture
 from tests.test_solution_api import two_brs
 from tests.test_step_retire import restore, retire
-
-
-def name(client, ed, br, a, fit="NOT_JUDGED", reason=None, headers=None, expect=201):
-    r = client.post(f"{API}/business-requirements/{br['br_id']}/applications", headers=headers or ed["h"],
-                    json={"application_id": a["application_id"], "fit_code": fit, "fit_reason": reason})
-    assert r.status_code == expect, r.text
-    return r.json()
-
-
-def judge(client, ed, row, expect=200, **body):
-    r = client.patch(f"{API}/business-requirements/{row['br_id']}/applications/{row['br_application_id']}",
-                     headers=ed["h"], json={"row_version": row["row_version"], **body})
-    assert r.status_code == expect, r.text
-    return r.json()
-
-
-def drop(client, ed, row, expect=200):
-    r = client.delete(f"{API}/business-requirements/{row['br_id']}/applications/{row['br_application_id']}",
-                      headers=ed["h"], params={"row_version": row["row_version"]})
-    assert r.status_code == expect, r.text
-    return r.json()
-
-
-def listed(client, ed, br):
-    r = client.get(f"{API}/business-requirements/{br['br_id']}/applications", headers=ed["rv"])
-    assert r.status_code == 200, r.text
-    return {s["application_code"]: s for s in r.json()}
-
-
-def none_needed(client, ed, br, value=True, expect=200):
-    cur = client.get(f"{API}/business-requirements/{br['br_id']}", headers=ed["h"]).json()
-    r = client.patch(f"{API}/business-requirements/{br['br_id']}", headers=ed["h"],
-                     json={"row_version": cur["row_version"], "no_system_needed": value})
-    assert r.status_code == expect, r.text
-    return r.json()
-
-
-def link_fr(client, ed, br, f):
-    r = client.post(f"{API}/business-requirements/{br['br_id']}/function-requirements", headers=ed["h"],
-                    json={"fr_id": f["fr_id"]})
-    assert r.status_code == 201, r.text
-    return r.json()
 
 
 def lines(db, ed):
