@@ -1803,10 +1803,9 @@ _NAMED = 10                                                  # how many rows a m
 
 def _bfc_chart(db: Session, project_id: int, lock: bool = False) -> list[BfcNode]:
     """The live to-be chart in chart order; at commit every row is locked, so nothing in it changes under the apply."""
-    q = select(BfcNode).where(BfcNode.project_id == project_id, BfcNode.bfc_set_code == "TO_BE",
-                              BfcNode.is_active).order_by(BfcNode.bfc_node_id)
     if lock:
-        q = q.with_for_update(of=BfcNode)
+        bfc.lock_chart(db, project_id, "TO_BE")
+    q = select(BfcNode).where(BfcNode.project_id == project_id, BfcNode.bfc_set_code == "TO_BE", BfcNode.is_active)
     return sorted(db.scalars(q.execution_options(populate_existing=True)), key=lambda n: n.hier_code)
 
 

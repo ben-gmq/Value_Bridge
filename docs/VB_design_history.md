@@ -860,7 +860,8 @@ adding, changing and deleting can all be done.) Ren approved the build plan for 
 
 **Found in Sara's review and fixed the same day:** a new row was tied to its parent by code only, so a reorder between the
 preview and the commit could have put it under another function; the parent is now pinned. `create_node` now locks the
-parent, so a child added on screen during a retire is refused instead of staying live under a retired parent.
+parent, so a child added on screen during a retire is refused instead of staying live under a retired parent; and
+`reorder` locks the chart first, so a child added meanwhile is re-coded too.
 
 ### Ben's rulings, 2026-12-04 and 2026-12-05 — after a restore (go-live G3 piece 2, RG-1…RG-4)
 

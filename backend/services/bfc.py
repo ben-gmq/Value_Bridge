@@ -150,8 +150,18 @@ def _subtree(db: Session, root: BfcNode) -> list[BfcNode]:
     return out
 
 
+def lock_chart(db: Session, project_id: int, bfc_set: str) -> None:
+    """Lock every live node of one chart, in id order. Read the chart AFTER this: a row another session added while
+    this waited is not in the locking statement's own snapshot."""
+    db.scalars(select(BfcNode).where(BfcNode.project_id == project_id, BfcNode.bfc_set_code == bfc_set,
+                                     BfcNode.is_active).order_by(BfcNode.bfc_node_id)
+               .with_for_update(of=BfcNode).execution_options(populate_existing=True)).all()
+
+
 def reorder(db: Session, actor_id: int, node: BfcNode, row_version: int, new_seq_no: int) -> BfcNode:
-    """S1-2: two phases for seq_no AND hier_code; every shifted sibling's subtree is re-coded."""
+    """S1-2: two phases for seq_no AND hier_code; every shifted sibling's subtree is re-coded. The chart is locked
+    first, so a child added meanwhile is re-coded too, never left with its parent's old code."""
+    lock_chart(db, node.project_id, node.bfc_set_code)
     lifecycle.check_live(node, row_version)
     siblings = _children(db, node.project_id, node.parent_bfc_node_id, node.bfc_set_code)
     if not 1 <= new_seq_no <= len(siblings):

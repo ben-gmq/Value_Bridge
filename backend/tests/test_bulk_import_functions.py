@@ -513,3 +513,26 @@ def test_a_child_added_while_its_parent_is_being_retired_is_refused(client, ed):
     th.join(20)
     assert out["r"].status_code == 422, out["r"].text
     assert tree(client, ed) == []
+
+
+def test_a_reorder_waits_for_an_add_and_re_codes_the_new_child(client, ed):
+    """R1: the child added while the reorder waits takes its parent's new code."""
+    a = node(client, ed, "Sales")
+    fin = node(client, ed, "Finance")
+    node(client, ed, "Order to cash", a["bfc_node_id"])
+    out = {}
+
+    def move():
+        out["r"] = client.patch(f"{API}/bfc-nodes/{fin['bfc_node_id']}/reorder", headers=ed["h"],
+                                json={"new_seq_no": 1, "row_version": fin["row_version"]})
+    with SessionLocal() as s:
+        actor = s.get(BfcNode, fin["bfc_node_id"]).created_by
+        bulk.bfc.create_node(s, actor, ed["p"], fin["bfc_node_id"], "Invoicing", commit=False)
+        th = threading.Thread(target=move)
+        th.start()
+        th.join(1.0)
+        assert th.is_alive()                                       # waiting on the lock
+        s.commit()
+    th.join(20)
+    assert out["r"].status_code == 200, out["r"].text
+    assert names(client, ed) == {"01": "Finance", "01.01": "Invoicing", "02": "Sales", "02.01": "Order to cash"}
