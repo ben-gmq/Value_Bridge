@@ -83,6 +83,7 @@ Nothing here is in the spec yet.
   (`CR_STATUS` behaviours, `CR_IMPACT_TYPE`), criteria 64–66 and 66a–66c, and §12.1 (change requests built).
 - **2026-12-22** — SB-2 folded into §4 `export_dfd` and `export_erd`: exports are recorded and go only into
   approved tools.
+- **2026-12-23** — AR-30 folded into the access model (§7.8 platform admin): a server may go live with one platform admin.
 - **2026-12-22** — AR-29 folded into the access model (§7.8 platform admin): a new server has four platform admins.
 
 ---
@@ -834,6 +835,13 @@ Ben tried the local demo and gave eight points; Lilly's analysis is in the G3.5 
 | UF-3 | **Solutions leave daily use: a BR and an FR each name their systems directly.** Existing solution rows are deactivated, never deleted (build note: their wave shares and dependencies must go with them, see UF-2). **Decided, not built:** it needs a migration, and is the next piece; until then the Solutions screens and fields stay as they are | D-7, D-52 (the solution tag), slices 5 and 6a |
 | UF-4 | **A system on a BR carries a fit verdict: not judged, fit, gap or not used;** a BR can also say "no system needed". **Decided, not built:** with UF-3 | point 5 |
 | UF-5 | **Screen changes go first, the model change second,** so Ben can look at the screens without waiting for the migration | order of work |
+
+**Same day — one admin at go-live.** Ben, via Ren: 「当面、私一人がやって、後から増やすっていう方針に変更してください。」 (for now I do
+it alone; add more later). No access rule or database guard changes.
+
+| # | Decision | Supersedes / answers |
+|---|---|---|
+| AR-30 | **The server goes live with one platform admin, Ben; admins 2, 3 and 4 are added later.** Until 30 days after admins 3 and 4 are made no project can be removed; the way there, and what else waits, is `docs/DEPLOY.md` §2. Pinned by `tests/test_one_admin_golive.py` | AR-29's timing (four on the first day); its rule, that it takes four before any two can remove a project, stands |
 
 ### Ben's rulings, 2026-12-04 and 2026-12-05 — after a restore (go-live G3 piece 2, RG-1…RG-4)
 

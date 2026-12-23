@@ -45,32 +45,51 @@ Run every command from `backend/`, one at a time, and read its output before the
 5. **Identity**
    - `./venv/bin/python -m scripts.stamp_instance <VB_INSTANCE_ID> --operator "<your name>"`
    - `./venv/bin/python -m scripts.instance_settings --declare-kind SHARED --operator "<your name>"` — this cannot be
-     undone; from here every removal and every new admin needs two people.
-6. **The first two admins**, each typing their own password (two more follow, below):
-   - `./venv/bin/python -m seeds.create_admin --email <admin 1> --name "<name>" --operator "<your name>"`
-   - `./venv/bin/python -m seeds.create_admin --email <admin 2> --name "<name>" --operator "<your name>" --actor-email <admin 1>`
+     undone; from here every removal needs two admins.
+6. **The first admin**, typing their own password (more are added later, below):
+   `./venv/bin/python -m seeds.create_admin --email <admin 1> --name "<name>" --operator "<your name>"`
 7. **First-launch scope:**
    `./venv/bin/python -m scripts.apply_launch_scope --actor-email <admin 1> --operator "<your name>"`
 8. **Check before starting:** in the database, `SELECT fn_backdating_allowed()` must be false.
-9. **Start the web server**, then make admins 3 and 4 (next), set up the scheduled jobs (section 4) and rehearse one
-   removal and one restore (sections 6 and 7) with both operating-system accounts, before any client data goes in.
+9. **Start the web server**, set up the scheduled jobs (section 4) and rehearse one restore (section 7) with both
+   operating-system accounts, before any client data goes in. A removal cannot be rehearsed on this server yet (next).
 
 ### The admins
 
-**A server needs four platform admins before any two of them can remove a project.** Two admins are independent only if
-neither made the other: created the account, or asked for the admin rights. Admin 1 asked for admin 2. The app needs
-an admin to create an account, and a different one must ask for its rights, so admin 3 is tied to both. Admins 3 and 4
-are the first independent pair. Do this on the first day, because of the 30 days in step 4:
+**The server goes live with one platform admin; more are added later (AR-30).** Daily work needs no second admin:
+projects, users, settings, imports, baselines, the scheduled jobs and a restore all work with one.
 
-1. Admin 1 creates the accounts of admins 3 and 4 in the app (Administration → Users).
-2. Each of the two signs in once and chooses their own password.
-3. **Admin 2** asks for the rights of both; the operator records it, once for each:
+**What does not work until there are four admins:**
+
+| With one admin | To get it back |
+|---|---|
+| No project can be removed, not even at a client's request: the app refuses the request | admins 2, 3 and 4, then 30 days, then the 24-hour wait of section 6 |
+| Nobody can be made an admin in the app: a request needs an independent second admin | admins 2, 3 and 4, made with the operator's commands below |
+| The weekly check and `scripts.repurge --check` warn that there are too few admins; the weekly check still ends with exit code 0 | admins 2, 3 and 4 |
+| Nobody else can do the admin's work while they are away. A forgotten password is reset by the operator: `./venv/bin/python -m scripts.reset_admin_password --email <admin> --operator "<your name>"` | admin 2 |
+
+**Before a contract that promises removal of the client's data is signed, or at the latest 32 days before the first
+removal could be due, make admins 2, 3 and 4.** An approver must have been an admin for 30 days; the database counts
+them and nobody can shorten them. Then come the request, the approval and 24 hours.
+
+**Why four:** two admins are independent only if neither made the other: created the account, or asked for the admin
+rights. Admin 1 asked for admin 2. The app needs an admin to create an account, and a different one must ask for its
+rights, so admin 3 is tied to both. Admins 3 and 4 are the first independent pair.
+
+**Choose admin 2 now, and do not create an account for that person in the app.** Admin 2 is made together with a new
+account, and an address can be used only once. Admin 1 cannot ask for the rights of somebody whose account they
+created, and at first that is everybody. If the person already has an account, admin 2 must be somebody else or use
+another address. Admins 3 and 4 may already have ordinary accounts.
+
+1. The operator makes admin 2, who types their own password:
+   `./venv/bin/python -m seeds.create_admin --email <admin 2> --name "<name>" --operator "<your name>" --actor-email <admin 1>`
+2. Admin 1 creates the accounts of admins 3 and 4 in the app (Administration → Users), if they have none.
+3. Each of the two signs in once and chooses their own password.
+4. **Admin 2** asks for the rights of both; the operator records it, once for each:
    `./venv/bin/python -m seeds.owner_grant --email <admin 3> --reason "<why>" --operator "<your name>" --actor-email <admin 2>`
-4. `./venv/bin/python -m scripts.repurge --check` names every pair that can remove a project, or the day a pair can.
-   **It must name admins 3 and 4 before client data goes in; a day still to come is enough.** An approver must have been
-   an admin for 30 days, so no removal is possible in the first 30 days, and none can be undone by a restore either.
+5. `./venv/bin/python -m scripts.repurge --check` names admins 3 and 4 and the day they can remove a project.
 
-If one of the two leaves, no pair is left: make a new admin the same way at once, and run `--check` again.
+If one of admins 3 and 4 leaves, no pair is left: make a new admin the same way at once, and run `--check` again.
 
 ## 3. Updating an installation
 
@@ -107,7 +126,7 @@ Each ends with exit code 1 when something needs a person; the scheduler must rep
 ## 6. Removing a project (by contract)
 
 1. One admin requests it in the app (Administration → Removals); an independent one approves (section 2, The admins:
-   at first only admins 3 and 4 can do this for each other). Then wait 24 hours.
+   not possible with one admin; at first only admins 3 and 4 can do this for each other). Then wait 24 hours.
 2. `./venv/bin/python -m scripts.purge_project <request number> --actor-email <the approver>`
 3. Read the list, then type `<client code>/<project code>`. **Answer promptly:** the project stays locked while the prompt
    waits.
