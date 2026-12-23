@@ -17,6 +17,7 @@ finished() {
   local rc=$? now backup
   [[ $rc -ne 0 ]] || return 0
   set +e
+  trap '' INT TERM HUP          # going back must finish, whatever happens to the terminal
   printf '\n%sThe update did not finish.%s It stopped at: %s\n' "$BOLD" "$OFF" "$STEP"
   if [[ $STOPPED == no ]]; then
     if systemctl is-active -q "$SERVICE"; then info "Nothing live was changed; the version from before is still running."
@@ -82,10 +83,15 @@ else
   ok "none"
 fi
 
+no_job_running() {
+  local job
+  for job in "${JOBS[@]}"; do
+    ! systemctl is-active -q "$job.service" || die "The scheduled job $job is running." "Wait a few minutes and run this again."
+  done
+}
+
 step "Stop the app"
-for job in "${JOBS[@]}"; do
-  ! systemctl is-active -q "$job.service" || die "The scheduled job $job is running." "Wait a few minutes and run this again."
-done
+no_job_running
 info "now running: $(basename "$OLD")"
 info "next:        $RELEASE"
 info "The app is down from here until the end, about two minutes. Unsaved typing is lost: tell the users first."
@@ -94,16 +100,20 @@ confirm "Type $word to continue:" "$word" || { ok "Nothing was changed."; exit 0
 STOPPED=yes
 # disabled too: a restart of the machine must not bring the app up in the middle of a change
 timers disable -q --now
+no_job_running                  # again: one may have started while the question above waited
 systemctl disable -q --now "$SERVICE"
 ok "stopped"
 
 step "Back up the database"
 file="$BACKUP_DIR/${VB_DB_NAME}_$(date -u +%Y%m%d_%H%M%S)_at-$REVISION.dump"
-db dump "$SHARED/.env.owner" MIGRATION_DATABASE_URL "$file" || { rm -f "$file"; die "The backup failed. Nothing was updated."; }
-contents="$(as_ops pg_restore --list "$file")" || die "The backup cannot be read back. Nothing was updated."
+# .part until it is read back: only a complete backup is a *.dump, which is what is counted, kept and named for a restore
+rm -f "$BACKUP_DIR"/*.part
+db dump "$SHARED/.env.owner" MIGRATION_DATABASE_URL "$file.part" || die "The backup failed. Nothing was updated."
+contents="$(as_ops pg_restore --list "$file.part")" || die "The backup cannot be read back. Nothing was updated."
 for table in alembic_version app_user audit_event project baseline code_master; do
   grep -qE "TABLE DATA public $table " <<< "$contents" || die "The backup holds no $table. Nothing was updated."
 done
+mv "$file.part" "$file"
 ok "$file ($(du -h "$file" | cut -f1)), read back and complete"
 
 if [[ $ROLLBACK == no ]]; then
@@ -124,7 +134,8 @@ api_answers || { show_api_log; die "The new version did not start." "docs/DEPLOY
 ok "the app answers and reaches its database"
 systemctl enable -q "$SERVICE"
 timers enable -q --now
-printf 'OK %s %s\n' "$RELEASE" "$(date -u +%FT%TZ)" > "$APP/DEPLOYED"
+printf 'OK %s %s\n' "$RELEASE" "$(date -u +%FT%TZ)" > "$APP/DEPLOYED.new"
+mv "$APP/DEPLOYED.new" "$APP/DEPLOYED"          # never half written: every later update reads it
 STOPPED=no
 record "$([[ $ROLLBACK == yes ]] && echo "WENT BACK" || echo UPDATED)"
 if screens_served; then ok "$SITE serves the new screens"
