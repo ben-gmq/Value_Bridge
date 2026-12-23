@@ -97,17 +97,19 @@ export const IMPORT_TARGETS = {
     label: 'data.import.target.functions',
     help: 'data.import.target.functionsHelp',
     fileHelp: 'data.import.functions.fileHelp',
-    columns: { hier_code: 'data.import.col.hierCode', node_name: 'data.name', purpose_desc: 'processes.purpose',
+    columns: { hier_code: 'data.import.col.hierCode', node_name: 'processes.name', purpose_desc: 'processes.purpose',
       is_process: 'data.import.col.isProcess', data_processing_desc: 'processes.dataProcessing',
       delete: 'data.import.col.delete', row_token: 'data.import.col.rowToken' },
     confirm: { updates: 'data.import.functions.confirmUpdates', updatesLabel: 'data.import.functions.confirmUpdatesLabel',
       retires: 'data.import.functions.confirmRetires', retiresLabel: 'data.import.functions.confirmRetiresLabel' },
-    retireTile: true,
+    retire: { tile: 'data.import.functions.retireTile', note: 'data.import.functions.retireNote',
+      verdict: 'data.import.functions.retireVerdict', will: 'data.import.functions.willDelete',
+      filter: 'data.import.functions.filterChanges' },
     committed: 'data.import.functions.committed',
-    reexport: true,
+    reexport: 'data.import.functions.reexport',  // any write makes its row in the open file stale
     // a deleted process takes its requirement and that requirement's links with it
     refresh: (p) => [keys.tree(p), keys.brs(p), keys.flows(p), keys.frs(p), keys.solutions(p), keys.entities(p),
-      keys.triggers(p), keys.solutionLinks(), keys.frTrace(), keys.volumeSummary(p), ['bfc-node'], ['br'], ['fr'],
+      keys.triggers(p), keys.solutionLinks(), keys.frTrace(), keys.volumeSummary(p), keys.issues(p), ['issue'], ['bfc-node'], ['br'], ['fr'],
       ['solution'], keys.everyEntity(), ['reports', String(p)]],
   },
   // Slice 1e-b: a vb-process-flow/2.0 file, opened from a DFD's "Flow file" dialog with its anchor node. The mode —
@@ -177,10 +179,17 @@ function Value({ v }) {
 
 function Changes({ row, cfg }) {
   if (row.target_label) {                        // a RETIRE or KEPT row: what it acts on
+    const also = row.resolved?.also_removed;
     return (
-      <Typography sx={{ fontSize: 13 }}>
-        {t(row.verdict === 'RETIRE' ? 'data.import.flow.willRemove' : 'data.import.flow.kept', { what: row.target_label })}
-      </Typography>
+      <>
+        <Typography sx={{ fontSize: 13 }}>
+          {t(row.verdict === 'RETIRE' ? (cfg.retire?.will ?? 'data.import.flow.willRemove') : 'data.import.flow.kept', { what: row.target_label })}
+        </Typography>
+        {also?.length > 0 && (
+          <Typography sx={{ fontSize: 13, color: 'text.secondary', mt: 0.5, wordBreak: 'break-word' }}>
+            {t('data.import.functions.alsoRemoved', { names: also.join('; ') })}
+          </Typography>)}
+      </>
     );
   }
   if (!row.changes?.length) {
@@ -208,7 +217,7 @@ function Changes({ row, cfg }) {
 function Resolved({ res }) {
   if (!res) return null;
   const lines = [];
-  if (res.also_removed?.length) lines.push(t('data.import.functions.alsoRemoved', { names: res.also_removed.join('; ') }));
+  if (res.under) lines.push(t('data.import.functions.under', { name: res.under }));
   if (res.parent?.by_name) lines.push(t('data.import.resolvedParent', { number: res.parent.de_number, name: res.parent.de_name }));
   if (res.ref?.by_name) lines.push(t('data.import.resolvedRef', { number: res.ref.de_number, name: res.ref.de_name }));
   const rel = res.relationship;
@@ -232,7 +241,8 @@ function FileInfo({ file }) {
 
 function Preview({ pv, cfg }) {
   const b = pv.batch;
-  const [filter, setFilter] = useState(b.error_count || b.warning_count ? 'issues' : 'all');
+  const [filter, setFilter] = useState(b.error_count ? 'issues' : cfg.retire && b.retire_count ? 'changes'   // a delete is never hidden at first
+    : b.warning_count ? 'issues' : 'all');
   const [page, setPage] = useState(0);
   const rows = pv.rows.filter((r) => (filter === 'issues' ? r.errors?.length || r.warnings?.length
     : filter === 'changes' ? r.verdict !== 'MATCH' : true));
@@ -247,9 +257,9 @@ function Preview({ pv, cfg }) {
         <Tile label={t('components.import.rows')} value={b.row_count} />
         <Tile label={t('components.import.new')} value={b.insert_count} note={t('data.import.count.insert')} />
         <Tile label={t('components.import.update')} value={b.update_count} note={t('data.import.count.update')} />
-        {(b.import_mode === 'REPLACE' || cfg.retireTile) && (
-          <Tile label={t('data.import.flow.retireTile')} value={b.retire_count} tone={b.retire_count ? 'escalate' : undefined}
-            note={t('data.import.count.retire')} />)}
+        {(b.import_mode === 'REPLACE' || cfg.retire) && (
+          <Tile label={t(cfg.retire?.tile ?? 'data.import.flow.retireTile')} value={b.retire_count} tone={b.retire_count ? 'escalate' : undefined}
+            note={t(cfg.retire?.note ?? 'data.import.count.retire')} />)}
         <Tile label={t('components.import.unchanged')} value={b.match_count} note={t('data.import.count.match')} />
         <Tile label={t('components.import.errors')} value={b.error_count} tone={b.error_count ? 'escalate' : undefined}
           note={t('data.import.count.errors')} />
@@ -269,7 +279,7 @@ function Preview({ pv, cfg }) {
               onChange={(v) => { setFilter(v); setPage(0); }}
               options={[{ value: 'all', label: t('data.import.filter.all', { n: pv.rows.length }) },
                 { value: 'issues', label: t('data.import.filter.issues') },
-                { value: 'changes', label: t('data.import.filter.changes') }]} />)}>
+                { value: 'changes', label: t(cfg.retire?.filter ?? 'data.import.filter.changes') }]} />)}>
             <Box sx={{ overflowX: 'auto' }}>
               <Table size="small" sx={{ '& td': { verticalAlign: 'top' } }}>
                 <TableHead>
@@ -291,7 +301,7 @@ function Preview({ pv, cfg }) {
                       </TableCell>
                       <TableCell>
                         <Stack direction="row" spacing={0.5} useFlexGap sx={{ flexWrap: 'wrap' }}>
-                          <Tag tone={VERDICT_TONE[r.verdict] ?? 'neutral'}>{t(`data.import.verdict.${r.verdict}`)}</Tag>
+                          <Tag tone={VERDICT_TONE[r.verdict] ?? 'neutral'}>{t(r.verdict === 'RETIRE' && cfg.retire ? cfg.retire.verdict : `data.import.verdict.${r.verdict}`)}</Tag>
                           {!r.is_valid && <Status tone="escalate" size="sm">{t('data.import.verdict.error')}</Status>}
                         </Stack>
                       </TableCell>
@@ -664,8 +674,8 @@ export function ImportWizard({ projectId, targets = Object.keys(IMPORT_TARGETS),
                 { inserts: done.insert_count, updates: done.update_count, matches: done.match_count,
                   retires: done.retire_count ?? 0 })}
             </Alert>
-            {cfg.reexport && done.insert_count > 0 && (
-              <Alert severity="info">{t('data.import.reexport')}</Alert>)}
+            {cfg.reexport && (done.insert_count > 0 || (cfg.reexport !== true && done.update_count + (done.retire_count ?? 0) > 0)) && (
+              <Alert severity="info">{t(cfg.reexport === true ? 'data.import.reexport' : cfg.reexport)}</Alert>)}
           </Stack>
         )}
       </DialogContent>

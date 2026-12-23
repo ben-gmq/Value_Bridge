@@ -1920,7 +1920,8 @@ def _bfc_check_delete(db: Session, r: Staged, kids: dict, going: set[int]) -> No
         r.errors.append(msg("STILL_USED", f"Still used by: {_listed(blockers)}. Remove these on screen first.", "delete",
                             names=_listed(blockers)))
     current = _bfc_values(node)
-    if any(not _same(current[k], r.cells[k]) for k in BFC_COMPARE):
+    if any(not _same(current[k], r.cells[k]) for k in BFC_COMPARE
+           if k != "is_process" or r.cells[k] is not None):       # a blank Y/N is "unchanged" here too
         r.warnings.append(msg("EDITS_IGNORED", "This row is deleted, so its other changes are ignored.", "delete"))
 
 
@@ -1993,9 +1994,12 @@ def _bfc_check_new(rows: list[Staged], chart: list[BfcNode], going: set[int]) ->
                 r.errors.append(msg("PARENT_DELETED", f"This file deletes {up}, so nothing can be added under it.",
                                     "hier_code", key=up))
                 continue
+            r.pins["parent"] = parent.bfc_node_id             # codes move on a reorder: the preview's parent, or none
+            r.info = {"under": f"{parent.hier_code} {parent.node_name}"}
             row = changed_rows.get(parent.bfc_node_id)
             holds = not (row.values["is_process"] if row else parent.is_process)
         else:
+            r.info = {"under": f"{up} {parent.values['node_name'] or ''}".rstrip()}
             holds = not parent.values["is_process"]
         if not holds:
             r.errors.append(msg("PARENT_IS_PROCESS", f"{up} is a process, and a process has no functions under it.",
@@ -2556,6 +2560,10 @@ def _commit(db: Session, actor_id: int, batch: ImportBatch, target: Target, stat
                 if col == "dependents":                             # a hash, never shown
                     errs.append(msg("DEPENDENTS_CHANGED", "What this row would delete changed since the upload. "
                                     "Upload the file again.", None))
+                    continue
+                if col == "parent":                                 # an id, never shown (BU-1)
+                    errs.append(msg("PARENT_CHANGED", "The chart was reordered since the upload: this row's code now "
+                                    "sits under another function. Upload the file again.", None))
                     continue
                 errs.append(msg("RESOLVED_CHANGED", f"This row's {col} now resolves to "
                                 f"{_q(r.pins.get(col))}, not {_q(pinned.get(col))}: the data changed since "

@@ -2,6 +2,7 @@
 Grade 2: one file can retire many processes with their requirements, so every refusal the screen makes is proven here at
 the preview, before anything is written, and the commit is proven all or nothing."""
 import io
+import threading
 
 import openpyxl
 import pytest
@@ -406,3 +407,109 @@ def test_the_as_is_chart_is_not_in_the_file(client, ed):
                     json={"node_name": "Old sales", "bfc_set": "AS_IS"})
     assert r.status_code == 201, r.text
     assert [v["node_name"] for v in exported(client, ed).values()] == ["Sales"]
+
+
+# ---- Sara's review, 2026-12-23 ---------------------------------------------------------------
+
+def _reorder(client, ed, n, to):
+    r = client.patch(f"{API}/bfc-nodes/{n['bfc_node_id']}/reorder", headers=ed["h"],
+                    json={"new_seq_no": to, "row_version": n["row_version"]})
+    assert r.status_code == 200, r.text
+
+
+def test_a_reorder_since_the_preview_never_puts_a_new_function_under_another_parent(client, ed):
+    """B1: the typed code still resolves, to another function; the pinned parent stops the commit."""
+    node(client, ed, "Sales")
+    fin = node(client, ed, "Finance")
+    pv = staged(client, ed, [new("02.01", "Invoicing"), new("02.01.01", "Send invoice", "Y")])
+    assert [r["resolved"]["under"] for r in pv["rows"]] == ["02 Finance", "02.01 Invoicing"]
+    _reorder(client, ed, fin, 1)
+    before = _state(ed["p"])
+    apply(client, ed, pv, expect=422)
+    assert _state(ed["p"]) == before
+    assert codes_of(by_key(batch(client, ed, pv))["02.01"]) == ["PARENT_CHANGED"]
+
+
+def test_a_function_that_gains_a_child_since_the_preview_is_not_deleted(client, ed):
+    a = node(client, ed, "Sales")
+    x = exported(client, ed)
+    x["01"]["delete"] = "Y"
+    pv = staged(client, ed, x.values())
+    node(client, ed, "Order to cash", a["bfc_node_id"])
+    apply(client, ed, pv, expect=422)
+    assert codes_of(by_key(batch(client, ed, pv))["01"]) == ["HAS_CHILDREN"]
+    assert set(names(client, ed)) == {"01", "01.01"}
+
+
+def test_a_signed_token_of_an_as_is_function_is_refused(client, ed, db):
+    r = client.post(f"{API}/projects/{ed['p']}/bfc-nodes", headers=ed["h"],
+                    json={"node_name": "Old sales", "bfc_set": "AS_IS"})
+    old = r.json()
+    token = bulk.row_token(ed["p"], "bfc_node", old["bfc_node_id"], old["row_version"])
+    for extra in ({"node_name": "Changed"}, {"node_name": "Old sales", "delete": "Y"}):
+        pv = staged(client, ed, [{"hier_code": "01", "is_process": "N", "row_token": token, **extra}])
+        assert codes_of(pv["rows"][0]) == ["ROW_RETIRED"]
+    row = db.get(BfcNode, old["bfc_node_id"])
+    assert row.is_active and row.node_name == "Old sales"
+
+
+def test_a_function_becomes_a_process_only_without_children_or_when_they_are_deleted_too(client, ed, db):
+    a = node(client, ed, "Sales")
+    b = node(client, ed, "Order to cash", a["bfc_node_id"])
+    c = node(client, ed, "Take order", b["bfc_node_id"])
+    node(client, ed, "Check stock", c["bfc_node_id"])
+    x = exported(client, ed)
+    x["01.01.01"]["is_process"] = "Y"
+    assert codes_of(by_key(staged(client, ed, x.values()))["01.01.01"]) == ["PROCESS_HAS_CHILDREN"]
+    x["01.01.01.01"]["delete"] = "Y"
+    pv = staged(client, ed, x.values())
+    assert counts(pv) == (0, 1, 1, 2, 0)
+    apply(client, ed, pv)
+    assert db.get(BfcNode, c["bfc_node_id"]).is_process and "01.01.01.01" not in names(client, ed)
+
+
+def test_a_parent_holds_at_most_99(client, ed):
+    node(client, ed, "Sales")
+    pv = staged(client, ed, [new(f"{i:02d}", f"F{i}") for i in range(2, 100)] + [new("01.01", "Child")])
+    assert counts(pv)[4] == 0
+    apply(client, ed, pv)
+    client.delete(f"{API}/bfc-nodes/{[n for n in tree(client, ed) if n['hier_code'] == '50'][0]['bfc_node_id']}",
+                  headers=ed["h"], params={"row_version": 1})
+    assert codes_of(staged(client, ed, [new("50", "One more")])["rows"][0]) == ["SIBLING_LIMIT"]
+
+
+def test_a_blank_process_cell_on_a_deleted_row_is_no_edit(client, ed):
+    node(client, ed, "Sales")
+    x = exported(client, ed)
+    x["01"].update(delete="Y", is_process=None)
+    assert staged(client, ed, x.values())["rows"][0]["warnings"] == []
+
+
+def test_only_an_editor_commits(client, ed, full):  # noqa: F811
+    pv = _mixed(client, ed)
+    url = f"{API}/bulk/batches/{pv['batch']['import_batch_id']}/commit"
+    body = {"row_version": pv["batch"]["row_version"], "acknowledged_inserts": 1, "acknowledged_updates": 1,
+            "acknowledged_retires": 1}
+    assert client.post(url, headers=ed["rv"], json=body).status_code == 403
+    assert client.post(url, headers=ed["out"], json=body).status_code == 404
+
+
+def test_a_child_added_while_its_parent_is_being_retired_is_refused(client, ed):
+    """S2: create_node waits for the retire's lock, then sees the parent gone."""
+    a = node(client, ed, "Sales")
+    out = {}
+
+    def add():
+        out["r"] = client.post(f"{API}/projects/{ed['p']}/bfc-nodes", headers=ed["h"],
+                               json={"node_name": "Late", "parent_bfc_node_id": a["bfc_node_id"]})
+    with SessionLocal() as s:
+        parent = s.get(BfcNode, a["bfc_node_id"])
+        bulk.lifecycle.retire(s, parent.created_by, parent, parent.row_version, commit=False)
+        th = threading.Thread(target=add)
+        th.start()
+        th.join(1.0)
+        assert th.is_alive()                                       # waiting on the lock
+        s.commit()
+    th.join(20)
+    assert out["r"].status_code == 422, out["r"].text
+    assert tree(client, ed) == []

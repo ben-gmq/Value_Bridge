@@ -2,7 +2,7 @@
 
 **Status:** plan only. Nothing is built, no migration exists. **Design:** `apple`, from the code; no database was run for it.
 **Background:** `g35d_feedback_analysis_2026-12-23.md` §4. **Starts when** the earlier branch is on `main` and its migration
-claim is free. Migration numbers below are the next free ones today (head 0093); check `main` again.
+claim is free. Migration numbers below follow 0094, the business-function upload (BU-1); check `main` again.
 
 ## 1. What changes for the user
 
@@ -24,10 +24,10 @@ claim is free. Migration numbers below are the next free ones today (head 0093);
 
 ## 3. Database: three migrations, one merge, hash spec 7 → 8
 
-1. **0094** — the verdict list `BR_SYSTEM_FIT` (a system list, four fixed codes with behaviours); `business_requirement.no_system_needed`
+1. **0095** — the verdict list `BR_SYSTEM_FIT` (a system list, four fixed codes with behaviours); `business_requirement.no_system_needed`
    and its shadow column; the unique targets the guards need.
-2. **0095** — `br_application` (BR, system, verdict, reason; one row per pair, a re-link restores it) and its shadow.
-3. **0096** — `function_requirement.application_id`, its guards and its shadow column.
+2. **0096** — `br_application` (BR, system, verdict, reason; one row per pair, a re-link restores it) and its shadow.
+3. **0097** — `function_requirement.application_id`, its guards and its shadow column.
 
 - `solution_id` stays on the FR and in the FR's hashed list: `freeze_set` requires a later list to extend the earlier one.
   Old baselines keep their digest, because it uses only the columns known at their own spec. **Pin specs 6 and 7 in
@@ -105,7 +105,9 @@ Ben asked for recommendations to be followed (2026-12-23). Ren confirms these wi
 5. Risks lose their solution and gain nothing in its place for now; Risks is hidden.
 6. Benefit shares per solution go inactive; the new unit is chosen when Effort and ROI come back.
 
-## 8. Business functions from Excel (not decided, not planned in)
+## 8. Business functions from Excel — overtaken
+
+**Decided and built separately, 2026-12-23 (BU-1…BU-3): add, change and delete.** The text below is the earlier proposal.
 
 **What it adds:** one more target on the existing import (template, check, preview, commit). One row per function: the chart
 code of its parent or its own level path, name, process yes / no, purpose, requirement text. The service that creates one

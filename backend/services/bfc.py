@@ -85,6 +85,9 @@ def create_node(db: Session, actor_id: int, project_id: int, parent_id: int | No
     (S7-2); creating in the as-is chart needs the AS_IS component on (checked here, body-dependent).
     `commit=False` (slice 1e-b): the flow import's form — flush only, the pipeline owns the transaction."""
     parent = _live_node(db, project_id, parent_id) if parent_id is not None else None
+    if parent is not None:                 # SR-5: serialised with a retire, so no live child under a retired parent
+        lifecycle.lock_for_share(db, parent)
+        parent = _live_node(db, project_id, parent_id)
     bfc_set = parent.bfc_set_code if parent is not None else check_set(bfc_set)
     if bfc_set == "AS_IS":
         from services import components

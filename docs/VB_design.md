@@ -330,17 +330,17 @@ Component ISSUE.
 ### 4.5a Bulk upload / download (D-5)
 
 Business users and BPO staff work in spreadsheets. Covers **Issues, Data Entities, Data Fields,
-Business Requirements, Function Requirements** (D-28) and **WBS lines** (D-33), plus the
-**process-flow JSON** of §4.1a (D-25), which shares the same pipeline. Six `.xlsx` column maps, one
-staging model, one commit. Each target names its component, checked at validate and commit (DE, DF
-and BR: none; FR: FUNCTION_REQUIREMENT; WBS: WBS; flow file: the anchor chart's DFD).
+Business Requirements, Function Requirements** (D-28), **business functions** (BU-1) and **WBS lines** (D-33), plus the
+**process-flow JSON** of §4.1a (D-25), which shares the same pipeline. Seven `.xlsx` column maps, one
+staging model, one commit. Each target names its component, checked at validate and commit (DE, DF,
+BR and business functions: none; FR: FUNCTION_REQUIREMENT; WBS: WBS; flow file: the anchor chart's DFD).
 
 | Function | Entity | Use | Business logic → output data |
 |---|---|---|---|
 | `download_template` | — | R | Emit an `.xlsx` template per entity, with `code_master` values as dropdown validation so the returning file is already half-clean |
-| `export_entity` | `ISSUE`, `DATA_ENTITY`, `DATA_FIELD`, `BUSINESS_REQUIREMENT`, `FUNCTION_REQUIREMENT`, `WBS_ITEM` | R | Current rows in template shape, including the business key (`ISS-0001`, `DE-0001`, `BR-0001`, MS Project Unique ID) and a **signed row token** (project, table, id, `row_version`) so a round-trip updates rather than duplicates (S4-11). FR exports carry `effort_days` as a **read-only** column (R2-D6). Every cell through `escape_cell()` |
-| `validate_import` | `IMPORT_BATCH`, `IMPORT_ROW` | C | Parse → validate every row → stage. **Nothing is written to a business table at this step.** Row-level **errors** (block the batch) and **warnings** (shown, do not block), with the sheet row number; messages are objects `{code, column, message, params}` (S4-8). Duplicate keys in one file are caught before staging (S4-4). **A token row that no longer resolves to its live row is an error, never an INSERT**; renames and moves are done on screen. Blank clears; a missing column is refused; unchanged rows are MATCH and never written (S4-11). A field's key is `DE-nnnn/<normalised field name>`; its parent may be named by `de_number` or entity name, and both given must agree; fields in one file may reference each other (S4-5, S4-12). An entities sheet and a fields sheet in one workbook run as two batches in sequence, entities committed first (S4-12). **BR rows are identified by BR number** — every BR already exists with its step (D-2), so a blank BR number is an error. `hier_code` is a cross-check only: a mismatch is "moved since export — re-export" (R2-D1). FR rows may name a `SOL-` number (the tag) and `BR-` numbers, which create BR ↔ FR links (D-52); no import ever creates a SOLUTION. `effort_days` is ignored on the way in. Type and complexity changes are checked exactly as the rating services would check them: a missing rate, or live interface detail on a move away from INTERFACE, is a row error (R2-D6). The depth hints follow D-39. WBS rows per §4.15 |
-| `commit_import` | `ISSUE` / `DATA_ENTITY` / `DATA_FIELD` / `BUSINESS_REQUIREMENT` / `FUNCTION_REQUIREMENT` / `BR_FUNCTION_REQUIREMENT` / `WBS_ITEM` | C/U | One transaction. Blank business key → insert (number minted at commit, §9.8); populated key → update. FR type and complexity go through `change_fr_type` / `rate_function_requirement`, never a direct column write (R2-D6). **All-or-nothing: one invalid row rejects the batch. Any insert requires the acknowledged insert count, and any retirement the acknowledged retire count — on every batch** (R2-P2). The batch's `row_version` is sent on commit (stale preview → 409). Any project EDITOR may commit a batch another uploaded (S4-12). Only a rule failure rejects a batch; an operational failure leaves it retryable (S4-11) |
+| `export_entity` | `BFC_NODE`, `ISSUE`, `DATA_ENTITY`, `DATA_FIELD`, `BUSINESS_REQUIREMENT`, `FUNCTION_REQUIREMENT`, `WBS_ITEM` | R | Current rows in template shape, including the business key (`ISS-0001`, `DE-0001`, `BR-0001`, MS Project Unique ID) and a **signed row token** (project, table, id, `row_version`) so a round-trip updates rather than duplicates (S4-11). FR exports carry `effort_days` as a **read-only** column (R2-D6). Every cell through `escape_cell()` |
+| `validate_import` | `IMPORT_BATCH`, `IMPORT_ROW` | C | Parse → validate every row → stage. **Nothing is written to a business table at this step.** Row-level **errors** (block the batch) and **warnings** (shown, do not block), with the sheet row number; messages are objects `{code, column, message, params}` (S4-8). Duplicate keys in one file are caught before staging (S4-4). **A token row that no longer resolves to its live row is an error, never an INSERT**; renames and moves are done on screen. Blank clears; a missing column is refused; unchanged rows are MATCH and never written (S4-11). A field's key is `DE-nnnn/<normalised field name>`; its parent may be named by `de_number` or entity name, and both given must agree; fields in one file may reference each other (S4-5, S4-12). An entities sheet and a fields sheet in one workbook run as two batches in sequence, entities committed first (S4-12). **BR rows are identified by BR number** — every BR already exists with its step (D-2), so a blank BR number is an error. `hier_code` is a cross-check only: a mismatch is "moved since export — re-export" (R2-D1). FR rows may name a `SOL-` number (the tag) and `BR-` numbers, which create BR ↔ FR links (D-52); no import ever creates a SOLUTION. `effort_days` is ignored on the way in. Type and complexity changes are checked exactly as the rating services would check them: a missing rate, or live interface detail on a move away from INTERFACE, is a row error (R2-D6). Business functions per §7.11 (BU-1): the only sheet that also deletes, by a marked row. The depth hints follow D-39. WBS rows per §4.15 |
+| `commit_import` | `BFC_NODE` / `ISSUE` / `DATA_ENTITY` / `DATA_FIELD` / `BUSINESS_REQUIREMENT` / `FUNCTION_REQUIREMENT` / `BR_FUNCTION_REQUIREMENT` / `WBS_ITEM` | C/U | One transaction. Blank business key → insert (number minted at commit, §9.8); populated key → update. FR type and complexity go through `change_fr_type` / `rate_function_requirement`, never a direct column write (R2-D6). **All-or-nothing: one invalid row rejects the batch. Any insert requires the acknowledged insert count, and any retirement the acknowledged retire count — on every batch** (R2-P2). The batch's `row_version` is sent on commit (stale preview → 409). Any project EDITOR may commit a batch another uploaded (S4-12). Only a rule failure rejects a batch; an operational failure leaves it retryable (S4-11) |
 | `(manual)` consultant review | `IMPORT_BATCH` | R | The consultant reviews the staged preview — before/after computed at preview, never stored (S4-8) — and approves before commit. **An upload never writes unattended** |
 | `purge_import_rows` | `IMPORT_ROW`, `IMPORT_BATCH` | D/U | **Q14 — daily.** Staged rows (raw client content, incl. people's names and before-values) are deleted **90 days** after their batch was uploaded (`uploaded_at`), `rows_purged_at` is set and `file_name` becomes `(purged)`. The batch header — who, when, entity, counts, outcome — is kept. An uncommitted batch past 90 days becomes REJECTED. Audited. Closes A-32 |
 
@@ -2563,8 +2563,8 @@ and registers its hashed columns under the new version**, so older baselines' di
 at validate and again at commit, S4-9). UK `(import_batch_id, project_id)` (target for
 `WBS_ITEM.last_import_batch_id`); UK `(import_batch_id, target_entity)` (target for `IMPORT_ROW`).
 - `target_entity CHECK (target_entity IN ('ISSUE','DATA_ENTITY','DATA_FIELD',
-  'BUSINESS_REQUIREMENT','FUNCTION_REQUIREMENT','PROCESS_FLOW','WBS_ITEM'))`. BR and FR are D-28,
-  PROCESS_FLOW is D-25, WBS_ITEM is D-33. One batch is one target; a workbook with an entities sheet and a
+  'BUSINESS_REQUIREMENT','FUNCTION_REQUIREMENT','PROCESS_FLOW','WBS_ITEM','BFC_NODE'))`. BR and FR are D-28,
+  PROCESS_FLOW is D-25, WBS_ITEM is D-33, BFC_NODE (the business functions) is BU-1. One batch is one target; a workbook with an entities sheet and a
   fields sheet runs as two batches in sequence (S4-12).
 - `source_format varchar(40) NOT NULL DEFAULT 'xlsx'`, the file's declared format (e.g.
   `'vb-process-flow/2.0'`), with `CHECK ((target_entity = 'PROCESS_FLOW') = (source_format LIKE
@@ -2575,8 +2575,9 @@ at validate and again at commit, S4-9). UK `(import_batch_id, project_id)` (targ
   'PROCESS_FLOW') = (anchor_bfc_node_id IS NOT NULL))`.
 - Counts: `row_count` (staged rows), `error_count` and `warning_count` (rows, not messages: errors block
   the commit, warnings inform it), `insert_count`, `update_count`, `retire_count` (what a REPLACE commit
-  would retire, which the consultant acknowledges). All non-negative and bounded by `row_count`;
-  `CHECK (retire_count = 0 OR import_mode = 'REPLACE')` — merge never retires (S4-7).
+  or a business-function commit would retire, which the consultant acknowledges). All non-negative and bounded by
+  `row_count`; `CHECK (target_entity = 'BFC_NODE' OR retire_count = 0 OR import_mode = 'REPLACE')` — merge never
+  retires (S4-7); a business-function file has no mode and retires only the rows it marks (BU-1).
 - `file_warning_detail jsonb NOT NULL DEFAULT '[]'` (array); `committed_at` and `committed_by_user_id` set
   together, after `uploaded_at`; `rows_purged_at` (Q14).
 - **Audit shape (S4-6):** no soft delete — its status is its lifecycle, and the application never deletes
@@ -2593,7 +2594,8 @@ A process-flow file is flattened into one row per object, so the preview and the
   `EXTERNAL_FLOW` or `DATA_ENTITY`. `FLOW_EDGE` and `LANE` stay in the lists so that rows staged under the
   old flow format still satisfy the CHECKs. The `vb-process-flow/2.0` import adds `PERFORMER` (MATCH only),
   `TRIGGER` and `STEP_TRIGGER` (S7-1, slice7 §9.9; migration 0080).
-- **Locator** (S4-1): RETIRE and KEPT rows are staged from the database and have no file locator; flow rows
+- **Locator** (S4-1): RETIRE and KEPT rows are staged from the database and have no file locator, except a
+  business function's RETIRE row, which is a row of the sheet and keeps its number (BU-1); flow rows
   carry `source_path varchar(200)`, the JSON Pointer (`/steps/3/inputs/0`, must start with `/`); sheet rows
   carry `sheet_row_no` (2…1048576).
 - `local_key varchar(50) NULL` is the file-local key (`S1`, `D1`, `X1`) that I/O and flows refer to, with
@@ -2611,7 +2613,8 @@ A process-flow file is flattened into one row per object, so the preview and the
   label}`, CHECK-required (S4-2); before-values are kept in `payload.before` for the retention window
   (S4-11). Before/after is computed at preview, never stored separately (S4-8).
 - `verdict varchar(10) NOT NULL CHECK (verdict IN ('INSERT','UPDATE','MATCH','RETIRE','KEPT'))`. `RETIRE`
-  rows are staged from the database in REPLACE mode, so the preview lists what would go. `KEPT` marks a
+  rows are staged from the database in REPLACE mode, or from a business-function row marked Delete, so the preview
+  lists what would go. `KEPT` marks a
   step I/O row a replace-mode flow import would have retired, kept because a BR CRUD or an external flow
   depends on it (§7.2b).
 - `error_detail` and `warning_detail jsonb NOT NULL DEFAULT '[]'`, arrays of message objects `{code,
@@ -3689,8 +3692,8 @@ re-linking restores the old row and keeps its `source_id` (S1-7).
 | `ck_grant_one_scope CHECK (num_nonnulls(project_id, program_id) = 1)`; partial `uq_grant_one_live_per_user`; live-scope guard FKs | `user_access_grant` | retired (D-40): no live rows remain and `vb_app` cannot INSERT or UPDATE (§6.6); the constraints keep the history consistent |
 | `UNIQUE (project_id, ms_unique_id)` (full); `UNIQUE (wbs_item_id, project_id)`; FK `(parent_wbs_item_id, project_id)`; `CHECK ((outline_level = 1) = (parent_wbs_item_id IS NULL))`; `CHECK (parent_wbs_item_id <> wbs_item_id)`; date-order CHECKs; `CHECK (actual_finish IS NULL OR actual_start IS NOT NULL)`; `CHECK (percent_complete BETWEEN 0 AND 100)`; composite FKs `(phase_id, project_id)`, `(solution_id, project_id)` | `wbs_item` *(when built)* | **D-33, Q13, R2-D15** — one row per MS Project Unique ID per project, restored rather than duplicated on re-import; links cannot cross projects. `row_version` guards the two links only (documented deviation). No unique on `wbs_code` (renumbered by MS Project on outline moves) |
 | `ck_dl_type CHECK (diagram_type IN ('ERD','PROCESS_FLOW','DFD'))` — **new `PROCESS_FLOW` rows are refused by the service** (S7-5); `ck_dl_one_object CHECK (num_nonnulls(bfc_node_id, data_entity_id, external_entity_id, bfc_node_flow_id, process_trigger_id) = 1)`; `ck_dl_erd_entity`; `ck_dl_event_flow_only CHECK (diagram_type = 'PROCESS_FLOW' OR bfc_node_flow_id IS NULL)`; `ck_dl_scope CHECK (diagram_type = 'ERD' OR scope_bfc_node_id IS NOT NULL)`; `ck_dl_collapse_erd`; `uq_dl_object UNIQUE NULLS NOT DISTINCT (project_id, diagram_type, scope_bfc_node_id, bfc_node_id, data_entity_id, external_entity_id, bfc_node_flow_id, process_trigger_id)` (a constraint, named in `ON CONFLICT`); composite `(id, project_id)` FKs | `diagram_layout` | D-30 — one position per object per diagram per scope; typed, project-safe pointers, triggers included (D-49). Old `PROCESS_FLOW` positions stay as history. **Exempt from soft delete and `row_version`** (documented deviation, A-52) |
-| `ck_ib_target_entity CHECK (target_entity IN ('ISSUE','DATA_ENTITY','DATA_FIELD','BUSINESS_REQUIREMENT','FUNCTION_REQUIREMENT','PROCESS_FLOW','WBS_ITEM'))`; `ck_ib_flow_format CHECK ((target_entity = 'PROCESS_FLOW') = (source_format LIKE 'vb-process-flow/%'))`; `ck_ib_import_mode`; `ck_ib_mode_targets CHECK ((target_entity IN ('PROCESS_FLOW','WBS_ITEM')) = (import_mode IS NOT NULL))`; `ck_ib_flow_anchor CHECK ((target_entity = 'PROCESS_FLOW') = (anchor_bfc_node_id IS NOT NULL))`; `ck_ib_retire_needs_replace CHECK (retire_count = 0 OR import_mode IS NOT DISTINCT FROM 'REPLACE')`; count bounds; `uq_import_batch_target (import_batch_id, target_entity)` | `import_batch` | D-25 / D-33 — a flow import states its format, mode and anchor; a WBS import states its mode; **merge never retires** |
-| `fk_ir_batch (import_batch_id, target_entity) → import_batch`; `ck_ir_kind_fits_target`; `ck_ir_locator` (none for RETIRE / KEPT, a JSON pointer for flow rows, a sheet row otherwise, S4-1); `ck_ir_valid_matches_errors`; `ck_ir_verdict CHECK (verdict IN ('INSERT','UPDATE','MATCH','RETIRE','KEPT'))`; `ck_ir_db_staged_target`; `ck_ir_retire_kinds`; `ck_ir_kept_kind CHECK (verdict <> 'KEPT' OR row_kind = 'STEP_IO')`; partial `uq_ir_local_key (import_batch_id, row_kind, local_key)` and `uq_ir_business_key (import_batch_id, row_kind, business_key)` | `import_row` | D-25, S4-2 — every staged object is locatable and fits its batch; validity cannot disagree with its errors; a duplicate file-local key or a business key named twice in one file is caught at staging (R2-D1, backstop to S4-4); `KEPT` marks step I/O a replace-mode flow import would have retired but a dependent protects (§7.2b). The flow-file row kinds of `vb-process-flow/2.0`, `ck_ir_match_only` and the per-kind `uq_ir_source_path` are added by the import's own migration, 0080 (§7.2b, FI-5) |
+| `ck_ib_target_entity CHECK (target_entity IN ('ISSUE','DATA_ENTITY','DATA_FIELD','BUSINESS_REQUIREMENT','FUNCTION_REQUIREMENT','PROCESS_FLOW','WBS_ITEM','BFC_NODE'))`; `ck_ib_flow_format CHECK ((target_entity = 'PROCESS_FLOW') = (source_format LIKE 'vb-process-flow/%'))`; `ck_ib_import_mode`; `ck_ib_mode_targets CHECK ((target_entity IN ('PROCESS_FLOW','WBS_ITEM')) = (import_mode IS NOT NULL))`; `ck_ib_flow_anchor CHECK ((target_entity = 'PROCESS_FLOW') = (anchor_bfc_node_id IS NOT NULL))`; `ck_ib_retire_needs_replace CHECK (target_entity = 'BFC_NODE' OR retire_count = 0 OR import_mode IS NOT DISTINCT FROM 'REPLACE')`; count bounds; `uq_import_batch_target (import_batch_id, target_entity)` | `import_batch` | D-25 / D-33 — a flow import states its format, mode and anchor; a WBS import states its mode; **merge never retires**; a business-function file retires only the rows it marks (BU-1) |
+| `fk_ir_batch (import_batch_id, target_entity) → import_batch`; `ck_ir_kind_fits_target`; `ck_ir_locator` (none for RETIRE / KEPT except a business function's RETIRE, a JSON pointer for flow rows, a sheet row otherwise, S4-1); `ck_ir_valid_matches_errors`; `ck_ir_verdict CHECK (verdict IN ('INSERT','UPDATE','MATCH','RETIRE','KEPT'))`; `ck_ir_db_staged_target`; `ck_ir_retire_kinds`; `ck_ir_kept_kind CHECK (verdict <> 'KEPT' OR row_kind = 'STEP_IO')`; partial `uq_ir_local_key (import_batch_id, row_kind, local_key)` and `uq_ir_business_key (import_batch_id, row_kind, business_key)` | `import_row` | D-25, S4-2 — every staged object is locatable and fits its batch; validity cannot disagree with its errors; a duplicate file-local key or a business key named twice in one file is caught at staging (R2-D1, backstop to S4-4); `KEPT` marks step I/O a replace-mode flow import would have retired but a dependent protects (§7.2b). The flow-file row kinds of `vb-process-flow/2.0`, `ck_ir_match_only` and the per-kind `uq_ir_source_path` are added by the import's own migration, 0080 (§7.2b, FI-5) |
 | `SELECT … FOR UPDATE` on the batch row as the first statement of `commit`, status re-checked inside the lock, plus `row_version` sent on commit | `import_batch` | **a committed batch cannot be re-committed (P2)** — a CHECK is stateless and cannot express a state transition |
 | `row_version` + `WHERE row_version = :v` on every UPDATE (ORM `version_id_col`) | all editable business tables | **D-6 — two consultants on one record never overwrite each other silently** (stale → 409) |
 | `uq_baseline_version UNIQUE (project_id, major_no, minor_no)`; `version_label GENERATED ('v' ‖ major_no ‖ '.' ‖ minor_no)` + `uq_baseline_label`; `ck_baseline_major`, `ck_baseline_minor` | `baseline` | P9 — version identity is two integers; the label is rendered from them and can never disagree |
@@ -5475,7 +5478,7 @@ stay per project (A-56).
 target. A target is a `Target` in `TARGETS`: a column map plus `validate(ctx, rows)` (sets each row's
 verdict and errors) and `apply(ctx, rows)` (writes through the services' no-commit forms), and the
 component it needs (`Target.component`, checked by `validate` and `commit`, D-37). Targets: **Data
-Entity, Data Field** (built), **Issue, Business Requirement, Function Requirement** (D-28), **WBS**
+Entity, Data Field, Issue, Business Requirement, Function Requirement** (D-28), **Business Function** (BU-1), **WBS**
 (D-33) and the **process-flow JSON** (§7.2b). `import_mode` (merge / replace) is accepted for **WBS and
 the flow JSON only**; any other target with a mode is a 422. A workbook may carry an entities sheet and a
 fields sheet; each sheet is its own batch for one target, run in sequence, entities first (S4-12).
@@ -5534,7 +5537,7 @@ validate(project_id, entity, file):                        # EDIT
                    br_number is REQUIRED and must be an active BR in this project —
                    every BR already exists with its to-be process node (D-2), so a blank
                    br_number is an ERROR ("BRs are created with their step — use the
-                   flow import to add steps"). An import never creates a BFC node or a BR.
+                   flow import to add steps"). A BR file never creates a BFC node or a BR.
                    hier_code, if present, is a CROSS-CHECK only: if it differs from the
                    BR's node's current hier_code →
                        errors += [f"{br_number} moved since export: now {node.hier_code}, "
@@ -5561,6 +5564,7 @@ validate(project_id, entity, file):                        # EDIT
                    interface columns (source app, target app, method, frequency)
                    read only when the type's behaviour is INTERFACE
         for WBS: see §7.11a
+        for BFC_NODE: see "Business functions" below
         warnings never set is_valid = false            # D-28 — inform, do not block
         INSERT IMPORT_ROW(batch, sheet_row_no, business_key, payload=raw,
                           verdict, is_valid=not errors, error_detail=errors,
@@ -5583,7 +5587,7 @@ preview(batch_id):                                  # finding P3 — what the hu
     }                                               # never an empty list
 
 commit(batch_id, row_version, acknowledged_inserts, acknowledged_retires, acknowledged_updates):   # EDIT
-    # acknowledged_updates is checked for PROCESS_FLOW only (FI-7)
+    # acknowledged_updates is checked for PROCESS_FLOW (FI-7) and BFC_NODE (BU-1)
     batch = SELECT … FROM import_batch WHERE id = :id FOR UPDATE    # finding P2
     if batch.status != 'VALIDATED':       raise 409     # re-checked INSIDE the lock
     if batch.row_version != row_version:  raise 409     # a stale preview
@@ -5602,7 +5606,7 @@ commit(batch_id, row_version, acknowledged_inserts, acknowledged_retires, acknow
         # key column was cleared on every row.
     if retires > 0 and acknowledged_retires != retires:
         raise 422 f"This will RETIRE {retires} rows. Confirm the count."
-        # replace mode — WBS (§7.11a) and the flow JSON (§7.2b)
+        # replace mode — WBS (§7.11a) and the flow JSON (§7.2b) — and every BFC_NODE delete (BU-1)
     with one transaction:                                   # all-or-nothing
         apply every row in sheet order through the services' no-commit forms
             INSERT → create(...)            # number minted HERE, at commit (§9.8)
@@ -5620,6 +5624,30 @@ commit(batch_id, row_version, acknowledged_inserts, acknowledged_retires, acknow
     # attempt writes IMPORT_COMMIT_FAILED. Any project editor may commit a batch another
     # uploaded (S4-12).
 ```
+
+**Business functions (BU-1…BU-3).** One sheet row per function of the **to-be** chart; add, change and delete in one
+file. Columns: chart code, name, purpose, process (Y/N), data processing, delete (Y), row token. At most 2,000 rows.
+The screen's own services do every write; the as-is chart, the order of functions and the requirement text are not in
+this file.
+
+- **The code** is text, two digits per level (`03`, `03.02`). A whole number is a level-1 code; any other number or a
+  date is refused, because Excel turns `01.10` into 1.1.
+- **Add:** a row without a token. Its code names its parent, which is live or new in the same file. The app assigns the
+  next free code under the parent and warns when it differs from the typed one. A code already in the chart is refused.
+  A blank process cell means N, and Y at level 5. A process gets its BR (D-2).
+- **Change:** an exported row, edited. A row changed on screen since the export is refused with the current value. A
+  changed code is refused: **a file never moves a function.** A blank process cell means unchanged; Y → N follows
+  `mark_process`, so it is refused while the process still has its BR or other facts. A name a live sibling still holds is refused, a swap
+  included; a name freed by a delete in the same file may be reused.
+- **Delete:** an exported row with Y, retired as on screen (`step_retire` for a process, with its BR and links;
+  `lifecycle.retire` otherwise) and restorable there. **A row left out of the file is never deleted.** A parent goes only
+  if every live function under it is marked too. Anything else still using it blocks, by name. The preview lists what goes
+  with each process.
+- **Commit** takes three typed counts: adds, changes, deletes. The whole live to-be chart is locked. Each new row's
+  parent, its assigned code and each delete's dependents are pinned at the preview; a difference rejects the file. Order:
+  deletes (deepest first), changes, adds (parents first).
+- **On screen:** *Export functions* and *Import functions* in the header of the business function chart, hidden on the
+  as-is chart; import only for an editor.
 
 **The uploaded file's lifecycle** (R2-S8, Q14). The body is **size-checked at ingress before any handler
 runs** (§7.12b) and held **in memory only**: the ingress layer buffers at most the route's cap and
@@ -6621,12 +6649,12 @@ guard that does not fit its path.**
 | `GET /projects/{project_id}/org-units` · `POST` · `PATCH /org-units/{id}` · `DELETE` · `PATCH …/restore` | project_ctx / object_guard(OrgUnit) | org_unit_code, org_unit_name, level_code, parent, description | the client's org tree. Retiring a unit that performs a live process → 409 naming the processes |
 | `GET /projects/{project_id}/org-roles` · `POST` · `PATCH /org-roles/{id}` · `DELETE` · `PATCH …/restore` | project_ctx / object_guard(OrgRole) | org_role_code, org_role_name, org_unit, responsibility_desc, headcount | positions |
 | **Imports — one pipeline (§7.11, VB law 8)** | | | |
-| `GET /projects/{project_id}/bulk/templates/{target}` | project_ctx(EDIT) | — | `.xlsx` template with **that project's** resolved `code_master` dropdowns (D-5, D12). `target` = `data-entities`, `data-fields`, or `data-model` (both sheets, S4-12) |
+| `GET /projects/{project_id}/bulk/templates/{target}` | project_ctx(EDIT) | — | `.xlsx` template with **that project's** resolved `code_master` dropdowns (D-5, D12). `target` = `data-entities`, `data-fields`, `data-model` (both sheets, S4-12), `business-requirements`, `function-requirements`, `issues` or `business-functions` (BU-1) |
 | `GET /projects/{project_id}/bulk/{target}/export` | project_ctx(VIEW) | — | current rows in template shape, each with a signed row token (S4-11) |
 | `POST /projects/{project_id}/bulk/{target}/check` | project_ctx(EDIT) | the raw `.xlsx` body | file-level checks only; nothing is staged |
 | `POST /projects/{project_id}/bulk/{target}/validate` | project_ctx(EDIT) | the raw `.xlsx` body (never multipart); display name in `X-VB-File-Name` | `IMPORT_BATCH` + the preview. **Writes nothing to business tables.** Body capped at ingress at 10 MB (R2-S8, `ROUTE_CAPS`) |
-| `GET /bulk/batches/{batch_id}` · `GET /bulk/batches/{batch_id}/preview` | object_guard(ImportBatch, EDIT) | — | the batch, and per-row INSERT / UPDATE / MATCH verdicts with before/after per changed field (P3, D3) |
-| `POST /bulk/batches/{batch_id}/commit` | object_guard(ImportBatch, EDIT) | row_version, `acknowledged_inserts`, `acknowledged_retires`, `acknowledged_updates` (flow only) | applies the batch in one transaction, under a row lock, re-validating every row (P2, D1, D3). **422 unless each of `acknowledged_inserts` and `acknowledged_retires` is acknowledged whenever its count is non-zero** (R2-P2). Any project editor may commit a batch another uploaded |
+| `GET /bulk/batches/{batch_id}` · `GET /bulk/batches/{batch_id}/preview` | object_guard(ImportBatch, EDIT) | — | the batch, and per-row INSERT / UPDATE / MATCH / RETIRE verdicts with before/after per changed field (P3, D3) |
+| `POST /bulk/batches/{batch_id}/commit` | object_guard(ImportBatch, EDIT) | row_version, `acknowledged_inserts`, `acknowledged_retires`, `acknowledged_updates` (flow and business functions) | applies the batch in one transaction, under a row lock, re-validating every row (P2, D1, D3). **422 unless each of `acknowledged_inserts` and `acknowledged_retires` is acknowledged whenever its count is non-zero** (R2-P2). Any project editor may commit a batch another uploaded |
 | **Baselines (always on, no component; slice8_schema §5)** | | | |
 | `GET /projects/{project_id}/baselines` | project_ctx(VIEW) | — | headers, newest first, with the agreed one marked |
 | `GET /projects/{project_id}/baselines/next?bump=MINOR\|MAJOR` | project_ctx(VIEW) | — | the freeze preview: next label, the confirm text, errors, freeze-blocking warnings, warnings, counts by entity. Writes nothing |

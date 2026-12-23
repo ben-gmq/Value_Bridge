@@ -83,6 +83,8 @@ Nothing here is in the spec yet.
   (`CR_STATUS` behaviours, `CR_IMPACT_TYPE`), criteria 64–66 and 66a–66c, and §12.1 (change requests built).
 - **2026-12-22** — SB-2 folded into §4 `export_dfd` and `export_erd`: exports are recorded and go only into
   approved tools.
+- **2026-12-23** — BU-1…BU-3 folded into §4.5a, §5.3 (import staging, constraint table), §7.11 (Business functions) and
+  the import routes: business functions are added, changed and deleted from Excel.
 - **2026-12-23** — AR-30 folded into the access model (§7.8 platform admin): a server may go live with one platform admin.
 - **2026-12-22** — AR-29 folded into the access model (§7.8 platform admin): a new server has four platform admins.
 
@@ -842,6 +844,23 @@ it alone; add more later). No access rule or database guard changes.
 | # | Decision | Supersedes / answers |
 |---|---|---|
 | AR-30 | **The server goes live with one platform admin, Ben; admins 2, 3 and 4 are added later.** Until 30 days after admins 3 and 4 are made no project can be removed; the way there, and what else waits, is `docs/DEPLOY.md` §2. Pinned by `tests/test_one_admin_golive.py` | AR-29's timing (four on the first day); its rule, that it takes four before any two can remove a project, stands |
+
+### Ben's ruling, 2026-12-23 — business functions from Excel (BU-1…BU-3)
+
+The earlier proposal was new functions only, after the model change or after go-live. Ben, via Ren:
+「これは追加しなきゃダメですよ。ビジネスファンクションのアップロードが、はっきり言って、このプロジェクトのこのアプリケーションのメインの機能ですね。追加、変更、削除、すべてできるような形で作ってください。」
+(This has to be added. Uploading business functions is, frankly, the main function of this application. Build it so that
+adding, changing and deleting can all be done.) Ren approved the build plan for him the same day.
+
+| # | Decision | Supersedes / answers |
+|---|---|---|
+| BU-1 | **Business functions are added, changed and deleted from one Excel file,** to-be chart only, through the one import pipeline (design §7.11). The user types the number of adds, changes and deletes; all or nothing. **Built 2026-12-23,** migration 0094 | §8 of `docs/plans/g35d_model_change_plan_2026-12-23.md` (new functions only, after the model change) |
+| BU-2 | **Delete in the file is VB's retire:** history stays, restore is on screen, a process takes its requirement and links with it. Only a row marked Y is deleted, never a row left out of the file | law 1 |
+| BU-3 | **A file never moves a function under another parent** and never changes a code. Moving is later work (`docs/VB_remaining_work.md`) | first version's scope |
+
+**Found in Sara's review and fixed the same day:** a new row was tied to its parent by code only, so a reorder between the
+preview and the commit could have put it under another function; the parent is now pinned. `create_node` now locks the
+parent, so a child added on screen during a retire is refused instead of staying live under a retired parent.
 
 ### Ben's rulings, 2026-12-04 and 2026-12-05 — after a restore (go-live G3 piece 2, RG-1…RG-4)
 
