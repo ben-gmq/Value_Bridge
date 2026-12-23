@@ -87,16 +87,17 @@ export function useSectionFacts({ projectId, br, nodeId, brSystemsOn, frsOn, par
     enabled: partiesOn });
   const appsQ = useQuery({ queryKey: keys.appLinksOf('step', nodeId), queryFn: () => bfcApi.apps(nodeId),
     enabled: systemsOn });
-  const brSystems = brSystemsQ.data ?? [];
-  const frs = frsQ.data ?? [];
+  // still loading: no count and no "None yet", which would read as real data
+  const list = (q, name) => (q.data ? { count: q.data.length, summary: listSummary(q.data.map(name)) }
+    : { count: null, summary: '' });
   return {
     // D-66: numbers and names, as the sections' own lists show them
-    brSystems: { count: brSystems.length, summary: br?.no_system_needed && !brSystems.length
-      ? t('requirements.systems.noSystem') : listSummary(brSystems.map((s) => s.application_name)) },
-    frs: { count: frs.length, summary: listSummary(frs.map((f) => `${f.fr_number} ${f.fr_name}`)) },
+    brSystems: br?.no_system_needed && brSystemsQ.data?.length === 0
+      ? { count: 0, summary: t('requirements.systems.noSystem') } : list(brSystemsQ, (s) => s.application_name),
+    frs: list(frsQ, (f) => `${f.fr_number} ${f.fr_name}`),
     parties: { count: (flowsQ.data ?? []).length, summary: listSummary([...new Set((flowsQ.data ?? []).map((f) => (partiesQ.data ?? [])
       .find((p) => p.external_entity_id === f.external_entity_id)?.ext_name).filter(Boolean))]) },
-    systems: { count: (appsQ.data ?? []).length, summary: listSummary((appsQ.data ?? []).map((a) => a.application_name)) },
+    systems: list(appsQ, (a) => a.application_name),
     description: (purpose) => firstLine(purpose) || t('processes.sec.descriptionEmpty'),
   };
 }
