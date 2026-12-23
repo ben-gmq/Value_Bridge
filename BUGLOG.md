@@ -283,6 +283,11 @@ place.
 - **B15 needs a migration** (found 2026-12-22): `ck_code_behaviour_present` limits which lists may carry a
   behaviour, and SOLUTION_STATUS and BR_STATUS are not among them. Moved to the later database change
   with B7, B8 and B13 (Ren 2026-12-22; Ben told).
+- **BU-1 leftovers · Sara, 2026-12-23 · LOW, not started:** (1) `step_io.hand_off` locks its two processes in the order
+  drawn, not by id, so a hand-off drawn during a reorder or a function upload can make PostgreSQL cancel one of the two;
+  nothing is damaged, the action is repeated. Fix: lock in `bfc_node_id` order. (2) A function file that deletes about 400
+  processes takes 12 s to apply (measured), and the chart waits meanwhile; the file limit is 2,000 rows. (3) Suspected: a
+  text stored with Windows line endings may come back from Excel as a change.
 - **Built 2026-12-22, reviewed by Sara, on `main` as `42dddb2`:** B1 (the export record), B2, B6, B12, B17, B22, B24 (4551924; full suite 1394 passed on
   PostgreSQL 18, Python 3.14). B2 counts through `ix_audit_event_project`; no new index is needed (measured
   2026-12-22: 0.04 ms on 400,000 rows). B9, B10, B11 built the same day with the
