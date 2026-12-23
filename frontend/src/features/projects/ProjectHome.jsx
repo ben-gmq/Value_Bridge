@@ -95,7 +95,8 @@ export default function ProjectHome() {
   const { projectId } = useParams();
   const { isOn } = useComponents(projectId);
   const q = useQuery({ queryKey: keys.project(projectId), queryFn: () => api.project(projectId) });
-  const sq = useQuery({ queryKey: keys.scopeSummary(projectId), queryFn: () => scopeSummaryApi.get(projectId) });
+  // counted again on every visit: many screens change these figures, and Back leads here
+  const sq = useQuery({ queryKey: keys.scopeSummary(projectId), queryFn: () => scopeSummaryApi.get(projectId), staleTime: 0 });
   const bl = useQuery({ queryKey: keys.baselines(projectId), queryFn: () => baselineApi.list(projectId) });
   const latest = bl.data?.[0];
   const dq = useQuery({ queryKey: keys.baselineDiff(projectId, latest?.baseline_id, 'live', false),   // sara M4
@@ -149,7 +150,7 @@ export default function ProjectHome() {
             {panel(frsOn, t('nav.frs'), links.frs(projectId), v.frs,
               t('home.reachNote', { n: v.with_fr, total: v.brs }))}
             {panel(true, t('nav.entities'), links.data(projectId), s.totals.entities, whole)}
-            {panel(systemsOn && frsOn, t('nav.interfaces'), links.interfaces(projectId), s.totals.interfaces, whole)}
+            {panel(systemsOn, t('nav.interfaces'), links.interfaces(projectId), s.totals.interfaces, whole)}
             {panel(systemsOn, t('nav.systems'), links.applications(projectId), s.totals.systems, whole)}
             {panel(true, t('nav.organisation'), links.organisation(projectId), s.totals.org_units,
               `${t('home.orgNote', { n: s.totals.org_roles })}${whole ? ` · ${whole}` : ''}`)}

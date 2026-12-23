@@ -16,6 +16,7 @@ import { performerName } from './StepDfd';
 // a time, never every process at once — or, on request, every process below it. A process opens its panel.
 
 const byCode = (a, b) => a.hier_code.localeCompare(b.hier_code, undefined, { numeric: true });
+const NEXT_SHOWN = 3;          // a cell names the nearest few; the process's own panel lists them all
 
 /**
  * Process id → { ins, outs, next }: its input and output entity names and the processes that read what it writes, from
@@ -34,7 +35,8 @@ export function useChartIo(projectId, rows, enabled) {
       if (!g) continue;
       const name = new Map(g.stores.map((s) => [s.data_entity_id, s.de_name]));
       const procs = new Map(g.processes.map((p) => [p.bfc_node_id, p]));
-      const store = g.flows.filter((f) => f.kind === 'STORE');
+      // every flow that carries an entity: one exchanged with an outside party is drawn EXTERNAL, yet is step I/O too
+      const store = g.flows.filter((f) => f.data_entity_id != null);
       const readers = new Map();
       const reads = (de, ref) => { if (ref) readers.set(de, [...(readers.get(de) ?? []), ref]); };
       store.filter((f) => f.direction === 'I').forEach((f) => reads(f.data_entity_id, procs.get(f.bfc_node_id)));
@@ -48,7 +50,10 @@ export function useChartIo(projectId, rows, enabled) {
           for (const r of readers.get(f.data_entity_id) ?? []) {
             if (r.bfc_node_id !== f.bfc_node_id && !e.next.some((x) => x.bfc_node_id === r.bfc_node_id)) e.next.push(r);
           }
-          e.next.sort(byCode);
+          // the ones after this process in the chart come first, then the earlier ones
+          const own = procs.get(f.bfc_node_id);
+          const back = (x) => (own && byCode(x, own) < 0 ? 1 : 0);
+          e.next.sort((a, b) => back(a) - back(b) || byCode(a, b));
         }
         out.set(f.bfc_node_id, e);
       }
@@ -87,8 +92,8 @@ const Lines = ({ items, empty = '—' }) => (items.length
  * `rows` is the chart as the tree shows it (its filters applied), `scope` the function whose level is on show (null =
  * the top level), `io` from useChartIo. `counts` = processes and not-ready processes below each function.
  */
-export function FunctionTable({ projectId, rows, scope, selectedId, io, ioLoading, ioError, dfdOn, counts, emptyText, onOpen, onDetails, sx }) {
-  const [mode, setMode] = useState('level');
+export function FunctionTable({ projectId, rows, scope, selectedId, mode, onMode, io, ioLoading, ioError, dfdOn, counts,
+  emptyText, onOpen, onDetails, sx }) {
   const [menuAt, setMenuAt] = useState(null);
   const { hidden, toggle } = useColumns();
   const units = useQuery({ queryKey: keys.units(projectId), queryFn: () => orgApi.units(projectId) });
@@ -116,11 +121,13 @@ export function FunctionTable({ projectId, rows, scope, selectedId, io, ioLoadin
     if (ioLoading && !e) return <Box component="span" sx={{ color: 'text.disabled' }}>…</Box>;
     if (c === 'input') return <Lines items={e?.ins ?? []} />;
     if (c === 'output') return <Lines items={e?.outs ?? []} />;
-    return e?.next.length ? e.next.map((n) => (
+    return e?.next.length ? <>{e.next.slice(0, NEXT_SHOWN).map((n) => (
       <Link key={n.bfc_node_id} component="button" type="button" underline="hover" color="inherit"
         onClick={(ev) => { ev.stopPropagation(); onOpen(n.bfc_node_id); }}
         sx={{ display: 'block', textAlign: 'left', font: 'inherit' }}>
-        <Code tone="muted" sx={{ fontSize: 12, mr: 0.75 }}>{n.hier_code}</Code>{n.node_name}</Link>)) : <Lines items={[]} />;
+        <Code tone="muted" sx={{ fontSize: 12, mr: 0.75 }}>{n.hier_code}</Code>{n.node_name}</Link>))}
+      {e.next.length > NEXT_SHOWN && <Box component="span" sx={{ color: 'text.secondary' }}>{t('processes.run.more', { n: e.next.length - NEXT_SHOWN })}</Box>}</>
+      : <Lines items={[]} />;
   };
 
   return (
@@ -128,7 +135,7 @@ export function FunctionTable({ projectId, rows, scope, selectedId, io, ioLoadin
       sx={sx} bodySx={{ px: 0, pb: 0, gap: 0, minHeight: 0, overflow: 'auto' }}
       action={(
         <Box sx={{ display: 'flex', gap: 1, alignItems: 'center', flexWrap: 'wrap' }}>
-          <Segmented size="sm" label={t('processes.table.mode')} value={mode} onChange={setMode}
+          <Segmented size="sm" label={t('processes.table.mode')} value={mode} onChange={onMode}
             options={['level', 'all'].map((v) => ({ value: v, label: t(`processes.table.mode.${v}`) }))} />
           <Button size="small" variant="outlined" startIcon={<ViewColumnOutlined />} aria-haspopup="menu"
             onClick={(e) => setMenuAt(e.currentTarget)}>{t('processes.table.columns')}</Button>
@@ -147,7 +154,7 @@ export function FunctionTable({ projectId, rows, scope, selectedId, io, ioLoadin
             <TableCell>{t('processes.table.name')}</TableCell>
             {anyFunction && <TableCell align="right">{t('processes.table.processes')}</TableCell>}
             {cols.map((c) => <TableCell key={c}>{t(`processes.table.col.${c}`)}</TableCell>)}
-            {dfdOn && <TableCell>{t('processes.dfdLight.label')}</TableCell>}
+            {dfdOn && <TableCell>{t('processes.table.dfd')}</TableCell>}
           </TableRow></TableHead>
           <TableBody>
             {list.map((r) => {
@@ -156,7 +163,7 @@ export function FunctionTable({ projectId, rows, scope, selectedId, io, ioLoadin
               return (
                 <TableRow key={r.bfc_node_id} hover selected={String(r.bfc_node_id) === String(selectedId)}
                   onClick={() => onOpen(r.bfc_node_id)} sx={{ cursor: 'pointer' }}>
-                  <TableCell sx={{ minWidth: 220 }}>
+                  <TableCell sx={{ minWidth: 200 }}>
                     <Box sx={{ display: 'flex', gap: 1, alignItems: 'baseline' }}>
                       <LevelBadge level={r.level_no} label={t('processes.levelN', { n: r.level_no })} />
                       <Box sx={{ minWidth: 0 }}>
@@ -170,11 +177,11 @@ export function FunctionTable({ projectId, rows, scope, selectedId, io, ioLoadin
                     </Box>
                   </TableCell>
                   {anyFunction && <TableCell align="right" sx={{ fontFamily: MONO }}>{r.is_process ? '' : n.processes}</TableCell>}
-                  {cols.map((c) => <TableCell key={c} sx={{ minWidth: 130 }}>{cell(r, c)}</TableCell>)}
+                  {cols.map((c) => <TableCell key={c} sx={{ minWidth: c === 'next' ? 130 : 100 }}>{cell(r, c)}</TableCell>)}
                   {dfdOn && (
                     <TableCell sx={{ whiteSpace: 'nowrap' }}>
                       {r.is_process
-                        ? r.dfd_light && <DfdLight light={r.dfd_light} missing={r.dfd_missing ?? []} advised={r.dfd_advised ?? []} size="sm" />
+                        ? r.dfd_light && <DfdLight light={r.dfd_light} missing={r.dfd_missing ?? []} advised={r.dfd_advised ?? []} size="icon" />
                         : n.notReady > 0 && <Tag tone="caution">{t('processes.table.notReady', { n: n.notReady })}</Tag>}
                     </TableCell>)}
                 </TableRow>

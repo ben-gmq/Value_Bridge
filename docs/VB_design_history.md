@@ -821,6 +821,20 @@ old PC, which holds G3 pieces 1 and 2, still available) is not answered. Item id
 | SB-16 | **A phase G3.5, "local testing and finish", comes before G4:** the rest of SB-6, the small known fixes, a local test with made-up data, then UI enhancements from Ben's feedback; one merge into `main` before he tests. Ben, 2026-12-22, via Ren: *"can we treat this as G3 something so that we have a full subset of a plan before we go to G4?"* and *"yes to all but I still might want to check the UI, and I also might want to make some enhancements inside G 3.5 to embed it as the UI enhancements."* Plan in `docs/VB_remaining_work.md` | SB-6 ("after go-live") for B16, B18–B21; VB-014 ("after go-live") |
 | SB-17 | **B20 and the Issues part of B19 wait until Issues is switched on** (Ren for Ben, 2026-12-22, from his decision to leave the screens hidden for the first launch out of G3.5). The Requirements and Functional Requirements parts of B19 are built | SB-6, SB-16 for those two |
 
+### Ben's rulings, 2026-12-23 — the demo feedback (go-live G3.5 (d), UF-1…UF-5)
+
+Ben tried the local demo and gave eight points; Lilly's analysis is in the G3.5 (d) analysis report. Ben, via Ren,
+2026-12-23: 「Lillyのバリューブリッジに関しては、全部お勧めで進めてください。できるだけ私の承認がいらないような形にしたいなと
+思っています。」 (go ahead with every recommendation). The build plan for UF-1 and UF-2 was approved by Ren the same day.
+
+| # | Decision | Supersedes / answers |
+|---|---|---|
+| UF-1 | **Seven of the eight points are screen changes, built first, with no database change:** the eight-panel dashboard (1); the function chart as a table of one level, processes sliding in from the right (2, 8); Input, Process description, Output first in the process panel, with the DFD button beside the heading (3); "used as input / produced as output" at the top of a data entity (4); back and forward arrows (6); an FR starts with its BRs, and the FR list names them (7). **Built 2026-12-23** | D-57 (the "Open a process below" list), D-58 (tiles for effort, solutions, issues and change requests), D-63 (panel order) |
+| UF-2 | **Waves are hidden for the first release,** as PS-12 hides the others: rail, component list and the solution page; the data stays. **Known limit until UF-3:** a solution that already has a wave share or a dependency cannot be retired from its page, because those rows still count and their cards are hidden; the refusal names them. **Built 2026-12-23** | PS-12 (which kept waves); slice 15 unchanged |
+| UF-3 | **Solutions leave daily use: a BR and an FR each name their systems directly.** Existing solution rows are deactivated, never deleted (build note: their wave shares and dependencies must go with them, see UF-2). **Decided, not built:** it needs a migration, and is the next piece; until then the Solutions screens and fields stay as they are | D-7, D-52 (the solution tag), slices 5 and 6a |
+| UF-4 | **A system on a BR carries a fit verdict: not judged, fit, gap or not used;** a BR can also say "no system needed". **Decided, not built:** with UF-3 | point 5 |
+| UF-5 | **Screen changes go first, the model change second,** so Ben can look at the screens without waiting for the migration | order of work |
+
 ### Ben's rulings, 2026-12-04 and 2026-12-05 — after a restore (go-live G3 piece 2, RG-1…RG-4)
 
 Ben, through Ren (Ren's records of 2026-12-04 and 2026-12-07). First built on the old PC and lost with it; rebuilt

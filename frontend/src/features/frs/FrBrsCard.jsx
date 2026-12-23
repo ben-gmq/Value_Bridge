@@ -7,6 +7,7 @@ import CloseRounded from '@mui/icons-material/CloseRounded';
 import { errorText, isStale } from '../../api/client';
 import { bfcApi, brApi, frApi } from '../../api/scope';
 import { keys, links } from '../../app/links';
+import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { Card, Code, Tag } from '../../components/kit';
 import { t } from '../../i18n/t';
 import { warningList } from './frKit';
@@ -20,6 +21,7 @@ const byCode = (a, b) => a.hier_code.localeCompare(b.hier_code, undefined, { num
 export function FrBrsCard({ projectId, fr, editable, onChanged, onWarnings, onNotice }) {
   const [picked, setPicked] = useState([]);
   const [error, setError] = useState('');
+  const [removing, setRemoving] = useState(null);
   const linksQ = useQuery({ queryKey: keys.frBrs(fr.fr_id), queryFn: () => frApi.brs(fr.fr_id) });
   const brsQ = useQuery({ queryKey: [...keys.brs(projectId), { retired: false }], queryFn: () => brApi.list(projectId) });
   const treeQ = useQuery({ queryKey: [...keys.tree(projectId), { retired: false, set: 'TO_BE' }],
@@ -67,6 +69,7 @@ export function FrBrsCard({ projectId, fr, editable, onChanged, onWarnings, onNo
     mutationFn: (r) => frApi.unlinkFromBr(r.br_id, r.br_function_requirement_id, r.row_version),
     onSuccess: (res, r) => { setError(''); onWarnings(warningList(res?.warnings)); onChanged();
       onNotice(t('frs.brLinks.removed', { br: r.br_number })); },
+    onSettled: () => setRemoving(null),
     onError: (err) => { onChanged(); setError(isStale(err) ? t('frs.staleAction') : errorText(err, t('common.saveFailed'))); },
   });
   const busy = add.isPending || remove.isPending;
@@ -106,7 +109,7 @@ export function FrBrsCard({ projectId, fr, editable, onChanged, onWarnings, onNo
                         <Tooltip title={t('frs.brLinks.remove', { br: r.br_number })}>
                           <span>
                             <IconButton size="small" disabled={busy} aria-label={t('frs.brLinks.remove', { br: r.br_number })}
-                              onClick={() => remove.mutate(r)}><CloseRounded fontSize="small" /></IconButton>
+                              onClick={() => setRemoving(r)}><CloseRounded fontSize="small" /></IconButton>
                           </span>
                         </Tooltip>
                       </TableCell>)}
@@ -127,6 +130,12 @@ export function FrBrsCard({ projectId, fr, editable, onChanged, onWarnings, onNo
           <Button variant="outlined" disabled={busy || picked.length === 0} onClick={() => { setError(''); add.mutate(picked); }}>
             {t('frs.brLinks.add')}</Button>
         </Box>)}
+      <ConfirmDialog open={Boolean(removing)} title={t('frs.brLinks.removeTitle')} confirmLabel={t('frs.brLinks.removeConfirm')}
+        body={removing ? t('frs.brLinks.removeBody', { br: `${removing.br_number} ${removing.node_name}`, fr: fr.fr_number }) : ''}
+        busy={remove.isPending} onClose={() => setRemoving(null)} onConfirm={() => remove.mutate(removing)}>
+        {removing?.coverage_note && <Alert severity="warning" sx={{ whiteSpace: 'pre-wrap' }}>
+          {t('frs.brLinks.removeNote', { note: removing.coverage_note })}</Alert>}
+      </ConfirmDialog>
     </Card>
   );
 }

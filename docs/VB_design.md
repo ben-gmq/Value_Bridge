@@ -7764,29 +7764,46 @@ route in `api/scope.js`. Screens link to each other only through these.
   selector, the navigation grouped **Scope / Control / Admin** with icons, "All projects",
   Administration (platform admins), and the user and theme switch at the foot. The header holds
   the breadcrumbs (`<Page crumb=…>` names the item) and the working-set version chip ("Working ·
-  after v1.2", or "Viewing v1.2" in a baseline), read from the real baseline list.
+  after v1.2", or "Viewing v1.2" in a baseline), read from the real baseline list. At its left are
+  **back and forward arrows** (UF-1): they do what the browser's own do, so unsaved text on the
+  function chart or an FR is asked about first, as it is for any link (`app/leaveGuard.js`).
 - **Rail items:** *Scope* — Dashboard · Business functions · Data flow diagram · Data entities ·
-  Organisation · Systems · Solutions · Function requirements · Interfaces; *Control* — Effort ·
-  Baselines; *Admin* — Settings · Project & access (admins). An item whose component is off is hidden (D-37);
+  Organisation · Systems · Solutions · Function requirements · Interfaces; *Control* — Control
+  panel · Baselines · Reports; *Admin* — Settings · Project & access (admins). An item whose component is off is hidden (D-37);
   opening its address shows why instead of its content (`ComponentOff`). Presentation only: the
-  guards still refuse.
+  guards still refuse. What the first launch leaves out (PS-5…PS-12, waves by UF-2) is hidden
+  everywhere it would show — the rail, tiles, the component list, the control panel, report tabs and
+  settings cards — from one list, `app/launchScope.js`; its data stays, and its own address still opens.
+- **The function chart is a tree and a table** (UF-1). The tree stays on the left. The right side is
+  a table of what sits **directly below** the chosen function; a switch turns it to every process
+  below. A function row shows how many processes sit below it and how many are not ready; a process
+  row shows Input, Output, Next process (who reads what it writes, from the DFD data) and Performed
+  by, each column hideable, remembered in that browser. Choosing a process slides its panel in over
+  the table from the right; closing it (✕, Esc, or the strip of table still visible) returns to the
+  same table. A function's own details — its description, "make this a process", retire — open the
+  same way from **Function details**. Below 1100 px tree, table and panel show one at a time.
 - **Business requirements are part of the function chart** (D-53): there is no BR list; a BR is
   read and edited in its process's panel, and the BR page stays as a deep link
   (`/p/:id/requirements/:brId`) crumbed under Business functions.
-- **The process panel is ranked** (D-63, D-66): primary — the process name, its path, the
-  requirement statement (largest field), business logic, Draft/Confirmed, BR number and the
-  **readiness light** (D-68); secondary — four tiles (performer, what starts it, Accountable, data
-  in/out), each opening its editor; then **Solutions** and **Function requirements** as two sections
-  of their own, ranked first and second of the collapsed sections, each with its count and a
-  one-line summary — Solutions when SOLUTION is on, Function requirements when FUNCTION_REQUIREMENT
-  is on, independently of SOLUTION (D-52) — open the first time, then remembered per person; then,
-  collapsed with counts — external parties, **Description**, supporting systems, and the optional
-  **volume** figures with their derived hours and FTE (D-67, 13c); a ⋯ menu for make process,
-  retire, restore and the BR page. It shows **one RACI, the BR's** for a to-be process (D-64). Tree
-  and panel scroll independently, side by side from 1100 px and one at a time below it. Static
-  labels are at least 12.5 px, on a 4-step type scale, with help behind (i).
-- **Purpose and Data processing** (S-P): on an L1–L4 box the description is its **Purpose**; on a
-  process both the Purpose and the Data processing text sit in the collapsed Description section.
+- **The process panel is ranked** (D-63, D-66, UF-1): the header holds the process name, its path,
+  Draft/Confirmed, BR number and the **readiness light** (D-68). First comes **Input | Process
+  description | Output**: the description is the requirement text itself, never a second one (PS-10);
+  Input and Output name the data entities and open their editor; **Open DFD** sits beside the
+  heading. Then *How it runs* — tiles for performer, trigger and outside parties, each opening its
+  editor, and the processes before and after; then **Solutions** and **Function requirements** as two
+  sections of their own, each with its count and a one-line summary — Solutions when SOLUTION is on,
+  Function requirements when FUNCTION_REQUIREMENT is on, independently of SOLUTION (D-52) — open the
+  first time, then remembered per person; then supporting systems of an as-is process, and the
+  optional **volume** figures with their derived hours and FTE (D-67, 13c); a ⋯ menu for make
+  process, retire, restore and the BR page. Static labels are at least 12.5 px, on a 4-step type
+  scale, with help behind (i).
+- **An FR page starts with the BRs it serves** (D-52, UF-1): function, process and BR number per row;
+  several are searched and added at once, one is removed at a time after a confirmation that shows the link's note, each saved as it is made. The FR
+  list names each FR's BRs.
+- **A data entity page starts with the processes that use it** (UF-1), in two columns: *Used as
+  input* and *Produced as output*.
+- **Purpose and Data processing** (S-P): on an L1–L4 box the description is its **Purpose**. A to-be
+  process shows neither text: its requirement is its one description (PS-10).
 - **One save model on the process panel** (SP-1): typed text (name, statement, logic, descriptions)
   waits for **Save**, with an unsaved-changes counter and Ctrl+S; everything else — ticks, pickers,
   status, links — saves the moment it changes. The performer and trigger editors have no Save of
@@ -7816,14 +7833,12 @@ route in `api/scope.js`. Screens link to each other only through these.
 - **Organisation and Systems are rail items under Scope** (D-56). Organisation holds the org units
   and roles; Systems — the Applications master list — shows when APPLICATION is on. The old Settings
   addresses (`settings/organisation`, `settings/applications`, `settings/applications/:appId`)
-  redirect to them, keeping ids and query. Non-process boxes carry plain-language guidance (D-57):
-  inputs, outputs, roles and parties are recorded on processes, the lowest level — open a process
-  below this function, or turn this function into one, with a button for each: **Open a process
-  below** (lists this function's processes) and **Make this a process**, behind a confirmation that
-  says what it does — a BR is created and numbered, never reused; the box can no longer hold
-  sub-steps; undoing it means retiring that BR; a process missing its DFD rule's elements blocks the
-  next freeze. The button shows only where the switch is allowed (level ≥ 3, no children). Viewers
-  see the text only.
+  redirect to them, keeping ids and query. Non-process boxes carry plain-language guidance (D-57) in
+  their details: inputs, outputs, roles and parties are recorded on processes, the lowest level.
+  **Make this a process** turns the function into one, behind a confirmation that says what it does —
+  a BR is created and numbered, never reused; the box can no longer hold sub-steps; undoing it means
+  retiring that BR; a process missing its DFD rule's elements blocks the next freeze. The button shows
+  only where the switch is allowed (level ≥ 3, no children). Viewers see the text only.
 - **A BR shows the attributes of every data entity it touches** (D-60a): in the CRUD grid each
   linked entity expands to its live attributes, read-only, with the "keys only" hint under `FULL`.
   With slice 11 the same grid ticks the attributes the BR uses (C / R / U), and the panel holds the
@@ -7835,10 +7850,15 @@ route in `api/scope.js`. Screens link to each other only through these.
   Access screen to add its members. Existing projects are switched one by one by an admin on their
   Access screen, after the team is checked; the restrict preview flags kept members whose level
   drops (S10c-2).
-- **Two dashboards** (D-58): Scope (coverage and gaps, open warnings, effort by solution, change
-  since the last baseline) and Project management (baselines and approvals, change requests,
-  risks, issues, WBS progress). Each tile appears when its slice lands, never with invented
-  numbers.
+- **The Scope dashboard is eight equal panels** (D-58, UF-1), two rows of four: Business functions
+  (a count for each level 1 to 5), Business requirements (with how many are agreed), Function
+  requirements, Data entities; Interfaces, Systems, Organisation, and **Needs attention** —
+  requirements without an FR, FRs without a requirement, processes not ready, entities to finish and
+  items that block the next freeze, each linked to the screen where it is put right. Each count is the
+  length of the list its panel opens. A business-area switch narrows the figures counted per area; the
+  others say "whole project". Below them: coverage by area, the baselines and the change since the
+  last one. The **Project management** dashboard (change requests, risks, issues, WBS progress) comes
+  with those features. Never an invented number.
 - **Engagement selector.** It lists only what `visible_project_ids(user)` and `visible_program_ids(user)` return, programs
   first with their projects. Program context (`/g/:programId`) shows only roll-ups; any
   drill-down opens the per-project screen under `/p/:projectId`, so project screens never mix

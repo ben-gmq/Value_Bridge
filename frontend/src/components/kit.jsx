@@ -71,14 +71,14 @@ export function InfoTip({ title, sx }) {
 export function FactTile({ label, value, note, empty, emptyText, onClick, selected, controls, lines = 2, sx }) {
   return (
     <ButtonBase onClick={onClick} aria-expanded={selected} aria-controls={controls} focusRipple
-      sx={(th) => ({ display: 'flex', flexDirection: 'column', alignItems: 'stretch', textAlign: 'left', gap: 0.5,
+      sx={(th) => ({ display: 'flex', flexDirection: 'column', alignItems: 'stretch', justifyContent: 'flex-start', textAlign: 'left', gap: 0.5,
         minWidth: 0, minHeight: 76, px: 1.75, py: 1.5, borderRadius: R.field, font: 'inherit', color: 'inherit',
         bgcolor: selected ? th.vars.palette.brand.purpleTint : th.vars.palette.background.subtle,
         outline: selected ? `1px solid ${th.vars.palette.brand.ftcViolet}` : `1px solid ${th.vars.palette.divider}`,
         transition: 'background-color 120ms ease-out',
         '&:hover': { bgcolor: selected ? th.vars.palette.brand.purpleTint : th.vars.palette.brand.selected },
         '&.Mui-focusVisible': { outline: `2px solid ${th.vars.palette.brand.ftcViolet}`, outlineOffset: 1 }, ...sx })}>
-      <Box component="span" sx={(th) => ({ display: 'flex', alignItems: 'center', gap: 0.75, fontSize: 12.5, fontWeight: 600,
+      <Box component="span" sx={(th) => ({ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 0.75, fontSize: 12.5, fontWeight: 600,
         color: th.vars.palette.brand.muted })}>
         {label}
         {empty && <Box component="span" aria-hidden sx={(th) => ({ width: 6, height: 6, borderRadius: '50%',

@@ -5,6 +5,7 @@ import { Alert, Box, CircularProgress, Collapse, FormControlLabel, IconButton, S
 import KeyboardArrowDownIcon from '@mui/icons-material/KeyboardArrowDown';
 import KeyboardArrowRightIcon from '@mui/icons-material/KeyboardArrowRight';
 import { baselineApi } from '../../api/scope';
+import { isHidden } from '../../app/launchScope';
 import { keys } from '../../app/links';
 import { Card, Code, PurpleTile, Segmented, Tile, codeTone } from '../../components/kit';
 import { MONO } from '../../theme/theme';
@@ -66,7 +67,7 @@ function ChangeRow({ r, days }) {
 // §5.3 / D-50 (the engine's first screen): a baseline against the working set or another baseline — counts
 // per change, the priced delta when effort is used in both, and every changed row with a before/after.
 export function DiffPanel({ projectId, from, to, fromLabel, toLabel }) {
-  const [priced, setPriced] = useState(true);
+  const [priced, setPriced] = useState(!isHidden('EFFORT'));
   const [kind, setKind] = useState('ALL');
   const q = useQuery({ queryKey: keys.baselineDiff(projectId, from, to, priced),
     queryFn: () => baselineApi.diff(projectId, from, to, priced), enabled: Boolean(from && to) });
@@ -146,8 +147,8 @@ export function DiffPanel({ projectId, from, to, fromLabel, toLabel }) {
           <Card title={t('baselines.changes', { from: fromLabel, to: toLabel })} bodySx={{ px: 0, gap: 1 }}
             action={(
               <Stack direction="row" useFlexGap sx={{ gap: 1.5, alignItems: 'center', flexWrap: 'wrap' }}>
-                <FormControlLabel sx={{ mr: 0 }} control={<Switch size="small" checked={priced} onChange={(e) => setPriced(e.target.checked)} />}
-                  label={<Typography sx={{ fontSize: 13 }}>{t('baselines.priced')}</Typography>} />
+                {!isHidden('EFFORT') && <FormControlLabel sx={{ mr: 0 }} control={<Switch size="small" checked={priced} onChange={(e) => setPriced(e.target.checked)} />}
+                  label={<Typography sx={{ fontSize: 13 }}>{t('baselines.priced')}</Typography>} />}
                 <Segmented size="sm" label={t('baselines.col.change')} value={kind} onChange={setKind}
                   options={[{ value: 'ALL', label: t('baselines.all', { n: total }) },
                     ...CHANGE_KINDS.map((k) => ({ value: k,                 // the rows include issues (sara D L3)

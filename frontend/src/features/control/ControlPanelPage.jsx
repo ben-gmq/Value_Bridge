@@ -5,7 +5,7 @@ import { Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, 
   Snackbar, Stack, Switch, TextField, Typography } from '@mui/material';
 import { errorText, isStale } from '../../api/client';
 import { controlApi, orgApi } from '../../api/scope';
-import { isAnalysisHidden } from '../../app/launchScope';
+import { isAnalysisHidden, isHidden } from '../../app/launchScope';
 import { keys, links } from '../../app/links';
 import { useCanEdit } from '../../app/useCanEdit';
 import { Card, KV, Status, Tag } from '../../components/kit';
@@ -72,7 +72,7 @@ function Figures({ r }) {
         <Typography sx={{ fontSize: 13, color: 'text.secondary' }}>
           {t('control.riskFigures', { open: f.open_count, undated: f.open_without_target })}
         </Typography>)}
-      {r.analysis_code === 'fr_unlinked' && Number(f.effort_days) > 0 && (
+      {!isHidden('EFFORT') && r.analysis_code === 'fr_unlinked' && Number(f.effort_days) > 0 && (
         <Typography sx={{ fontSize: 13, color: 'text.secondary' }}>{t('control.unlinkedDays', { n: Number(f.effort_days) })}</Typography>)}
       {r.analysis_code === 'data_migration_map' && f.not_seen_on_as_is > 0 && (
         <Typography sx={{ fontSize: 13, color: 'status.caution' }}>{t('control.notMapped', { n: f.not_seen_on_as_is })}</Typography>)}

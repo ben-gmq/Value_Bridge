@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Alert, Box, Button, Snackbar, TextField } from '@mui/material';
 import { errorText, isStale } from '../../api/client';
 import { frApi, solutionApi } from '../../api/scope';
+import { useLeaveGuard } from '../../app/leaveGuard';
 import { keys } from '../../app/links';
 import { refreshScope } from '../../app/refreshScope';
 import { useCanEdit } from '../../app/useCanEdit';
@@ -12,6 +13,7 @@ import { useCodes } from '../../app/useCodes';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { ConflictDialog } from '../../components/ConflictDialog';
 import { Card, SectionLabel, Segmented, Tag } from '../../components/kit';
+import { LeaveDialog } from '../../components/LeaveDialog';
 import { Page } from '../../components/Page';
 import { t } from '../../i18n/t';
 import { SimpleSelect, blankToNull, useEditForm, useFormSave } from '../processes/chartKit';
@@ -41,6 +43,7 @@ export default function FrPage() {
   const [effortChange, setEffortChange] = useState(null);     // DR6c-P2: a type change re-priced the FR
   const [actionError, setActionError] = useState('');
   const [confirmRetire, setConfirmRetire] = useState(false);
+  const [leave, setLeave] = useLeaveGuard(() => (form.dirty ? { count: form.changed.length, name: fr.fr_number } : null));
 
   const refreshAll = () => {
     qc.invalidateQueries({ queryKey: keys.fr(frId) });
@@ -177,7 +180,7 @@ export default function FrPage() {
       {actionError && <Alert severity="error" sx={{ mb: 2, whiteSpace: 'pre-wrap' }} onClose={() => setActionError('')}>{actionError}</Alert>}
       {save.error && <Alert severity="error" sx={{ mb: 2, whiteSpace: 'pre-wrap' }}>{save.error}</Alert>}
       <FrWarnings warnings={warnings} onClose={() => setWarnings([])} />
-      {effortChange && (
+      {!isHidden('EFFORT') && effortChange && (
         <Alert severity="warning" sx={{ mb: 2 }} onClose={() => setEffortChange(null)}>
           {t('effort.fr.changed', { from: effortChange.previous_days ?? t('effort.fr.notRated'), to: effortChange.new_days })}</Alert>)}
       <TwoCol main={main} side={side} />
@@ -186,6 +189,10 @@ export default function FrPage() {
       <ConfirmDialog open={confirmRetire} title={t('frs.retireTitle')}
         body={t('frs.retireBody', { number: fr.fr_number })} confirmLabel={t('frs.retire')}
         busy={retire.isPending} onClose={() => setConfirmRetire(false)} onConfirm={() => retire.mutate()} />
+      <LeaveDialog pending={leave} saving={save.m.isPending} onStay={() => setLeave(null)}
+        onDiscard={() => { const go = leave.go; form.discard(); setLeave(null); go(); }}
+        onSave={() => { const go = leave.go; save.setError('');       // a refusal keeps the page, the edits and its message
+          save.m.mutate(undefined, { onSuccess: go, onSettled: () => setLeave(null) }); }} />
       <Snackbar open={Boolean(notice)} autoHideDuration={3000} onClose={() => setNotice('')} message={notice} />
     </Page>
   );

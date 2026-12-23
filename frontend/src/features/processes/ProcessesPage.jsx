@@ -1,5 +1,5 @@
 import { forwardRef, useEffect, useMemo, useRef, useState } from 'react';
-import { Link as RouterLink, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { Link as RouterLink, useParams, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Alert, Box, Button, Checkbox, Dialog, DialogActions, DialogContent,
   DialogTitle, FormControlLabel, IconButton, InputAdornment, Slide, Snackbar, Stack, Switch, TextField, Tooltip,
@@ -15,11 +15,12 @@ import { TreeItem } from '@mui/x-tree-view/TreeItem';
 import { useTreeItemModel } from '@mui/x-tree-view/hooks';
 import { errorText, isStale } from '../../api/client';
 import { bfcApi, brApi } from '../../api/scope';
-import { useBackGuard } from '../../app/backGuard';
+import { useLeaveGuard } from '../../app/leaveGuard';
 import { keys, links } from '../../app/links';
 import { useCanEdit } from '../../app/useCanEdit';
 import { useComponents } from '../../app/useComponents';
 import { ListImportActions } from '../../components/ImportWizard';
+import { LeaveDialog } from '../../components/LeaveDialog';
 import { Page } from '../../components/Page';
 import { Card, Code, InfoTip, LevelBadge, Segmented, Tag } from '../../components/kit';
 import { MONO } from '../../theme/theme';
@@ -201,32 +202,10 @@ function AddNodeDialog({ projectId, parent, bfcSet, onDone, onClose }) {
   );
 }
 
-// Leaving with unsaved text asks first (DR 10d-1): what is unsaved, then Save / Discard / Keep editing.
-function LeaveDialog({ pending, onStay, onDiscard, onSave, saving }) {
-  if (!pending) return null;
-  const { count, draft, name } = pending.state;
-  return (
-    <Dialog open onClose={onStay} maxWidth="xs" fullWidth>
-      <DialogTitle>{t('processes.leave.title')}</DialogTitle>
-      <DialogContent sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
-        {count > 0 && <Typography>{t('processes.leave.body', { name, n: count })}</Typography>}
-        {draft && <Typography>{t('processes.leave.draft')}</Typography>}
-      </DialogContent>
-      <DialogActions>
-        <Button onClick={onStay}>{t('processes.leave.stay')}</Button>
-        <Button color="warning" onClick={onDiscard}>{t('processes.leave.discard')}</Button>
-        {count > 0 && <Button variant="contained" disabled={saving} onClick={onSave}>{t('processes.leave.save')}</Button>}
-      </DialogActions>
-    </Dialog>
-  );
-}
-
 export default function ProcessesPage() {
   const canEdit = useCanEdit();
   const { projectId } = useParams();
   const qc = useQueryClient();
-  const navigate = useNavigate();
-  const location = useLocation();
   const [params, setParams] = useSearchParams();
   const selectedId = params.get('node');
   const { isOn } = useComponents(projectId);
@@ -237,11 +216,15 @@ export default function ProcessesPage() {
   const [filter, setFilter] = useState('');
   const [notReadyOnly, setNotReadyOnly] = useState(params.get('view') === 'notready');    // the dashboard's link
   const [expanded, setExpanded] = useState(null);          // null → everything expanded
+  const [tableMode, setTableMode] = useState('level');     // held here: below 1100px the table unmounts under a panel
   const [adding, setAdding] = useState(null);              // { parent }
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const guardRef = useRef(null);                           // the open panel's unsaved state (NodePanel)
-  const [leave, setLeave] = useState(null);                // { state, go }
+  const [leave, setLeave] = useLeaveGuard(() => {          // links, Back and Forward; { state, go }
+    const state = guardRef.current?.get();
+    return state && (state.count > 0 || state.draft) ? state : null;
+  });
   const [leaveSaving, setLeaveSaving] = useState(false);
   const treeBoxRef = useRef(null);
 
@@ -306,34 +289,6 @@ export default function ProcessesPage() {
   const afterGone = () => (selected?.is_process ? closeNow() : selectNow(parentRow ? String(parentRow.bfc_node_id) : null));
   const select = (id) => { if (String(id ?? '') !== String(selectedId ?? '')) guarded(() => selectNow(id)); };
   const chooseSet = (v) => guarded(() => { const next = new URLSearchParams(); if (v === 'AS_IS') next.set('set', 'AS_IS'); setParams(next); });
-
-  // A link elsewhere (the rail, a breadcrumb, a chip in the panel) is asked about too. The app uses a plain
-  // BrowserRouter, so there is no route blocker: in-app links are caught at the document, before React Router.
-  useEffect(() => {
-    const onClick = (e) => {
-      if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-      const a = e.target.closest?.('a[href]');
-      if (!a || a.target === '_blank' || a.hasAttribute('download')) return;
-      const url = new URL(a.href, window.location.href);
-      if (url.origin !== window.location.origin) return;
-      if (url.pathname === location.pathname && url.search === location.search) return;
-      const state = guardRef.current?.get();
-      if (!state || (state.count === 0 && !state.draft)) return;
-      e.preventDefault(); e.stopPropagation();
-      setLeave({ state, go: () => navigate(url.pathname + url.search + url.hash) });
-    };
-    document.addEventListener('click', onClick, true);
-    return () => document.removeEventListener('click', onClick, true);
-  }, [location.pathname, location.search, navigate]);
-
-  // Back / Forward too (sara L5, VB-010): app/backGuard stops the move before React Router sees it; on Save or
-  // Discard the dialog goes where the button was taking the user.
-  useBackGuard((target) => {
-    const state = guardRef.current?.get();
-    if (!state || (state.count === 0 && !state.draft)) return false;
-    setLeave({ state, go: () => navigate(target) });
-    return true;
-  });
 
   // One at a time below 1100px: a newly opened panel starts at its top.
   useEffect(() => { if (!wide && selectedId) window.scrollTo({ top: 0 }); }, [wide, selectedId]);
@@ -511,7 +466,7 @@ export default function ProcessesPage() {
               <Box ref={tableBoxRef} tabIndex={-1} inert={wide && panelOpen ? '' : undefined}
                 sx={{ outline: 'none', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
                 <FunctionTable projectId={projectId} rows={shown} scope={scope} selectedId={selectedId} io={chartIo.io}
-                  ioLoading={chartIo.loading} ioError={chartIo.error} dfdOn={dfdOn} counts={processCounts}
+                  mode={tableMode} onMode={setTableMode} ioLoading={chartIo.loading} ioError={chartIo.error} dfdOn={dfdOn} counts={processCounts}
                   emptyText={filtering ? t('processes.noMatch') : null}
                   onOpen={openFromTable} onDetails={openDetails} sx={wide ? { maxHeight: '100%' } : undefined} />
               </Box>)}

@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Alert, Box, Link, Typography } from '@mui/material';
 import { errorText } from '../../api/client';
 import { frApi } from '../../api/scope';
+import { isHidden } from '../../app/launchScope';
 import { keys, links } from '../../app/links';
 import { MONO } from '../../theme/theme';
 import { t } from '../../i18n/t';
@@ -50,7 +51,7 @@ export function CoveragePanel({ projectId, brId }) {
             <Box component="span" sx={(th) => ({ fontFamily: MONO, fontSize: 12, color: th.vars.palette.brand.purpleLight, whiteSpace: 'nowrap' })}>
               {r.fr_number}</Box>
             <Typography noWrap sx={(th) => ({ fontSize: 13.5, color: th.vars.palette.brand.onFtc, flexGrow: 1, minWidth: 0 })}>{r.fr_name}</Typography>
-            {d != null && (
+            {!isHidden('EFFORT') && d != null && (
               <Box component="span" sx={(th) => ({ fontFamily: MONO, fontSize: 12, color: th.vars.palette.brand.onFtcTile, whiteSpace: 'nowrap' })}>
                 {t('requirements.days', { n: Number(d) })}</Box>)}
           </Box>

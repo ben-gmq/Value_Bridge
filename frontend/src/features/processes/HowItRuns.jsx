@@ -108,7 +108,8 @@ function useNeighbours(projectId, node, enabled) {
   return useMemo(() => {
     const g = q.data;
     if (!g) return null;
-    const store = g.flows.filter((f) => f.kind === 'STORE');
+    // every flow that carries an entity: one exchanged with an outside party is drawn EXTERNAL, yet is step I/O too
+    const store = g.flows.filter((f) => f.data_entity_id != null);
     const mine = (d) => new Set(store.filter((f) => f.bfc_node_id === me && f.direction === d).map((f) => f.data_entity_id));
     const ins = mine('I');
     const outs = mine('O');

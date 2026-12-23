@@ -4,6 +4,7 @@ import { Alert, Box, Button, Link, Table, TableBody, TableCell, TableHead, Table
 import { errorText } from '../../api/client';
 import { solutionApi } from '../../api/scope';
 import { keys, links } from '../../app/links';
+import { isHidden } from '../../app/launchScope';
 import { useCodes } from '../../app/useCodes';
 import { Code, SectionLabel, Tag } from '../../components/kit';
 import { t } from '../../i18n/t';
@@ -45,8 +46,8 @@ export function FrTracePanel({ projectId, id }) {
             <TableHead>
               <TableRow>
                 <TableCell>{t('frs.number')}</TableCell><TableCell>{t('frs.name')}</TableCell>
-                <TableCell>{t('frs.type')}</TableCell><TableCell>{t('frs.trace.complexity')}</TableCell>
-                <TableCell align="right">{t('frs.trace.effort')}</TableCell>
+                <TableCell>{t('frs.type')}</TableCell>{!isHidden('EFFORT') && <TableCell>{t('frs.trace.complexity')}</TableCell>}
+                {!isHidden('EFFORT') && <TableCell align="right">{t('frs.trace.effort')}</TableCell>}
               </TableRow>
             </TableHead>
             <TableBody>
@@ -55,13 +56,13 @@ export function FrTracePanel({ projectId, id }) {
                   <TableCell>{frLink(r)}</TableCell>
                   <TableCell>{r.fr_name}</TableCell>
                   <TableCell>{r.fr_type_code && <Tag tone="navy">{typeLabel(r.fr_type_code)}</Tag>}</TableCell>
-                  <TableCell sx={{ color: r.complexity_code ? undefined : 'text.secondary' }}>
-                    {r.complexity_code ? complexityLabel(r.complexity_code) : t('effort.fr.notRated')}</TableCell>
-                  <TableCell align="right" sx={{ fontFamily: MONO, whiteSpace: 'nowrap' }}>
-                    {days(r.effort_days) != null ? t('frs.trace.days', { d: days(r.effort_days) }) : '—'}</TableCell>
+                  {!isHidden('EFFORT') && <TableCell sx={{ color: r.complexity_code ? undefined : 'text.secondary' }}>
+                    {r.complexity_code ? complexityLabel(r.complexity_code) : t('effort.fr.notRated')}</TableCell>}
+                  {!isHidden('EFFORT') && <TableCell align="right" sx={{ fontFamily: MONO, whiteSpace: 'nowrap' }}>
+                    {days(r.effort_days) != null ? t('frs.trace.days', { d: days(r.effort_days) }) : '—'}</TableCell>}
                 </TableRow>
               ))}
-              <TableRow sx={{ '& td': { fontWeight: 700, borderBottom: 0 } }}>
+              {!isHidden('EFFORT') && <TableRow sx={{ '& td': { fontWeight: 700, borderBottom: 0 } }}>
                 <TableCell colSpan={4}>
                   {t('frs.trace.total')}
                   {unrated > 0 && (
@@ -70,7 +71,7 @@ export function FrTracePanel({ projectId, id }) {
                 </TableCell>
                 <TableCell align="right" sx={{ fontFamily: MONO, whiteSpace: 'nowrap', color: 'brand.purpleText' }}>
                   {t('frs.trace.days', { d: total })}</TableCell>
-              </TableRow>
+              </TableRow>}
             </TableBody>
           </Table>
         </TableFrame>

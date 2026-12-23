@@ -13,7 +13,7 @@ import { edgeLook } from '../../canvas/edges';
 import { LOW_ZOOM } from '../../canvas/layout';
 import { MONO } from '../../theme/theme';
 import { t } from '../../i18n/t';
-import { CARD_W, ENTITY_HANDLE, GHOST, HEADER_H, ROW_H, canCollapse, cardHeight,rowHandle, visibleRows } from './erdModel';
+import { CARD_W, ENTITY_HANDLE, GHOST, HEADER_H, ROW_H, canCollapse, cardHeight, rowHandle, visibleRows } from './erdModel';
 import { requiredText } from './fieldRules';
 
 /** What every card needs but no card owns: type labels, the collapse toggle, edit rights. */
@@ -36,7 +36,7 @@ function LowZoomName({ name, height }) {
   );
 }
 
-/** The four fixed handles of one field,{s|t}-{L|R}-{fieldId} (§14.6). */
+/** The four fixed handles of one field, {s|t}-{L|R}-{fieldId} (§14.6). */
 function FieldHandles({ id }) {
   return (<>
     <Handle type="target" position={Position.Left} id={rowHandle('t', 'L', id)} isConnectable={false} style={HIDDEN} />
