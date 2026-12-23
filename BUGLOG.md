@@ -2,7 +2,7 @@
 
 **Id prefix:** `VB-###` · **Next id:** VB-018 *(derive it, never trust this line — see the
 `buglog` skill Step 0b)*
-**Open: VB-017 (before the first update of a live server) · VB-005 (the standing backlog, answered line by line by Ben 2026-12-22; its entry names what is still to build).**
+**Open: VB-005 (the standing backlog, answered line by line by Ben 2026-12-22; its entry names what is still to build).**
 **Archives:** none yet.
 
 **Status of the app:** design signed off 2026-09-28; foundation, Slice 1 (chart, requirements,
@@ -22,15 +22,16 @@ place.
 
 ## Open
 
-### VB-017 | Every update puts the company code lists back to FTC's wording and order | OPEN, waits for Ben
+### VB-017 | Every update puts the company code lists back to FTC's wording and order | CLOSED
+- **FIXED 2026-12-23 on Ben's word:** `seed()` leaves label and order alone on a company row a person added or changed
+  (`created_by` or `updated_by` is set; every write in `services/code_lists` sets one). FTC's rewording still reaches the
+  other rows, and the system flag every row. `test_the_seed_leaves_a_company_code_a_person_added_or_changed`.
 - **type:** BUG · **found:** 2026-12-23, `sara`, review of the deploy scripts · **depends-on:** —
 - **What:** an admin may rename and reorder company codes that are not system codes (`code_lists.update_code`). Each update
   runs `seeds.seed_code_master`, which sets label and order of every library row back, with no audit event.
 - **root cause:** `seed()` compares with `LIBRARY` and overwrites, whoever changed the row last. · **files:**
   `backend/seeds/seed_code_master.py`
-- **Fix proposed:** leave label and order alone on a row a person has changed (`updated_by` is set); FTC's own rewording
-  still reaches untouched rows. To check: every path that changes a company row sets `updated_by`. One test.
-- **Severity:** HIGH for a live server, harmless at the first install. Do it before the first update.
+- **Severity:** HIGH for a live server, harmless at the first install.
 
 ### VB-016 | The entity relationship diagram is blank when opened by its address or reloaded | CLOSED, not a defect
 - **CLOSED 2026-12-22, G3.5 (b), no code changed:** the diagram draws. The cards take about 0.35 s to be laid out, and the check

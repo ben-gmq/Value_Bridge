@@ -1,5 +1,5 @@
 """Seed the FTC-wide code_master library (§8). Run from backend/:  python -m seeds.seed_code_master
-Idempotent: inserts missing rows, updates labels/sort/behaviour of existing global rows.
+Idempotent: inserts missing rows; updates label and order of the global rows no person has added or changed (VB-017).
 Seeds go here via CLI — never in Alembic (§13)."""
 from sqlalchemy import func, select
 
@@ -156,9 +156,13 @@ def seed(db) -> tuple[int, int]:
                                   behaviour_code=behaviour, sort_order=order * 10,
                                   is_system=is_system))
                 added += 1
-            elif (existing.label, existing.sort_order, existing.is_system) != (label, order * 10, is_system):
-                existing.label, existing.sort_order, existing.is_system = label, order * 10, is_system
-                updated += 1
+            else:
+                # VB-017: a row a person added or changed (code_lists always records who) keeps its wording and order.
+                own = existing.created_by is not None or existing.updated_by is not None
+                want = ((existing.label, existing.sort_order) if own else (label, order * 10)) + (is_system,)
+                if (existing.label, existing.sort_order, existing.is_system) != want:
+                    existing.label, existing.sort_order, existing.is_system = want
+                    updated += 1
             # behaviour_code is never changed here: once referenced it is immutable (Q6).
     for row in db.scalars(select(CodeMaster).where(
             CodeMaster.project_id.is_(None), CodeMaster.category.in_(RETIRED_CATEGORIES),

@@ -275,6 +275,27 @@ def test_a_baseline_frozen_before_a_rename_keeps_its_label(client, cl):
     assert diff(client, ed, v10, "live")["summary"]["CHANGED"] == 0
 
 
+# ---- VB-017: an update keeps what a person wrote, and still brings FTC's own rewording ------------------------------------
+def test_the_seed_leaves_a_company_code_a_person_added_or_changed(client, cl, db, monkeypatch):
+    from seeds import seed_code_master
+    cat = "EXTERNAL_ENTITY_KIND"
+    add_company(client, cl, cat, "AGENCY", "Our agency", sort_order=7)
+    row = db.execute(text("SELECT code_id, row_version FROM code_master WHERE category = :c AND code = 'REGULATOR' "
+                          "AND project_id IS NULL"), {"c": cat}).one()
+    r = client.patch(f"{API}/code-master/{row.code_id}", headers=cl["admin"],
+                     json={"row_version": row.row_version, "label": "Authority", "sort_order": 3})
+    assert r.status_code == 200, r.text
+    db.rollback()
+    monkeypatch.setattr(seed_code_master, "LIBRARY", [(cat, False, [
+        ("BANK", "Bank or lender"), ("REGULATOR", "Regulator (new)"), ("AGENCY", "Agency"), ("NEWKIND", "New kind")])])
+    assert seed_code_master.seed(db) == (1, 1)                                    # NEWKIND added, BANK reworded
+    now = {c: (label, order) for c, label, order in db.execute(text(
+        "SELECT code, label, sort_order FROM code_master WHERE category = :c AND project_id IS NULL"), {"c": cat})}
+    assert now["REGULATOR"] == ("Authority", 3) and now["AGENCY"] == ("Our agency", 7)
+    assert now["BANK"] == ("Bank or lender", 10) and now["NEWKIND"] == ("New kind", 40)
+    assert seed_code_master.seed(db) == (0, 0)
+
+
 # ---- R7, R8 --------------------------------------------------------------------------------------------------------------
 def test_code_format_and_a_company_code_a_project_already_owns(client, cl):
     add_company(client, cl, "BR_PRIORITY", "nice to have", "Nice", expect=422)
