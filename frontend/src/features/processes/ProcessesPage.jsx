@@ -379,6 +379,11 @@ export default function ProcessesPage() {
           <Segmented label={t('processes.chart.label')} value={bfcSet} onChange={chooseSet}
             options={['TO_BE', 'AS_IS'].map((v) => ({ value: v, label: t(`processes.chart.${v}`) }))} />
         )}
+        {/* BU-1: the whole to-be chart by Excel — add, change, delete */}
+        {bfcSet === 'TO_BE' && (
+          <ListImportActions projectId={projectId} target="business-functions" canEdit={canEdit}
+            exportLabel="data.import.exportFunctions" importLabel="data.import.importFunctions"
+            onNotice={setNotice} onError={setError} />)}
         {/* Slice 1e-a (§7.1): D-53 gives BRs no list page, so their Excel round trip sits on the chart */}
         <ListImportActions projectId={projectId} target="business-requirements" canEdit={canEdit}
           exportLabel="data.import.exportBrs" importLabel="data.import.importBrs"

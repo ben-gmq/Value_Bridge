@@ -92,6 +92,24 @@ export const IMPORT_TARGETS = {
     reexport: true,
     refresh: (p) => [keys.issues(p)],
   },
+  // BU-1: the business function chart. A delete is a Y in the file, so every one of the three counts is typed.
+  'business-functions': {
+    label: 'data.import.target.functions',
+    help: 'data.import.target.functionsHelp',
+    fileHelp: 'data.import.functions.fileHelp',
+    columns: { hier_code: 'data.import.col.hierCode', node_name: 'data.name', purpose_desc: 'processes.purpose',
+      is_process: 'data.import.col.isProcess', data_processing_desc: 'processes.dataProcessing',
+      delete: 'data.import.col.delete', row_token: 'data.import.col.rowToken' },
+    confirm: { updates: 'data.import.functions.confirmUpdates', updatesLabel: 'data.import.functions.confirmUpdatesLabel',
+      retires: 'data.import.functions.confirmRetires', retiresLabel: 'data.import.functions.confirmRetiresLabel' },
+    retireTile: true,
+    committed: 'data.import.functions.committed',
+    reexport: true,
+    // a deleted process takes its requirement and that requirement's links with it
+    refresh: (p) => [keys.tree(p), keys.brs(p), keys.flows(p), keys.frs(p), keys.solutions(p), keys.entities(p),
+      keys.triggers(p), keys.solutionLinks(), keys.frTrace(), keys.volumeSummary(p), ['bfc-node'], ['br'], ['fr'],
+      ['solution'], keys.everyEntity(), ['reports', String(p)]],
+  },
   // Slice 1e-b: a vb-process-flow/2.0 file, opened from a DFD's "Flow file" dialog with its anchor node. The mode —
   // merge or replace — is picked here, never by the file (R2-P3); replace lists every removal and asks for its count.
   'process-flow': {
@@ -102,6 +120,9 @@ export const IMPORT_TARGETS = {
       br_number: 'data.import.col.brNumber', hier_code: 'data.import.col.hierCode',
       row_version: 'data.import.col.rowVersion', kind: 'data.import.col.type', external: 'data.import.col.party',
       ext_number: 'data.import.col.extNumber' },
+    confirm: { updates: 'data.import.flow.confirmUpdates', updatesLabel: 'data.import.flow.confirmUpdatesLabel',
+      retires: 'data.import.flow.confirmRetires', retiresLabel: 'data.import.flow.confirmRetiresLabel' },
+    committed: 'data.import.flow.committed',
     refresh: (p) => [keys.flows(p), keys.tree(p), keys.brs(p), keys.entities(p), keys.triggers(p), ['bfc-node']],
   },
 };
@@ -155,7 +176,7 @@ function Value({ v }) {
 }
 
 function Changes({ row, cfg }) {
-  if (row.target_label) {                        // a replace-mode RETIRE or KEPT row: the link it acts on
+  if (row.target_label) {                        // a RETIRE or KEPT row: what it acts on
     return (
       <Typography sx={{ fontSize: 13 }}>
         {t(row.verdict === 'RETIRE' ? 'data.import.flow.willRemove' : 'data.import.flow.kept', { what: row.target_label })}
@@ -187,6 +208,7 @@ function Changes({ row, cfg }) {
 function Resolved({ res }) {
   if (!res) return null;
   const lines = [];
+  if (res.also_removed?.length) lines.push(t('data.import.functions.alsoRemoved', { names: res.also_removed.join('; ') }));
   if (res.parent?.by_name) lines.push(t('data.import.resolvedParent', { number: res.parent.de_number, name: res.parent.de_name }));
   if (res.ref?.by_name) lines.push(t('data.import.resolvedRef', { number: res.ref.de_number, name: res.ref.de_name }));
   const rel = res.relationship;
@@ -225,7 +247,7 @@ function Preview({ pv, cfg }) {
         <Tile label={t('components.import.rows')} value={b.row_count} />
         <Tile label={t('components.import.new')} value={b.insert_count} note={t('data.import.count.insert')} />
         <Tile label={t('components.import.update')} value={b.update_count} note={t('data.import.count.update')} />
-        {b.import_mode === 'REPLACE' && (
+        {(b.import_mode === 'REPLACE' || cfg.retireTile) && (
           <Tile label={t('data.import.flow.retireTile')} value={b.retire_count} tone={b.retire_count ? 'escalate' : undefined}
             note={t('data.import.count.retire')} />)}
         <Tile label={t('components.import.unchanged')} value={b.match_count} note={t('data.import.count.match')} />
@@ -328,9 +350,9 @@ export function ImportWizard({ projectId, targets = Object.keys(IMPORT_TARGETS),
   const [file, setFile] = useState(null);          // { name, size, lastModified, buffer } — read once (4a-R16)
   const [batchId, setBatchId] = useState(null);
   const [typed, setTyped] = useState('');
-  const [typedUpdates, setTypedUpdates] = useState('');     // a flow's changed steps (FI-7)
+  const [typedUpdates, setTypedUpdates] = useState('');     // a flow's changed steps (FI-7), changed functions (BU-1)
   const [mode, setMode] = useState('merge');                // a flow file's mode, picked here (R2-P3)
-  const [typedRetires, setTypedRetires] = useState('');     // a replace-mode flow's removals (§7.2b)
+  const [typedRetires, setTypedRetires] = useState('');     // a replace-mode flow's removals (§7.2b), deleted functions
   const [done, setDone] = useState(null);          // the COMMITTED BatchHeader (the last step's)
   const [entitiesDone, setEntitiesDone] = useState(null);   // a book's step 1, once committed
   const [skippedEntities, setSkippedEntities] = useState(false);
@@ -453,8 +475,8 @@ export function ImportWizard({ projectId, targets = Object.keys(IMPORT_TARGETS),
   const commit = useMutation({
     mutationFn: () => importApi.commit(batchId, { row_version: b.row_version,
       acknowledged_inserts: b.insert_count > 0 ? Number(typed.trim()) : null,
-      acknowledged_updates: cfg.json && b.update_count > 0 ? Number(typedUpdates.trim()) : null,
-      acknowledged_retires: cfg.json && b.retire_count > 0 ? Number(typedRetires.trim()) : null }),
+      acknowledged_updates: cfg.confirm && b.update_count > 0 ? Number(typedUpdates.trim()) : null,
+      acknowledged_retires: cfg.confirm && b.retire_count > 0 ? Number(typedRetires.trim()) : null }),
     onSuccess: (header) => finish(header),
     onError: async (err) => {
       const s = err?.response?.status;
@@ -485,9 +507,9 @@ export function ImportWizard({ projectId, targets = Object.keys(IMPORT_TARGETS),
 
   const committable = b && b.status === 'VALIDATED' && b.error_count === 0 && !pv.purged;
   const insertsOk = !b?.insert_count || typed.trim() === String(b.insert_count);
-  const askUpdates = Boolean(cfg.json && b?.update_count);
+  const askUpdates = Boolean(cfg.confirm && b?.update_count);
   const updatesOk = !askUpdates || typedUpdates.trim() === String(b.update_count);
-  const askRetires = Boolean(cfg.json && b?.retire_count);
+  const askRetires = Boolean(cfg.confirm && b?.retire_count);
   const retiresOk = !askRetires || typedRetires.trim() === String(b.retire_count);
   const countOk = insertsOk && updatesOk && retiresOk;
   const busy = upload.isPending || commit.isPending || fieldsStep.isPending;
@@ -543,7 +565,7 @@ export function ImportWizard({ projectId, targets = Object.keys(IMPORT_TARGETS),
               <Box>
                 <Typography variant="h6" sx={{ mb: 0.5 }}>{t('data.import.getFile')}</Typography>
                 <Typography sx={{ fontSize: 13, color: 'text.secondary', mb: 1.5 }}>
-                  {t(isBook ? 'data.import.model.getFileHelp' : 'data.import.getFileHelp')}
+                  {t(cfg.fileHelp ?? (isBook ? 'data.import.model.getFileHelp' : 'data.import.getFileHelp'))}
                 </Typography>
                 <Stack direction="row" spacing={1}>
                   <Button variant="outlined" startIcon={<DownloadRounded />} disabled={dl.isPending}
@@ -606,8 +628,8 @@ export function ImportWizard({ projectId, targets = Object.keys(IMPORT_TARGETS),
                 )}
                 {askUpdates && (
                   <Box>
-                    <Typography sx={{ fontSize: 13.5, mb: 1 }}>{t('data.import.flow.confirmUpdates', { n: b.update_count })}</Typography>
-                    <TextField id="import-confirm-updates" label={t('data.import.flow.confirmUpdatesLabel')} value={typedUpdates}
+                    <Typography sx={{ fontSize: 13.5, mb: 1 }}>{t(cfg.confirm.updates, { n: b.update_count })}</Typography>
+                    <TextField id="import-confirm-updates" label={t(cfg.confirm.updatesLabel)} value={typedUpdates}
                       onChange={(e) => setTypedUpdates(e.target.value)} sx={{ width: 220 }}
                       error={typedUpdates.trim() !== '' && !updatesOk}
                       helperText={typedUpdates.trim() !== '' && !updatesOk ? t('data.import.flow.countMismatch') : ' '}
@@ -616,8 +638,8 @@ export function ImportWizard({ projectId, targets = Object.keys(IMPORT_TARGETS),
                 )}
                 {askRetires && (
                   <Box>
-                    <Typography sx={{ fontSize: 13.5, mb: 1 }}>{t('data.import.flow.confirmRetires', { n: b.retire_count })}</Typography>
-                    <TextField id="import-confirm-retires" label={t('data.import.flow.confirmRetiresLabel')} value={typedRetires}
+                    <Typography sx={{ fontSize: 13.5, mb: 1 }}>{t(cfg.confirm.retires, { n: b.retire_count })}</Typography>
+                    <TextField id="import-confirm-retires" label={t(cfg.confirm.retiresLabel)} value={typedRetires}
                       onChange={(e) => setTypedRetires(e.target.value)} sx={{ width: 220 }}
                       error={typedRetires.trim() !== '' && !retiresOk}
                       helperText={typedRetires.trim() !== '' && !retiresOk ? t('data.import.flow.countMismatch') : ' '}
@@ -638,7 +660,7 @@ export function ImportWizard({ projectId, targets = Object.keys(IMPORT_TARGETS),
                   updates: entitiesDone.update_count, matches: entitiesDone.match_count })}
               </Alert>)}
             <Alert severity="success">
-              {t(isBook ? 'data.import.model.fieldsSummary' : cfg.json ? 'data.import.flow.committed' : 'data.import.committed',
+              {t(isBook ? 'data.import.model.fieldsSummary' : cfg.committed ?? 'data.import.committed',
                 { inserts: done.insert_count, updates: done.update_count, matches: done.match_count,
                   retires: done.retire_count ?? 0 })}
             </Alert>
