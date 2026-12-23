@@ -269,9 +269,10 @@ def _retired_with_dependents(db: Session, step: BfcNode) -> dict | None:
     return ev.detail
 
 
-# Rows a migration wrote for an older step retire without listing them in its event; they carry its stamp.
+# Rows a migration or a one-off script wrote for an older step retire without listing them in its event; they carry its stamp.
 SAME_STAMP_BR_ROWS = (BrFunctionRequirement,       # slice10b §3.2 [Q-8], 0051
-                      BrOrgRole)                   # slice10d Q-3, 0052: the to-be step roles moved to the BR
+                      BrOrgRole,                   # slice10d Q-3, 0052: the to-be step roles moved to the BR
+                      BrApplication)               # UF-3, solution_move: the systems of the BR's old solutions
 
 
 def _same_stamp_links(db: Session, rows: list, at: datetime) -> list:
@@ -317,7 +318,10 @@ def restore(db: Session, actor_id: int, step: BfcNode) -> dict:
     # slice10b §3.2 [Q-8]: links backfilled for a pre-10b step retire are not in its event; they carry its stamp.
     # Merged BEFORE the parent and component checks, so they are held to the same all-or-nothing rule.
     rows += _same_stamp_links(db, rows, at)
-    keys = {_key(r) for r in rows}
+    # UF-3: solutions are gone for good, so a link to a retired one stays retired; the step would be stuck otherwise.
+    gone = [r for r in rows if isinstance(r, BrSolution) and not db.get(Solution, r.solution_id).is_active]
+    rows = [r for r in rows if r not in gone]
+    keys ={_key(r) for r in rows}
     if _key(step) not in keys:                                 # SR-1, belt and braces
         raise HTTPException(409, "This step was retired on its own. Use Restore.", headers=USE_PLAIN)
     first: dict[tuple[str, int], object] = {}
@@ -346,6 +350,7 @@ def restore(db: Session, actor_id: int, step: BfcNode) -> dict:
         db.flush()
     audit.record(db, RESTORED, actor_id=actor_id, project_id=step.project_id,
                  target_table="bfc_node", target_id=step.bfc_node_id,
-                 detail={"action_id": action_id, "retire_action_id": event["action_id"], "rows": done})
+                 detail={"action_id": action_id, "retire_action_id": event["action_id"], "rows": done,
+                         "left_retired": [list(_key(r)) for r in gone]})
     db.commit()
     return {"restored": len(done)}

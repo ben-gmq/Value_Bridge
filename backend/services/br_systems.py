@@ -63,6 +63,11 @@ def _fit(db: Session, project_id: int, fit_code: str) -> CodeMaster:
     return validate_required_code(db, project_id, "BR_SYSTEM_FIT", fit_code, "fit_code")
 
 
+def not_judged(db: Session, project_id: int) -> CodeMaster:
+    """The verdict of a system nobody has judged yet (services/solution_move)."""
+    return _fit(db, project_id, "NOT_JUDGED")
+
+
 def in_use(db: Session, br_id: int) -> list[BrApplication]:
     """The live systems that stop a requirement from saying "no system needed"."""
     return list(db.scalars(select(BrApplication).where(

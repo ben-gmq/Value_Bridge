@@ -253,16 +253,16 @@ def test_step_retire_takes_the_links_and_restore_brings_them_back(client, ed):
     assert [(x["solution_number"], x["coverage_note"]) for x in back] == [("SOL-0001", "kept")]
 
 
-def test_step_restore_is_refused_while_its_linked_solution_is_retired(client, ed):
-    """DR1-P3 / A-SR-5: all-or-nothing, and the message names the solution."""
+def test_step_restore_leaves_the_link_to_a_retired_solution_retired(client, ed):
+    """UF-3: solutions are gone for good, so a step waiting for one could never come back (was DR1-P3's refusal)."""
     br1, _, a = two_brs(client, ed)
     s = sol(client, ed)
     link(client, ed, br1["br_id"], s["solution_id"])
     assert retire(client, ed, a["bfc_node_id"]).status_code == 204
     assert client.delete(f"{API}/solutions/{s['solution_id']}", headers=ed["h"],
                          params={"row_version": s["row_version"]}).status_code == 204
-    r = restore(client, ed, a["bfc_node_id"])
-    assert r.status_code == 409 and "SOL-0001" in r.json()["detail"]
+    assert restore(client, ed, a["bfc_node_id"]).status_code == 200
+    assert links(client, ed, br1["br_id"]) == []
 
 
 # ---- consistency_check --------------------------------------------------------------------
