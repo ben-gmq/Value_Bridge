@@ -43,7 +43,7 @@
   "components.dfdRule.fallback": "No rule is saved for this chart, so the basic rule applies and the freeze is refused until an administrator saves one.",
   "components.dfdRule.element.STARTED.label": "Something starts it",
   "components.dfdRule.element.STARTED.help": "A trigger, a data input, or an inbound outside party. Always required.",
-  "components.dfdRule.element.DATA_IN.label": "Data in",
+  "components.dfdRule.element.DATA_IN.label": "Data in, or a trigger",
   "components.dfdRule.element.DATA_IN.help": "At least one data entity the process reads, or a trigger that starts it.",
   "components.dfdRule.element.DATA_OUT.label": "Data out",
   "components.dfdRule.element.DATA_OUT.help": "At least one data entity the process writes.",

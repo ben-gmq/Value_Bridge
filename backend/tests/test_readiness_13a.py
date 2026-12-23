@@ -163,7 +163,7 @@ def test_red_refuses_the_freeze_and_yellow_freezes(client, ed):
     starts(client, ed, s, trigger(client, ed, "Order paid"))
     assert lights(client, ed)[s["bfc_node_id"]] == ("NOT_READY", ["DATA_OUT"])
     freeze(client, ed, expect=409)
-    io(client, ed, s, entity(client, ed, "Shipment"), "O")              # nobody reads it: no order, no data in
+    io(client, ed, s, entity(client, ed, "Shipment"), "O")              # nobody reads it: no order
     assert lights(client, ed)[s["bfc_node_id"]] == ("PARTIAL", [])
     assert freeze(client, ed)["baseline"]["version_label"] == "v1.0"
     io(client, ed, s, w["invoice"], "I")                                # reads what s2 writes: data in and order
