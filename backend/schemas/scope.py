@@ -552,6 +552,7 @@ class ScopeAreaOut(BaseModel):
     effort_days: float
     not_ready_red: int = 0            # S7: to-be processes whose light is red (blocks the freeze) …
     not_ready_amber: int = 0          # … or amber (a recommended element missing)
+    levels: list[int]                 # UF-1: live boxes of the to-be chart at levels 1 to 5
 
 
 class ScopeTotalsOut(BaseModel):
@@ -577,6 +578,13 @@ class ScopeTotalsOut(BaseModel):
     freeze_warnings: int              # … and the warnings that never refuse
     issues_open: int = 0              # M3 (slice 14): open issues, every open-behaviour status
     issues_critical: int = 0          # … of which severity CRITICAL only (I-13)
+    # UF-1: the dashboard's panels; live rows, whole project
+    levels: list[int]                 # the to-be chart's boxes at levels 1 to 5
+    entities: int
+    interfaces: int                   # FRs whose type behaves as an interface (D-27), described or not
+    systems: int
+    org_units: int
+    org_roles: int
 
 
 class ScopeSummaryOut(BaseModel):

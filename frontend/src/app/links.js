@@ -3,6 +3,7 @@
 export const links = {
   password: () => '/account/password',    // G1: change your own password
   processes: (p, bfcSet) => (bfcSet === 'AS_IS' ? `/p/${p}/processes?set=AS_IS` : `/p/${p}/processes`),
+  notReady: (p) => `/p/${p}/processes?view=notready`,            // the chart with only the processes that are not ready
   node: (p, nodeId, bfcSet) => `/p/${p}/processes?node=${nodeId}${bfcSet === 'AS_IS' ? '&set=AS_IS' : ''}`,
   dfd: (p, nodeId) => `/p/${p}/processes/${nodeId}/dfd`,         // any node's roll-up diagram, opened from the chart
   // D-54: the DFD screen — one diagram per direct parent of processes, the selected one in the URL.
@@ -101,6 +102,7 @@ export const keys = {
   scopeSummary: (p) => ['scope-summary', String(p)],
   frTrace: () => ['fr-trace'],                                                       // FR panels on solution and BR pages
   brFrs: (brId) => ['fr-trace', 'br', String(brId)],                               // under frTrace(): a BR's FR links (D-52)
+  frBrs: (frId) => ['fr-trace', 'fr', String(frId)],                               // under frTrace(): an FR's BR links
   frList: (p, filter = 'all', retired = false) => ['frs', String(p), { retired, filter }],    // under frs(p): one register view
   entities: (p) => ['entities', String(p)],
   entity: (id) => ['entity', String(id)],

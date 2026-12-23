@@ -282,6 +282,7 @@ def test_register_filters_and_counts(client, ed):
     assert [x["fr_name"] for x in client.get(url, headers=ed["h"], params={"unlinked": True}).json()] == ["Loose"]
     assert [x["fr_name"] for x in client.get(url, headers=ed["h"], params={"unassigned": True}).json()] == ["Traced"]
     counts = {x["fr_name"]: x["br_count"] for x in client.get(url, headers=ed["h"]).json()}
+    assert all(len(x["br_numbers"]) == x["br_count"] for x in client.get(url, headers=ed["h"]).json())        # UF-1
     assert counts == {"Traced": 1, "Loose": 0}
     brs = client.get(f"{API}/function-requirements/{traced['fr_id']}/business-requirements", headers=ed["h"]).json()
     assert [b["br_number"] for b in brs] == [br["br_number"]]

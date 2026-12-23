@@ -7,6 +7,7 @@ import { frApi, solutionApi } from '../../api/scope';
 import { keys } from '../../app/links';
 import { refreshScope } from '../../app/refreshScope';
 import { useCanEdit } from '../../app/useCanEdit';
+import { isHidden } from '../../app/launchScope';
 import { useCodes } from '../../app/useCodes';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { ConflictDialog } from '../../components/ConflictDialog';
@@ -15,6 +16,7 @@ import { Page } from '../../components/Page';
 import { t } from '../../i18n/t';
 import { SimpleSelect, blankToNull, useEditForm, useFormSave } from '../processes/chartKit';
 import { CodeTitle, FrWarnings, SaveState, TwoCol, solutionOptions, warningList } from './frKit';
+import { FrBrsCard } from './FrBrsCard';
 import { FrTraceCard } from './FrTraceCard';
 import { InterfaceCard } from './InterfaceCard';
 import { FrEffort, FrEffortSide } from '../effort/FrEffort';
@@ -135,6 +137,7 @@ export default function FrPage() {
 
   const main = (
     <>
+      <FrBrsCard projectId={projectId} fr={fr} editable={editable} onChanged={refreshAll} onWarnings={setWarnings} onNotice={setNotice} />
       <Card title={t('frs.cardTitle')} action={<SaveState version={form.version} dirty={form.dirty} retired={!live} />}>
         <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: 'minmax(0,1fr)', md: 'repeat(2, minmax(0,1fr))' } }}>
           {select('solution_id', solOpts, { allowEmpty: true, emptyLabel: t('frs.noSolution') })}
@@ -149,9 +152,9 @@ export default function FrPage() {
                 options={typeOptions(fr.fr_type_code).map((c) => ({ value: c.code, label: c.label }))} />
             ) : <Box><Tag tone="navy">{typeLabel(v.fr_type_code)}</Tag></Box>}
           </Box>
-          <FrEffort key={`${fr.row_version}-${fr.complexity_code}`} projectId={projectId} fr={fr}
+          {!isHidden('EFFORT') && <FrEffort key={`${fr.row_version}-${fr.complexity_code}`} projectId={projectId} fr={fr}
             onRated={(row) => { qc.setQueryData(keys.fr(frId), row); form.rebase(row); refreshAll();   // keeps typed edits (sara M-1)
-              setNotice(row.effort_days != null ? t('effort.fr.rated', { days: row.effort_days }) : t('frs.saved')); }} />
+              setNotice(row.effort_days != null ? t('effort.fr.rated', { days: row.effort_days }) : t('frs.saved')); }} />}
         </Box>
         {text('description', 3)}
         {text('acceptance_note', 3)}
@@ -163,8 +166,8 @@ export default function FrPage() {
 
   const side = (
     <>
-      <FrEffortSide projectId={projectId} fr={fr} />
-      <FrTraceCard projectId={projectId} solutionId={fr.solution_id} solution={sol} brCount={fr.br_count} />
+      {!isHidden('EFFORT') && <FrEffortSide projectId={projectId} fr={fr} />}
+      <FrTraceCard projectId={projectId} solutionId={fr.solution_id} solution={sol} />
     </>
   );
 

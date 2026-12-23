@@ -110,6 +110,7 @@ export const frApi = {
   update: (id, body) => d(http.patch(`${V}/function-requirements/${id}`, body)),
   retire: (id, rowVersion) => del(`${V}/function-requirements/${id}`, rowVersion),
   restore: (id) => d(http.patch(`${V}/function-requirements/${id}/restore`)),
+  brs: (id) => d(http.get(`${V}/function-requirements/${id}/business-requirements`)),      // the BRs it serves
   // The BR's links, one row per link (D-52). Writes are on the BR's route, whichever page is open.
   ofBr: (brId) => d(http.get(`${V}/business-requirements/${brId}/function-requirements`)),
   linkToBr: (brId, body) => d(http.post(`${V}/business-requirements/${brId}/function-requirements`, body)),

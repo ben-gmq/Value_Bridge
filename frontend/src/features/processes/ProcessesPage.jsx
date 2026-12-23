@@ -235,7 +235,7 @@ export default function ProcessesPage() {
   const bfcSet = params.get('set') === 'AS_IS' && isOn('AS_IS') ? 'AS_IS' : 'TO_BE';
   const [showRetired, setShowRetired] = useState(false);
   const [filter, setFilter] = useState('');
-  const [notReadyOnly, setNotReadyOnly] = useState(false);
+  const [notReadyOnly, setNotReadyOnly] = useState(params.get('view') === 'notready');    // the dashboard's link
   const [expanded, setExpanded] = useState(null);          // null → everything expanded
   const [adding, setAdding] = useState(null);              // { parent }
   const [notice, setNotice] = useState('');

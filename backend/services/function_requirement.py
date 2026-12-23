@@ -91,7 +91,7 @@ def _warnings(db: Session, fr: FunctionRequirement, sol: Solution | None) -> lis
 def list_frs(db: Session, project_id: int, include_retired: bool = False, unlinked: bool = False,
              unassigned: bool = False) -> list[FunctionRequirement]:
     """slice10b §6.10 [Q-17]: `unlinked` = no live BR link (untraced, `fr_trace`); `unassigned` = no solution tag.
-    Each FR carries `br_count`, its live BR links. The untraced view is live FRs only whatever `include_retired`
+    Each FR carries `br_numbers`, its live BRs, and their count. The untraced view is live FRs only whatever `include_retired`
     says — a retired FR is not untraced work, and the panel's `fr_unlinked` count reads this list (VB-005 C3 L2)."""
     q = select(FunctionRequirement).where(FunctionRequirement.project_id == project_id)
     if not include_retired or unlinked:
@@ -101,10 +101,24 @@ def list_frs(db: Session, project_id: int, include_retired: bool = False, unlink
     if unassigned:
         q = q.where(FunctionRequirement.solution_id.is_(None))
     frs = list(db.scalars(q.order_by(FunctionRequirement.fr_number)))
-    counts = br_counts(db, project_id)
+    numbers = br_numbers(db, project_id)
     for f in frs:
-        f.br_count = counts.get(f.fr_id, 0)
+        f.br_numbers = numbers.get(f.fr_id, [])
+        f.br_count = len(f.br_numbers)
     return frs
+
+
+def br_numbers(db: Session, project_id: int) -> dict[int, list[str]]:
+    """FR id → the numbers of the live BRs it serves, in order (UF-1)."""
+    out: dict[int, list[str]] = {}
+    for fr_id, number in db.execute(
+            select(BrFunctionRequirement.fr_id, BusinessRequirement.br_number)
+            .join(BusinessRequirement, BusinessRequirement.br_id == BrFunctionRequirement.br_id)
+            .where(BrFunctionRequirement.project_id == project_id, BrFunctionRequirement.is_active,
+                   BusinessRequirement.is_active)
+            .order_by(BusinessRequirement.br_number)):
+        out.setdefault(fr_id, []).append(number)
+    return out
 
 
 def br_counts(db: Session, project_id: int) -> dict[int, int]:

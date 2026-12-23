@@ -51,6 +51,7 @@ class FrOut(Orm):
     is_active: bool
     row_version: int
     br_count: int = 0                 # slice10b §6.10: live BR links
+    br_numbers: list[str] = []        # UF-1: those BRs by number, in the register list only
     # D-28 and friends: never errors. Plain codes, or D-52 drift as {"code", "frs": ["FR-0007"]}.
     warnings: list[str | dict] = []
     effort_change: EffortChange | None = None   # DR6c-P2: set when a type change moved effort_days

@@ -21,11 +21,11 @@ const none = <Typography sx={{ fontSize: 13, color: 'text.secondary', pt: '3px' 
 
 /**
  * Where an FR traces to (mockup 06's Traceability card). D-52: the FR's requirements are its direct BR
- * links (made on the BR screen; `br_count` here). Its solution is an optional tag; when it has one, the
+ * links (FrBrsCard, at the top of the page). Its solution is an optional tag; when it has one, the
  * BRs that solution answers, their business functions and the to-be applications delivering it follow —
  * read with the same queries the solution page uses, so its edits refresh this.
  */
-export function FrTraceCard({ projectId, solutionId, solution, brCount }) {
+export function FrTraceCard({ projectId, solutionId, solution }) {
   const sid = solutionId;
   const brsQ = useQuery({ queryKey: [...keys.solutionLinks(), 'solution', String(sid)], queryFn: () => solutionApi.brs(sid),
     enabled: Boolean(sid) });
@@ -37,12 +37,6 @@ export function FrTraceCard({ projectId, solutionId, solution, brCount }) {
   );
   return (
     <Card title={t('frs.trace.title')} bodySx={{ gap: 1 }}>
-      {brCount != null && (
-        <Line k={t('frs.trace.brLinks')}>
-          {brCount > 0 ? <Tag tone="purple">{t('frs.trace.brLinkCount', { n: brCount })}</Tag>
-            : <Tag tone="caution">{t('frs.untracedChip')}</Tag>}
-        </Line>)}
-      {brCount === 0 && <Typography sx={{ fontSize: 13, color: 'status.caution' }}>{t('frs.untracedTip')}</Typography>}
       {!sid && <Typography sx={{ fontSize: 13, color: 'text.secondary' }}>{t('frs.noSolutionTip')}</Typography>}
       {(brsQ.error || appsQ.error) && <Alert severity="error">{errorText(brsQ.error || appsQ.error)}</Alert>}
       {sid && (

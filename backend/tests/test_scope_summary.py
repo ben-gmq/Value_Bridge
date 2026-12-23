@@ -116,3 +116,30 @@ def test_effort_leaves_out_a_rejected_solution_everywhere_and_agrees_with_the_ef
         assert after["totals"][k] == linked["totals"][k]
     status(was)
     assert read() == linked
+
+
+def test_the_panel_counts_agree_with_the_lists_they_open(client, world, db):
+    """UF-1: a dashboard panel shows the length of the list it links to, live rows only."""
+    pid, s = _summary(client, world, db)
+    h, t = world["admin"], s["totals"]
+    rows = lambda path, **q: client.get(f"{API}/projects/{pid}/{path}", headers=h, params=q).json()      # noqa: E731
+    assert (t["entities"], t["systems"], t["org_units"], t["org_roles"]) == tuple(
+        len(rows(x)) for x in ("data-entities", "applications", "org-units", "org-roles"))
+    assert min(t["entities"], t["systems"], t["org_units"], t["org_roles"], t["interfaces"]) > 0
+    assert t["interfaces"] == sum(f["fr_type_behaviour"] == "INTERFACE" for f in rows("function-requirements"))
+    chart = [n for n in rows("bfc-nodes", bfc_set="TO_BE") if n["is_active"]]
+    assert t["levels"] == [sum(n["level_no"] == i for n in chart) for i in range(1, 6)]
+    assert t["levels"][0] == len(s["areas"]) and sum(t["levels"]) == len(chart)
+    sales = next(a for a in s["areas"] if a["name"] == "Sales")
+    assert sales["levels"] == [sum(n["level_no"] == i and n["hier_code"].split(".")[0] == sales["hier_code"] for n in chart)
+                               for i in range(1, 6)]
+
+    entity = rows("data-entities")[0]
+    unused = client.post(f"{API}/projects/{pid}/data-entities", headers=h, json={"de_name": "Never used", "de_type_code": entity["de_type_code"]})
+    assert unused.status_code == 201, unused.text
+    read = lambda: client.get(f"{API}/projects/{pid}/scope-summary", headers=h).json()["totals"]["entities"]  # noqa: E731
+    assert read() == t["entities"] + 1
+    e = unused.json()
+    assert client.delete(f"{API}/data-entities/{e['data_entity_id']}", headers=h,
+                         params={"row_version": e["row_version"]}).status_code == 200
+    assert read() == t["entities"]                                                       # a retired one is not counted

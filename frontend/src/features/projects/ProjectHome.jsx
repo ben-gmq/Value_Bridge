@@ -4,14 +4,15 @@ import { useQuery } from '@tanstack/react-query';
 import { Box, Button, Link, Table, TableBody, TableCell, TableHead, TableRow, Typography } from '@mui/material';
 import { api } from '../../api/vb';
 import { errorText } from '../../api/client';
-import { baselineApi, changeApi, effortApi, scopeSummaryApi } from '../../api/scope';
+import { baselineApi, scopeSummaryApi } from '../../api/scope';
 import { keys, links } from '../../app/links';
+import { isHidden } from '../../app/launchScope';
 import { useComponents } from '../../app/useComponents';
-import { Card, Code, ListRow, PurpleTile, Segmented, Tag, Tile } from '../../components/kit';
+import { Card, Code, LevelBadge, ListRow, Segmented, Tag, Tile } from '../../components/kit';
 import { Page } from '../../components/Page';
 import { t } from '../../i18n/t';
+import { MONO } from '../../theme/theme';
 import { AgreedChip, StatusChip, fmtDate } from '../baselines/baselineKit';
-import { days as crDays } from '../changes/changeKit';
 
 const pct = (n, of) => (of ? Math.round((n / of) * 100) : 0);
 const days = (d) => (Number.isInteger(d) ? String(d) : d.toFixed(1));
@@ -50,7 +51,7 @@ function AreaTable({ s }) {
             <Box component="span" sx={{ ...num, fontSize: 13, minWidth: 36, textAlign: 'right' }}>{reach}%</Box>
           </Box>
         </TableCell>
-        <TableCell align="right" sx={num}>{days(r.effort_days)}</TableCell>
+        {!isHidden('EFFORT') && <TableCell align="right" sx={num}>{days(r.effort_days)}</TableCell>}
       </TableRow>
     );
   };
@@ -66,7 +67,7 @@ function AreaTable({ s }) {
           <TableCell align="right">{t('home.col.confirmed')}</TableCell>
           <TableCell align="right">{t('home.col.frs')}</TableCell>
           <TableCell>{t('home.col.reach')}</TableCell>
-          <TableCell align="right">{t('home.col.effort')}</TableCell>
+          {!isHidden('EFFORT') && <TableCell align="right">{t('home.col.effort')}</TableCell>}
         </TableRow></TableHead>
         <TableBody>
           {s.areas.map((r) => row(r, false))}
@@ -77,36 +78,42 @@ function AreaTable({ s }) {
   );
 }
 
-// The project dashboard, laid out as the mockup's "Program dashboard": the requirement tiles, coverage by
-// business area, and the baselines with what changed since the latest. Every number is the server's; the
-// mockup's schedule parts (WBS plan vs actual, late tasks) wait for the WBS import (D-33, D-51: no data, no tile).
+/** One line of "Needs attention": a count and the screen where it is put right. */
+function Attention({ to, label, n, tone }) {
+  return (
+    <Box sx={{ display: 'flex', gap: 1, alignItems: 'baseline', minWidth: 0 }}>
+      <Box component="span" sx={(th) => ({ fontFamily: MONO, fontSize: 14, fontWeight: 600, minWidth: 28, textAlign: 'right', flex: 'none',
+        color: n > 0 ? th.vars.palette.status[tone] : th.vars.palette.text.disabled })}>{n}</Box>
+      <Link component={RouterLink} to={to} underline="hover" color="inherit" sx={{ fontSize: 13, minWidth: 0 }}>{label}</Link>
+    </Box>
+  );
+}
+
+// The project dashboard (UF-1): eight equal panels — what the scope holds, and what needs attention — then coverage by
+// business area, and the baselines with what changed since the latest. Every number is the server's.
 export default function ProjectHome() {
   const { projectId } = useParams();
   const { isOn } = useComponents(projectId);
-  const issuesOn = isOn('ISSUE');
-  const crOn = isOn('CHANGE_REQUEST');
-  const cq = useQuery({ queryKey: keys.changeSummary(projectId), queryFn: () => changeApi.summary(projectId), enabled: crOn });
   const q = useQuery({ queryKey: keys.project(projectId), queryFn: () => api.project(projectId) });
   const sq = useQuery({ queryKey: keys.scopeSummary(projectId), queryFn: () => scopeSummaryApi.get(projectId) });
-  const eq = useQuery({ queryKey: keys.effortSummary(projectId), queryFn: () => effortApi.summary(projectId) });
   const bl = useQuery({ queryKey: keys.baselines(projectId), queryFn: () => baselineApi.list(projectId) });
   const latest = bl.data?.[0];
-  const lq = useQuery({ queryKey: keys.baseline(latest?.baseline_id), queryFn: () => baselineApi.get(latest.baseline_id),
-    enabled: Boolean(latest) });
   const dq = useQuery({ queryKey: keys.baselineDiff(projectId, latest?.baseline_id, 'live', false),   // sara M4
     queryFn: () => baselineApi.diff(projectId, latest.baseline_id, 'live'), enabled: Boolean(latest), staleTime: 60_000 });
   const [areaCode, setAreaCode] = useState('ALL');           // S11: the mockup's workstream switch
   const p = q.data;
   const s = sq.data;
-  const e = eq.data;
-  // S11: an area picked → the area's own row feeds the tiles that are counted per area; the rest say "whole project"
+  // S11: an area picked → the area's own row feeds the panels counted per area; the rest say "whole project"
   const area = s && areaCode !== 'ALL' ? s.areas.find((a) => a.hier_code === areaCode) : null;
   const v = area ?? s?.totals;
-  const topSolutions = (e?.by_solution ?? []).filter((x) => x.solution_number)
-    .sort((a, b) => Number(b.days) - Number(a.days)).slice(0, 4);
-  const unassignedDays = Number((e?.by_solution ?? []).find((x) => !x.solution_number)?.days ?? 0);
-  const brRows = dq.data?.entities?.business_requirement?.rows ?? [];
-  const brChange = (c) => brRows.filter((r) => r.change === c).length;
+  const frsOn = isOn('FUNCTION_REQUIREMENT');
+  const systemsOn = isOn('APPLICATION');
+  const whole = area ? t('home.wholeProject') : null;
+  const toFinish = s ? s.totals.entities_without_fields + s.totals.entities_keys_only : 0;
+  // a panel whose component is off keeps its place and says so
+  const panel = (on, label, to, value, note) => (on
+    ? <Tile component={RouterLink} to={to} label={label} value={value} note={note} />
+    : <Tile label={label} value="—" note={t('home.notUsed')} />);
   const today = fmtDate(new Date().toISOString());
   const error = (q.error || sq.error) && errorText(q.error || sq.error);
 
@@ -125,81 +132,42 @@ export default function ProjectHome() {
             <Segmented size="sm" label={t('home.areaFilter')} value={areaCode} onChange={setAreaCode}
               options={[{ value: 'ALL', label: t('home.allAreas') },
                 ...s.areas.map((a) => ({ value: a.hier_code, label: a.name }))]} />)}
-          <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: 'minmax(0,1fr)', sm: 'repeat(2, minmax(0,1fr))', lg: 'minmax(0,1.3fr) repeat(3, minmax(0,1fr))' } }}>
-            {area ? (
-              <PurpleTile label={t('home.areaBrs', { area: area.name })} value={area.brs}
-                note={t('home.areaConfirmed', { n: area.confirmed })} />
-            ) : latest && lq.data ? (
-              <PurpleTile label={t('home.inBaseline', { label: latest.version_label })} value={lq.data.counts.business_requirement ?? 0}
-                unit={t('home.ofToday', { n: s.totals.brs })}
-                note={dq.data && t('home.sinceBaseline', { added: brChange('ADDED'), changed: brChange('CHANGED'), label: latest.version_label })} />
-            ) : (
-              <PurpleTile label={t('home.inBaselineNone')} value={s.totals.brs} note={bl.isSuccess && !latest ? t('home.noBaselineYet') : null} />
-            )}
-            <Tile label={t('home.reach')} value={`${pct(v.with_fr, v.brs)}%`}
-              note={t('home.reachNote', { n: v.with_fr, total: v.brs, frs: v.frs })} />
-            <Tile label={t('home.noSolution')} value={v.brs - v.with_solution}
-              tone={v.brs - v.with_solution > 0 ? 'caution' : undefined}
-              note={area ? null : t('home.noSolutionNote', { n: s.totals.frs_without_br })} />
-            <Tile label={t('home.effort')} value={`${days(v.effort_days)} ${t('home.effortUnit')}`}
-              note={area ? t('home.effortAreaNote') : e && t('home.effortNote', { rated: e.rated_count, unrated: e.unrated_count })} />
-          </Box>
-
-          {/* slice 12 (docs/slice12_kpis.md): S7 readiness per area; S8–S10 always the whole project */}
-          <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: 'minmax(0,1fr)', sm: 'repeat(2, minmax(0,1fr))', lg: 'repeat(4, minmax(0,1fr))' } }}>
-            {s.totals.dfd_on ? (
-              <Tile label={t('home.notReady')} value={v.not_ready_red} tone={v.not_ready_red > 0 ? 'escalate' : undefined}
-                note={(
-                  <>
-                    {t('home.notReadyNote', { amber: v.not_ready_amber })}{' '}
-                    <Link component={RouterLink} to={links.processes(projectId)}>{t('home.openChart')}</Link>
-                  </>)} />
-            ) : (
-              <Tile label={t('home.notReady')} value="—" note={t('home.dfdOff')} />
-            )}
-            <Tile label={t('home.dataModel')} value={s.totals.entities_without_fields + s.totals.entities_keys_only}
-              tone={s.totals.entities_without_fields + s.totals.entities_keys_only > 0 ? 'caution' : undefined}
-              note={t('home.dataModelNote', { none: s.totals.entities_without_fields, keys: s.totals.entities_keys_only })} />
-            <Tile label={t('home.nextFreeze')} value={s.totals.freeze_errors + s.totals.freeze_blocking}
-              tone={s.totals.freeze_errors + s.totals.freeze_blocking > 0 ? 'escalate' : undefined}
-              note={(
-                <>
-                  {t('home.nextFreezeNote', { warnings: s.totals.freeze_warnings })}{' '}
-                  <Link component={RouterLink} to={links.baselines(projectId)}>{t('home.openBaselines')}</Link>
-                </>)} />
-            {/* M3 (slice 14, I-13): Critical counts severity CRITICAL only; the whole project, like S8–S10 */}
-            {issuesOn && (
-              <Tile label={t('home.critical')} value={s.totals.issues_critical}
-                tone={s.totals.issues_critical > 0 ? 'escalate' : undefined}
-                note={(
-                  <>
-                    {t('home.criticalNote', { open: s.totals.issues_open })}{' '}
-                    <Link component={RouterLink} to={links.issues(projectId)}>{t('home.openIssues')}</Link>
-                  </>)} />)}
-            {/* M2 (slice Change requests): open and decided counts, net approved effort; the whole project */}
-            {crOn && cq.data && (
-              <Tile label={t('changes.tileTitle')} value={cq.data.open}
-                note={(
-                  <>
-                    {t('changes.tileNote', { approved: cq.data.approved, rejected: cq.data.rejected,
-                      net: crDays(cq.data.net_approved_days) })}{' '}
-                    <Link component={RouterLink} to={links.changes(projectId)}>{t('changes.tileOpen')}</Link>
-                  </>)} />)}
-            <Card title={t('home.bySolution')} bodySx={{ gap: 0.5 }}>
-              {!topSolutions.length && <Typography sx={{ fontSize: 13, color: 'text.secondary' }}>{t('home.bySolutionNone')}</Typography>}
-              {topSolutions.map((x) => (
-                <Box key={x.solution_id} sx={{ display: 'flex', gap: 1, alignItems: 'baseline', fontSize: 13 }}>
-                  <Code sx={{ fontSize: 12.5 }}>{x.solution_number}</Code>
-                  <Typography noWrap sx={{ fontSize: 13, flex: 1, minWidth: 0 }}>{x.solution_name}</Typography>
-                  <Typography sx={{ fontSize: 13, fontWeight: 600 }}>{days(Number(x.days))}</Typography>
-                </Box>))}
-              {unassignedDays > 0 && (
-                <Typography sx={{ fontSize: 12.5, color: 'text.secondary' }}>{t('home.unassigned', { n: days(unassignedDays) })}</Typography>)}
-            </Card>
+          <Box sx={{ display: 'grid', gap: 2, gridAutoRows: { sm: '1fr' },
+            gridTemplateColumns: { xs: 'minmax(0,1fr)', sm: 'repeat(2, minmax(0,1fr))', lg: 'repeat(4, minmax(0,1fr))' } }}>
+            <Tile component={RouterLink} to={links.processes(projectId)} label={t('nav.functions')}>
+              <Box component="span" sx={{ display: 'flex', flexDirection: 'column', gap: 0.25, pt: 0.5 }}>
+                {v.levels.map((n, i) => (
+                  <Box key={i} component="span" sx={{ display: 'flex', alignItems: 'center', gap: 1, fontSize: 13 }}>
+                    <LevelBadge level={i + 1} label={t('home.level', { n: i + 1 })} />
+                    <Box component="span" aria-hidden sx={{ flexGrow: 1, color: 'text.secondary' }}>{t('home.level', { n: i + 1 })}</Box>
+                    <Box component="span" sx={{ fontFamily: MONO, fontSize: 14, fontWeight: 600 }}>{n}</Box>
+                  </Box>))}
+              </Box>
+            </Tile>
+            <Tile component={RouterLink} to={links.processes(projectId)} label={t('home.brs')} value={v.brs}
+              note={t('home.agreedNote', { n: v.confirmed })} />
+            {panel(frsOn, t('nav.frs'), links.frs(projectId), v.frs,
+              t('home.reachNote', { n: v.with_fr, total: v.brs }))}
+            {panel(true, t('nav.entities'), links.data(projectId), s.totals.entities, whole)}
+            {panel(systemsOn && frsOn, t('nav.interfaces'), links.interfaces(projectId), s.totals.interfaces, whole)}
+            {panel(systemsOn, t('nav.systems'), links.applications(projectId), s.totals.systems, whole)}
+            {panel(true, t('nav.organisation'), links.organisation(projectId), s.totals.org_units,
+              `${t('home.orgNote', { n: s.totals.org_roles })}${whole ? ` · ${whole}` : ''}`)}
+            <Tile label={t('home.attention')}>
+              <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5, pt: 0.5 }}>
+                {frsOn && <Attention to={links.reports(projectId, 'coverage')} n={v.brs - v.with_fr} tone="caution" label={t('home.attention.brs')} />}
+                {frsOn && <Attention to={links.frs(projectId, 'untraced')} n={s.totals.frs_without_br} tone="caution" label={t('home.attention.frs')} />}
+                {s.totals.dfd_on && <Attention to={links.notReady(projectId)} n={v.not_ready_red + v.not_ready_amber} tone="caution"
+                  label={t('home.attention.processes')} />}
+                <Attention to={links.data(projectId)} n={toFinish} tone="caution" label={t('home.attention.entities')} />
+                <Attention to={links.baselines(projectId)} n={s.totals.freeze_errors + s.totals.freeze_blocking} tone="escalate"
+                  label={t('home.attention.freeze')} />
+              </Box>
+            </Tile>
           </Box>
 
           <Box sx={{ display: 'grid', gap: 2, alignItems: 'start', gridTemplateColumns: { xs: 'minmax(0,1fr)', lg: 'minmax(0,1.7fr) minmax(300px,1fr)' } }}>
-            <Card title={t('home.byArea')} action={<Typography sx={{ fontSize: 12.5, color: 'text.secondary' }}>{t('home.byAreaHint')}</Typography>}
+            <Card title={t('home.byArea')} action={<Typography sx={{ fontSize: 12.5, color: 'text.secondary' }}>{t(isHidden('EFFORT') ? 'home.byAreaHint' : 'home.byAreaHintEffort')}</Typography>}
               bodySx={{ pt: 0 }}>
               {s.areas.length ? <AreaTable s={s} /> : <Typography sx={{ color: 'text.secondary' }}>{t('home.empty')}</Typography>}
             </Card>

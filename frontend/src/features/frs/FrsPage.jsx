@@ -9,6 +9,7 @@ import { errorText } from '../../api/client';
 import { frApi, solutionApi } from '../../api/scope';
 import { keys, links } from '../../app/links';
 import { useCanEdit } from '../../app/useCanEdit';
+import { isHidden } from '../../app/launchScope';
 import { useCodes } from '../../app/useCodes';
 import { ListImportActions } from '../../components/ImportWizard';
 import { Card, Code, PurpleTile, Segmented, Tag, Tile } from '../../components/kit';
@@ -108,9 +109,10 @@ export default function FrsPage() {
         </Stack>) },
     { field: 'fr_type_code', headerName: t('frs.type'), width: 140,
       renderCell: ({ value }) => <Tag tone="navy">{typeLabel(value)}</Tag> },
-    { field: 'br_count', headerName: t('frs.brs'), width: 110, type: 'number',
-      renderCell: ({ row, value }) => (value == null ? null : value > 0
-        ? <Box component="span" sx={{ fontFamily: MONO }}>{value}</Box>
+    { field: 'br_numbers', headerName: t('frs.brs'), width: 200, valueGetter: (v) => (v ?? []).join(', '),
+      renderCell: ({ row, value }) => (value
+        ? <Tooltip title={row.br_numbers.length > 2 ? value : ''}><Box component="span"><Code tone="purple">{row.br_numbers.slice(0, 2).join(', ')}
+          {row.br_numbers.length > 2 && ` +${row.br_numbers.length - 2}`}</Code></Box></Tooltip>
         : row.is_active && (
           <Tooltip title={t('frs.untracedTip')}>
             <Box component="span"><Tag tone="caution">{t('frs.untracedChip')}</Tag></Box>
@@ -125,12 +127,12 @@ export default function FrsPage() {
       ) : <Tag tone="neutral">{t('frs.noSolution')}</Tag>) },
     { field: 'fulfilment_status_code', headerName: t('frs.status'), width: 170,
       renderCell: ({ value }) => <Tag tone="neutral">{statusLabel(value)}</Tag> },
-    { field: 'effort_days', headerName: t('frs.trace.effort'), width: 100, type: 'number',
+    !isHidden('EFFORT') && { field: 'effort_days', headerName: t('frs.trace.effort'), width: 100, type: 'number',
       valueGetter: (v) => (v == null ? null : Number(v)),
       renderCell: ({ value }) => (value == null ? <Box component="span" sx={{ color: 'text.disabled' }}>—</Box>
         : <Box component="span" sx={{ fontFamily: MONO }}>{t('frs.trace.days', { d: value })}</Box>) },
     { field: 'description', headerName: t('frs.description'), flex: 1, minWidth: 180, valueGetter: (v) => firstLine(v) },
-  ];
+  ].filter(Boolean);
 
   return (
     <Page title={t('frs.title')} subtitle={t('frs.subtitle')} error={fileError || (q.error && errorText(q.error))}
@@ -146,7 +148,7 @@ export default function FrsPage() {
           <PurpleTile label={t('frs.tiles.shown')} value={activeCount} />
           <Tile label={t('frs.tiles.untraced')} value={untracedCount} tone={untracedCount ? 'caution' : undefined} note={t('frs.tiles.untracedNote')} />
           <Tile label={t('frs.tiles.unassigned')} value={unassignedCount} note={t('frs.tiles.unassignedNote')} />
-          <Tile label={t('frs.tiles.unrated')} value={unratedCount} tone={unratedCount ? 'caution' : undefined} note={t('frs.tiles.unratedNote')} />
+          {!isHidden('EFFORT') && <Tile label={t('frs.tiles.unrated')} value={unratedCount} tone={unratedCount ? 'caution' : undefined} note={t('frs.tiles.unratedNote')} />}
         </TileRow>)}
       <Card>
         <Toolbar>

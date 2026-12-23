@@ -3,12 +3,16 @@ for each level-1 area of the to-be chart — processes, requirements, how many a
 requirement or have a solution, and the FRs and effort behind them. Read-only; every number from live rows."""
 from decimal import Decimal
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from models import BfcNode, BrFunctionRequirement, BrSolution, BusinessRequirement, FunctionRequirement, Solution
+from models import (Application, BfcNode, BrFunctionRequirement, BrSolution, BusinessRequirement, DataEntity,
+                    FunctionRequirement, OrgRole, OrgUnit, Solution)
 from services import baseline, effort, fr_trace, issue as issue_service, process_flow
 from services.consistency import consistency_check
+from services.interface import INTERFACE
+
+LEVELS = 5                              # the chart's depth; a count per level, never a test for a process (D-23)
 
 
 def _area(hier_code: str) -> str:
@@ -38,10 +42,13 @@ def summary(db: Session, project_id: int) -> dict:
                 if s.solution_id in answers}
 
     rows = {code: {"hier_code": code, "name": n.node_name, "processes": 0, "brs": 0, "confirmed": 0, "with_fr": 0,
-                   "with_solution": 0, "fr_ids": set()} for code, n in areas.items()}
+                   "with_solution": 0, "levels": [0] * LEVELS, "fr_ids": set()} for code, n in areas.items()}
     for code in area_of.values():
         if code in rows:
             rows[code]["processes"] += 1
+    for n in nodes:
+        if _area(n.hier_code) in rows:
+            rows[_area(n.hier_code)]["levels"][n.level_no - 1] += 1
     for b in brs:
         r = rows.get(area_of[b.bfc_node_id])
         if r is None:
@@ -100,4 +107,9 @@ def summary(db: Session, project_id: int) -> dict:
     # M3 (slice 14, I-13): open issues, and of them severity CRITICAL only — the dashboard's own figures.
     counts = issue_service.open_counts(issue_service.list_issues(db, project_id, open_only=True))
     totals["issues_open"], totals["issues_critical"] = counts["open"], counts["critical"]
+    # UF-1: one count per dashboard panel, each the length of the list its panel opens
+    totals["levels"] = [sum(r["levels"][i] for r in out) for i in range(LEVELS)]
+    totals["interfaces"] = sum(f.fr_type_behaviour == INTERFACE for f in live_frs.values())
+    for key, model in (("entities", DataEntity), ("systems", Application), ("org_units", OrgUnit), ("org_roles", OrgRole)):
+        totals[key] = db.scalar(select(func.count()).select_from(model).where(model.project_id == project_id, model.is_active))
     return {"areas": out, "totals": totals}

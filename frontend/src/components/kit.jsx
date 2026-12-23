@@ -197,16 +197,18 @@ export function PurpleTile({ label, labelSuffix, value, unit, note, sx }) {
   );
 }
 
-/** A figure tile; `tone` colours the value by status. */
-export function Tile({ label, value, tone, note, icon }) {
+/** A figure tile; `tone` colours the value by status, `children` follow it. With `component` and `to` the whole tile opens a page. */
+export function Tile({ label, value, tone, note, icon, children, component, to }) {
   return (
-    <Box sx={(th) => ({ borderRadius: R.card, bgcolor: th.vars.palette.background.paper, border: `1px solid ${th.vars.palette.divider}`,
-      p: 2.25, display: 'flex', flexDirection: 'column', gap: 0.5, minWidth: 0 })}>
+    <Box component={component} to={to} sx={(th) => ({ borderRadius: R.card, bgcolor: th.vars.palette.background.paper, border: `1px solid ${th.vars.palette.divider}`,
+      p: 2.25, display: 'flex', flexDirection: 'column', gap: 0.5, minWidth: 0,
+      ...(to ? { textDecoration: 'none', color: 'inherit', '&:hover, &:focus-visible': { borderColor: th.vars.palette.brand.ftcViolet } } : {}) })}>
       <Typography sx={(th) => ({ fontSize: 12.5, fontWeight: 600, color: th.vars.palette.brand.muted, display: 'flex', alignItems: 'center', gap: 0.5 })}>
         {icon}{label}</Typography>
-      <Typography sx={(th) => ({ fontFamily: MONO, fontSize: 28, fontWeight: 500, lineHeight: 1.1,
-        color: tone ? th.vars.palette.status[tone] : th.vars.palette.text.primary })}>{value}</Typography>
+      {value != null && <Typography sx={(th) => ({ fontFamily: MONO, fontSize: 28, fontWeight: 500, lineHeight: 1.1,
+        color: tone ? th.vars.palette.status[tone] : th.vars.palette.text.primary })}>{value}</Typography>}
       {note && <Typography sx={(th) => ({ fontSize: 12.5, color: th.vars.palette.brand.muted })}>{note}</Typography>}
+      {children}
     </Box>
   );
 }
