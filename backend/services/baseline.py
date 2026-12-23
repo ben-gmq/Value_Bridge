@@ -587,6 +587,12 @@ def priced(d: dict, a, b, on_a: frozenset, on_b: frozenset) -> dict:
     traced_a = {r["fr_id"] for r in cache_a.get(BRFR, {}).values()}
     traced_b = {r["fr_id"] for r in cache_b.get(BRFR, {}).values()}
     lines = []
+
+    def unassigned(row: dict, side) -> bool | None:
+        """UF-3: no system named. An interface FR never names one, and a side frozen before spec 8 never recorded it."""
+        if side != LIVE and side.hash_spec_version < 8:
+            return None
+        return row["application_id"] is None and row["fr_type_behaviour"] != "INTERFACE"
     for fid in sorted(A.keys() | B.keys()):
         ea = A[fid]["effort_days"] if fid in A else None
         eb = B[fid]["effort_days"] if fid in B else None
@@ -602,7 +608,7 @@ def priced(d: dict, a, b, on_a: frozenset, on_b: frozenset) -> dict:
         traced = traced_b if fid in B else traced_a          # the side the line is read from (slice10b §6.5)
         lines.append({"source_id": fid, "fr_number": row["fr_number"], "fr_name": row["fr_name"], "change": cls,
                       "delta_days": float(delta), "untraced": fid not in traced,
-                      "unassigned": row["solution_id"] is None,
+                      "unassigned": unassigned(row, b if fid in B else a),
                       "unrated": (eb if fid in B else ea) is None})
 
     def total(pred):

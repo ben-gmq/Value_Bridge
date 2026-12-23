@@ -6,6 +6,7 @@ a person can decide, leave a project half moved, lose a note, or leave a step or
 Deliberately uncovered: a writer working while the script runs (the instructions stop the server first)."""
 import pytest
 from sqlalchemy import func, select, text
+from sqlalchemy.exc import IntegrityError
 
 from models import (ApplicationSolution, AuditEvent, BenefitSolution, BrApplication, BrSolution, FunctionRequirement,
                     Risk, Solution, SolutionDependency, SolutionPhase)
@@ -34,7 +35,7 @@ def ok(r, code=201):
 
 def move(db, ed, check=False):
     db.expire_all()
-    out = solution_move.apply(db, ADMIN, "Test operator", check)
+    out = list(solution_move.apply(db, ADMIN, "Test operator", check))
     db.expire_all()
     return next(p for p in out if p["project_id"] == ed["p"])
 
@@ -157,7 +158,38 @@ def test_what_people_already_decided_about_a_system_stands(client, ed, one, db):
     assert set(got) == {"ERP"} and (got["ERP"]["fit_code"], got["ERP"]["fit_reason"]) == ("GAP", "No approval flow")
     assert listed(client, ed, one["br2"]) == {}
     assert out["listed"] == {"removed_before": [f"{one['br']['br_number']} ↔ CRM"],
-                             "no_system_needed": [f"{one['br2']['br_number']} ↔ CRM"]}
+                             "no_system_needed": [f"{one['br2']['br_number']} ↔ CRM"],
+                             "notes_not_copied": [f"{one['br']['br_number']} ↔ ERP: SOL-0001"]}
+
+
+def test_a_database_error_undoes_that_project_only_and_the_others_are_still_reported(client, ed, one, db, monkeypatch):
+    before = everything(db, ed["p"])
+
+    def broken(self):
+        raise IntegrityError("INSERT", {"note": "client text"}, Exception("client text"))
+    monkeypatch.setattr(solution_move._Move, "clear_risks", broken)
+    out = move(db, ed)
+    assert out["refused"] == "database error IntegrityError" and everything(db, ed["p"]) == before
+    monkeypatch.undo()
+    assert move(db, ed)["counts"]["solution"] == 1
+
+
+def test_a_reason_too_long_for_the_screen_is_kept_whole_and_listed(client, ed, one, db):
+    ok(allocate(client, ed, s2 := sol(client, ed, "Long", "TECHNOLOGY"), one["erp"], "x" * 1900))
+    db.execute(text("UPDATE br_solution SET coverage_note = repeat('y', 4000) WHERE project_id = :p"), {"p": ed["p"]})
+    db.commit()
+    ok(link(client, ed, one["br"]["br_id"], s2["solution_id"]))
+    out = move(db, ed)
+    assert out["listed"] == {"long_note": [f"{one['br']['br_number']} ↔ ERP"]}
+    assert len(listed(client, ed, one["br"])["ERP"]["fit_reason"]) > 5900
+
+
+def test_a_requirement_retired_with_its_step_on_a_solution_retired_later_is_listed(client, ed, one, db):
+    ok(retire(client, ed, one["step"]["bfc_node_id"]), 204)
+    db.execute(text("UPDATE solution SET is_active = FALSE, deleted_at = now(), deleted_by = created_by "
+                    "WHERE project_id = :p"), {"p": ed["p"]})
+    db.commit()
+    assert move(db, ed)["listed"]["retired_with_step"] == [f"{one['br']['br_number']}: SOL-0001"]
 
 
 def test_a_step_and_an_fr_retired_before_the_move_can_still_be_restored(client, ed, one, db):

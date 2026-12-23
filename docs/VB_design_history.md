@@ -83,6 +83,9 @@ Nothing here is in the spec yet.
   (`CR_STATUS` behaviours, `CR_IMPACT_TYPE`), criteria 64–66 and 66a–66c, and §12.1 (change requests built).
 - **2026-12-22** — SB-2 folded into §4 `export_dfd` and `export_erd`: exports are recorded and go only into
   approved tools.
+- **2026-12-23** — UF-3 and UF-4 folded into §2, §4.1–§4.13, §5 (`BR_APPLICATION`, the FR's system), §6 (hash spec 8,
+  constraint table), §7.5, §7.9, §7.11, §7.12, §8 (`BR_SYSTEM_FIT`), §9, criteria 87, 105, 106, 133–134b, 156, A-27 and the screen
+  rules: a BR and an FR name their systems directly; solutions leave daily use.
 - **2026-12-23** — BU-1…BU-3 folded into §4.5a, §5.3 (import staging, constraint table), §7.11 (Business functions) and
   the import routes: business functions are added, changed and deleted from Excel.
 - **2026-12-23** — AR-30 folded into the access model (§7.8 platform admin): a server may go live with one platform admin.
@@ -834,9 +837,23 @@ Ben tried the local demo and gave eight points; Lilly's analysis is in the G3.5 
 |---|---|---|
 | UF-1 | **Seven of the eight points are screen changes, built first, with no database change:** the eight-panel dashboard (1); the function chart as a table of one level, processes sliding in from the right (2, 8); Input, Process description, Output first in the process panel, with the DFD button beside the heading (3); "used as input / produced as output" at the top of a data entity (4); back and forward arrows (6); an FR starts with its BRs, and the FR list names them (7). **Built 2026-12-23** | D-57 (the "Open a process below" list), D-58 (tiles for effort, solutions, issues and change requests), D-63 (panel order) |
 | UF-2 | **Waves are hidden for the first release,** as PS-12 hides the others: rail, component list and the solution page; the data stays. **Known limit until UF-3:** a solution that already has a wave share or a dependency cannot be retired from its page, because those rows still count and their cards are hidden; the refusal names them. **Built 2026-12-23** | PS-12 (which kept waves); slice 15 unchanged |
-| UF-3 | **Solutions leave daily use: a BR and an FR each name their systems directly.** Existing solution rows are deactivated, never deleted (build note: their wave shares and dependencies must go with them, see UF-2). **Decided, not built:** it needs a migration, and is the next piece; until then the Solutions screens and fields stay as they are | D-7, D-52 (the solution tag), slices 5 and 6a |
-| UF-4 | **A system on a BR carries a fit verdict: not judged, fit, gap or not used;** a BR can also say "no system needed". **Decided, not built:** with UF-3 | point 5 |
+| UF-3 | **Solutions leave daily use: a BR and an FR each name their systems directly.** Existing solution rows are deactivated, never deleted, with their links, wave and benefit shares and dependencies. **Built 2026-12-23,** migrations 0095–0097, hash spec 8 | D-7, D-52 (the solution tag), slices 5 and 6a |
+| UF-4 | **A system on a BR carries a fit verdict: not judged, fit, gap or not used;** a BR can also say "no system needed". **Built 2026-12-23** with UF-3 | point 5 |
 | UF-5 | **Screen changes go first, the model change second,** so Ben can look at the screens without waiting for the migration | order of work |
+
+**UF-3 and UF-4 as built (2026-12-23).** Plan `docs/plans/g35d_model_change_plan_2026-12-23.md`, its six choices taken as
+recommended; Ben, via Ren: 「すべて推奨通りでいきましょう」 (go with every recommendation). Settled while building, within the plan:
+- **One rule for "this system will do this requirement"** in every report and the to-be DFD: the verdict is not "not used" and the
+  system is not marked as-is only. A "changed" process step is one whose BR a system will do or an FR serves.
+- Traceability's "Answered without software" list holds the requirements marked "no system needed". The effort page and the home page
+  leave out FRs on a system not used (this replaces "under a rejected solution", S6c-8, SB-12); the hidden wave plan keeps its total by solution.
+- **Restoring a step leaves a link to a retired solution retired** and names it in the audit event (this replaces the refusal of S5-1), or
+  no step retired before the move could come back. A step or FR whose system became as-is only meanwhile waits until it is marked Both.
+- Benefits and Waves no longer need Solutions on; a wave freezes with Waves alone (this replaces W-3's dependency).
+- **The move is a one-off script** (`scripts.move_solutions`, `--check` first) for a database that already holds solutions; a new server
+  starts empty and does not need it. A verdict or removal a person already recorded stands; solutions with several systems, with none or
+  rejected, interface FRs without source or target, and open change requests that trace to a solution are listed for a person, as are old notes that could not be copied.
+- **Later:** a change request's trace records BR → system with one more migration, before change requests are switched on.
 
 **Same day — one admin at go-live.** Ben, via Ren: 「当面、私一人がやって、後から増やすっていう方針に変更してください。」 (for now I do
 it alone; add more later). No access rule or database guard changes.

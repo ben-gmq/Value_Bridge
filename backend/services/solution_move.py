@@ -16,10 +16,12 @@ What only a person can decide is listed, never guessed (LISTED). Idempotent: a p
 written at all. Stop the server first: the locks here cover the writers of a component, not a step being retired.
 Called only by scripts/move_solutions.py."""
 from collections import defaultdict
+from collections.abc import Iterator
 from datetime import UTC, datetime
 
 from fastapi import HTTPException
 from sqlalchemy import func, select
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from models import (Application, ApplicationSolution, AppUser, BenefitSolution, BrApplication, BrSolution,
@@ -31,15 +33,20 @@ from services.application import is_as_is_only
 MOVED = "SOLUTIONS_MOVED"
 REASON = "UF-3"
 LINKS = (BenefitSolution, SolutionPhase, SolutionDependency, BrSolution, ApplicationSolution)
+REASON_MAX = 4000                      # schemas.scope.BrSystemIn.fit_reason
 LISTED = {
     "several_systems": "Solution with several systems: its function requirements are left without a system",
     "no_system": "Solution with no system: nothing to copy",
-    "rejected": "Rejected solution: its systems are not copied",
+    "rejected": "Rejected solution: its systems are not copied; its function requirements now count in effort, so retire them or "
+                "name a system the requirement marks not used",
     "retired_solution": "Function requirement under a solution retired earlier: left without a system",
     "as_is_only": "System marked as-is only: not set on the function requirement",
     "interface_incomplete": "Interface function requirement without a source and a target",
     "no_system_needed": "Requirement marked no system needed: its solution's systems are not copied",
     "removed_before": "System someone already removed from the requirement: not named again",
+    "notes_not_copied": "Old solution notes left on the retired solution link: someone had already decided about the system",
+    "long_note": f"Reason over {REASON_MAX} characters: shorten it before the row can be saved again on screen",
+    "retired_with_step": "Requirement retired with its step, on a solution retired later: no system copied",
     "change_requests": "Open change request that traces to a solution",
 }
 
@@ -79,6 +86,8 @@ class _Move:
         for link, br in rows:
             sol = self.solutions[link.solution_id]
             with_its_step = not br.is_active and not link.is_active and link.deleted_at == br.deleted_at
+            if with_its_step and not sol.is_active and not sol.is_rejected and self.systems[sol.solution_id]:
+                self.listed["retired_with_step"].append(f"{br.br_number}: {sol.solution_number}")
             if not (link.is_active and br.is_active or with_its_step) or not sol.is_active or sol.is_rejected:
                 continue
             for app, allocation in self.systems[sol.solution_id]:
@@ -91,6 +100,8 @@ class _Move:
         have = {(r.br_id, r.application_id): r for r in _all(self.db, BrApplication, self.pid)}
         for key, (br, app, reasons) in wanted.items():
             pair, row = f"{br.br_number} ↔ {app.application_code}", have.get(key)
+            if reasons and (row is not None or br.no_system_needed):
+                self.listed["notes_not_copied"].append(f"{pair}: {', '.join(sorted({r.split(':')[0] for r in reasons}))}")
             if row is not None:                                # someone already named it: their verdict stands
                 if br.is_active and not row.is_active:
                     self.listed["removed_before"].append(pair)
@@ -98,9 +109,12 @@ class _Move:
             if br.no_system_needed:
                 self.listed["no_system_needed"].append(pair)
                 continue
+            reason = "\n".join(reasons) or None
+            if reason and len(reason) > REASON_MAX:
+                self.listed["long_note"].append(pair)
             row = BrApplication(project_id=self.pid, br_id=br.br_id, application_id=app.application_id,
                                 fit_code_id=fit.code_id, fit_behaviour=fit.behaviour_code,
-                                fit_reason="\n".join(reasons) or None, created_by=self.actor_id)
+                                fit_reason=reason, created_by=self.actor_id)
             if not br.is_active:
                 lifecycle.soft_delete(row, self.actor_id, br.deleted_at)
             self.db.add(row)
@@ -235,13 +249,19 @@ def _project(db: Session, actor: AppUser, project: Project, operator: str, check
     except HTTPException as e:
         db.rollback()
         return {**out, "counts": {}, "listed": {}, "switched_off": False, "refused": str(e.detail)}
+    except SQLAlchemyError as e:                     # the other projects still run; no row values in the message
+        db.rollback()
+        constraint = getattr(getattr(getattr(e, "orig", None), "diag", None), "constraint_name", None)
+        return {**out, "counts": {}, "listed": {}, "switched_off": False,
+                "refused": f"database error {type(e).__name__}{f' ({constraint})' if constraint else ''}"}
 
 
-def apply(db: Session, actor_email: str, operator: str, check: bool = False) -> list[dict]:
-    """`check`: does everything, reports it, and rolls each project back."""
+def apply(db: Session, actor_email: str, operator: str, check: bool = False) -> Iterator[dict]:
+    """`check`: does everything, reports it, and rolls each project back. One result per project as it finishes, so what is
+    listed for a person is shown even when a later project fails."""
     operator = (operator or "").strip()
     if not operator:
         raise SystemExit("--operator names the person running this")
     actor = launch_scope._actor(db, actor_email)
-    return [_project(db, actor, p, operator, check)
-            for p in db.scalars(select(Project).order_by(Project.project_id)).all()]
+    projects = db.scalars(select(Project).order_by(Project.project_id)).all()
+    return (_project(db, actor, p, operator, check) for p in projects)

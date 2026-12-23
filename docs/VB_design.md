@@ -70,14 +70,17 @@ to-be process node → BR is **1:1** (D-2, D-23, S7-2), enforced by the partial 
 WHERE is_active`, by a composite FK that accepts only an active process node, and by a generated
 `'TO_BE'` column with a composite FK that refuses a BR on an as-is node. As-is processes carry no BR.
 
-Everything downstream anchors here: Function Requirements serve BRs directly (D-52), Solutions
-answer BRs, Issues are raised against BRs, Data Entities attach to BRs with a CRUD use (licensed by
+Everything downstream anchors here: Function Requirements serve BRs directly (D-52), a BR names the
+systems that do its work, each with a verdict (UF-3, UF-4), Issues are raised against BRs, Data Entities attach to BRs with a CRUD use (licensed by
 the step's own I/O, D-24), a to-be process's RACI is its BR's (D-64), and a baseline freezes the BR
 set.
 
 One BR may lead to **many** Function Requirements, and one FR may serve many BRs, through the stored
-link `BR_FUNCTION_REQUIREMENT` (D-52). A Solution is optional: an FR may carry one solution tag, which
-decides where its effort counts.
+link `BR_FUNCTION_REQUIREMENT` (D-52). An FR names the one system that will do it, or none yet; its effort
+counts there. An interface FR names none: it has a source and a target (UF-3).
+
+**Solutions are not in daily use** (UF-3). The SOLUTION component is off in every project template and shown on no screen;
+its tables, routes and rules below stay for the rows databases already hold, and apply only while it is on.
 
 Grain of every other table, one sentence each:
 
@@ -107,7 +110,8 @@ Grain of every other table, one sentence each:
 | `BR_SYSTEM_FLOW` | (BR × data entity × from-application × to-application) — data the BR needs copied from one system to another, as a business statement; whether it is delivered as an ongoing interface or a one-off data migration is the covering FR's type (D-61, S11-1, S11-5) |
 | `SOLUTION` | transformation answer within one project, in one of five categories |
 | `BR_SOLUTION` | (BR × solution) pairing — which answers address which requirement |
-| `FUNCTION_REQUIREMENT` | system function to be built within one project, of one FR type, carrying **zero or one** solution tag (D-27, D-28, D-52) |
+| `BR_APPLICATION` | (BR × system) the requirement names, with a verdict — not judged, fit, gap or not used — and its reason (UF-3, UF-4) |
+| `FUNCTION_REQUIREMENT` | system function to be built within one project, of one FR type, naming **zero or one** system (UF-3); **zero or one** solution tag while SOLUTION is on (D-27, D-28, D-52) |
 | `BR_FUNCTION_REQUIREMENT` | (BR × FR) pairing — which function requirements serve which requirement. **The primary BR → FR mapping** (D-52) |
 | `FR_BFC_NODE` | **retired, never built** (SC-3): the BR ↔ FR link (D-52) carries that coverage. No table |
 | `FR_INTERFACE` | interface-type FR (behaviour INTERFACE) — its source and target application, pattern, method, frequency. 1:0..1 with the FR; identity is the FR number |
@@ -178,9 +182,9 @@ the org chart, external entities, stakeholders.
 | `link_bfc_external_flow` | `BFC_NODE_EXTERNAL_FLOW` | C/D | **D-24a.** Component: the chart's DFD (TO_BE_DFD or AS_IS). A process step exchanges data with an external party: (step × external entity × direction × data entity, optional). **When a data entity is named, the matching step I/O is ensured in the same transaction through the same `ensure_step_io` helper as BR CRUD** (R2-D13) — an inbound flow needs a step input, an outbound one a step output |
 | `create_external_entity` | `EXTERNAL_ENTITY` | C/U/D | Next per-project sequence → `EXT-0001`. Name (unique among live parties, S1-6), kind (CUSTOMER / SUPPLIER / BANK / REGULATOR / PARTNER / OTHER), description |
 | `link_bfc_role` | `BFC_NODE_ORG_ROLE` | C/D | **As-is processes only** (D-64). On a to-be process → 409 "Roles of a to-be process are recorded on its requirement" (§4.3 `link_br_role`); the database refuses a live step role on a to-be step. Attach client roles with a RACI participation type. **Rules key on the type's behaviour, not its letter** (R2-D9, Q7): at most one ACCOUNTABLE per step; several RESPONSIBLE are normal (D-46). A RASCI or RAPID project renames or adds codes and keeps the rule |
-| `link_bfc_application` | `APPLICATION_BFC_NODE` | C/D | Components APPLICATION and AS_IS. **As-is processes only** (422 on a to-be process, whose systems come from BR → Solution → Application, D-22, D-8): a system that supports the step's performer today. A `TO_BE` application here warns and is allowed (S6b-4) |
+| `link_bfc_application` | `APPLICATION_BFC_NODE` | C/D | Components APPLICATION and AS_IS. **As-is processes only** (422 on a to-be process, whose systems are the ones its BR names, D-22, UF-3): a system that supports the step's performer today. A `TO_BE` application here warns and is allowed (S6b-4) |
 | `create_bfc_node` | `BUSINESS_REQUIREMENT` | C | **When the new node is a to-be process:** auto-create its single BR in the same transaction (D-2, D-23, S7-2) |
-| `retire_step_with_dependents` | the process node + its owned set | U | **S3-SR — the one cascade in VB.** Preview lists the owned set (the step's BR and that BR's CRUD, roles, solution links and FR links; the step's I/O, roles, external flows, as-is applications and trigger links) and every other blocker, with a `confirm_hash`. Confirm retires them all in one transaction with one `deleted_at` and one `STEP_RETIRED_WITH_DEPENDENTS` audit event, which is the undo key. Restore brings back exactly that set, all or nothing, refusing while any other parent is still inactive (A-SR-5) (`docs/step_retire_spec.md`, S5-1, S6b-1, slice10b Q-12) |
+| `retire_step_with_dependents` | the process node + its owned set | U | **S3-SR — the one cascade in VB.** Preview lists the owned set (the step's BR and that BR's CRUD, roles, systems, solution links and FR links; the step's I/O, roles, external flows, as-is applications and trigger links) and every other blocker, with a `confirm_hash`. Confirm retires them all in one transaction with one `deleted_at` and one `STEP_RETIRED_WITH_DEPENDENTS` audit event, which is the undo key. Restore brings back exactly that set, all or nothing, refusing while any other parent is still inactive (A-SR-5), or while a system judged fit or gap, or named by an FR coming back, is marked as-is only (UF-4). A link to a retired solution stays retired and the event names it (`left_retired`, UF-3). The preview also names the FRs left on a system none of their other BRs uses (`docs/step_retire_spec.md`, S5-1, S6b-1, slice10b Q-12) |
 | `(manual)` workshop capture | — | — | Consultant elicits the L1–L5 chart with the client in workshop; VB is the system of record afterwards, not during |
 
 ### 4.1a The DFD — the one process diagram (D-31, D-38, D-46, D-47, D-49, D-54, D-55, D-65, D-68…D-70)
@@ -226,11 +230,11 @@ list, so the marks change when the rule changes.
 
 | Function | Entity | Use | Business logic → output data |
 |---|---|---|---|
-| `copy_bfc_set` | `BFC_NODE`, `BUSINESS_REQUIREMENT`, `BFC_NODE_DATA_ENTITY`, `BFC_NODE_EXTERNAL_FLOW`, `BFC_NODE_TRIGGER`, `BFC_NODE_ORG_ROLE`, `BR_ORG_ROLE`, `APPLICATION_BFC_NODE` | C | **D-47, Q-24.** Start one chart by copying the other, whole tree, **into an empty chart only** (409 otherwise). Component AS_IS. Preview → confirm by hash. Copies nodes (fresh ids, same `hier_code`), performers, step I/O, external flows and trigger links. Roles move with the change of home: as-is step roles → the new to-be BR's roles; to-be BR roles → the new as-is step roles (D-64). Supporting systems copy to-be → as-is only. **As-is → to-be mints a new DRAFT BR per process** (numbers at save); BR CRUD, solutions and FRs are never copied. One `BFC_SET_COPIED` audit event holds the old → new id map; no provenance column. Every row made live passes its component check |
+| `copy_bfc_set` | `BFC_NODE`, `BUSINESS_REQUIREMENT`, `BFC_NODE_DATA_ENTITY`, `BFC_NODE_EXTERNAL_FLOW`, `BFC_NODE_TRIGGER`, `BFC_NODE_ORG_ROLE`, `BR_ORG_ROLE`, `APPLICATION_BFC_NODE` | C | **D-47, Q-24.** Start one chart by copying the other, whole tree, **into an empty chart only** (409 otherwise). Component AS_IS. Preview → confirm by hash. Copies nodes (fresh ids, same `hier_code`), performers, step I/O, external flows and trigger links. Roles move with the change of home: as-is step roles → the new to-be BR's roles; to-be BR roles → the new as-is step roles (D-64). Supporting systems copy to-be → as-is only. **As-is → to-be mints a new DRAFT BR per process** (numbers at save); BR CRUD, systems, solutions and FRs are never copied. One `BFC_SET_COPIED` audit event holds the old → new id map; no provenance column. Every row made live passes its component check |
 | `set_performer` | `BFC_NODE` | U | **D-46.** One performer per process: `ORG_UNIT` (a department), `ORG_ROLE` (a position), `APPLICATION` (an IT system) or `AI` (with a label). The body sends codes, never ids. Refuses a retired target. A `TO_BE` application performing an as-is process warns and is allowed. **Zero is legal**: the process is drawn in the "unassigned" lane and listed as `no_performer`, a warning that does not block the freeze. Retiring an org unit, role or application that performs a live process → 409 naming the processes. Audit `PERFORMER_SET`. **Recordable whatever the DFD setting** (S10c-2): gated by the chart itself (AS_IS for the as-is chart, none for the to-be chart), never by TO_BE_DFD |
 | `maintain_process_trigger` | `PROCESS_TRIGGER` | C/U/D | **D-49.** Project-wide catalogue: name (unique among live triggers), kind `TIME` / `EVENT`, `schedule_note` (TIME only), description. No number series. Writable when either DFD component is on. Retire with live links → 409 naming the processes; restore checks the name is free |
 | `link_process_trigger` | `BFC_NODE_TRIGGER` | C/D | Process nodes only. This trigger starts this process. Relinking restores the old row (S1-7). Owned by the step (retires and restores with it). Component: the chart's DFD |
-| `generate_dfd` | `BFC_NODE`, `BFC_NODE_DATA_ENTITY`, `BFC_NODE_EXTERNAL_FLOW`, `BFC_NODE_TRIGGER`, `PROCESS_TRIGGER`, `DATA_ENTITY`, `EXTERNAL_ENTITY`, `BUSINESS_REQUIREMENT`, `APPLICATION`, `DIAGRAM_LAYOUT` | R | **Returns a graph, not a picture** (D-21). Given any live non-process node of either chart: its process descendants in the same chart; **one swimlane per performer** (org units, then roles, then applications, then AI, then unassigned); data stores; external parties; triggers as start symbols; flows of kind STORE, EXTERNAL and TRIGGER; **`order`** derived as above; a left-to-right **rank** from the strongly connected components of `order`, so loops are legal and layout terminates — or, when `order` in scope is empty, from chart order (Q-3 option A); **boundary** stubs for stores written or read by a process of the same chart outside scope; cross-area stores; the completeness gaps of the processes in scope; saved positions. **`systems`** on a process box: as-is ← `APPLICATION_BFC_NODE`; to-be ← BR → `BR_SOLUTION` → `APPLICATION_SOLUTION`, only when SOLUTION and APPLICATION are on (OR-2), otherwise empty. A performer of kind APPLICATION is the lane, not a box entry |
+| `generate_dfd` | `BFC_NODE`, `BFC_NODE_DATA_ENTITY`, `BFC_NODE_EXTERNAL_FLOW`, `BFC_NODE_TRIGGER`, `PROCESS_TRIGGER`, `DATA_ENTITY`, `EXTERNAL_ENTITY`, `BUSINESS_REQUIREMENT`, `APPLICATION`, `DIAGRAM_LAYOUT` | R | **Returns a graph, not a picture** (D-21). Given any live non-process node of either chart: its process descendants in the same chart; **one swimlane per performer** (org units, then roles, then applications, then AI, then unassigned); data stores; external parties; triggers as start symbols; flows of kind STORE, EXTERNAL and TRIGGER; **`order`** derived as above; a left-to-right **rank** from the strongly connected components of `order`, so loops are legal and layout terminates — or, when `order` in scope is empty, from chart order (Q-3 option A); **boundary** stubs for stores written or read by a process of the same chart outside scope; cross-area stores; the completeness gaps of the processes in scope; saved positions. **`systems`** on a process box: as-is ← `APPLICATION_BFC_NODE`; to-be ← the systems that will do the step's BR (`BR_APPLICATION`, §7.5 `will_do`), only when APPLICATION is on, otherwise empty (UF-3). A performer of kind APPLICATION is the lane, not a box entry |
 | `dfd_index` | `BFC_NODE` | R | **D-54.** The DFD screen: one DFD per **direct parent of processes** (in a five-level chart, the L4s), listed flat with code, name, process count and readiness counts ("12 ready · 3 partly · 1 not", D-68), plus the per-diagram `EXTERNAL` check when the rule holds it; searchable, no tree; selecting one draws it. Wider roll-up diagrams (an L2 or L3 with every process below) open from the function chart |
 | `export_dfd` | — | R | The DFD graph as Mermaid text: one subgraph per lane, triggers as start nodes, `order` drawn dashed only on request. **Every label goes through `escape_mermaid()`**, and `_guard` ends the exporter (R2-S7, §7.12b). Each export is recorded in the audit log, and the text is pasted only into tools Fortience has approved (SB-2) |
 | `process_completeness` | `BFC_NODE`, `BFC_NODE_DATA_ENTITY`, `BFC_NODE_EXTERNAL_FLOW`, `BFC_NODE_TRIGGER`, `BUSINESS_REQUIREMENT`, `PROJECT_DFD_RULE` | R | **D-38, D-49, D-70.** Every process must meet **its chart's DFD rule** (above). A missing rule element is a warning on the editing screens and **blocks the baseline freeze** (`FREEZE_BLOCKING_WARNINGS`: `process_missing_input` = STARTED, `process_missing_output` = DATA_OUT, `process_missing_data_in`, `process_missing_order`, and the chart-level `diagram_missing_external`); an element outside the rule is never reported as a warning, only as information on the DFD's warnings panel. **The rule applies only to a chart whose DFD component is on** (S7-3); a requirements-only project is never blocked by it. Also lists `no_performer` (warning), `step_without_br` (to-be only), `crud_without_io` and `ext_without_io` (must be 0), `live_link_on_retired_step` (must be 0), and `project_without_dfd_rule` and `dfd_rule_invalid` (must be 0) |
@@ -264,7 +268,7 @@ list, so the marks change when the rule changes.
 ### 4.3 Business Requirement (scope area 2)
 
 The BR is part of the business function chart: it is read and edited from its process's panel, and
-the BR page remains as a deep link (from FRs, solutions and the diff) under Business functions (D-53).
+the BR page remains as a deep link (from FRs, systems and the diff) under Business functions (D-53).
 A to-be process and its BR are 1:1, so the process's **readiness light** (D-68, §4.1a) is the BR's; the fields
 the chart's DFD rule needs carry the "DFD" mark with the note "Needed to complete the DFD" — on the BR page,
 the CRUD grid header (DATA_OUT, and DATA_IN when the rule holds it) (D-69).
@@ -277,11 +281,13 @@ the CRUD grid header (DATA_OUT, and DATA_IN when the rule holds it) (D-69).
 | `link_br_data_entity` | `BR_DATA_ENTITY` | C/U/D | One row per (BR × DE × **CRUD**). `crud_code` is in the key — one BR legitimately reads *and* updates the same entity. `direction` is a **generated column** (`R` → INPUT, else OUTPUT), so `(R, OUTPUT)` cannot be stored (§5.4.2). **D-24:** the matching step I/O row on the BR's process node is created in the same transaction if absent, so the BR and the DFD can never disagree |
 | `read_br_attributes` | `BR_DATA_ENTITY`, `DATA_FIELD` | R | **D-60(a).** Each data entity linked to the BR expands to its live attributes — name, type, key, mandatory, in field order. Read-only. The "keys only" hint follows the project's depth (D-39) |
 | `link_br_role` | `BR_ORG_ROLE` | C/D | **The RACI of a to-be process** (D-64). Attach client role(s) with a RACI participation type. **At most one role whose RACI behaviour is ACCOUNTABLE per BR** — keyed on behaviour, not on the letter `A` (R2-D9, Q7) |
-| `link_br_solution` | `BR_SOLUTION` | C/U/D | Component SOLUTION. Many-to-many, with a `coverage_note` per pairing, edited in place (D-7, S5-3). A REJECTED solution can be linked; the link shows its status and coverage does not count it as an answer (S5-2). Owned by the BR: retires and restores with its step (S5-1) |
+| `name_br_system` | `BR_APPLICATION` | C/U/D | **UF-3, UF-4.** Component APPLICATION. The systems a BR names, each with a verdict from the system list `BR_SYSTEM_FIT` (**not judged, fit, gap, not used**) and a reason. "Not used" needs a reason. A system marked as-is only takes "not judged" or "not used"; fit and gap are refused until it is marked Both. One row per (BR × system): naming it again restores the row (S1-7); the replaced verdict and reason go to the audit. Owned by the BR: retires and restores with its step. The response names the FRs left on a system their BRs do not use; no FR is changed |
+| `set_no_system_needed` | `BUSINESS_REQUIREMENT` | U | **UF-4.** The BR needs no system. Refused with 409 naming the systems while a live one is on it, except "not used" ones, which stay as the record of what was ruled out. Setting it needs APPLICATION on; clearing it does not |
+| `link_br_solution` | `BR_SOLUTION` | C/U/D | Component SOLUTION. Many-to-many, with a `coverage_note` per pairing, edited in place (D-7, S5-3). A REJECTED solution can be linked; the link shows its status (S5-2). Owned by the BR: retires and restores with its step (S5-1) |
 | `link_br_fr` | `BR_FUNCTION_REQUIREMENT` | C/U/D | **D-52 — the primary BR → FR mapping.** Component FUNCTION_REQUIREMENT only, so a project with SOLUTION off still maps BR → FR. One row per (BR × FR) with an editable `coverage_note`; relinking restores the old row (S1-7). FR fetched in the BR's project (404 otherwise). Linking an FR whose solution tag does not answer this BR is allowed, with the `fr_solution_outside_its_brs` warning. Owned by the BR: retires and restores with its step. Retiring an FR with live links → 409 naming the BRs (S10b-2) |
 | `set_fr_solution_from_br` | `FUNCTION_REQUIREMENT` | U | Components FUNCTION_REQUIREMENT and SOLUTION (clearing needs FUNCTION_REQUIREMENT only). On a BR's FR row, pick which of **this BR's** live solutions the FR delivers, or none. Any other solution → 422 "SOL-0003 does not answer BR-0042. Add it to this requirement's solutions first"; **the server never creates a `BR_SOLUTION` as a side effect**. Uses the FR's `row_version` |
 | `create_fr_from_br` | `FUNCTION_REQUIREMENT`, `BR_FUNCTION_REQUIREMENT` | C | Create an FR and link it to the BR in one transaction (slice10b Q-20) |
-| `br_coverage_report` | `BUSINESS_REQUIREMENT`, `BFC_NODE_DATA_ENTITY`, `BR_SOLUTION`, `BR_FUNCTION_REQUIREMENT`, `FUNCTION_REQUIREMENT` | R | BRs whose step has no output DE (step I/O, PS-8); BRs with no solution; BRs with no FR (information — legal); **FRs with no BR link (warning, D-28 re-based on D-52)**; FRs with no solution (information); FRs whose tag answers none of their BRs (`fr_solution_outside_its_brs`, warning); FRs whose tag answers a BR they are not linked to (`solution_reach_without_link`, information — a hint, never a write); DEs no live process step reads or writes, on either chart → the scope-gap list |
+| `br_coverage_report` | `BUSINESS_REQUIREMENT`, `BFC_NODE_DATA_ENTITY`, `BR_APPLICATION`, `BR_FUNCTION_REQUIREMENT`, `FUNCTION_REQUIREMENT` | R | BRs whose step has no output DE (step I/O, PS-8); BRs with no system that will do them and not marked "no system needed" (information); BRs with no FR (information — legal); **FRs with no BR link (warning, D-28 re-based on D-52)**; FRs with no system, interface FRs left out (information); FRs on a system one of their BRs marks "not used" and none uses (`fr_on_unused_system`, warning); FRs on a system none of their BRs lists (`fr_system_outside_its_brs`, warning) — an FR is on one of the two at most; system flows with no interface FR (§4.3 `flow_coverage`); DEs no live process step reads or writes, on either chart → the scope-gap list (UF-3) |
 
 **The structured BR** (D-59, D-60b, D-61, S11-1; slice 11, `docs/slice11_schema.md`):
 
@@ -297,22 +303,26 @@ the CRUD grid header (DATA_OUT, and DATA_IN when the rule holds it) (D-69).
 Whether each data entity also names a master system (system of record) is an open question in the design
 history §1.
 
-### 4.4 Solution, Function Requirement and Applications (scope area 4, D-7/D-8/D-52)
+### 4.4 Solution, Function Requirement and Applications (scope area 4, D-7/D-8/D-52, UF-3)
+
+`create_solution`, `set_fr_solution`, `link_application_solution` and `solution_matrix` run only while SOLUTION is on
+(UF-3, §2).
 
 | Function | Entity | Use | Business logic → output data |
 |---|---|---|---|
 | `create_solution` | `SOLUTION` | C | Component SOLUTION. Next per-project sequence → `SOL-0001`; name unique among live solutions. `category_code` from the system category `SOLUTION_CATEGORY` (projects cannot rename or retire it, S5-4): **ORG_AND_RULES / PEOPLE / PROCESS / DATA / TECHNOLOGY**. Starts PROPOSED |
-| `create_function_requirement` | `FUNCTION_REQUIREMENT` | C | Component FUNCTION_REQUIREMENT. Next per-project sequence → `FR-0001`. `fr_type_code` from **`FR_TYPE`** (FORM / INTERFACE / REPORT / BATCH seeded; the project may rename, add or retire types — D-27). Names are not unique; a live duplicate under the same solution warns (S6a-2). First status SPECIFIED. **The solution tag is optional (D-28, D-52).** Warnings, never 422: `no_br` (no live BR link), `non_technology_solution`, `rejected_solution`, `duplicate_name` |
-| `set_fr_solution` | `FUNCTION_REQUIREMENT` | U | Set or clear the FR's one solution tag from the FR register. **The tag must answer at least one of the BRs the FR serves** (a live `BR_SOLUTION` of one of them); an FR with no BR link may carry any live solution of its project, with `no_br`. The tag decides where the FR's effort counts, once. Later drift (an unlink, a step retire, a restore) is never refused and never auto-cleared: the response names the affected FRs and `fr_solution_outside_its_brs` reports them (slice10b §2) |
+| `create_function_requirement` | `FUNCTION_REQUIREMENT` | C | Component FUNCTION_REQUIREMENT. Next per-project sequence → `FR-0001`. `fr_type_code` from **`FR_TYPE`** (FORM / INTERFACE / REPORT / BATCH seeded; the project may rename, add or retire types — D-27). Names are not unique; a live duplicate on the same system and solution warns (S6a-2, UF-3). First status SPECIFIED. **The system and the solution tag are optional (UF-3, D-28, D-52).** Warnings, never 422: `no_br` (no live BR link), `fr_on_unused_system`, `fr_system_outside_its_brs`, `non_technology_solution`, `rejected_solution`, `duplicate_name` |
+| `set_fr_system` | `FUNCTION_REQUIREMENT` | U | **UF-3.** Set, change or clear the one system that will do the FR. Setting needs APPLICATION on; the system is live, in the project and not marked as-is only. An interface-behaviour FR has a source and a target and never a system: naming one, or changing the type of an FR that has one to interface, is refused. The FR's BRs need not list the system; the two warnings above say so and nothing is changed automatically. The previous system goes to the audit |
+| `set_fr_solution` | `FUNCTION_REQUIREMENT` | U | Set or clear the FR's one solution tag from the FR register. **The tag must answer at least one of the BRs the FR serves** (a live `BR_SOLUTION` of one of them); an FR with no BR link may carry any live solution of its project, with `no_br`. It does not decide where effort counts: the FR's system does (UF-3). Later drift (an unlink, a step retire, a restore) is never refused and never auto-cleared: the response names the affected FRs and `fr_solution_outside_its_brs` reports them (slice10b §2) |
 | `maintain_fr_types` | `CODE_MASTER` (`FR_TYPE`) | C/U | Per-project types, at ADMIN — the project admin (G-5), who may also rename the company types and complexities for the project (G-6); pinned statuses are renamed only by a platform admin. Each carries a **behaviour** ∈ FORM / INTERFACE / REPORT / BATCH / OTHER, which decides which detail panel the FR form shows and whether the FR appears on the interface list. A new type needs rate-card rows before its FRs can be priced (D-13). **When a project overrides a global type, the project's `EFFORT_RATE` rows and FRs are re-pointed to the override code in the same transaction**, so the rate-card lookup never silently misses (A-16). **A global type's behaviour is immutable once any FR or rate row references it → 409** (R2-D8, Q6): add a new type instead |
 | `describe_interface` | `FR_INTERFACE`, `FR_INTERFACE_DATA_ENTITY` | C/U/D | Components FUNCTION_REQUIREMENT and APPLICATION. FRs whose type behaviour is INTERFACE only. Source application, target application (different, same project), pattern (PUSH / PULL / BIDIRECTIONAL), method (API / FILE / DB / MESSAGE / MANUAL), frequency, volume note, and the data entities carried, each with a note. One save covers the carried set and bumps the detail's `row_version`. Retiring an FR with live interface detail is refused until the detail is removed (S6b-3) |
-| `interface_list` | `v_interface_list` | R | **D-27. Generated, never typed:** one row per interface-behaviour FR, Data migration FRs included and told apart by their FR type (S11-5, S11-7) — FR number, name, FR type, source → target, pattern, method, frequency, data entities and their notes, solution, BR(s) (through `BR_FUNCTION_REQUIREMENT`), status, effort. **Complete = source, target, method and at least one carried entity**; pattern and frequency optional (S6b2-1). Incomplete interfaces are listed as incomplete, not hidden. The pair filter matches direction as stored, BIDIRECTIONAL either way, and counts the interfaces it cannot match (S6b2-2, S6b2-3). Exportable to `.xlsx` |
+| `interface_list` | `v_interface_list` | R | **D-27. Generated, never typed:** one row per interface-behaviour FR, Data migration FRs included and told apart by their FR type (S11-5, S11-7) — FR number, name, FR type, source → target, pattern, method, frequency, data entities and their notes, BR(s) (through `BR_FUNCTION_REQUIREMENT`), status, effort. **Complete = source, target, method and at least one carried entity**; pattern and frequency optional (S6b2-1). Incomplete interfaces are listed as incomplete, not hidden. The pair filter matches direction as stored, BIDIRECTIONAL either way, and counts the interfaces it cannot match (S6b2-2, S6b2-3). Exportable to `.xlsx` |
 | `link_fr_to_bfc_node` | `FR_BFC_NODE` | — | **Retired, never built** (SC-3). An FR reaches the chart through the BRs it serves (D-52); an FR for a whole area is linked to the BRs of that area's processes |
-| `create_application` | `APPLICATION` | C | Component APPLICATION (needs no other component, S7-4). The project's application/technology catalogue. `lifecycle_code` ∈ AS_IS / TO_BE / BOTH. Codes upper-case, A–Z 0–9 `.` `_` `-`, unique and editable until a baseline freezes them; a code freed by a rename may be taken by another application; live names unique (S6b-2, S6b-6, S6b-7) |
+| `create_application` | `APPLICATION` | C/U | A system a live BR judges fit or gap, or a live FR names, cannot be changed to `AS_IS`: 409 naming them (UF-4). Component APPLICATION (needs no other component, S7-4). The project's application/technology catalogue. `lifecycle_code` ∈ AS_IS / TO_BE / BOTH. Codes upper-case, A–Z 0–9 `.` `_` `-`, unique and editable until a baseline freezes them; a code freed by a rename may be taken by another application; live names unique (S6b-2, S6b-6, S6b-7) |
 | `link_application_solution` | `APPLICATION_SOLUTION` | C/D | Components APPLICATION and SOLUTION. **To-be allocation** — what delivers this solution. Rejected if the application's lifecycle is `AS_IS` |
 | `solution_matrix` | `SOLUTION`, `BR_SOLUTION`, `BUSINESS_REQUIREMENT` | R | Solutions by category × BFC L1 area → *is this transformation actually balanced, or is it five technology answers and no org change?* |
-| `application_gap_report` | `APPLICATION_BFC_NODE`, `APPLICATION_SOLUTION`, `BFC_NODE` | R | Per system within each area, as-is support with no to-be allocation of that system → the migration backlog (RP-1). **The two charts are matched by area** — L1 / L2 chart code and normalised name agreeing, as the volume summary; unmatched areas are listed apart (SC-5). **The reason both links exist.** A `TO_BE` application linked as today's support does not count as today's support; it is listed on the informational line `as_is_support_by_to_be` (S6b-5) |
-| `fr_traceability_matrix` | `BFC_NODE`, `BUSINESS_REQUIREMENT`, `BR_FUNCTION_REQUIREMENT`, `FUNCTION_REQUIREMENT`, `SOLUTION`, `APPLICATION` | R | Process step → BR → FR (through the direct link), grouped by FR type → the vendor-facing scope list. The Solution column is the FR's tag (blank allowed, flagged when it answers none of the FR's BRs); Application is the tag's live `APPLICATION_SOLUTION`. Untraced FRs listed in their own group at the end |
+| `application_gap_report` | `APPLICATION_BFC_NODE`, `BR_APPLICATION`, `BFC_NODE` | R | Components APPLICATION and AS_IS. Per system within each area, as-is support where that system will do no BR of the to-be area → the migration backlog (RP-1, UF-3). **The two charts are matched by area** — L1 / L2 chart code and normalised name agreeing, as the volume summary; unmatched areas are listed apart (SC-5). **The reason both links exist.** A `TO_BE` application linked as today's support does not count as today's support; it is listed on the informational line `as_is_support_by_to_be` (S6b-5) |
+| `fr_traceability_matrix` | `BFC_NODE`, `BUSINESS_REQUIREMENT`, `BR_FUNCTION_REQUIREMENT`, `FUNCTION_REQUIREMENT`, `BR_APPLICATION`, `APPLICATION` | R | Process step → BR → FR (through the direct link), grouped by FR type → the vendor-facing scope list. Each row shows the FR's system (blank allowed) and that BR's verdict on it. Untraced FRs are listed in their own group at the end, then the BRs marked "no system needed": the answers without software (UF-3) |
 
 ### 4.5 Issue Management (scope area 5)
 
@@ -339,7 +349,7 @@ BR and business functions: none; FR: FUNCTION_REQUIREMENT; WBS: WBS; flow file: 
 |---|---|---|---|
 | `download_template` | — | R | Emit an `.xlsx` template per entity, with `code_master` values as dropdown validation so the returning file is already half-clean |
 | `export_entity` | `BFC_NODE`, `ISSUE`, `DATA_ENTITY`, `DATA_FIELD`, `BUSINESS_REQUIREMENT`, `FUNCTION_REQUIREMENT`, `WBS_ITEM` | R | Current rows in template shape, including the business key (`ISS-0001`, `DE-0001`, `BR-0001`, MS Project Unique ID) and a **signed row token** (project, table, id, `row_version`) so a round-trip updates rather than duplicates (S4-11). FR exports carry `effort_days` as a **read-only** column (R2-D6). Every cell through `escape_cell()` |
-| `validate_import` | `IMPORT_BATCH`, `IMPORT_ROW` | C | Parse → validate every row → stage. **Nothing is written to a business table at this step.** Row-level **errors** (block the batch) and **warnings** (shown, do not block), with the sheet row number; messages are objects `{code, column, message, params}` (S4-8). Duplicate keys in one file are caught before staging (S4-4). **A token row that no longer resolves to its live row is an error, never an INSERT**; renames and moves are done on screen. Blank clears; a missing column is refused; unchanged rows are MATCH and never written (S4-11). A field's key is `DE-nnnn/<normalised field name>`; its parent may be named by `de_number` or entity name, and both given must agree; fields in one file may reference each other (S4-5, S4-12). An entities sheet and a fields sheet in one workbook run as two batches in sequence, entities committed first (S4-12). **BR rows are identified by BR number** — every BR already exists with its step (D-2), so a blank BR number is an error. `hier_code` is a cross-check only: a mismatch is "moved since export — re-export" (R2-D1). FR rows may name a `SOL-` number (the tag) and `BR-` numbers, which create BR ↔ FR links (D-52); no import ever creates a SOLUTION. `effort_days` is ignored on the way in. Type and complexity changes are checked exactly as the rating services would check them: a missing rate, or live interface detail on a move away from INTERFACE, is a row error (R2-D6). Business functions per §7.11 (BU-1): the only sheet that also deletes, by a marked row. The depth hints follow D-39. WBS rows per §4.15 |
+| `validate_import` | `IMPORT_BATCH`, `IMPORT_ROW` | C | Parse → validate every row → stage. **Nothing is written to a business table at this step.** Row-level **errors** (block the batch) and **warnings** (shown, do not block), with the sheet row number; messages are objects `{code, column, message, params}` (S4-8). Duplicate keys in one file are caught before staging (S4-4). **A token row that no longer resolves to its live row is an error, never an INSERT**; renames and moves are done on screen. Blank clears; a missing column is refused; unchanged rows are MATCH and never written (S4-11). A field's key is `DE-nnnn/<normalised field name>`; its parent may be named by `de_number` or entity name, and both given must agree; fields in one file may reference each other (S4-5, S4-12). An entities sheet and a fields sheet in one workbook run as two batches in sequence, entities committed first (S4-12). **BR rows are identified by BR number** — every BR already exists with its step (D-2), so a blank BR number is an error. `hier_code` is a cross-check only: a mismatch is "moved since export — re-export" (R2-D1). FR rows may name a system by its code and `BR-` numbers, which create BR ↔ FR links (D-52); no import ever creates a system or a solution, a blank system cell leaves the FR's system unchanged, and a file with the old Solution number column is refused with the way out (UF-3). `effort_days` is ignored on the way in. Type and complexity changes are checked exactly as the rating services would check them: a missing rate, or live interface detail on a move away from INTERFACE, is a row error (R2-D6). Business functions per §7.11 (BU-1): the only sheet that also deletes, by a marked row. The depth hints follow D-39. WBS rows per §4.15 |
 | `commit_import` | `BFC_NODE` / `ISSUE` / `DATA_ENTITY` / `DATA_FIELD` / `BUSINESS_REQUIREMENT` / `FUNCTION_REQUIREMENT` / `BR_FUNCTION_REQUIREMENT` / `WBS_ITEM` | C/U | One transaction. Blank business key → insert (number minted at commit, §9.8); populated key → update. FR type and complexity go through `change_fr_type` / `rate_function_requirement`, never a direct column write (R2-D6). **All-or-nothing: one invalid row rejects the batch. Any insert requires the acknowledged insert count, and any retirement the acknowledged retire count — on every batch** (R2-P2). The batch's `row_version` is sent on commit (stale preview → 409). Any project EDITOR may commit a batch another uploaded (S4-12). Only a rule failure rejects a batch; an operational failure leaves it retryable (S4-11) |
 | `(manual)` consultant review | `IMPORT_BATCH` | R | The consultant reviews the staged preview — before/after computed at preview, never stored (S4-8) — and approves before commit. **An upload never writes unattended** |
 | `purge_import_rows` | `IMPORT_ROW`, `IMPORT_BATCH` | D/U | **Q14 — daily.** Staged rows (raw client content, incl. people's names and before-values) are deleted **90 days** after their batch was uploaded (`uploaded_at`), `rows_purged_at` is set and `file_name` becomes `(purged)`. The batch header — who, when, entity, counts, outcome — is kept. An uncommitted batch past 90 days becomes REJECTED. Audited. Closes A-32 |
@@ -349,7 +359,8 @@ BR and business functions: none; FR: FUNCTION_REQUIREMENT; WBS: WBS; flow file: 
 The freeze set is the tables in `FREEZE_SET` (`services/freeze_set.py`) whose component gate is open
 for the project (D-37, S8-1); BR ↔ FR links join it under hash spec 2 (slice10b Q-14); the process volume
 figures join `bfc_node`'s hashed list under **hash spec 3** (slice 13c, D-67); and the structured BR — requirement
-lines, attribute usage and system flows — joins under **hash spec 4** (slice 11, S11-1; the three tables reach `main` together, S11-6). Freeze and client
+lines, attribute usage and system flows — joins under **hash spec 4** (slice 11, S11-1; the three tables reach `main` together, S11-6).
+A BR's systems, its "no system needed" and an FR's system join under **hash spec 8** (UF-3, UF-4). Freeze and client
 approval are at EDIT. Baselines are always on: no component gates the routes.
 
 | Function | Entity | Use | Business logic → output data |
@@ -414,7 +425,7 @@ audited and appears in the access review at each freeze (D-72).
 | `deactivate_user` | `APP_USER` | U | Takes effect on the target's next request, because the JWT carries no role, kind or status claim (S4) |
 | `soft_delete_record` | any soft-deletable business entity | U | **R2-D2, Q4.** Refused with **409 naming the active dependents** (business keys, counted). Nothing cascades, **except a process step** (§4.1 `retire_step_with_dependents`, S3-SR). Audited |
 | `restore_record` | the business entities on the restore allow-list | U | Un-delete (P5). **Only entities on the allow-list** (§7.12). Memberships, control rules, users and `code_master` rows are excluded (R2-S5). **Refused while any parent is inactive** (R2-D2) — restore the parent first |
-| `consistency_check` | `BFC_NODE`, `BUSINESS_REQUIREMENT`, `DATA_FIELD`, `BR_DATA_ENTITY`, `BFC_NODE_EXTERNAL_FLOW`, `BR_FUNCTION_REQUIREMENT`, `FR_INTERFACE`, every frozen table | R | **Errors:** `hier_code`/`level_no` drift, to-be processes without a BR, processes with children, BR CRUD or external flows with no matching step I/O, `FR_INTERFACE` rows under a non-interface type, and **an active row under an inactive parent, in any of the frozen tables** (R2-D2). **Freeze-blocking warnings:** processes missing an input or an output in a chart whose DFD is on (D-38, S7-3), live rows in an off component. **Warnings:** entities with no fields, entities with keys only under `FULL` (D-39), `fr_solution_outside_its_brs`. **Informational:** e.g. `as_is_support_on_to_be`. **Precondition of freeze, run inside the freeze transaction** (D11, R2-P6) |
+| `consistency_check` | `BFC_NODE`, `BUSINESS_REQUIREMENT`, `DATA_FIELD`, `BR_DATA_ENTITY`, `BFC_NODE_EXTERNAL_FLOW`, `BR_FUNCTION_REQUIREMENT`, `FR_INTERFACE`, every frozen table | R | **Errors:** `hier_code`/`level_no` drift, to-be processes without a BR, processes with children, BR CRUD or external flows with no matching step I/O, `FR_INTERFACE` rows under a non-interface type, a system marked as-is only that a BR judges fit or gap or an FR names (`as_is_system_in_use`, UF-4), and **an active row under an inactive parent, in any of the frozen tables** (R2-D2). **Freeze-blocking warnings:** processes missing an input or an output in a chart whose DFD is on (D-38, S7-3), live rows in an off component. **Warnings:** entities with no fields, entities with keys only under `FULL` (D-39), `fr_on_unused_system`, `fr_system_outside_its_brs` (UF-3), `fr_solution_outside_its_brs`. **Informational:** e.g. `as_is_support_on_to_be`. **Precondition of freeze, run inside the freeze transaction** (D11, R2-P6) |
 | `(manual)` access review | `PROJECT_MEMBER`, `PROGRAM_MEMBER`, `PROJECT` | R | Ben reviews **effective** access per project at each baseline freeze — restriction, platform admins and everyone in `effective_access` with their source (direct or via program), together with the member adds audited since the last freeze (D-72) |
 | client access | `APP_USER`, `PROJECT`, `AUDIT_EVENT` | — | **D-43, before first client use, only with the client's consent recorded on the project.** (a) A client read-only login sees **its own project only** — the one place the project wall holds whatever staff can see; withdrawable, every view audited. **Gate (D-11, A-11, finding S8):** before any external party gets a login, record-level confidentiality is built first — `issue_dashboard` reports open issues per named stakeholder, a per-person complaint count, which a client login must not see. (b) An offline HTML viewer file generated from a frozen baseline, by an admin or user, never a viewer; once sent it cannot be withdrawn; each file audited (OR-9) |
 
@@ -430,12 +441,12 @@ Component EFFORT (needs FUNCTION_REQUIREMENT).
 | `read_rate_card` | `EFFORT_RATE`, `FUNCTION_REQUIREMENT` | R | The grid of FR type × complexity. Per cell, the count and Σ days of live rated FRs **not at the cell's current rate**, visible to everyone (S6c-5). Untouched seeded cells are marked "FTC default, unconfirmed" (S6c-1). A cell above 60 days is flagged |
 | `maintain_rate_card` | `EFFORT_RATE`, `AUDIT_EVENT` | C/U | (FR type × complexity) → standard man-days, per project, at **EDIT** (S6c-3). Seeded from an FTC default at `create_project`, then negotiated with the client. **Every change needs a rationale and writes an audit row with the old and new values** (R2-D7). A cell above 60 man-days needs explicit confirmation (S6c-7). **A rate change never reprices rated FRs**; it reports how many are no longer at the current rate (S6c-2, A-38). **The rate card is frozen with each baseline** (`baseline_effort_rate`, §6.1), so a priced diff can name the card that priced it |
 | `rate_function_requirement` | `FUNCTION_REQUIREMENT` | U | `complexity_code` ∈ SIMPLE / MEDIUM / COMPLEX / VERY_COMPLEX. `effort_days` is **derived** at save from the rate card, and **stored**, so a later rate change cannot silently reprice agreed scope. Re-rating to the current rate is per FR, on purpose, audited (S6c-2) |
-| `effort_summary` | `FUNCTION_REQUIREMENT`, `BR_FUNCTION_REQUIREMENT`, `SOLUTION`, `PHASE` | R | Man-days by FR type, by solution, by phase, by L1 area → the resource plan and the vendor sizing. By solution reads the FR's one tag, so nothing is double-counted; FRs with no tag sum into an **Unassigned** bucket, never dropped. FRs under a REJECTED solution are shown apart, outside the headline total (S6c-8); the home page's effort tile and business-area table leave them out by the same rule, their FR counts do not (SB-12); `priced_diff` and its effort growth count them, as agreed scope (SB-15). Informational lines: **untraced** FRs (no BR link: count and days), unrated FRs, days not at current rate. Effort is never summed by BR |
-| `priced_diff` | `BASELINE_FUNCTION_REQUIREMENT`, `BASELINE_BR_FUNCTION_REQUIREMENT`, `BASELINE_BUSINESS_REQUIREMENT` | R | **Q3, R2-D3.** Only when EFFORT was on in both sides. Per `source_fr_id`, **`effort_b − effort_a`, counted exactly once**: ADDED = +effort, REMOVED = −effort, CHANGED = the delta → **"v1.1: +340 man-days added, −60 removed, +12 re-rated, net +292"**. **Untraced FR effort (no BR link) and unassigned FR effort (no solution tag) are their own lines.** A separate, informational **"effort exposed"** line is the effort of FRs linked to changed BRs — a BR counts as changed when its own row changed or one of its requirement lines was added, changed or removed (a reorder does not; S11-8). It is never added to the net |
+| `effort_summary` | `FUNCTION_REQUIREMENT`, `BR_FUNCTION_REQUIREMENT`, `BR_APPLICATION`, `APPLICATION` | R | Man-days by FR type and by system → the resource plan and the vendor sizing. By system reads the FR's one system, so nothing is double-counted; FRs with none sum into an **Unassigned** bucket, never dropped (UF-3). FRs on a system their BRs mark "not used" are shown apart, outside the headline total (S6c-8, UF-3); the home page's effort tile and business-area table leave them out by the same rule, their FR counts do not (SB-12); `priced_diff` and its effort growth count them, as agreed scope (SB-15). Informational lines: **untraced** FRs (no BR link: count and days), unrated FRs, days not at current rate. Effort is never summed by BR. The wave plan keeps its own total through solutions (W-2) |
+| `priced_diff` | `BASELINE_FUNCTION_REQUIREMENT`, `BASELINE_BR_FUNCTION_REQUIREMENT`, `BASELINE_BUSINESS_REQUIREMENT` | R | **Q3, R2-D3.** Only when EFFORT was on in both sides. Per `source_fr_id`, **`effort_b − effort_a`, counted exactly once**: ADDED = +effort, REMOVED = −effort, CHANGED = the delta → **"v1.1: +340 man-days added, −60 removed, +12 re-rated, net +292"**. **Untraced FR effort (no BR link) and unassigned FR effort (no system, interface FRs left out; a side frozen before hash spec 8 has none to report, UF-3) are their own lines.** A separate, informational **"effort exposed"** line is the effort of FRs linked to changed BRs — a BR counts as changed when its own row changed or one of its requirement lines was added, changed or removed (a reorder does not; S11-8). It is never added to the net |
 
 ### 4.9 Benefit (D-14)
 
-Component BENEFIT (needs SOLUTION).
+Component BENEFIT. A benefit's shares over solutions need SOLUTION on as well (UF-3).
 
 | Function | Entity | Use | Business logic → output data |
 |---|---|---|---|
@@ -474,7 +485,7 @@ Component CHANGE_REQUEST (needs EFFORT).
 
 ### 4.12 Phasing and dependency (D-18)
 
-Component PHASING, needing SOLUTION (W-3). A phase is a **delivery wave** within one project — never the project
+Component PHASING; splitting solutions over waves, and their dependencies, needs SOLUTION on as well (W-3, UF-3). A phase is a **delivery wave** within one project — never the project
 lifecycle, which comes from the WBS import — and **every word a user sees says "Wave"**; tables, routes and the
 component code keep `phase` (W-1). **FRs are never linked to a wave**: an FR's effort reaches a wave only through its
 one solution's split (W-2).
@@ -496,11 +507,11 @@ from a number into an action.
 | `maintain_control_rule` | `CONTROL_RULE` | C/U | (project × `analysis_code`) → threshold value, comparison, owning `org_role_id`, escalation path, at EDIT. Agreed at mobilisation; the thresholds are **the client's, not hard-coded** |
 | `control_panel` | `CONTROL_RULE` + every analysis | R | Runs every analysis, compares to its rule → **GREEN / FLAG / ESCALATE**, with the owning role and the prescribed action per row. The PMO's one screen |
 | `requirement_volatility` | `BASELINE_BUSINESS_REQUIREMENT` | R | ADDED/CHANGED/REMOVED per L1 area across baseline generations. **The earliest warning the app produces** — an area churning across two consecutive baselines is not understood. *Action: pull it out of the current wave; do not let a vendor start there* |
-| `process_change_intensity` | `BFC_NODE`, `BR_SOLUTION`, `SOLUTION` | R | Process steps carrying a change (a live BR with a live, non-rejected solution), rolled up per L1 area; every changed step weighs the same, solution categories are context (CC-1). Where the transformation actually lands versus where it was said it would. *Action: check the change workload and the change-management plan for that area before the next gate* |
-| `org_impact_heatmap` | `BFC_NODE_ORG_ROLE`, `BR_ORG_ROLE`, `BR_SOLUTION`, `ORG_UNIT` | R | Change absorbed per org unit: the share of changes it is Responsible or Accountable on (to-be RACI; the as-is RACI is context, CB-2). *Action: a unit carrying a concentrated share gets a dedicated change agent and a capacity check — they are usually the SMEs too* |
+| `process_change_intensity` | `BFC_NODE`, `BR_APPLICATION`, `BR_FUNCTION_REQUIREMENT` | R | Process steps carrying a change (a live BR that a system will do or an FR serves, UF-3), rolled up per L1 area; every changed step weighs the same (CC-1). Where the transformation actually lands versus where it was said it would. *Action: check the change workload and the change-management plan for that area before the next gate* |
+| `org_impact_heatmap` | `BFC_NODE_ORG_ROLE`, `BR_ORG_ROLE`, `BR_APPLICATION`, `BR_FUNCTION_REQUIREMENT`, `ORG_UNIT` | R | Change absorbed per org unit: the share of changes it is Responsible or Accountable on (to-be RACI; the as-is RACI is context, CB-2). *Action: a unit carrying a concentrated share gets a dedicated change agent and a capacity check — they are usually the SMEs too* |
 | `stakeholder_engagement` | `STAKEHOLDER`, `ISSUE`, `ORG_UNIT` | R | Issues raised per stakeholder per org unit. **Silence is the signal**: high impact and no issues raised is adoption risk. *Action: interview before sign-off* |
 | `interface_load` | `v_interface_list` | R | Interface FRs per source → target application pair (from `FR_INTERFACE`, D-27), and as a share of all FRs. *Action: over ~25–30%, stand up an integration workstream and book test environments early* |
-| `data_migration_map` | `DATA_ENTITY`, `APPLICATION_BFC_NODE`, `APPLICATION_SOLUTION` | R | Source (as-is) → target (to-be) per data entity. Entities with no source, or with conflicting sources → data ownership decision before design freeze |
+| `data_migration_map` | `DATA_ENTITY`, `APPLICATION_BFC_NODE`, `BR_APPLICATION` | R | Source (as-is) → target (to-be) per data entity. Entities with no source, or with conflicting sources → data ownership decision before design freeze |
 | `master_data_candidates` | `BFC_NODE_DATA_ENTITY`, `BFC_NODE`, `DATA_ENTITY` | R | Entities a live to-be process step reads or writes (step I/O, PS-8) under 3+ L1 areas; headline = those with no business owner noted (CC-2). *Action: assign a single owner; it becomes a managed cross-workstream dependency* |
 | `fr_unlinked` | `FUNCTION_REQUIREMENT`, `BR_FUNCTION_REQUIREMENT` | R | **D-28, re-based on D-52.** FRs with no live BR link, count and effort. *Action: link or retire before the next freeze; a vendor cannot be held to a function nobody traced to a requirement* |
 
@@ -699,6 +710,10 @@ erDiagram
     %% ---------- solution and function requirement (D-7, D-52) ----------
     BUSINESS_REQUIREMENT ||--o{ BR_SOLUTION : "is answered by"
     SOLUTION ||--o{ BR_SOLUTION : "answers"
+    BUSINESS_REQUIREMENT ||--o{ BR_APPLICATION : "names (UF-3)"
+    APPLICATION ||--o{ BR_APPLICATION : "is named by"
+    CODE_MASTER ||--o{ BR_APPLICATION : "types the verdict"
+    APPLICATION |o--o{ FUNCTION_REQUIREMENT : "will do (optional - UF-3)"
     BUSINESS_REQUIREMENT ||--o{ BR_FUNCTION_REQUIREMENT : "is served by (D-52)"
     FUNCTION_REQUIREMENT ||--o{ BR_FUNCTION_REQUIREMENT : "serves"
     SOLUTION |o--o{ FUNCTION_REQUIREMENT : "tags (effort counts to it; optional - D-28, D-52)"
@@ -1031,6 +1046,7 @@ erDiagram
         bigint fr_id PK
         bigint project_id FK
         bigint solution_id FK "nullable tag - D-28, D-52"
+        bigint application_id FK "nullable system - UF-3"
         varchar fr_number
         varchar fr_name
         text description
@@ -1077,6 +1093,16 @@ erDiagram
         bigint app_kind_code_id FK "nullable"
         bigint lifecycle_code_id FK
         text description
+    }
+    BR_APPLICATION {
+        bigint br_application_id PK
+        bigint project_id FK
+        bigint br_id FK "UK (br_id, application_id)"
+        bigint application_id FK
+        bigint fit_code_id FK
+        varchar fit_category FK "generated: BR_SYSTEM_FIT"
+        varchar fit_behaviour FK "copy, FK-verified"
+        text fit_reason "required when NOT_USED"
     }
     APPLICATION_SOLUTION {
         bigint application_solution_id PK
@@ -2035,11 +2061,14 @@ source and target, the entity carried). An interface-behaviour FR is either type
 `complexity_code_id` (category-verified `FR_COMPLEXITY`), `fulfilment_status_code_id` (category-verified
 `FR_FULFILMENT_STATUS`). UK `(project_id, fr_number)`; UK `(fr_id, project_id)`; **UK `(fr_id,
 project_id, fr_type_behaviour)`** as the target for `FR_INTERFACE`. FR names are not unique (S6a-2); a live
-duplicate under the same solution warns. `CHECK (btrim(fr_name) <> '')`.
+duplicate on the same system and solution warns. `CHECK (btrim(fr_name) <> '')`.
+
+- **`application_id` is the one system that will do the FR** (nullable, UF-3): stored once per FR, so its effort counts toward
+  exactly one system. Composite FK in the project, a live guard (no live FR on a retired system), and `CHECK (application_id IS NULL
+  OR fr_type_behaviour <> 'INTERFACE')`. That the system is not marked as-is only is service-enforced (`as_is_system_in_use`).
 
 - **BR ↔ FR is the stored many-to-many `BR_FUNCTION_REQUIREMENT`** (D-52). The solution is optional.
-- **`solution_id` is the FR's solution tag** (D-28, D-52): stored once per FR, so its effort counts toward
-  exactly one solution however many BRs it serves. `(solution_id, project_id) → SOLUTION` applies when
+- **`solution_id` is the FR's solution tag** (D-28, D-52), used only while SOLUTION is on (UF-3). `(solution_id, project_id) → SOLUTION` applies when
   present and is skipped when NULL. **The tag must answer at least one of the BRs the FR serves**: if the
   FR has live BR links, `solution_id` is NULL or the solution of a live `BR_SOLUTION` of at least one of
   them (service-enforced, it reads other tables). An FR with no BR link may carry any live solution of its
@@ -2094,6 +2123,13 @@ editable until a baseline freezes it, the old code going to the audit (S6b-6); a
 may be taken by another application (S6b-7). `lifecycle_code` is **AS_IS / TO_BE / BOTH**, a system
 category, which lets one catalogue serve the current and the target landscape.
 
+**BR_APPLICATION** *(UF-3, UF-4)* — one row per (BR, system) the requirement names. PK `br_application_id`; UK `(br_id,
+application_id)` full, so naming a system again restores the row. `fit_code_id` with its FK-verified `fit_behaviour` ∈ NOT_JUDGED /
+FIT / GAP / NOT_USED, and `fit_reason`, required for NOT_USED. The database refuses a live row under a retired BR or system, and
+a live row other than NOT_USED on a BR whose `no_system_needed` is true. **A system "will do" a BR when its verdict is not NOT_USED
+and it is not marked as-is only** (`services/br_systems.will_do`): the one rule every report and the to-be DFD read. Retires and
+restores with its BR's step.
+
 **APPLICATION_SOLUTION** *(D-8)* — one row per (application, solution) allocation: the to-be side, what
 will deliver this answer. PK `application_solution_id` (S1-5); UK `(application_id, solution_id)` full.
 Never for an AS_IS application (R2-D11, service-enforced; consistency line `as_is_allocated`).
@@ -2101,12 +2137,12 @@ Never for an AS_IS application (R2-D11, service-enforced; consistency line `as_i
 **APPLICATION_BFC_NODE** *(D-8, D-23)* — one row per (application, **process node**) support statement:
 what supports the process's performer today (the clerk works in SAP). PK `application_bfc_node_id`
 (S1-5); UK `(application_id, bfc_node_id)` full; the `node_is_process` guard. **New rows only on as-is
-processes** (service 422 on a to-be process): to-be systems come from BR → Solution → Application (D-22,
-D-8). Rows left on to-be processes are listed by the informational line `as_is_support_on_to_be`. A system
+processes** (service 422 on a to-be process): to-be systems are the ones the BR names (D-22,
+UF-3). Rows left on to-be processes are listed by the informational line `as_is_support_on_to_be`. A system
 that *performs* the process is the performer of kind `APPLICATION`, not a row here. A TO_BE application as
 today's support warns and is allowed, and is not counted as today's support in `application_gap`
 (S6b-4, S6b-5). Retires and restores with its step (S6b-1). **The gap between this table and
-`APPLICATION_SOLUTION` is the deliverable.**
+`BR_APPLICATION` is the deliverable.**
 
 **STAKEHOLDER** *(D-4)* — one row per named client-side person in one project. PK `stakeholder_id`; FK
 `project_id`, `org_unit_id` (nullable, I-2). Partial UK `(project_id, org_unit_id, lower(stakeholder_name)) WHERE
@@ -2543,7 +2579,7 @@ yields *changed* without comparing every column.
 list, gates and hashed columns in §6.1): `org_unit`, `org_role`, `bfc_node`, `data_entity`, `data_field`,
 `external_entity`, `process_trigger`, `bfc_node_data_entity`, `bfc_node_org_role`,
 `bfc_node_external_flow`, `bfc_node_trigger`, `business_requirement`, `br_data_entity`, `br_org_role`,
-`application`, `solution`, `br_solution`, `function_requirement`, `br_function_requirement`,
+`application`, `br_application`, `solution`, `br_solution`, `function_requirement`, `br_function_requirement`,
 `fr_interface`, `fr_interface_data_entity`, `application_solution`, `application_bfc_node`, `effort_rate`,
 `project_component` (D-3, D-12, S8-1). Each table is gated by the project's components
 (D-37): a closed gate freezes zero rows of that table. **A new entity joining the set bumps the hash spec
@@ -2820,9 +2856,9 @@ rather than a bare link. Both composite FKs make a cross-project pairing unstora
 own guards limit it to a to-be process's BR.
 
 **The solution is not in the link's grain.** An FR carries at most one solution tag,
-`function_requirement.solution_id` (nullable, D-28), stored once on the FR, so its effort counts
-toward exactly one solution however many BRs it serves. Putting the solution in the link would
-count the same man-days once per BR.
+`function_requirement.solution_id` (nullable, D-28), used only while SOLUTION is on. **Nor is the system:** it is
+stored once on the FR (`application_id`, UF-3), so the FR's effort counts toward exactly one system however many BRs
+it serves. Putting it in the link would count the same man-days once per BR.
 
 - **The tag must answer at least one of the BRs the FR serves** (S10b-1). If the FR has live BR
   links, `solution_id` is NULL or the solution of a live `BR_SOLUTION` of at least one of them. An
@@ -2838,18 +2874,18 @@ count the same man-days once per BR.
 - **D-34's `suggested_br_id` is retired** (S10b-1): the direct link stores exactly the fact it
   stood in for. An FR import row that names BR numbers creates links.
 
-**What an FR without a link or a tag means.** Two independent conditions, each a warning (D-28):
-**untraced** = no live BR link; **unassigned** = no solution tag. Their knock-ons:
+**What an FR without a link or a system means.** Two independent conditions (D-28, UF-3):
+**untraced** = no live BR link; **unassigned** = no system (interface FRs, which never name one, left out). Their knock-ons:
 
-1. `effort_summary` by solution and by phase has an **UNASSIGNED** bucket, plus an informational
+1. `effort_summary` by system, and the wave plan by solution, have an **UNASSIGNED** bucket, plus an informational
    untraced line, so man-days are never dropped from a total. Effort is never summed by BR.
 2. `priced_diff` sums FR-level changes directly from `baseline_function_requirement`,
    de-duplicated by source FR, and reports `untraced_days` and `unassigned_days`. Effort exposed
    walks BR → `br_function_requirement` → FR.
 3. `analyse_cr_impact` accepts an FR as a seed, because a walk from BRs cannot reach an untraced FR.
 4. `value_ranking` reports effort with no solution tag separately, since it has no benefit to divide by.
-5. An FR with no solution tag has no inherited application (A-27). An interface FR still states its
-   endpoints in `FR_INTERFACE`, which is a different fact from the delivering application.
+5. An interface FR states its endpoints in `FR_INTERFACE`, which is a different fact from the system that will do
+   an FR.
 
 **There is no FR ↔ node link** (SC-3). `FR_BFC_NODE` (an FR linked straight to a node) is retired and
 never built: an FR reaches the chart only through the BRs it serves, and an FR for a whole area
@@ -3164,7 +3200,8 @@ defect, but it is governed by the `code_master` rule above, not by `FK_LIVENESS`
 | `application` | codes | — |
 | `solution` | codes | — |
 | `br_solution` | `br_id`, `solution_id` | — |
-| `function_requirement` | `solution_id`; codes | — |
+| `br_application` | — *(codes only)* | `br_id`, `application_id` (`link_live`) |
+| `function_requirement` | `solution_id`; codes | `application_id` (`application_live`) |
 | `br_function_requirement` | `br_id`, `fr_id` | — |
 | `fr_interface` | `fr_id`, `source_application_id`, `target_application_id`; codes | — *(behaviour guard checks type, not liveness)* |
 | `fr_interface_data_entity` | `data_entity_id` | `fr_id` → `fr_interface` (`interface_is_active`) |
@@ -3186,7 +3223,7 @@ defect, but it is governed by the `code_master` rule above, not by `FK_LIVENESS`
 `bfc_node_flow` is not listed: its rows can never be live again (§5.4.14), so its links never block.
 `user_access_grant` is retired history and takes no writes (§5.4.11).
 
-Owned rows: `br_solution`, `br_function_requirement` and `br_org_role` retire and restore with
+Owned rows: `br_application` (UF-3), `br_solution`, `br_function_requirement` and `br_org_role` retire and restore with
 their BR's step (S5-1, S10b-1); `application_bfc_node` (S6b-1), `bfc_node_trigger` and the step's
 other facts retire and restore with the step.
 
@@ -3511,6 +3548,7 @@ are designed and arrive with their slice (§12).
 | 18a | `br_requirement_line` | BR — structured lines (D-59) | ✓ | ✓ always (joins at hash spec 4) | — (11) |
 | 18b | `br_data_field` | BR — attribute usage (D-60b) | ✓ | ✓ always (joins at hash spec 4) | — (11) |
 | 18c | `br_system_flow` | BR — system-to-system flows (D-61) | ✓ | ✓ ⇐ `APPLICATION` (joins at hash spec 4) | — (11) |
+| 18d | `br_application` | BR — the systems it names, with the verdict (UF-3, UF-4) | ✓ | ✓ ⇐ `APPLICATION` (joins at hash spec 8, with the BR's `no_system_needed` and the FR's `application_id`) | ✓ |
 | 19 | `solution` | Solution (D-7) | ✓ | ✓ ⇐ `SOLUTION` | ✓ |
 | 20 | `br_solution` | Solution (D-7) | ✓ | ✓ ⇐ `SOLUTION` | ✓ |
 | 21 | `function_requirement` | FR | ✓ | ✓ ⇐ `FUNCTION_REQUIREMENT` *(D-3)* | ✓ |
@@ -3529,9 +3567,9 @@ are designed and arrive with their slice (§12).
 | 33 | `change_request` | Change (D-16) | ✓ | ✗ — a CR challenges baselines, is not in one | — |
 | 34 | `cr_impact` | Change (D-16) | ✓ | ✗ | — |
 | 35 | `decision` | Governance (D-17) | ✓ | ✗ — append-only, evidential | — |
-| 36 | `phase` | Phasing (D-18) | ✓ | ✓ when built (gate set when built) | — |
-| 37 | `solution_phase` | Phasing (D-18) | ✓ | ✓ when built (gate set when built) | — |
-| 38 | `solution_dependency` | Phasing (D-18) | ✓ | ✓ when built (gate set when built) | — |
+| 36 | `phase` | Phasing (D-18) | ✓ | ✓ ⇐ `PHASING` (UF-3) | — |
+| 37 | `solution_phase` | Phasing (D-18) | ✓ | ✓ ⇐ `PHASING` ∧ `SOLUTION` | — |
+| 38 | `solution_dependency` | Phasing (D-18) | ✓ | ✓ ⇐ `PHASING` ∧ `SOLUTION` | — |
 | 39 | `wbs_item` | Schedule (D-33, D-41) | ✓ | ✗ — imported from MS Project; the schedule is not agreed scope | — |
 | 40 | `control_rule` | Control (D-19) | ✓ | ✗ — governance config, not scope | — |
 | 41 | `issue` | Issue | ✓ | ✓ when built ⇐ `ISSUE` | — |
@@ -3558,7 +3596,7 @@ listed in `models/baseline.SHADOWED` and `services/freeze_set.FREEZE_SET` (a mod
 `application_solution`, `application_bfc_node`, `effort_rate`, `project_component`. The designed tables
 `br_requirement_line`, `br_data_field` and `br_system_flow` (slice 11, hash spec 4), `issue` and `issue_br`
 (hash spec 5), `phase`, `solution_phase` and `solution_dependency` (hash spec 6), and `benefit` and
-`benefit_solution` (hash spec 7) are appended in that order; **a new entity joining the set bumps `CURRENT_HASH_SPEC` and registers
+`benefit_solution` (hash spec 7), and `br_application` (hash spec 8) join the same way; **a new entity joining the set bumps `CURRENT_HASH_SPEC` and registers
 its hashed columns under the new version** (S10b-1, slice10b Q-14), so older baselines still verify.
 
 **Every shadow is generated, never hand-written** (`services/baseline_shadow.py`, VB law 2):
@@ -3662,7 +3700,9 @@ re-linking restores the old row and keeps its `source_id` (S1-7).
 | `fr_type_behaviour NOT NULL`; `fr_type_category GENERATED ('FR_TYPE')`; `fk_fr_type_code (fr_type_code_id, fr_type_category, fr_type_behaviour) → code_master (uq_code_behaviour_target)` **ON UPDATE NO ACTION**; `uq_fr_behaviour_target (fr_id, project_id, fr_type_behaviour)` | `function_requirement` | D-27 — the FR's behaviour is its type's; the code is provably an FR_TYPE. **Q6 / R2-D8 — a type's behaviour is immutable once any FR references it** |
 | `fr_type_behaviour GENERATED ('INTERFACE' if active, else NULL)` + `fk_fri_fr_behaviour (fr_id, project_id, fr_type_behaviour) → function_requirement (uq_fr_behaviour_target)`; `ck_fri_endpoints_distinct CHECK (source_application_id <> target_application_id)`; both applications `NOT NULL` with `(id, project_id)` FKs | `fr_interface` | **D-27 — interface detail only on an interface-behaviour FR, declaratively**; endpoints distinct and in-project |
 | `interface_is_active GENERATED` + `fk_fide_interface_live (fr_id, project_id, interface_is_active) → fr_interface (uq_fri_live_target)`; `uq_fide_grain (fr_id, data_entity_id)` | `fr_interface_data_entity` | no live carried-entity rows under retired interface detail |
-| `solution_id` **NULLABLE**; `fk_fr_solution (solution_id, project_id)` when present | `function_requirement` | **D-28 / D-52 — the optional solution tag**: the one solution an FR's effort counts toward. "The tag answers at least one of the FR's linked BRs" is service-enforced (it reads two other tables); drift afterwards is the warning `fr_solution_outside_its_brs` |
+| `solution_id` **NULLABLE**; `fk_fr_solution (solution_id, project_id)` when present | `function_requirement` | **D-28 / D-52 — the optional solution tag**, used only while SOLUTION is on (UF-3). "The tag answers at least one of the FR's linked BRs" is service-enforced (it reads two other tables); drift afterwards is the warning `fr_solution_outside_its_brs` |
+| `application_id` **NULLABLE**; `fk_fr_application (application_id, project_id)`; `application_live` GENERATED + `fk_fr_application_live → application (uq_application_live_target)`; `ck_fr_interface_no_application CHECK (application_id IS NULL OR fr_type_behaviour <> 'INTERFACE')` | `function_requirement` | **UF-3 — an FR names one live system of its project, or none yet**; an interface FR has a source and a target instead |
+| `uq_brapp_grain UNIQUE (br_id, application_id)` (full); `link_live` GENERATED + `fk_brapp_br_live → business_requirement (uq_br_live_target)` and `fk_brapp_application_live → application (uq_application_live_target)`; `br_needs_system GENERATED (FALSE if live and not NOT_USED, else NULL)` + `fk_brapp_br_needs_system → business_requirement (uq_br_no_system_target)`; `fk_brapp_fit (fit_code_id, fit_category, fit_behaviour) → code_master`; `ck_brapp_not_used_reason`; `ck_brapp_reason_not_blank` | `br_application` | **UF-3, UF-4** — one row per pair; no live row under a retired end; "no system needed" and a system in use exclude each other, whichever is written first; "not used" says why |
 | `uq_brfr_grain UNIQUE (br_id, fr_id)` (full); `fk_brfr_br (br_id, project_id) → business_requirement`; `fk_brfr_fr (fr_id, project_id) → function_requirement` | `br_function_requirement` | **D-52 — BR ↔ FR is a stored many-to-many link and the primary mapping**; cross-project pairing is impossible; one id per pair forever (relink restores). The BR's own guards make it reach only a to-be process |
 | `ck_fr_effort_with_complexity CHECK ((complexity_code_id IS NULL) = (effort_days IS NULL))`; `ck_fr_effort_nonneg`; `effort_days` derived at rating, never accepted from a request (law 6) | `function_requirement` | D-13 — an FR is rated or not, never half; a rate-card change never silently reprices a rated FR (S6c-2) |
 | `uq_effort_rate_cell UNIQUE (project_id, fr_type_code_id, complexity_code_id)`; `ck_effort_rate_days_positive CHECK (standard_days > 0 AND standard_days <> 'NaN')`; `ck_effort_rate_rationale CHECK (row_version = 1 OR change_rationale IS NOT NULL)` and not blank; identity PK `effort_rate_id` | `effort_rate` | **R2-D7** — one rate per cell; a changed rate states why; a stable `source_id` survives the override re-pointing (§7.5), and `trg_effort_rate_key_guard` lets the key move only that way (SB-5). *Service-enforced:* a cell above 60 man-days needs confirmation and is flagged (S6c-7) |
@@ -3671,7 +3711,7 @@ re-linking restores the old row and keeps its `source_id` (S1-7).
 | `uq_solution_number`; partial `uq_solution_name_live (project_id, lower(btrim(solution_name))) WHERE is_active`; `ck_sol_name_not_blank` | `solution` | business key quoted in client documents (S5-5) |
 | `uq_application_code UNIQUE (project_id, application_code)`; `ck_app_code_chars CHECK (application_code ~ '^[A-Z0-9._-]+$')`; partial `uq_application_name_live` | `application` | S6b-2, S6b-6 — codes upper-case and never duplicated; editable until a baseline freezes them (service), live names unique |
 | **service-enforced** (R2-D11): allocating an `AS_IS` application to a solution → 422; changing an application's lifecycle to `AS_IS` while it delivers live solutions → 409 naming them; `APP_LIFECYCLE` seeded `is_system` | `application_solution` | an as-is-only system cannot be allocated as a to-be answer. A CHECK sees one row of one table; the lifecycle is a code FK on `application`, and the rule must hold on both write paths |
-| `uq_appnode_grain UNIQUE (application_id, bfc_node_id)` (full); process guard; **service:** new rows only on as-is processes (422 on a to-be process) | `application_bfc_node` | S7 Q-23 — supporting systems are as-is facts; a to-be process's systems come from BR → Solution → Application (D-22, D-8) |
+| `uq_appnode_grain UNIQUE (application_id, bfc_node_id)` (full); process guard; **service:** new rows only on as-is processes (422 on a to-be process) | `application_bfc_node` | S7 Q-23 — supporting systems are as-is facts; a to-be process's systems are the ones its BR names (D-22, UF-3) |
 | `ck_df_fk_group CHECK ((fk_group_no IS NOT NULL) = is_foreign_key)`; `ck_df_fk_group_pos CHECK (fk_group_no IS NULL OR fk_group_no >= 1)`; partial `uq_df_fk_group_field (data_entity_id, ref_data_entity_id, fk_group_no, ref_data_field_id) WHERE is_active AND ref_data_field_id IS NOT NULL` | `data_field` | §5.4.17 — two relationships to one parent are distinct; a composite FK is one group; a parent field appears once per relationship. The service assigns the number (S1-7) |
 | `data_type_code_id` **NULLABLE**; `ck_df_size_needs_type CHECK (data_type_code_id IS NOT NULL OR num_nulls(length_val, precision_val, scale_val) = 3)`; `ck_df_sizes`; `ck_df_pk_not_optional CHECK (NOT is_primary_key OR is_mandatory IS DISTINCT FROM FALSE)`; `is_mandatory` nullable (= unknown) | `data_field` | D-26 — logical fields; no length without a type; a key field cannot be optional |
 | `ck_df_pk_ordinal CHECK (is_primary_key = (pk_ordinal IS NOT NULL))`; `ck_df_pk_ordinal_pos`; partial `uq_df_pk_ordinal (data_entity_id, pk_ordinal) WHERE is_primary_key AND is_active` | `data_field` | composite PKs are ordered, one field per position |
@@ -3720,6 +3760,7 @@ memory of the old row. So rules that read another table, or a transition, are se
 mechanism, each with a `consistency_check` proof or a test:
 - the CR target status (`change_request`, when built);
 - the as-is allocation and the as-is-only supporting-system rule (`application_solution`, `application_bfc_node`);
+- no fit, gap or FR on a system marked as-is only (`br_application`, `function_requirement`, UF-4; proof `as_is_system_in_use`);
 - the FR's solution tag answering one of its BRs (`function_requirement`, D-52; drift is the warning
   `fr_solution_outside_its_brs`);
 - the BFC set's immutability and Q1's sibling-name rule beyond the process index (§7.2);
@@ -3758,7 +3799,7 @@ should treat it as one.
 - `fr_interface (project_id, source_application_id, target_application_id)`: the interface list by application
   pair (`interface_load`).
 - `function_requirement`: `ix_fr_unlinked (project_id) WHERE solution_id IS NULL AND is_active` (FRs with no
-  solution tag, `?unassigned=`); `ix_fr_behaviour (project_id, fr_type_behaviour) WHERE is_active`
+  solution tag); `ix_fr_behaviour (project_id, fr_type_behaviour) WHERE is_active`
   (`v_interface_list`).
 - `diagram_layout`: served by `uq_dl_object` (leading `project_id, diagram_type, scope_bfc_node_id`), plus one
   partial index per object column `WHERE <col> IS NOT NULL` for the object FKs.
@@ -3916,6 +3957,7 @@ Every function named in the §4 grid, and where it lives. Access levels are `VIE
 | `maintain_br_lines` · `tick_br_attributes` · `state_br_system_flow` | `br_line.*` · `business_requirement.save_crud_grid` · `br_system_flow.*` | §7.3 (D-59, D-60b, D-61; slice 11) |
 | `flow_coverage` · `create_interface_fr_from_flows` | `br_system_flow.coverage` · `br_system_flow.seed_interface_fr` | §7.3 (D-61) |
 | `link_br_role` | `raci.link` (`br_org_role` — the RACI of a to-be process) | §7.0 (generic) (D-64) |
+| `name_br_system` · `set_fr_system` | `br_systems.add` / `update` / `remove` · `function_requirement.create_fr` / `update_fr` (`application_id`) | §7.5 (UF-3) |
 | `link_br_solution` | `solution.link` / `edit_note` / `unlink` | §7.5 (S5-3) |
 | `link_br_function_requirement` | `function_requirement.link_fr` / `edit_link_note` / `unlink_fr` | §7.5 (D-52) |
 | `set_fr_solution_tag` | `function_requirement.set_solution_from_br` · `update_fr` (`solution_id`) | §7.5 (D-52) |
@@ -4188,9 +4230,8 @@ generate_dfd(node):       # GET /bfc-nodes/{id}/dfd; object_guard(BfcNode, "VIEW
                     applications (code), AI (label), unassigned last                    # D-46
       "processes":  {…, lane_key, br_number (to-be only), data_processing_desc, rank,
                      systems: supporting applications — as-is ← APPLICATION_BFC_NODE;
-                              to-be ← BR → BR_SOLUTION → APPLICATION_SOLUTION, never through a REJECTED
-                              solution (SB-13), only while SOLUTION and APPLICATION are on (OR-2),
-                              else empty}                                             # D-8, D-22 rule per chart
+                              to-be ← the systems that will do the step's BR (br_systems.will_do), only
+                              while APPLICATION is on, else empty (UF-3)}                                             # D-8, D-22 rule per chart
       "stores":     data entities read or written in scope,
       "externals":  external parties in scope,
       "triggers":   {process_trigger_id, trigger_name, trigger_kind, schedule_note} linked in scope,
@@ -4513,7 +4554,20 @@ generate_erd(project_id, subject_area_node_id=None):              # D-29; projec
 A logical ERD, deliberately: relationships come only from FK fields the consultant declared, so the diagram is
 exactly as complete as the model. An entity with no key fields is drawn with a warning badge rather than hidden.
 
-### 7.5 `services/solution.py`, `function_requirement.py`, `application.py`
+### 7.5 `services/br_systems.py`, `solution.py`, `function_requirement.py`, `application.py`
+
+```
+br_systems.add / update / remove(br, system, fit_code, fit_reason):     # BR_APPLICATION; component APPLICATION (UF-3, UF-4)
+    locks: step → BR → application, all FOR SHARE, then the pair; the system is live and of the BR's project (404)
+    NOT_USED without a reason → 422;  FIT or GAP on a system marked as-is only → 422 "Mark it Both first"
+    any verdict but NOT_USED on a BR that says "no system needed" → 409
+    warnings: fr_on_unused_system, fr_system_outside_its_brs — the FRs named, never changed
+br_systems.will_do(fit, system) = fit is not NOT_USED and the system is not marked as-is only   # every report, the to-be DFD
+FR system (create_fr, update_fr: application_id): live, of the project, not as-is only; never on an interface FR
+solution_move (scripts.move_solutions, one-off, --check first): one transaction per project, a rerun writes nothing. Each BR
+    gets its solutions' systems as "not judged"; an FR gets its solution's system when there is exactly one; solutions, their
+    links, wave and benefit shares retire and SOLUTION goes off. What needs a person is listed, never guessed (UF-3)
+```
 
 ```
 create_solution(project_id, name, category_code, …):        # D-7; component SOLUTION
@@ -4595,13 +4649,14 @@ create_application(project_id, code, name, vendor, kind_code, lifecycle_code):  
     code: upper-case, A–Z 0–9 . _ -, never duplicated; live names unique (S6b-2)
     validate_required_code("APP_LIFECYCLE", lifecycle_code)   # AS_IS | TO_BE | BOTH (system category)
 update_application: code editable until a baseline freezes it, old code to the audit (S6b-6, S6b-7);
-    lifecycle → AS_IS while it delivers live solutions → 409 naming them (R2-D11);
+    lifecycle → AS_IS while it delivers live solutions, or a live BR judges it fit or gap, or a live FR names it
+        → 409 naming them (R2-D11, UF-4);
     lifecycle → TO_BE while it supports as-is steps → allowed, with a warning (S6b-5)
 
 application.link_solution(solution, application_id, note):  # APPLICATION_SOLUTION; component APPLICATION + SOLUTION
     an AS_IS application → 422 "as-is only, so it cannot deliver a future solution"   (read after the lock)
 application.link_step(node, application_id, note):         # APPLICATION_BFC_NODE; component APPLICATION + AS_IS
-    a process of the AS-IS chart only, else 422 — a to-be process's systems come from its solutions (D-22, D-8)
+    a process of the AS-IS chart only, else 422 — a to-be process's systems are the ones its BR names (D-22, UF-3)
     a TO_BE application as today's support → allowed, with a warning (S6b-4)
 ```
 Output data: the transformation answer set, categorised across the five operating-model dimensions; the
@@ -4628,11 +4683,10 @@ JOIN   business_requirement br ON br.br_id = l.br_id AND br.is_active
 JOIN   function_requirement fr ON fr.fr_id = l.fr_id AND fr.is_active
 LEFT JOIN solution s           ON s.solution_id = fr.solution_id AND s.is_active
 WHERE  l.is_active;
--- A path BR_SOLUTION → SOLUTION → FR with no link is not a mapping; coverage reports it as the informational
--- line solution_reach_without_link. An FR with no live link is untraced (the D-28 warning, re-based).
+-- A path BR_SOLUTION → SOLUTION → FR with no link is not a mapping. An FR with no live link is untraced (the D-28 warning, re-based).
 ```
 `v_interface_list.br_numbers` reads this view, so an interface FR mapped with no solution still shows its BRs.
-Effort by solution reads the tag, stored once per FR, so it is never double-counted; effort is never summed by BR.
+Effort by system reads the FR's system, stored once per FR, so it is never double-counted; effort is never summed by BR.
 
 ### 7.6 `services/issue.py` → `raise_issue(...)`, `resolve_issue(...)`
 
@@ -4716,7 +4770,7 @@ freeze(user, project_id, note, bump, confirm_text, preview_digest):
     unique violation, serialization failure or deadlock → 409 "Something changed while freezing. Nothing was
         saved; freeze again."  (no automatic retry, S8-1 Q-24)
 ```
-WARNINGS (`entities_without_fields`, `entities_keys_only`, `fr_solution_outside_its_brs`) never refuse a freeze;
+WARNINGS (`entities_without_fields`, `entities_keys_only`, `fr_on_unused_system`, `fr_system_outside_its_brs`, `fr_solution_outside_its_brs`) never refuse a freeze;
 they are returned in the 201 body and recorded in the audit detail by business number (S4-12, S10b-3).
 
 ```
@@ -5065,22 +5119,17 @@ coverage(project_id):                          # the scope-gap list
     return {
       "process_nodes_without_br": to-be process nodes with no active BR,          # S7-2
       "br_without_output_de":  BRs whose own live to-be step has no live step I/O row with direction 'O' (PS-8),
-      "br_without_solution":   BRs with no BR_SOLUTION row,
+      "br_without_system":     BRs no system will do, "no system needed" left out,       # information (UF-3)
       "br_without_fr":         BRs with no live BR_FUNCTION_REQUIREMENT link     # information (D-52)
       "fr_without_br":         FRs with no live BR_FUNCTION_REQUIREMENT link     # warning (D-28)
-      "fr_without_solution":   FRs whose solution tag is NULL                    # information (D-52)
-      "fr_solution_outside_its_brs": FRs tagged to a solution that answers none of
-                               the FR's linked BRs                                # warning (S10b-1)
-      "solution_reach_without_link": FR tagged S, S answers BR-B, FR not linked to
-                               BR-B                                               # information: a suggestion
+      "fr_without_system":     FRs that name no system, interface FRs left out    # information (UF-3)
+      "fr_on_unused_system":   FRs on a system their BRs mark "not used" and none uses     # warning
+      "fr_system_outside_its_brs": FRs on a system none of their BRs lists                # warning
+      "flow_uncovered":        BR system flows no interface FR covers (D-61),
       "br_without_accountable": BRs with no BR_ORG_ROLE row whose RACI behaviour is
                                 ACCOUNTABLE,                          # R2-D9 — not the letter
       "de_unreferenced":       DEs no live process step reads or writes, on either chart (step I/O, PS-8),
-      "solution_without_br":   solutions answering nothing,
-      "tech_solution_no_fr":   TECHNOLOGY solutions tagged on no FUNCTION_REQUIREMENT,
-      "solution_no_application": TECHNOLOGY solutions with no APPLICATION_SOLUTION,
     }
-    # a REJECTED solution may be linked, and is never counted as an answer (S5-2)
 
 entity_model_validation(project_id):
     return {
@@ -5093,13 +5142,13 @@ entity_model_validation(project_id):
 
 traceability(project_id):                      # the vendor-facing scope list
     BFC_NODE(is_process, to-be) ⋈ BUSINESS_REQUIREMENT ⋈ BR_FUNCTION_REQUIREMENT
-                 ⋈ FUNCTION_REQUIREMENT ⟕ SOLUTION (the FR's tag) ⟕ APPLICATION_SOLUTION ⋈ APPLICATION
+                 ⋈ FUNCTION_REQUIREMENT ⟕ APPLICATION (the FR's system) ⟕ BR_APPLICATION (that BR's verdict on it)
     order by hier_code, br_number; group by FR type
     → FORM / BATCH / INTERFACE / REPORT, each with its originating BRs, process steps,
-      solution tag (blank allowed; flagged when the tag does not answer that BR) and target
-      application; untraced FRs (no BR link) in their own group at the end (D-28, D-52)
+      system (blank allowed) and that BR's verdict on it; untraced FRs (no BR link) in their own group
+      at the end (D-28, D-52), then the BRs marked "no system needed" (UF-3)
 
-solution_matrix(project_id):                   # D-7 — is the transformation balanced?
+solution_matrix(project_id):                   # D-7 — is the transformation balanced?  Needs SOLUTION; off the menu (UF-3)
     SOLUTION ⋈ BR_SOLUTION ⋈ BUSINESS_REQUIREMENT ⋈ BFC_NODE
     pivot: solution category (ORG_AND_RULES|PEOPLE|PROCESS|DATA|TECHNOLOGY)
            × BFC L1 area, counting solutions and the BRs they answer
@@ -5108,8 +5157,8 @@ solution_matrix(project_id):                   # D-7 — is the transformation b
 
 application_gap(project_id):                   # D-8 — the migration backlog
     as_is  = APPLICATION_BFC_NODE (as-is processes) ⋈ APPLICATION where lifecycle in (AS_IS, BOTH)
-    to_be  = BFC_NODE(is_process, to-be) ⋈ BUSINESS_REQUIREMENT ⋈ BR_SOLUTION
-                          ⋈ APPLICATION_SOLUTION ⋈ APPLICATION
+    to_be  = BFC_NODE(is_process, to-be) ⋈ BUSINESS_REQUIREMENT ⋈ BR_APPLICATION
+                          ⋈ APPLICATION where will_do                    # UF-3
     return {                                       # per system, inside each matched area (RP-1)
       "unallocated": (as-is step × application) in as_is where that application has no to_be row
                      in the matched to-be area,                         # nothing replaces it
@@ -5143,14 +5192,14 @@ requirement_volatility(project_id):            # the earliest warning the app pr
       ending at the latest baseline, in which one area churned (COUNT)
 
 process_change_intensity(project_id):          # CC-1
-    BFC_NODE(is_process, to-be) ⋈ BUSINESS_REQUIREMENT ⋈ BR_SOLUTION(live, non-rejected) ⋈ SOLUTION
+    BFC_NODE(is_process, to-be) ⋈ BUSINESS_REQUIREMENT that a system will do or a live FR serves (UF-3)
     a changed step = a live to-be process step with such a BR; every changed step weighs the same
-    → per L1 area (keyed by the L1 node's id): changed steps, all process steps, changed steps per
-      solution category (context); headline = the busiest area's share of all changed steps (PCT).
-      NOT MEASURED with SOLUTION off, fewer than two areas holding a step, or no changed step
+    → per L1 area (keyed by the L1 node's id): changed steps, all process steps;
+      headline = the busiest area's share of all changed steps (PCT).
+      NOT MEASURED with both APPLICATION and FUNCTION_REQUIREMENT off, fewer than two areas holding a step, or no changed step
 
 org_impact_heatmap(project_id):                # CB-2
-    changes = live to-be BRs with a live, non-rejected BR_SOLUTION
+    changes = live to-be BRs that a system will do or a live FR serves (UF-3)
     ORG_UNIT ⋈ ORG_ROLE ⋈ BR_ORG_ROLE (raci_behaviour RESPONSIBLE | ACCOUNTABLE) ⋈ changes
     # to-be RACI only: as-is roles sit on as-is steps, and the two charts are not linked step to step (D-47).
     # C / I roles and the as-is RACI are shown as context, never counted. No roll-up to parent units.
@@ -5166,14 +5215,14 @@ stakeholder_engagement(project_id):            # CB-3
 
 interface_load(project_id):
     v_interface_list grouped by (source_application_id, target_application_id)   # D-27
-    # the endpoint is a stated fact on FR_INTERFACE, not inferred via APPLICATION_SOLUTION
+    # the endpoint is a stated fact on FR_INTERFACE, not inferred from the BR's systems
     → headline = INTERFACE FRs as a share of all FRs
 
 data_migration_map(project_id):
     source = DATA_ENTITY ⋈ BFC_NODE_DATA_ENTITY (as-is processes) ⋈ APPLICATION_BFC_NODE
              ⋈ APPLICATION(AS_IS)
     target = DATA_ENTITY ⋈ BFC_NODE_DATA_ENTITY (to-be processes) ⋈ BUSINESS_REQUIREMENT (on those steps)
-             ⋈ BR_SOLUTION ⋈ APPLICATION_SOLUTION ⋈ APPLICATION
+             ⋈ BR_APPLICATION ⋈ APPLICATION where will_do (UF-3)
     # CB-4, PS-8. In scope: entities a live to-be process step reads or writes. Source systems are lifecycle AS_IS | BOTH.
     → source → target per entity; headline = in-scope entities seen on as-is steps with no source
       system, or with >1 source (COUNT). Never seen on as-is (new data) and as-is-only (retiring) are
@@ -5191,10 +5240,10 @@ fr_unlinked(project_id):                       # CC-3
       NOT MEASURED with FUNCTION_REQUIREMENT off or no live FR
 
 effort_summary(project_id):                    # D-13
-    FUNCTION_REQUIREMENT.effort_days grouped by FR type, solution tag (Unassigned when the
-    tag is NULL), phase, L1 area
+    FUNCTION_REQUIREMENT.effort_days grouped by FR type and by system (Unassigned when it
+    names none, UF-3)
     + "untraced": live FRs with no live BR link — count and days (information, D-52)
-    + FRs tagged to a REJECTED solution, shown apart (S6c-8)
+    + FRs on a system their BRs mark "not used", shown apart (S6c-8, UF-3)
     + per rate-card cell: the count and Σ days of FRs not at the current rate (S6c-5)
     # Never an additive "effort by BR": an FR serving three BRs would count three times. If
     # shown at all it is labelled "effort touching this BR" and never summed.
@@ -5546,8 +5595,9 @@ validate(project_id, entity, file):                        # EDIT
                    fr_type must resolve in FR_TYPE
                    BR- numbers optional → each creates a BR_FUNCTION_REQUIREMENT link at commit
                        (D-52); none → warnings += ["No BR: this FR will not trace"] (D-28)
-                   SOL- number optional → the FR's solution tag; an import never creates a
-                       SOLUTION
+                   System code optional → the FR's system (UF-3): a live system of the project, not as-is only,
+                       never on an interface type; blank = unchanged; an import never creates a system. A file
+                       with the old Solution number column is refused
                    effort_days is EXPORT-ONLY: ignored on import; if the cell differs from
                        the stored value → warnings += ["effort_days is derived from the
                        rate card; your value was ignored"]
@@ -5784,13 +5834,14 @@ retire(entity, obj_id, row_version):                            # EVERY DELETE r
 # services/step_retire.py, the one owner of the owned set:
 #   OWNED_BY_STEP = business_requirement, bfc_node_data_entity, bfc_node_org_role,
 #                   bfc_node_external_flow, application_bfc_node (S6b-1), bfc_node_trigger
-#   OWNED_BY_BR   = br_data_entity, br_org_role, br_solution (S5-1),
+#   OWNED_BY_BR   = br_data_entity, br_org_role, br_solution (S5-1), br_application (UF-3),
 #                   br_function_requirement (D-52; the FR itself survives)
 #   GET  /bfc-nodes/{id}/retire-preview          → {owned, blockers, confirm_hash}
 #   POST /bfc-nodes/{id}/retire-with-dependents  {confirm_hash}  → one transaction, one
 #        deleted_at, one STEP_RETIRED_WITH_DEPENDENTS event listing every row (the undo key)
 #   POST /bfc-nodes/{id}/restore-with-dependents → restores the listed rows still carrying that
-#        deleted_at; refuses as a whole while any other parent is inactive
+#        deleted_at; refuses as a whole while any other parent is inactive, except that a link to a retired
+#        solution stays retired and is named in the event (UF-3)
 # Any other active row referencing the step, its BR or an owned link blocks by default, so a
 # new table pointing at a step blocks until it is added to the owned set. A summary node keeps
 # refuse-with-dependents (422 on the with-dependents route).
@@ -5847,6 +5898,7 @@ consistency_check(project_id | None, db):        # None = across every project (
             interface_under_inactive,
       "project_sequence_missing": number series of the ten with no PROJECT_SEQUENCE row,  # R2-D14
       "as_is_allocated":  active APPLICATION_SOLUTION rows on an AS_IS application,       # §6.2
+      "as_is_system_in_use": BRs judging a system fit or gap, and FRs naming one, that is marked as-is only,   # UF-4
       # each chart's DFD rule (dfd_rule.codes, D-70), for a chart whose DFD is on (S7-3); a line whose
       # element is not in that chart's rule lists nothing:
       "process_missing_input":  processes lacking STARTED (an input DE, inbound external flow or trigger),
@@ -5858,6 +5910,7 @@ consistency_check(project_id | None, db):        # None = across every project (
       # warnings — shown, a freeze warns, never refuses:
       "entities_without_fields", "entities_keys_only",                    # D-39, S4-12
       "fr_solution_outside_its_brs",                                      # D-52
+      "fr_on_unused_system", "fr_system_outside_its_brs",                 # UF-3
       # informational — operations lapses or notes, never count toward the freeze gate:
       "purge_overdue":    import batches past 90 days still holding rows,
       "as_is_support_by_to_be", "as_is_support_on_to_be",                 # S6b-5, D-47
@@ -6004,7 +6057,7 @@ purge_import_rows():                       # daily scheduled job (§15), as the 
 ### 7.13 The control framework (D-13…D-19)
 
 Each part runs only where its component is on (D-37): effort and the rate card under `EFFORT` (which
-needs `FUNCTION_REQUIREMENT`), benefits under `BENEFIT` (needs `SOLUTION`), risks under `RISK`, change
+needs `FUNCTION_REQUIREMENT`), benefits under `BENEFIT` (their shares over solutions also need `SOLUTION`), risks under `RISK`, change
 requests under `CHANGE_REQUEST` (needs `EFFORT`). Their writes are refused with 409 `COMPONENT_OFF`
 otherwise (§7.8).
 
@@ -6301,6 +6354,8 @@ headline (CT-4); the first four are `priced_diff` (net growth % from the agreed 
 BN-4; not measured when BENEFIT, FUNCTION_REQUIREMENT or EFFORT is off, or no counting solution carries work). The
 other five registry analyses carry no rule (CC-5). A rule copied into a running engagement by
 `seeds.seed_control_rules` arrives switched off until the client agrees it (CB-5); a new project's arrive on.
+`solution_matrix`, `org_impact_heatmap` and `stakeholder_engagement` are switched off for the first launch by
+`scripts.apply_launch_scope` (PS-6, UF-3).
 These thresholds are starting points, not doctrine:
 
 | `analysis_code` | Flag | Escalate | Prescribed action |
@@ -6418,6 +6473,7 @@ Seeded by `backend/seeds/seed_code_master.py`, never in Alembic. Resolved only b
 | `SOLUTION_CATEGORY` | `ORG_AND_RULES`, `PEOPLE`, `PROCESS`, `DATA`, `TECHNOLOGY` — **`is_system`, not project-editable** (S5-4) | `SOLUTION.category_code` — **D-7**, the five operating-model dimensions. Reports and `create_fr` branch on TECHNOLOGY / DATA, so a project cannot rename or retire the five |
 | `SOLUTION_STATUS` | `PROPOSED`, `AGREED`, `IN_DELIVERY`, `DELIVERED` (behaviour ANSWER), `REJECTED` (NOT_AN_ANSWER) — project-editable; an added code needs a behaviour (SB-5) | `SOLUTION.status_code`. A new solution starts PROPOSED (S5-5). Wherever this spec says a REJECTED solution, it means the behaviour NOT_AN_ANSWER |
 | `APP_LIFECYCLE` | `AS_IS`, `TO_BE`, `BOTH` — **`is_system`, not project-editable** | `APPLICATION.lifecycle_code` — **D-8**. Code branches on `AS_IS` (the allocation rule, §6.2), so the values are fixed |
+| `BR_SYSTEM_FIT` | `NOT_JUDGED`, `FIT`, `GAP`, `NOT_USED` — **`is_system`, not project-editable**; each its own behaviour | `BR_APPLICATION.fit_code` — **UF-4**, the verdict on a system a BR names. Rules read the behaviour |
 | `APP_KIND` | `PACKAGE`, `CUSTOM`, `SAAS`, `PLATFORM`, `RPA`, `INTEGRATION`, `REPORTING` | `APPLICATION.app_kind_code` |
 | `FR_TYPE` | `FORM`, `INTERFACE`, `REPORT`, `BATCH` — **project-editable**; each code carries a **behaviour** ∈ `FORM` / `INTERFACE` / `REPORT` / `BATCH` / `OTHER` (D-27) | `FUNCTION_REQUIREMENT.fr_type_code`. Behaviour decides the FR form's detail panel and membership of the interface list, so a renamed or added type keeps working. **A behaviour is immutable once any FR or rate row references the code** (Q6, R2-D8; the NO ACTION FK, §5.3 CODE_MASTER) |
 | `INTERFACE_PATTERN` | `PUSH`, `PULL` (behaviour ONE_WAY), `BIDIRECTIONAL` (TWO_WAY) — project-editable; an added code needs a behaviour (SB-5) | `FR_INTERFACE.pattern_code` — **D-27**. The pair filter matches a TWO_WAY pattern either way round |
@@ -6596,7 +6652,7 @@ guard that does not fit its path.**
 | `GET /bfc-nodes/{id}/external-flows` · `POST` · `DELETE …/{link_id}` | object_guard(BfcNode; writes: DFD resolver) | external_entity_id, direction, data_entity_id, flow_label, note | step ↔ external party flows (D-24a); linking a carried entity adds the step I/O row in the same transaction |
 | `GET /bfc-nodes/{id}/org-roles` · `POST` · `DELETE …/{link_id}` | object_guard(BfcNode) | org_role_id, raci_code | step RACI — **as-is processes only**. A to-be process's roles are recorded on its BR, so a write here on a to-be step is 409 (D-64, S10d-1) |
 | `PUT /bfc-nodes/{id}/performer` | object_guard(BfcNode, EDIT, set resolver — the chart's own component, whatever the DFD setting, S10c-2) | performer_kind, code, performer_label, row_version | the one performer (D-46). The body sends codes (`org_unit_code` / `org_role_code` / `application_code`), never ids; a retired target → 409. `PERFORMER_SET` |
-| `GET /bfc-nodes/{id}/applications` · `POST` · `PATCH`/`DELETE …/{link_id}` | object_guard(BfcNode; writes: `APPLICATION` + `AS_IS`) | application_id, note | supporting systems of an **as-is** process (S6b-1, D-47); 422 on a to-be process, whose systems come from BR → Solution → Application (D-22). A TO_BE application warns (S6b-4) |
+| `GET /bfc-nodes/{id}/applications` · `POST` · `PATCH`/`DELETE …/{link_id}` | object_guard(BfcNode; writes: `APPLICATION` + `AS_IS`) | application_id, note | supporting systems of an **as-is** process (S6b-1, D-47); 422 on a to-be process, whose systems are the ones its BR names (UF-3). A TO_BE application warns (S6b-4) |
 | `GET /projects/{project_id}/bfc-sets` | project_ctx(VIEW) | — | node and process counts per set |
 | `POST /projects/{project_id}/bfc-sets/{to_set}/copy-from/{from_set}` | project_ctx(EDIT, `AS_IS`) | confirm_hash (omit for preview) | whole-tree copy into an **empty** set (409 otherwise). To-be → as-is creates no BR; as-is → to-be creates a DRAFT BR per process. RACI moves between step roles and BR roles. `BFC_SET_COPIED` |
 | **Triggers and the DFD (D-38, D-49)** | | | |
@@ -6614,16 +6670,18 @@ guard that does not fit its path.**
 | `GET /business-requirements/{id}/data-entities` · `POST` · `DELETE …/{link_id}` | object_guard(BusinessRequirement) | data_entity_id, crud_code | BR CRUD; `direction` is returned, never sent. A missing step I/O row is added in the same transaction (D-24) |
 | `GET /business-requirements/{id}/org-roles` · `POST` · `DELETE …/{link_id}` | object_guard(BusinessRequirement) | org_role_id, raci_code | the to-be process's RACI (D-64). One ACCOUNTABLE-behaviour role per BR, held by the database (R2-D9) |
 | `GET /data-entities/{id}/business-requirements` | object_guard(DataEntity, VIEW) | — | the live process steps that use an entity (step I/O, PS-8): one row per step with its chart (`bfc_set_code`) and `directions` (`I`, `O`), to-be first. The path keeps its name |
+| `GET /business-requirements/{id}/applications` · `POST` · `PATCH`/`DELETE …/{link_id}` | object_guard(BusinessRequirement; writes: `APPLICATION`) | application_id, fit_code, fit_reason · row_version | the systems the BR names, with the verdict (UF-3, UF-4). Every write returns the FR warnings |
+| `GET /applications/{id}/business-requirements` · `GET /applications/{id}/function-requirements` | object_guard(Application, VIEW) | — | the BRs that name the system, with verdict and reason; the FRs on it |
 | **Solutions** | | | |
 | `GET /projects/{project_id}/solutions` · `POST` | project_ctx(VIEW / EDIT, `SOLUTION`) | solution_name, description, category_code | solution incl. generated `solution_number`; names unique among live solutions (S5-5) |
 | `GET /solutions/{id}` · `PATCH` · `DELETE` · `PATCH …/restore` | object_guard(Solution; writes: `SOLUTION`) | fields, row_version | solution |
 | `GET /solutions/{id}/business-requirements` · `GET /business-requirements/{id}/solutions` | object_guard(…, VIEW) | — | the BR ↔ Solution links, each showing the solution's status (S5-2) |
 | `POST /business-requirements/{id}/solutions` · `PATCH`/`DELETE …/{link_id}` | object_guard(BusinessRequirement, EDIT, `SOLUTION`) | solution_id, coverage_note · coverage_note, row_version | link; the note is edited in place (S5-3). DELETE returns the drift warnings of FRs whose tag now answers none of their BRs |
 | **Function requirements and BR ↔ FR (D-52)** | | | |
-| `GET /projects/{project_id}/function-requirements?unlinked=&unassigned=&include_retired=` | project_ctx(VIEW) | — | FRs with `br_count`. `unlinked` = no live BR link (untraced); `unassigned` = no solution |
-| `POST /projects/{project_id}/function-requirements` | project_ctx(EDIT, `FUNCTION_REQUIREMENT`; `SOLUTION` when a solution is given) | fr_name, fr_type_code, description, acceptance_note, solution_id, br_id | FR incl. generated `fr_number`. A `br_id` creates the link in the same transaction. Warnings: `no_br`, a REJECTED or non-TECHNOLOGY solution, a duplicate name (S6a-2) |
-| `GET /function-requirements/{id}` · `PATCH` | object_guard(FunctionRequirement; writes: `FUNCTION_REQUIREMENT`) | FR fields incl. fr_type_code, fulfilment_status_code, solution_id, row_version | FR. A type change re-derives `effort_days`, and is 409 when moving an FR with live interface detail away from INTERFACE behaviour. `effort_days` in a body is ignored. A solution set from the register must answer at least one of the FR's BRs (any, if it has none) |
-| `DELETE /function-requirements/{id}` · `PATCH …/restore` | object_guard(FunctionRequirement, EDIT, `FUNCTION_REQUIREMENT`) | row_version | **409 naming the BRs while live links exist** (S10b-2); 409 while live interface detail exists (S6b-3). Restore needs `EFFORT` on for a rated FR and `SOLUTION` for a tagged one |
+| `GET /projects/{project_id}/function-requirements?unlinked=&unassigned=&include_retired=` | project_ctx(VIEW) | — | FRs with `br_count`. `unlinked` = no live BR link (untraced); `unassigned` = no system, interface FRs left out (UF-3) |
+| `POST /projects/{project_id}/function-requirements` | project_ctx(EDIT, `FUNCTION_REQUIREMENT`; `APPLICATION` when a system is given, `SOLUTION` when a solution is) | fr_name, fr_type_code, description, acceptance_note, application_id, solution_id, br_id | FR incl. generated `fr_number`. A `br_id` creates the link in the same transaction. Warnings: `no_br`, a REJECTED or non-TECHNOLOGY solution, a duplicate name (S6a-2) |
+| `GET /function-requirements/{id}` · `PATCH` | object_guard(FunctionRequirement; writes: `FUNCTION_REQUIREMENT`) | FR fields incl. fr_type_code, fulfilment_status_code, application_id, solution_id, row_version | FR. A type change re-derives `effort_days`, and is 409 when moving an FR with live interface detail away from INTERFACE behaviour. `effort_days` in a body is ignored. A solution set from the register must answer at least one of the FR's BRs (any, if it has none) |
+| `DELETE /function-requirements/{id}` · `PATCH …/restore` | object_guard(FunctionRequirement, EDIT, `FUNCTION_REQUIREMENT`) | row_version | **409 naming the BRs while live links exist** (S10b-2); 409 while live interface detail exists (S6b-3). Restore needs `EFFORT` on for a rated FR, `APPLICATION` for one with a system and `SOLUTION` for a tagged one; 409 when its system is now marked as-is only (UF-4) |
 | `GET /solutions/{id}/function-requirements` | object_guard(Solution, VIEW) | — | the FRs tagged with the solution |
 | `GET /business-requirements/{id}/function-requirements` · `POST` · `PATCH`/`DELETE …/{link_id}` | object_guard(BusinessRequirement; writes: `FUNCTION_REQUIREMENT` only, so a project without Solutions can map) | fr_id, coverage_note · coverage_note, row_version | **the direct BR ↔ FR link.** Relinking a pair restores its row (S1-7). DELETE returns drift warnings |
 | `PUT /business-requirements/{id}/function-requirements/{link_id}/solution` | object_guard(BusinessRequirement, EDIT, `FUNCTION_REQUIREMENT`; `SOLUTION` when setting one) | solution_id or null, fr_row_version | the FR's solution tag, chosen from this BR's row: **one of this BR's live solutions, or none** (422 otherwise). Stored once on the FR, so its effort counts once |
@@ -6631,7 +6689,7 @@ guard that does not fit its path.**
 | **Effort (D-13)** | | | |
 | `GET /projects/{project_id}/rate-card` · `PUT` | project_ctx(VIEW / EDIT, `EFFORT`) | cells (FR type × complexity × days), **change_rationale**, confirm_high | the effort rate card (S6c-3: any User). Refused without a rationale; a cell above 60 man-days needs confirmation (S6c-7); audited old → new (R2-D7). **Never reprices a rated FR**; the response says how many are not at the current rate (S6c-2) |
 | `PATCH /function-requirements/{id}/complexity` | object_guard(FunctionRequirement, EDIT, `FUNCTION_REQUIREMENT` + `EFFORT`) | complexity_code, row_version | FR incl. derived `effort_days`; 422 naming a missing rate-card cell |
-| `GET /projects/{project_id}/effort-summary` | project_ctx(VIEW) | — | man-days by FR type and by solution, with an **Unassigned** bucket (no solution), FRs under a REJECTED solution shown apart (S6c-8), an informational **untraced** line never added into totals, and per-cell "not at current rate" counts (S6c-5) |
+| `GET /projects/{project_id}/effort-summary` | project_ctx(VIEW) | — | man-days by FR type and by system, with an **Unassigned** bucket (no system), FRs on a system not used shown apart (S6c-8, UF-3), an informational **untraced** line never added into totals, and per-cell "not at current rate" counts (S6c-5) |
 | **Applications and interfaces** | | | |
 | `GET /projects/{project_id}/applications` · `POST` | project_ctx(VIEW / EDIT, `APPLICATION`) | application_code, name, vendor, version_label, kind_code, lifecycle_code, description | application catalogue. Codes are upper-case, unique, editable until a baseline freezes them (S6b-2, S6b-6, S6b-7) |
 | `GET /applications/{id}` · `PATCH` · `DELETE` · `PATCH …/restore` | object_guard(Application; writes: `APPLICATION`) | fields, row_version | application; a lifecycle move to TO_BE warns about as-is support (S6b-5) |
@@ -6681,7 +6739,7 @@ component.
 | **Slice 11 — structured BR, attribute usage, system-to-system flows (D-59, D-60b, D-61)** | | | |
 | BR requirement lines · attribute ticks in the CRUD grid · BR system flows · "Create interface FR from these flows" | object_guard(BusinessRequirement, EDIT; flows: `APPLICATION`; the seeding action: `FUNCTION_REQUIREMENT` + `APPLICATION`) | line_kind_code, priority_code, line_text, seq_no · attribute ticks with the entity ticks in one request · data_entity_id, source/target application, flow_note | §4.3. Line numbers, the BR's priority and flow coverage are derived, never sent. `PATCH /business-requirements/{id}` then accepts `br_statement` and status only. Route shapes fixed by the slice 11 build |
 | **Phase 1 — slice 1e, imports 4b–4d** | | | |
-| `POST /projects/{project_id}/bulk/{target}/validate` for `business-requirements`, `function-requirements`, `issues` | project_ctx(EDIT) | as above | BRs keyed by **BR number**, `hier_code` a cross-check (R2-D1); FRs (R2-D6) create BR links from BR numbers (D-52) and never create a SOLUTION; `effort_days` is export-only. FR target needs `FUNCTION_REQUIREMENT` |
+| `POST /projects/{project_id}/bulk/{target}/validate` for `business-requirements`, `function-requirements`, `issues` | project_ctx(EDIT) | as above | BRs keyed by **BR number**, `hier_code` a cross-check (R2-D1); FRs (R2-D6) create BR links from BR numbers (D-52), name a system by code (UF-3) and never create one; `effort_days` is export-only. FR target needs `FUNCTION_REQUIREMENT` |
 | `GET /process-flow-json/schema` | authenticated | — | the `vb-process-flow/2.0` JSON Schema, an example, and the AI conversion prompt pack. The pack names **Claude Enterprise under FTC's own account** as the only service and tells the consultant to remove personal data before pasting (D-25, D-36, FI-6) |
 | `POST /projects/{project_id}/bulk/process-flow/validate` | project_ctx(EDIT; the anchor's set decides the component) | JSON file, **`anchor_bfc_node_id`, `mode`** (merge \| replace), chosen in the UI | `IMPORT_BATCH` + per-item errors and warnings. Steps carry performer, inputs, outputs, triggers and external flows; **no edges, no lanes**. An imperfect DFD imports with warnings (D-55). **A file whose anchor or mode disagrees with the route → 422, nothing staged** (R2-P3); a `1.0` file is refused. Body cap 2 MB. Commit adds `acknowledged_retires` in replace mode, and `acknowledged_updates` whenever the file changes existing steps (FI-7) |
 | `GET /bfc-nodes/{id}/dfd/export?format=json` | object_guard(BfcNode, VIEW) | — | the flow under a node as `vb-process-flow/2.0`, every existing step with `br_number`, `hier_code` and `row_version` (R2-D1, R2-D5), so a flow round-trips |
@@ -6689,7 +6747,7 @@ component.
 | `GET/POST /projects/{project_id}/stakeholders` · `PATCH/DELETE /stakeholders/{id}` | project_ctx / object_guard(EDIT) | name, title, org_unit_id, is_bpo | client-side people with no login (D-4) |
 | `GET/POST /projects/{project_id}/issues` · `PATCH /issues/{id}` | project_ctx / object_guard(EDIT, `ISSUE`) | issue fields, br_ids | issue incl. generated `issue_number`; raiser and recorder both required (D8) |
 | **Phase 1 — slice 1f, reports and PDF (D-42); the program roll-ups are Phase 4** | | | |
-| `GET /projects/{project_id}/traceability` | project_ctx(VIEW) | — | step → BR → BR ↔ FR link → FR, with the FR's solution tag and its applications; untraced FRs grouped last |
+| `GET /projects/{project_id}/traceability` | project_ctx(VIEW) | — | step → BR → BR ↔ FR link → FR, with the FR's system and that BR's verdict on it; untraced FRs, then BRs that need no system (UF-3) |
 | `GET /projects/{project_id}/solution-matrix` · `/application-gap` · `/coverage` · `/consistency` | project_ctx(VIEW) | — | solutions by category × L1 area (D-7); as-is vs to-be backlog (D-8); the scope-gap report (§4.3); `hier_code` drift and completeness (D11) |
 | `GET /projects/{project_id}/interfaces/export` | project_ctx(VIEW) | filters | the interface list as `.xlsx`, through `escape_cell()` |
 | `GET /programs/{program_id}/dashboard` · `/counts` · `/interfaces` · `/effort` · `/control-status` · `/plan-vs-actual` | program_ctx(VIEW) | — | lists of `{project, result}`, one per project in the program visible to the caller, each built by the per-project report (R2-S2). A restricted project the caller is not on is omitted, uncounted |
@@ -6750,12 +6808,12 @@ Each is observable by someone who did not build it.
    `FR_TYPE`. Creation with no BR link is accepted with a `no_br` warning; creation with no
    solution is accepted with no solution warning (D-28, D-52).
 10. A solution of category `PEOPLE` can be created, linked to two BRs, and carry **no**
-    function requirements at all — and the traceability report still reports it as a
-    complete answer. *(This is the acceptance criterion for "blueprints the whole operation,
+    function requirements at all; a BR marked "no system needed" is listed by the traceability
+    report as answered without software (UF-3). *(This is the acceptance criterion for "blueprints the whole operation,
     not just the software".)*
 10a. One FR linked directly to three BRs yields three rows in `v_br_function_requirement`; a
     BR → Solution → FR path with no direct link yields none. The FR's effort counts once,
-    toward its one solution tag, and is never summed by BR (D-52).
+    toward its one system, and is never summed by BR (D-52, UF-3).
 10b. `solution_matrix` on a project with five TECHNOLOGY solutions and no ORG_AND_RULES
     solution shows an empty Organization & Rules column — the finding is visible, not
     buried.
@@ -6978,8 +7036,8 @@ Each is observable by someone who did not build it.
     UNASSIGNED lane when a process has none, every input/output data entity as a store, and
     the derived order. Called on a process node it returns 422.
 87. **(D-47, D-22)** An as-is DFD shows each process's supporting systems from
-    `application_bfc_node`; a to-be DFD shows them through BR → Solution → Application, never
-    through a REJECTED solution (SB-13), and only when `SOLUTION` and `APPLICATION` are both on.
+    `application_bfc_node`; a to-be DFD shows them from the systems that will do its BR,
+    never one marked "not used" or as-is only, and only when `APPLICATION` is on (UF-3).
 88. **(D-38)** `export_dfd` returns Mermaid text that renders, with one subgraph per lane,
     each trigger as a start node, and the derived order drawn dashed only when asked.
 89. **(D-23)** A childless L4 node can be promoted to a process; in the to-be set its BR is
@@ -7025,8 +7083,8 @@ Each is observable by someone who did not build it.
      its complexity returns 422 naming the missing rate-card cell.
 105. **(D-28, D-52)** An FR created with no BR link saves and returns a `no_br` warning. It is
      listed by `unlinked=true`, in `br_coverage_report` and in the `fr_unlinked` control-panel
-     rule. An FR with no solution appears in `effort_summary` under Unassigned.
-106. **(D-28)** An FR import of 50 rows, 10 without a Solution number, validates with 10
+     rule. An FR with no system appears in `effort_summary` under Unassigned (UF-3).
+106. **(D-28)** An FR import of 50 rows, 10 without a BR number, validates with 10
      warnings and 0 errors, and commits. A BR import row naming a summary node is an error.
 107. **(D-29)** Two entities joined by a composite FK draw as one relationship line from the
      FK rows to the parent's PK rows. A mandatory FK draws `1` on the parent side; an
@@ -7114,9 +7172,13 @@ Each is observable by someone who did not build it.
 132. **(D-33)** `PATCH /wbs-items/{id}` with a `phase_id` succeeds. With a `name` it returns
      422. A project with no WBS still freezes and diffs normally, and its program dashboard
      entry reads "not imported".
-133. **(D-52)** An FR import row names BR-0012 and no solution. It saves linked to BR-0012,
-     with no solution and no warning about one. No suggested-link column exists.
-134. **(D-34)** No import, with or without BR numbers, ever creates a SOLUTION row.
+133. **(D-52)** An FR import row names BR-0012 and no system. It saves linked to BR-0012,
+     with no system and no warning about one. No suggested-link column exists.
+134. **(D-34)** No import, with or without BR numbers, ever creates a SOLUTION or an APPLICATION row.
+134a. **(UF-4)** "No system needed" is refused while the BR has a live system other than a "not used" one, and naming one is
+     refused while it is set; the database refuses both by itself. "Not used" without a reason is refused.
+134b. **(UF-3)** Retiring and restoring a process brings its BR's systems back with their verdicts; a link to a retired
+     solution stays retired. A second run of `scripts.move_solutions` writes nothing.
 135. **(R2-S1, D-40)** For each object route family — `/bfc-nodes`, `/business-requirements`,
      `/solutions`, `/function-requirements` (incl. `/interface`), `/applications`,
      `/data-entities`, `/data-fields`, `/external-entities`, `/org-units`, `/org-roles`,
@@ -7192,9 +7254,9 @@ Each is observable by someone who did not build it.
 
 ### The DFD rule, readiness, process volume and drawing (D-65…D-70, slice 13)
 
-156. **(D-66, 13a A1–A2)** On a to-be process with SOLUTION and FUNCTION_REQUIREMENT on, the panel
-     shows "Solutions (n)" then "Function requirements (n)" as two sections, above External parties,
-     Description and Supporting systems. With SOLUTION off, only Function requirements shows, and an FR
+156. **(D-66, 13a A1–A2)** On a to-be process with APPLICATION and FUNCTION_REQUIREMENT on, the panel
+     shows "Systems (n)" then "Function requirements (n)" as two sections, above External parties,
+     Description and Supporting systems. With APPLICATION off, only Function requirements shows, and an FR
      can still be linked.
 157. **(D-68, 13a A4)** For every process of a project of at least 50 processes, the light is not
      "Ready" exactly when `process-completeness` lists it as missing a rule element — one source, no
@@ -7358,12 +7420,8 @@ decision are recorded in the design history, not here.
 
 ### Solutions, function requirements and applications
 
-- ⚠ `ASSUMPTION A-27` — **An FR inherits its application through its solution tag.** There is
-  no `APPLICATION_FUNCTION_REQUIREMENT` table, and an FR with no solution has no application
-  (an interface FR names its endpoints in `FR_INTERFACE`). If one FR within a solution must be
-  built on a different application from its siblings, that is unrepresentable — and it should
-  stay a *finding* rather than become a column, because it usually means the solution was
-  drawn too broadly. It is one junction table if that changes.
+- `ASSUMPTION A-27` — **One FR is done by one system** (UF-3), named on the FR itself; an interface FR
+  names its endpoints in `FR_INTERFACE` instead. Work split over two systems is two FRs.
 - `ASSUMPTION A-30` — **One application catalogue serves as-is and to-be**, distinguished by
   `lifecycle_code`. One table plus a flag makes the gap report a self-join rather than a union.
 
@@ -7551,6 +7609,7 @@ are in `docs/VB_remaining_work.md`. *Wave* is only the in-app delivery wave (D-1
 | built | 15 | In-app waves and solution dependencies (D-18) | built |
 | built | — | Risks (D-15) · decisions (D-17) · benefits (D-14), hash spec 7 | built |
 | built | — | Change requests (D-16): raise, seed, trace and price, decide with a cut or budget record (CR-1…CR-3) | built |
+| built | — | Systems named directly on a BR, with a verdict, and on an FR; solutions out of daily use; hash spec 8 (UF-3, UF-4). A change request's trace does not yet record BR → system; it does before change requests are switched on | built |
 | **2** | — | **WBS import + progress updates + progress report (D-33, D-41)** | — |
 | built | 16 | Baseline archive file and `purge_project` (S8-1) | built |
 | **3** | — | Azure (D-35) · restore drill (§15.3) · prompt pack (D-36) · client read-only login and the offline viewer file (D-43) | — |
@@ -7797,10 +7856,10 @@ route in `api/scope.js`. Screens link to each other only through these.
   **back and forward arrows** (UF-1): they do what the browser's own do, so unsaved text on the
   function chart or an FR is asked about first, as it is for any link (`app/leaveGuard.js`).
 - **Rail items:** *Scope* — Dashboard · Business functions · Data flow diagram · Data entities ·
-  Organisation · Systems · Solutions · Function requirements · Interfaces; *Control* — Control
+  Organisation · Systems · Function requirements · Interfaces; *Control* — Control
   panel · Baselines · Reports; *Admin* — Settings · Project & access (admins). An item whose component is off is hidden (D-37);
   opening its address shows why instead of its content (`ComponentOff`). Presentation only: the
-  guards still refuse. What the first launch leaves out (PS-5…PS-12, waves by UF-2) is hidden
+  guards still refuse. What the first launch leaves out (PS-5…PS-12, waves by UF-2, solutions by UF-3) is hidden
   everywhere it would show — the rail, tiles, the component list, the control panel, report tabs and
   settings cards — from one list, `app/launchScope.js`; its data stays, and its own address still opens.
 - **The function chart is a tree and a table** (UF-1). The tree stays on the left. The right side is
@@ -7819,9 +7878,9 @@ route in `api/scope.js`. Screens link to each other only through these.
   description | Output**: the description is the requirement text itself, never a second one (PS-10);
   Input and Output name the data entities and open their editor; **Open DFD** sits beside the
   heading. Then *How it runs* — tiles for performer, trigger and outside parties, each opening its
-  editor, and the processes before and after; then **Solutions** and **Function requirements** as two
-  sections of their own, each with its count and a one-line summary — Solutions when SOLUTION is on,
-  Function requirements when FUNCTION_REQUIREMENT is on, independently of SOLUTION (D-52) — open the
+  editor, and the processes before and after; then **Systems** and **Function requirements** as two
+  sections of their own, each with its count and a one-line summary — Systems when APPLICATION is on (UF-3),
+  Function requirements when FUNCTION_REQUIREMENT is on, each independently (D-52) — open the
   first time, then remembered per person; then supporting systems of an as-is process, and the
   optional **volume** figures with their derived hours and FTE (D-67, 13c); a ⋯ menu for make
   process, retire, restore and the BR page. Static labels are at least 12.5 px, on a 4-step type
