@@ -1395,6 +1395,8 @@ def _fr_validate(ctx: Ctx, rows: list[Staged]) -> None:
             types.get(v["fr_type_code"])
         if fr is not None and "fr_type_code" in diff and final_type is not None:
             refuse(r, fr_service.retype_refusal(db, fr, final_type), "fr_type_code")
+            refuse(r, fr_service.system_refusal(fr.fr_number, final_type.behaviour_code, fr.application_row),
+                   "fr_type_code")                                                               # UF-3
             if fr.complexity_code_id is not None:
                 refuse(r, effort.find_rate(db, pid, final_type, fr.complexity_code_row, lock=False)[1], "fr_type_code")
         if rating and final_type is not None and v["complexity_code"] in cxs:

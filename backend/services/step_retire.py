@@ -16,11 +16,11 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from models import (ApplicationBfcNode, AuditEvent, BfcNode, BfcNodeDataEntity, BfcNodeExternalFlow,
-                    BfcNodeOrgRole, BfcNodeTrigger, BrDataEntity, BrDataField, BrFunctionRequirement, BrOrgRole, BrRequirementLine,
+                    BfcNodeOrgRole, BfcNodeTrigger, BrApplication, BrDataEntity, BrDataField, BrFunctionRequirement, BrOrgRole, BrRequirementLine,
                     BrSolution, BrSystemFlow,
                     BusinessRequirement,
                     DataEntity, ExternalEntity, IssueBr, OrgRole, ProcessTrigger, Solution)
-from services import audit, bfc, components, lifecycle
+from services import audit, bfc, br_systems, components, lifecycle
 
 RETIRED = "STEP_RETIRED_WITH_DEPENDENTS"
 RESTORED = "STEP_RESTORED_WITH_DEPENDENTS"
@@ -40,6 +40,7 @@ OWNED_BY_BR = (BrDataEntity, BrOrgRole, BrSolution,          # BrSolution: S5-1 
                BrRequirementLine,                             # D-59, slice11_schema §4
                BrDataField,                                   # D-60b: retires before its licence, restores after
                BrSystemFlow,                                  # D-61
+               BrApplication,                                 # UF-3: the system itself survives
                IssueBr)                                       # slice 14 (I-3): the issue itself survives
 
 # Retire order; restore runs it reversed. The D-24 licence FKs (fk_brde_io_licence,
@@ -47,8 +48,8 @@ OWNED_BY_BR = (BrDataEntity, BrOrgRole, BrSolution,          # BrSolution: S5-1 
 TIERS = (
     (BrDataField,),                                           # D-60b: licensed by br_data_entity (fk_brdf_licence)
     (BrDataEntity, BfcNodeExternalFlow),
-    (BfcNodeDataEntity, BrOrgRole, BrSolution, BrFunctionRequirement, BrRequirementLine, BrSystemFlow, BfcNodeOrgRole,
-     ApplicationBfcNode, BfcNodeTrigger, IssueBr),
+    (BfcNodeDataEntity, BrOrgRole, BrSolution, BrFunctionRequirement, BrRequirementLine, BrSystemFlow, BrApplication,
+     BfcNodeOrgRole, ApplicationBfcNode, BfcNodeTrigger, IssueBr),
     (BusinessRequirement,),
     (BfcNode,),
 )
@@ -120,6 +121,8 @@ def describe(db: Session, row) -> str:
         return f"Trigger: {db.get(ProcessTrigger, row.process_trigger_id).trigger_name}"
     if isinstance(row, BrSystemFlow):
         return f"{row.entity_row.de_number} {row.source_row.application_code} → {row.target_row.application_code}"
+    if isinstance(row, BrApplication):
+        return f"{row.application_row.application_code} {row.application_row.application_name}"
     if isinstance(row, BrDataField):
         return f"{row.field_row.field_name} ({row.crud_code})"
     if isinstance(row, BrRequirementLine):
@@ -311,6 +314,7 @@ def restore(db: Session, actor_id: int, step: BfcNode) -> dict:
         raise HTTPException(409, "Restore these first: " + "; ".join(names), headers=RESTORE_FIRST)
     # DR7-P2: rows coming back live must belong to components that are on (D-37).
     components.require_on(db, step.project_id, components.needed_for_rows(rows, step.bfc_set_code))
+    br_systems.refuse_as_is_restore(db, rows)                                      # UF-4
     action_id = str(uuid.uuid4())
     by_model: dict[type, list] = {}
     for r in rows:

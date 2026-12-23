@@ -3,6 +3,7 @@ codes by what reports do with them today, names each one it does not know, and t
 from alembic import command
 
 from tests.test_baseline import freeze, scope
+from tests.test_migration_0087_0088 import at_spec_7
 from tests.test_migration_0053 import _cfg, owner, q, x  # noqa: F401 — owner is a fixture
 from tests.test_scope_api import ed  # noqa: F401 — ed is a fixture
 
@@ -50,7 +51,8 @@ def test_a_projects_own_codes_keep_todays_treatment_and_are_named(client, ed, ow
     assert f"{ed['p']}:SOLUTION_STATUS:DECLINED was NOT_AN_ANSWER" in capsys.readouterr().out
 
 
-def test_a_baseline_frozen_before_is_untouched_and_still_verifies(client, ed, owner):
+def test_a_baseline_frozen_before_is_untouched_and_still_verifies(client, ed, owner, monkeypatch):
+    at_spec_7(monkeypatch)
     scope(client, ed)
     b = freeze(client, ed)["baseline"]
     frozen = "SELECT content_digest, hash_spec_version FROM baseline WHERE baseline_id = :b"

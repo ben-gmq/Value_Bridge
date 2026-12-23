@@ -9,6 +9,13 @@ from tests.test_migration_0053 import _cfg, owner, q, x  # noqa: F401 — owner 
 from tests.test_scope_api import ed  # noqa: F401 — ed is a fixture
 
 
+def at_spec_7(monkeypatch):
+    """Freeze as the code before 0095 did: 0095-0097 refuse to go down under a spec-8 baseline."""
+    from services import freeze_set
+    monkeypatch.setattr(freeze_set, "CURRENT_HASH_SPEC", 7)
+    monkeypatch.setattr("services.baseline.CURRENT_HASH_SPEC", 7)
+
+
 def exists(owner, table) -> bool:
     return bool(q(owner, f"SELECT to_regclass('public.{table}') IS NOT NULL")[0][0])
 
@@ -39,7 +46,8 @@ def test_an_unknown_cr_status_refuses_the_upgrade_by_name(client, ed, owner):
     command.upgrade(_cfg(), "0088")
 
 
-def test_a_change_request_or_an_impact_refuses_the_downgrade(client, ed, owner):
+def test_a_change_request_or_an_impact_refuses_the_downgrade(client, ed, owner, monkeypatch):
+    at_spec_7(monkeypatch)
     w = cr_world(client, ed)
     cr = raise_cr(client, ed, w["v10"])
     seeds(client, ed, cr, [(w["keep"], "MODIFY")])

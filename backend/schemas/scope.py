@@ -130,6 +130,7 @@ class BrOut(Orm):
     business_logic: str | None
     output_expectation: str | None
     status_code: str
+    no_system_needed: bool = False       # UF-4
     is_active: bool
     row_version: int
 
@@ -193,6 +194,7 @@ class BrPatch(_Patch):
     model_config = ConfigDict(extra="forbid")
     br_statement: str | None = Field(default=None, max_length=8000)
     status_code: str | None = Field(default=None, max_length=40)
+    no_system_needed: bool | None = None      # UF-4: refused while the BR names a system in use
 
 
 # ---- step I/O, CRUD, external flows ----
@@ -276,6 +278,41 @@ class BrFlowsToFrOut(BaseModel):
     fr_id: int
     fr_number: str
     warnings: list[str | dict] = []      # as the FR screen's create returns them (e.g. a duplicate name)
+
+
+# ---- the systems a BR names, with a verdict (UF-3, UF-4) ----
+class BrSystemIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    application_id: int
+    fit_code: str = Field(default="NOT_JUDGED", min_length=1, max_length=40)
+    fit_reason: str | None = Field(default=None, max_length=4000)
+
+
+class BrSystemPatch(BaseModel):
+    """Omit a field to leave it; `fit_reason: null` clears it (refused while the verdict is not used)."""
+    model_config = ConfigDict(extra="forbid")
+    row_version: int
+    fit_code: str | None = Field(default=None, min_length=1, max_length=40)
+    fit_reason: str | None = Field(default=None, max_length=4000)
+
+
+class SystemWarning(BaseModel):
+    code: str
+    frs: list[str]
+
+
+class BrSystemOut(BaseModel):
+    br_application_id: int
+    br_id: int
+    application_id: int
+    application_code: str
+    application_name: str
+    lifecycle_code: str
+    fit_code: str
+    fit_behaviour: str
+    fit_reason: str | None
+    row_version: int
+    warnings: list[SystemWarning] = []
 
 
 # ---- the CRUD grid with attribute ticks (D-60b, slice11_schema §2) ----

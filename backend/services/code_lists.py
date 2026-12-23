@@ -18,7 +18,8 @@ from sqlalchemy.orm import Session
 from models import AppUser, CodeMaster, EffortRate, Project, ProjectCodeVisibility, Risk
 from models.shared import (FR_BEHAVIOURS, ISSUE_STATUS_BEHAVIOURS, PROJECT_STATUS_BEHAVIOURS, RACI_BEHAVIOURS,
                            RISK_STATUS_BEHAVIOURS, RISK_WEIGHTS, BENEFIT_STATUS_BEHAVIOURS, CR_STATUS_BEHAVIOURS,
-                           SOLUTION_STATUS_BEHAVIOURS, BR_STATUS_BEHAVIOURS, INTERFACE_PATTERN_BEHAVIOURS)
+                           SOLUTION_STATUS_BEHAVIOURS, BR_STATUS_BEHAVIOURS, INTERFACE_PATTERN_BEHAVIOURS,
+                           BR_SYSTEM_FIT_BEHAVIOURS)
 from seeds.ftc_rate_card import FTC_DEFAULT_RATE_CARD
 from services import access, audit
 from services.code_master import resolve
@@ -56,7 +57,8 @@ BEHAVIOUR_CATEGORIES = frozenset({"FR_TYPE", "RACI_TYPE", "ISSUE_STATUS", "PROJE
                                   "RISK_PROBABILITY", "RISK_IMPACT", "RISK_STATUS",               # + RK-1 (0083)
                                   "BENEFIT_STATUS",                                              # + BN-3 (0085)
                                   "CR_STATUS",                                                   # + slice CR (0087)
-                                  "SOLUTION_STATUS", "BR_STATUS", "INTERFACE_PATTERN"})          # + B15 (0092)
+                                  "SOLUTION_STATUS", "BR_STATUS", "INTERFACE_PATTERN",           # + B15 (0092)
+                                  "BR_SYSTEM_FIT"})                                              # + UF-4 (0095)
 # Status lists whose every pinned code keeps its behaviour: the application writes them by value (sara A M-2, R1-4).
 FIXED_BEHAVIOUR = frozenset({"ISSUE_STATUS", "RISK_STATUS", "BENEFIT_STATUS", "CR_STATUS", "SOLUTION_STATUS", "BR_STATUS"})
 # B15 (0092): the rows of these lists hold no copy of the behaviour; readers join code_master.
@@ -75,6 +77,7 @@ EXCLUDED: dict[tuple[str, str], str] = {
     ("change_request", "status_code_id"): "CR_STATUS is company-only (slice Change requests)",
     ("cr_impact", "impact_type_code_id"): "CR_IMPACT_TYPE is company-only (slice Change requests, CR-1)",
     ("decision", "dimension_code_id"): "PM_DIMENSION is company-only; a decision row is immutable (A-41)",
+    ("br_application", "fit_code_id"): "BR_SYSTEM_FIT is a system category (UF-4)",
     ("import_batch", "status_code_id"): "IMPORT_STATUS is a system category",
     ("project_component", "component_code_id"): "PROJECT_COMPONENT is a system category",
     ("project_template_component", "component_code_id"): "PROJECT_COMPONENT is a system category",
@@ -120,7 +123,8 @@ def _behaviour(category: str, behaviour: str | None) -> str | None:
                "RISK_PROBABILITY": RISK_WEIGHTS, "RISK_IMPACT": RISK_WEIGHTS,
                "RISK_STATUS": RISK_STATUS_BEHAVIOURS, "BENEFIT_STATUS": BENEFIT_STATUS_BEHAVIOURS,
                "CR_STATUS": CR_STATUS_BEHAVIOURS, "SOLUTION_STATUS": SOLUTION_STATUS_BEHAVIOURS,
-               "BR_STATUS": BR_STATUS_BEHAVIOURS, "INTERFACE_PATTERN": INTERFACE_PATTERN_BEHAVIOURS}.get(category)
+               "BR_STATUS": BR_STATUS_BEHAVIOURS, "INTERFACE_PATTERN": INTERFACE_PATTERN_BEHAVIOURS,
+               "BR_SYSTEM_FIT": BR_SYSTEM_FIT_BEHAVIOURS}.get(category)
     if allowed and behaviour not in allowed:                        # sara 1g L7: a clear 422, not the CHECK's
         raise HTTPException(422, f"Behaviour must be one of {', '.join(allowed)}")
     if category not in BEHAVIOUR_CATEGORIES and behaviour:

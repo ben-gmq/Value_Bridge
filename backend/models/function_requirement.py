@@ -34,6 +34,9 @@ class FunctionRequirement(AuditMixin, Base):
     fulfilment_status_category: Mapped[str] = mapped_column(
         String(40), Computed("'FR_FULFILMENT_STATUS'", persisted=True))
     acceptance_note: Mapped[str | None] = mapped_column(Text)
+    # UF-3 (0097): the one system that will do this, or none yet. An interface FR has none: a source and a target.
+    application_id: Mapped[int | None] = mapped_column(BigInteger)
+    application_live: Mapped[bool | None] = _live(True)
 
     fr_type_code_row = relationship("CodeMaster", viewonly=True, lazy="joined",
                                     primaryjoin="foreign(FunctionRequirement.fr_type_code_id) == CodeMaster.code_id")
@@ -43,6 +46,8 @@ class FunctionRequirement(AuditMixin, Base):
                                        primaryjoin="foreign(FunctionRequirement.fulfilment_status_code_id) == CodeMaster.code_id")
     solution_row = relationship("Solution", viewonly=True,
                                 primaryjoin="foreign(FunctionRequirement.solution_id) == Solution.solution_id")
+    application_row = relationship("Application", viewonly=True,
+                                   primaryjoin="foreign(FunctionRequirement.application_id) == Application.application_id")
 
     @property
     def fr_type_code(self) -> str | None:
@@ -62,6 +67,11 @@ class FunctionRequirement(AuditMixin, Base):
         UniqueConstraint("fr_id", "project_id", "fr_type_behaviour", name="uq_fr_behaviour_target"),
         ForeignKeyConstraint(["solution_id", "project_id"], ["solution.solution_id", "solution.project_id"],
                              name="fk_fr_solution"),
+        ForeignKeyConstraint(["application_id", "project_id"],
+                             ["application.application_id", "application.project_id"], name="fk_fr_application"),
+        ForeignKeyConstraint(["application_id", "project_id", "application_live"],
+                             ["application.application_id", "application.project_id", "application.is_active"],
+                             name="fk_fr_application_live", onupdate="NO ACTION"),
         ForeignKeyConstraint(["fr_type_code_id", "fr_type_category", "fr_type_behaviour"],
                              ["code_master.code_id", "code_master.category", "code_master.behaviour_code"],
                              name="fk_fr_type_code", onupdate="NO ACTION"),
@@ -74,6 +84,9 @@ class FunctionRequirement(AuditMixin, Base):
         CheckConstraint("btrim(fr_name) <> ''", name="ck_fr_name_not_blank"),
         CheckConstraint("(complexity_code_id IS NULL) = (effort_days IS NULL)", name="ck_fr_effort_with_complexity"),
         CheckConstraint("effort_days IS NULL OR effort_days >= 0", name="ck_fr_effort_nonneg"),
+        CheckConstraint("application_id IS NULL OR fr_type_behaviour <> 'INTERFACE'",
+                        name="ck_fr_interface_no_application"),
+        Index("ix_fr_application", "application_id", "project_id"),
         Index("ix_fr_solution", "solution_id", "project_id"),
         # Named before slice 10b: this is the "unassigned" view (no solution), not the control rule fr_unlinked (no BR).
         Index("ix_fr_unlinked", "project_id", postgresql_where=text("solution_id IS NULL AND is_active")),

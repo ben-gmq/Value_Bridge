@@ -15,17 +15,19 @@ class FrIn(BaseModel):
     fr_name: str = Name()
     fr_type_code: str = CodeField
     solution_id: int | None = None
+    application_id: int | None = None     # UF-3: its one system; never on an interface FR
     br_id: int | None = None          # slice10b Q-20: create and link to this BR in one transaction
     description: str | None = Note
     acceptance_note: str | None = Note
 
 
 class FrPatch(_Patch):
-    """Omit a field to leave it; `solution_id: null` unlinks (D-28)."""
+    """Omit a field to leave it; `solution_id: null` unlinks (D-28), `application_id: null` clears the system."""
     fr_name: str | None = Name(default=None)
     fr_type_code: str | None = Field(default=None, min_length=1, max_length=40)
     fulfilment_status_code: str | None = Field(default=None, min_length=1, max_length=40)
     solution_id: int | None = None
+    application_id: int | None = None
     description: str | None = Note
     acceptance_note: str | None = Note
 
@@ -43,6 +45,7 @@ class FrOut(Orm):
     description: str | None
     acceptance_note: str | None
     solution_id: int | None
+    application_id: int | None = None
     fr_type_code: str
     fr_type_behaviour: str
     complexity_code: str | None

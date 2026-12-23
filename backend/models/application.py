@@ -45,6 +45,8 @@ class Application(AuditMixin, Base):
     __table_args__ = (
         UniqueConstraint("project_id", "application_code", name="uq_application_code"),
         UniqueConstraint("application_id", "project_id", name="uq_application_project"),
+        # UF-3 (0095): the target of the live guards on br_application and function_requirement
+        UniqueConstraint("application_id", "project_id", "is_active", name="uq_application_live_target"),
         ForeignKeyConstraint(["app_kind_code_id", "app_kind_category"], ["code_master.code_id", "code_master.category"],
                              name="fk_app_kind_code", onupdate="NO ACTION"),
         ForeignKeyConstraint(["lifecycle_code_id", "lifecycle_category"], ["code_master.code_id", "code_master.category"],

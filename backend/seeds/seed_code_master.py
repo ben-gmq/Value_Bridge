@@ -55,6 +55,9 @@ LIBRARY: list[tuple[str, bool, list[tuple]]] = [
                                ("SUPERSEDED", "Superseded")]),
     ("BR_STATUS", False, [("DRAFT", "Draft", "OPEN"), ("CONFIRMED", "Confirmed", "AGREED"),              # B15 (0092)
                           ("BASELINED", "Baselined", "AGREED"), ("SUPERSEDED", "Superseded", "OPEN")]),
+    # UF-4 (migration 0095): the verdict on a system a requirement names. A system list: the rules read each one.
+    ("BR_SYSTEM_FIT", True, [("NOT_JUDGED", "Not judged", "NOT_JUDGED"), ("FIT", "Fit", "FIT"),
+                             ("GAP", "Gap", "GAP"), ("NOT_USED", "Not used", "NOT_USED")]),
     # D-59 (slice11_schema §1.3): no behaviour codes — nothing branches on a kind; "highest priority" is sort_order.
     ("BR_LINE_KIND", False, [("RULE", "Rule"), ("CALCULATION", "Calculation"), ("VALIDATION", "Validation"),
                              ("OUTPUT", "Output"), ("CONTROL", "Control")]),

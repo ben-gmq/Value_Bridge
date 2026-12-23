@@ -13,6 +13,7 @@ import openpyxl
 from sqlalchemy import select
 
 from models import BrFunctionRequirement, FunctionRequirement
+from tests.test_application_api import app
 from tests.test_baseline import freeze, scope
 from tests.test_br_fr import lnk, rows as br_rows, set_components, unlnk
 from tests.test_bulk_import import batch, codes_of, commit
@@ -208,6 +209,14 @@ def test_an_edited_links_at_export_cell_is_refused(client, ed):
     body = edit(export(client, ed), lambda ws, col, rows, add: put(ws, rows[f["fr_number"]], col["br_links_at_export"],
                                                                    "| forged"))
     assert "LINKS_TOKEN_INVALID" in codes_of(by_key(client, ed, staged(client, ed, body))[f["fr_number"]])
+
+
+def test_making_an_fr_with_a_system_an_interface_is_refused_in_the_preview(client, ed):
+    """UF-3, B19: the same rule as the screen's save, so the commit never meets it."""
+    f = fr(client, ed, "Order form", "FORM", application_id=app(client, ed)["application_id"])
+    body = edit(export(client, ed), lambda ws, col, rows, add: put(ws, rows[f["fr_number"]], col["fr_type_code"],
+                                                                   "INTERFACE"))
+    assert "INTERFACE_HAS_NO_SYSTEM" in codes_of(by_key(client, ed, staged(client, ed, body))[f["fr_number"]])
 
 
 # ---- §10.7: likely duplicates --------------------------------------------------------------------------------------
