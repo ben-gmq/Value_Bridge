@@ -24,21 +24,23 @@ function useRefresh(projectId, nodeId) {
   };
 }
 
+/** Who performs a process, by name, from the project's units, positions and systems — null when unset. */
+export function performerName(node, units, roles, apps) {
+  switch (node.performer_kind) {
+    case 'ORG_UNIT': return (units ?? []).find((x) => x.org_unit_id === node.performer_org_unit_id)?.org_unit_name;
+    case 'ORG_ROLE': return (roles ?? []).find((x) => x.org_role_id === node.performer_org_role_id)?.org_role_name;
+    case 'APPLICATION': return (apps ?? []).find((x) => x.application_id === node.performer_application_id)?.application_name;
+    case 'AI': return node.performer_label;
+    default: return null;
+  }
+}
+
 /** The performer as one line ("FIN Finance"), from the lists the editor loads too — null when unset. */
 export function usePerformerText(projectId, node) {
   const units = useQuery({ queryKey: keys.units(projectId), queryFn: () => orgApi.units(projectId) });
   const roles = useQuery({ queryKey: keys.roles(projectId), queryFn: () => orgApi.roles(projectId) });
   const apps = useQuery({ queryKey: keys.applications(projectId), queryFn: () => appApi.list(projectId) });
-  const text = (() => {
-    switch (node.performer_kind) {
-      case 'ORG_UNIT': { const u = (units.data ?? []).find((x) => x.org_unit_id === node.performer_org_unit_id); return u?.org_unit_name; }
-      case 'ORG_ROLE': { const r = (roles.data ?? []).find((x) => x.org_role_id === node.performer_org_role_id); return r?.org_role_name; }
-      case 'APPLICATION': { const a = (apps.data ?? []).find((x) => x.application_id === node.performer_application_id); return a?.application_name; }
-      case 'AI': return node.performer_label;
-      default: return null;
-    }
-  })();
-  return { text, units, roles, apps };
+  return { text: performerName(node, units.data, roles.data, apps.data), units, roles, apps };
 }
 
 /** Who or what performs the step — the step's lane on the DFD (D-46): a department, a position,

@@ -5,6 +5,7 @@ import { Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, 
   Snackbar, Stack, Switch, TextField, Typography } from '@mui/material';
 import { errorText, isStale } from '../../api/client';
 import { controlApi, orgApi } from '../../api/scope';
+import { isAnalysisHidden } from '../../app/launchScope';
 import { keys, links } from '../../app/links';
 import { useCanEdit } from '../../app/useCanEdit';
 import { Card, KV, Status, Tag } from '../../components/kit';
@@ -256,7 +257,9 @@ export default function ControlPanelPage() {
   const [editing, setEditing] = useState(null);
   const [resetting, setResetting] = useState(false);
   const [notice, setNotice] = useState('');
-  const d = q.data;
+  // A rule that only measures a feature hidden for the first launch is left out with it (app/launchScope.js).
+  const shownOnly = (rows) => rows.filter((r) => !isAnalysisHidden(r.analysis_code));
+  const d = q.data && { ...q.data, rows: shownOnly(q.data.rows), coming: shownOnly(q.data.coming) };
   return (
     <Page title={t('control.title')} subtitle={t('control.subtitle')} error={q.error && errorText(q.error)}
       actions={canEdit && <Button variant="outlined" onClick={() => setResetting(true)}>{t('control.reset.button')}</Button>}>

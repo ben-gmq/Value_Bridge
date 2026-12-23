@@ -13,7 +13,7 @@ import { edgeLook } from '../../canvas/edges';
 import { LOW_ZOOM } from '../../canvas/layout';
 import { MONO } from '../../theme/theme';
 import { t } from '../../i18n/t';
-import { CARD_W, ENTITY_HANDLE, GHOST, HEADER_H, ROW_H, canCollapse, rowHandle, visibleRows } from './erdModel';
+import { CARD_W, ENTITY_HANDLE, GHOST, HEADER_H, ROW_H, canCollapse, cardHeight,rowHandle, visibleRows } from './erdModel';
 import { requiredText } from './fieldRules';
 
 /** What every card needs but no card owns: type labels, the collapse toggle, edit rights. */
@@ -24,7 +24,19 @@ const useLowZoom = () => useStore((s) => s.transform[2] < LOW_ZOOM);
 // ends at the handle's outer edge, so the handle is a point on the border, not a 14px dot.
 const HIDDEN = { opacity: 0, pointerEvents: 'none', width: 1, height: 1, minWidth: 0, minHeight: 0, border: 0 };
 
-/** The four fixed handles of one field, {s|t}-{L|R}-{fieldId} (§14.6). */
+/** Zoomed out, a card shows its name alone, sized to stay readable on screen (UF-1): a large model opens fitted to the
+ * window, below LOW_ZOOM, and without this every card looked empty. Stepped, so a zoom does not redraw at each tick. */
+function LowZoomName({ name, height }) {
+  const size = useStore((s) => (s.transform[2] < LOW_ZOOM ? Math.min(40, Math.round(12 / s.transform[2] / 4) * 4) : 0));
+  if (!size) return null;
+  return (
+    <Box aria-hidden sx={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', textAlign: 'center', px: 1,
+      overflow: 'hidden', pointerEvents: 'none', fontSize: Math.min(size, height * 0.4), fontWeight: 700, lineHeight: 1.15,
+      wordBreak: 'break-word', color: 'text.primary' }}>{name}</Box>
+  );
+}
+
+/** The four fixed handles of one field,{s|t}-{L|R}-{fieldId} (§14.6). */
 function FieldHandles({ id }) {
   return (<>
     <Handle type="target" position={Position.Left} id={rowHandle('t', 'L', id)} isConnectable={false} style={HIDDEN} />
@@ -103,6 +115,7 @@ function EntityCardView({ data, selected }) {
           <Typography sx={{ fontSize: 12, color: 'text.secondary', fontStyle: 'italic', pl: 2.5, visibility: low ? 'hidden' : 'visible' }}>
             {t('data.erd.more', { n: hidden.length })}</Typography>
         </Box>)}
+      <LowZoomName name={entity.de_name} height={cardHeight(entity, collapsed)} />
     </Box>
   );
 }
@@ -125,6 +138,7 @@ function GhostCardView({ data, selected }) {
         <Typography sx={{ fontSize: 11, color: 'text.secondary' }}>
           {t(x.retired ? 'data.erd.retiredParent' : 'data.erd.outside')}</Typography>
       </Box>
+      <LowZoomName name={x.de_name} height={GHOST.h} />
     </Box>
   );
 }

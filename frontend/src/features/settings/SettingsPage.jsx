@@ -3,6 +3,7 @@ import { Link as RouterLink, useParams } from 'react-router-dom';
 import { Box, Snackbar, Typography } from '@mui/material';
 import { ProjectStatusCard } from './ProjectStatusCard';
 import { Page } from '../../components/Page';
+import { isHidden } from '../../app/launchScope';
 import { links } from '../../app/links';
 import { useComponents } from '../../app/useComponents';
 import { useCanAdmin } from '../../app/useCanEdit';
@@ -23,7 +24,7 @@ export default function SettingsPage() {
       <ProjectStatusCard projectId={projectId} notify={setNote} />
       <Snackbar open={Boolean(note)} autoHideDuration={4000} onClose={() => setNote('')} message={note} />
       <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 280px), 1fr))' }}>
-        {ITEMS.filter(([, , need, adminOnly]) => (!need || isOn(need)) && (!adminOnly || canAdmin)).map(([key, to]) => (
+        {ITEMS.filter(([, , need, adminOnly]) => (!need || (isOn(need) && !isHidden(need))) && (!adminOnly || canAdmin)).map(([key, to]) => (
           <Box key={key} component={RouterLink} to={to(projectId)} sx={(th) => ({ display: 'flex', flexDirection: 'column', gap: 0.5,
             p: 2.25, borderRadius: '24px', bgcolor: th.vars.palette.background.paper, border: `1px solid ${th.vars.palette.divider}`,
             color: 'inherit', textDecoration: 'none',

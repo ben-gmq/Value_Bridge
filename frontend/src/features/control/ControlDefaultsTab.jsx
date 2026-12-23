@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, Stack, TextField, Typography } from '@mui/material';
 import { errorText, isStale } from '../../api/client';
 import { controlApi } from '../../api/scope';
+import { isAnalysisHidden } from '../../app/launchScope';
 import { keys } from '../../app/links';
 import { Card, KV } from '../../components/kit';
 import { t } from '../../i18n/t';
@@ -94,7 +95,7 @@ export function ControlDefaultsTab({ notify }) {
   return (
     <Stack sx={{ gap: 2, mt: 2 }}>
       <Typography sx={{ fontSize: 13.5, color: 'text.secondary' }}>{t('control.house.intro')}</Typography>
-      {(q.data ?? []).map((r) => {
+      {(q.data ?? []).filter((r) => !isAnalysisHidden(r.analysis_code)).map((r) => {
         const lt = cmpSuffix(r.comparison);
         return (
           <Card key={r.analysis_code} title={t(`control.analysis.${r.analysis_code}`)}

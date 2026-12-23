@@ -6,6 +6,7 @@ import { Alert, Box, Button, Checkbox, FormControlLabel, Radio, RadioGroup, Snac
 import { api } from '../../api/vb';
 import { errorText } from '../../api/client';
 import { useAuth } from '../../app/AuthContext';
+import { isHidden } from '../../app/launchScope';
 import { keys, links } from '../../app/links';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { Card, ListRow, Tag } from '../../components/kit';
@@ -55,7 +56,19 @@ export default function ComponentsPage() {
     onError: (err) => setError(errorText(err, t('common.saveFailed'))),
   });
 
-  const toggle = (code) => setWanted((w) => { const n = new Set(w); n.has(code) ? n.delete(code) : n.add(code); return n; });
+  // A component hidden for the first launch has no row here. Unticking one it needs takes it off too, or the server
+  // would add the unticked one back; the preview names everything that goes off.
+  const toggle = (code) => setWanted((w) => {
+    const n = new Set(w);
+    if (!n.has(code)) return n.add(code);
+    const drop = [code];
+    while (drop.length) {
+      const c = drop.pop();
+      n.delete(c);
+      drop.push(...rows.filter((r) => n.has(r.code) && isHidden(r.code) && r.requires.includes(c)).map((r) => r.code));
+    }
+    return n;
+  });
   const unchanged = preview && !preview.turn_on.length && !preview.turn_off.length && !preview.blockers.length;
 
   return (
@@ -68,7 +81,7 @@ export default function ComponentsPage() {
           action={isAdmin && (
             <Button variant="contained" size="small" disabled={send.isPending || !wanted} onClick={() => send.mutate(null)}>
               {t('components.save')}</Button>)}>
-          {wanted && rows.map((c) => (
+          {wanted && rows.filter((c) => !isHidden(c.code)).map((c) => (
             <ListRow key={c.code} selected={wanted.has(c.code)} sx={{ py: 0.5, flexWrap: 'wrap' }}>
               <FormControlLabel label={c.label} disabled={!isAdmin} sx={{ mr: 'auto' }}
                 control={<Checkbox checked={wanted.has(c.code)} onChange={() => toggle(c.code)} />} />
@@ -100,7 +113,7 @@ export default function ComponentsPage() {
           {/* D-70: the project's DFD rule, per chart — next to the other "how complete" setting, the depth */}
           <DfdRuleCard projectId={projectId} isAdmin={isAdmin} onNotice={setNotice} />
           {/* D-67: the FTE basis every process's hours divide by */}
-          <FteBasisCard projectId={projectId} isAdmin={isAdmin} onNotice={setNotice} />
+          {!isHidden('VOLUME') && <FteBasisCard projectId={projectId} isAdmin={isAdmin} onNotice={setNotice} />}
         </Stack>
       </Box>
 

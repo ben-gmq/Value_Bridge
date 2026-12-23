@@ -1,8 +1,10 @@
 import { createContext, useContext, useEffect, useMemo, useState } from 'react';
-import { Link as RouterLink, useLocation, useParams } from 'react-router-dom';
+import { Link as RouterLink, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { Box, ButtonBase, Drawer, IconButton, Menu, MenuItem, Tooltip, Typography, useMediaQuery } from '@mui/material';
 import { useColorScheme, useTheme } from '@mui/material/styles';
+import ArrowBackRounded from '@mui/icons-material/ArrowBackRounded';
+import ArrowForwardRounded from '@mui/icons-material/ArrowForwardRounded';
 import AccountTreeOutlined from '@mui/icons-material/AccountTreeOutlined';
 import SavingsOutlined from '@mui/icons-material/SavingsOutlined';
 import AdminPanelSettingsOutlined from '@mui/icons-material/AdminPanelSettingsOutlined';
@@ -79,7 +81,8 @@ export const NAV = [
 ];
 // PS-12: rail items the first launch leaves off (app/launchScope.js), whatever their component says.
 const LAUNCH_KEY = { 'nav.effort': 'EFFORT', 'nav.volume': 'VOLUME', 'nav.issues': 'ISSUE', 'nav.risks': 'RISK',
-  'nav.benefits': 'BENEFIT', 'nav.changes': 'CHANGE_REQUEST', 'nav.decisions': 'DECISIONS' };
+  'nav.benefits': 'BENEFIT', 'nav.changes': 'CHANGE_REQUEST', 'nav.decisions': 'DECISIONS',
+  'nav.waves': 'PHASING' };
 const ITEMS = NAV.flatMap((g) => g.items.map((i) => ({ group: g.group, key: i[0], path: i[1] })));
 // Pages that belong to an item without a rail entry of their own. D-53: a business requirement is part
 // of the function chart, so its deep link (requirements/:id) sits under Business functions.
@@ -258,6 +261,25 @@ function VersionChip() {
   );
 }
 
+/** Back and forward through the pages visited (UF-1), on every screen. They move the browser's own history, so a
+ * screen with unsaved text asks first through app/backGuard, as it does for the browser's buttons. */
+function HistoryButtons() {
+  useLocation();                                              // read the history again after every move
+  const navigate = useNavigate();
+  const atStart = (window.history.state?.idx ?? 0) === 0;     // React Router numbers its entries
+  const atEnd = window.navigation ? !window.navigation.canGoForward : false;      // unknown in older browsers
+  const button = (label, Icon, off, by) => (
+    <Tooltip title={label}>
+      <span><IconButton size="small" aria-label={label} disabled={off} onClick={() => navigate(by)}><Icon fontSize="small" /></IconButton></span>
+    </Tooltip>);
+  return (
+    <Box sx={{ display: 'flex', flex: 'none', ml: -0.75 }}>
+      {button(t('shell.back'), ArrowBackRounded, atStart, -1)}
+      {button(t('shell.forward'), ArrowForwardRounded, atEnd, 1)}
+    </Box>
+  );
+}
+
 function Header({ onMenu, narrow }) {
   const { projectId } = useParams();
   const { pathname } = useLocation();
@@ -279,6 +301,7 @@ function Header({ onMenu, narrow }) {
     <Box component="header" sx={(th) => ({ minHeight: 56, flexShrink: 0, px: { xs: 2, md: 3 }, display: 'flex', alignItems: 'center',
       gap: 2, borderBottom: `1px solid ${th.vars.palette.divider}`, displayPrint: 'none' })}>
       {narrow && <IconButton onClick={onMenu} aria-label={t('shell.menu')} edge="start"><MenuRounded /></IconButton>}
+      <HistoryButtons />
       <Box component="ol" aria-label={t('shell.breadcrumb')} sx={{ display: 'flex', alignItems: 'center', gap: 0.5, m: 0, p: 0,
         listStyle: 'none', minWidth: 0, flexWrap: 'wrap' }}>
         {crumbs.map((c, i) => {

@@ -66,9 +66,9 @@ export function InfoTip({ title, sx }) {
 /**
  * One fact at a glance that opens its editor (10d "How it runs" tiles): a 12.5/600 label, the value
  * at 14/600, an optional muted note. Empty → muted `emptyText` and a small amber dot on the label;
- * no alert box. `selected` marks the tile whose editor is open below.
+ * no alert box. `selected` marks the tile whose editor is open below; `lines` is how much of the value shows.
  */
-export function FactTile({ label, value, note, empty, emptyText, onClick, selected, controls, sx }) {
+export function FactTile({ label, value, note, empty, emptyText, onClick, selected, controls, lines = 2, sx }) {
   return (
     <ButtonBase onClick={onClick} aria-expanded={selected} aria-controls={controls} focusRipple
       sx={(th) => ({ display: 'flex', flexDirection: 'column', alignItems: 'stretch', textAlign: 'left', gap: 0.5,
@@ -88,7 +88,7 @@ export function FactTile({ label, value, note, empty, emptyText, onClick, select
         <Box component="span" sx={{ fontSize: 14, color: 'text.secondary' }}>{emptyText}</Box>
       ) : (
         <Box component="span" sx={{ fontSize: 14, fontWeight: 600, color: 'text.primary', minWidth: 0, overflow: 'hidden',
-          display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', wordBreak: 'break-word' }}>{value}</Box>
+          display: '-webkit-box', WebkitLineClamp: lines, WebkitBoxOrient: 'vertical', wordBreak: 'break-word' }}>{value}</Box>
       )}
       {note && <Box component="span" sx={(th) => ({ fontSize: 12.5, color: th.vars.palette.brand.muted, minWidth: 0,
         overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' })}>{note}</Box>}

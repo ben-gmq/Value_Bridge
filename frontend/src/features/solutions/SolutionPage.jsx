@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Alert, Box, Button, Snackbar, TextField } from '@mui/material';
 import { errorText, isStale } from '../../api/client';
 import { solutionApi } from '../../api/scope';
+import { isHidden } from '../../app/launchScope';
 import { keys } from '../../app/links';
 import { refreshScope } from '../../app/refreshScope';
 import { useCanEdit } from '../../app/useCanEdit';
@@ -149,8 +150,8 @@ export default function SolutionPage() {
   const side = (
     <>
       <SolutionMix projectId={projectId} current={v.category_code} />
-      {isOn('BENEFIT') && <SolutionBenefits projectId={projectId} solutionId={sol.solution_id} />}   {/* slice Benefits */}
-      {isOn('PHASING') && (                                      /* slice 15: the split and the dependencies (W-1) */
+      {isOn('BENEFIT') && !isHidden('BENEFIT') && <SolutionBenefits projectId={projectId} solutionId={sol.solution_id} />}   {/* slice Benefits */}
+      {isOn('PHASING') && !isHidden('PHASING') && (              /* slice 15: the split and the dependencies (W-1) */
         <>
           <WaveSplitCard projectId={projectId} solution={sol} canEdit={canEdit} notify={setNotice} />
           <DependsOnCard projectId={projectId} solution={sol} canEdit={canEdit} notify={setNotice} />

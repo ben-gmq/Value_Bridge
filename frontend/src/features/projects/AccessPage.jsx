@@ -150,7 +150,8 @@ export default function AccessPage() {
                 {data.is_restricted ? t('settings.acc.restricted') : t('settings.acc.open')}</Status>
               <Typography sx={{ fontSize: 13, color: 'text.secondary' }}>
                 {data.is_restricted ? t('access.restricted')
-                  : t('access.unrestricted', { users: data.staff?.USER ?? 0, viewers: data.staff?.VIEWER ?? 0 })}
+                  : t('access.unrestricted', { users: t('access.usersN', { n: data.staff?.USER ?? 0 }),
+                    viewers: t('access.viewersN', { n: data.staff?.VIEWER ?? 0 }) })}
               </Typography>
               {!isAdmin && <Typography sx={{ fontSize: 12.5, color: 'brand.muted' }}>{t('access.restrictFtcOnly')}</Typography>}
             </>

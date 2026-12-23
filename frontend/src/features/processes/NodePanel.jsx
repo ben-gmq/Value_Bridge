@@ -3,6 +3,7 @@ import { Link as RouterLink } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Alert, Box, Button, IconButton, InputBase, Link, ListItemText, Menu, MenuItem, TextField, Tooltip,
   Typography } from '@mui/material';
+import CloseRounded from '@mui/icons-material/CloseRounded';
 import MoreHorizRounded from '@mui/icons-material/MoreHorizRounded';
 import { errorKind, errorText, isStale } from '../../api/client';
 import { bfcApi } from '../../api/scope';
@@ -12,7 +13,7 @@ import { useComponents } from '../../app/useComponents';
 import { isHidden } from '../../app/launchScope';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { ConflictDialog } from '../../components/ConflictDialog';
-import { Card, Code, InfoTip, LevelBadge, ListRow, SectionLabel, Segmented, Status, Tag } from '../../components/kit';
+import { Card, Code, InfoTip, LevelBadge, Segmented, Status, Tag } from '../../components/kit';
 import { fmtDate } from '../baselines/baselineKit';
 import { t } from '../../i18n/t';
 import { FIRST_PROCESS_LEVEL, blankToNull, useEditForm, useFormSave } from './chartKit';
@@ -54,63 +55,35 @@ function Field({ id, label, info, children }) {
 const textBox = (size) => ({ '& .MuiInputBase-input': { fontSize: size, lineHeight: 1.5 } });
 
 /**
- * D-57: what a box that is not a process is, in plain words, and the two ways on — open one of the processes below
- * it, or make this box a process (only where the switch is allowed: level 3 or deeper, nothing below it). "Make this
- * a process" opens the confirmation that says what it creates (DR10c-P2). Viewers read the text only.
+ * D-57: what a box that is not a process is, in plain words, and the way on — make this box a process (only where the
+ * switch is allowed: level 3 or deeper, nothing below it). "Make this a process" opens the confirmation that says what
+ * it creates (DR10c-P2). Viewers read the text only. The processes below it are the chart's table (UF-1).
  */
-function FunctionGuide({ name, level, below, canSwitch, canEdit, busy, onOpenList, onMakeProcess, onOpenNode }) {
-  // With processes below, show them — each one click away, with its readiness light — and keep what this box is
-  // behind the (i): the list says "open one" better than a paragraph does (mockup 01's calm panel).
-  if (below.length > 0) {
-    return (
-      <Box component="section" sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
-        <SectionLabel info={t('processes.guide.what', { name })}>
-          {t(below.length === 1 ? 'processes.guide.listOne' : 'processes.guide.list', { n: below.length })}</SectionLabel>
-        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.75 }}>
-          {below.map((p) => (
-            <ListRow key={p.bfc_node_id} component="button" type="button" onClick={() => onOpenNode?.(p.bfc_node_id)}
-              sx={{ py: 1, border: 0, font: 'inherit', textAlign: 'left', width: '100%', cursor: 'pointer' }}>
-              <Code tone="muted" sx={{ fontSize: 12.5, flex: 'none' }}>{p.hier_code}</Code>
-              <Typography sx={{ fontSize: 14, fontWeight: 600, flexGrow: 1, minWidth: 0 }}>{p.node_name}</Typography>
-              {p.br_number && <Code tone="purple" sx={{ fontSize: 12, flex: 'none' }}>{p.br_number}</Code>}
-              {p.dfd_light && <DfdLight light={p.dfd_light} missing={p.dfd_missing ?? []} size="sm" />}
-            </ListRow>))}
-        </Box>
-      </Box>
-    );
-  }
+function FunctionGuide({ name, level, below, canSwitch, canEdit, busy, onMakeProcess }) {
   const lines = [t('processes.guide.what', { name })];
-  if (below.length) lines.push(t('processes.guide.below', { n: below.length }));
+  if (below) lines.push(t('processes.guide.below', { n: below }));
   else if (level < FIRST_PROCESS_LEVEL) lines.push(t('processes.guide.tooHigh', { n: FIRST_PROCESS_LEVEL }));
   else if (!canSwitch && canEdit) lines.push(t('processes.guide.noneBelow'));
   if (canSwitch) lines.push(t('processes.guide.make'));
-  const showOpen = canEdit && below.length > 0;
   return (
     <Box role="note" sx={(th) => ({ display: 'flex', flexDirection: 'column', gap: 1.25, p: 2, borderRadius: '14px',
       bgcolor: th.vars.palette.background.subtle, border: `1px solid ${th.vars.palette.divider}` })}>
       {lines.map((l, i) => <Typography key={i} sx={{ fontSize: 14, lineHeight: 1.5 }}>{l}</Typography>)}
-      {(showOpen || (canEdit && canSwitch)) && (
-        <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
-          {showOpen && (
-            <Button variant="outlined" size="small" aria-haspopup="menu" onClick={onOpenList}>
-              {t('processes.guide.openBelow')}</Button>)}
-          {canEdit && canSwitch && (
-            <Button variant={showOpen ? 'text' : 'outlined'} size="small" disabled={busy} onClick={onMakeProcess}>
-              {t('processes.guide.makeButton')}</Button>)}
-        </Box>
-      )}
+      {canEdit && canSwitch && (
+        <Button variant="outlined" size="small" sx={{ alignSelf: 'flex-start' }} disabled={busy} onClick={onMakeProcess}>
+          {t('processes.guide.makeButton')}</Button>)}
     </Box>
   );
 }
 
 /**
- * One function of the chart, ranked (D-63): the sticky header names it; the requirement leads; "How it runs"
- * shows performer, trigger, Accountable and data as tiles; the rest sits in collapsed sections. Text fields
+ * One function of the chart, ranked (D-63): the sticky header names it; input, description and output lead (UF-1);
+ * "How it runs" shows performer, trigger and the other facts as tiles; the rest sits in collapsed sections. Text fields
  * (the name, the requirement, purpose) wait for one Save; everything else saves as it is changed.
- * `guardRef` lets the chart ask before a switch would drop unsaved text (DR 10d-1).
+ * `guardRef` lets the chart ask before a switch would drop unsaved text (DR 10d-1); `onClose` goes back to the table.
  */
-export function NodePanel({ projectId, nodeId, path, br, dfd, hasChildren, processesBelow = [], onOpenNode, showRetired, wide,
-  guardRef, onNext, onNotice, onGone }) {
+export function NodePanel({ projectId, nodeId, path, br, dfd, hasChildren, processesBelow = 0, showRetired, wide,
+  guardRef, onNext, onNotice, onGone, onClose }) {
   const { isOn } = useComponents(projectId);
   const qc = useQueryClient();
   const canEdit = useCanEdit();
@@ -127,7 +100,6 @@ export function NodePanel({ projectId, nodeId, path, br, dfd, hasChildren, proce
   const [nodeRefused, setNodeRefused] = useState(false);
   const [retiringStep, setRetiringStep] = useState(false);
   const [menuAt, setMenuAt] = useState(null);
-  const [belowAt, setBelowAt] = useState(null);                  // the "Open a process below" list (D-57)
   const [draft, setDraft] = useState(false);                     // a half-filled performer or trigger form
   const [saveNote, setSaveNote] = useState('');
   // Which restore fits a retired step is the server's call (SR-1): a step is offered the
@@ -356,6 +328,10 @@ export function NodePanel({ projectId, nodeId, path, br, dfd, hasChildren, proce
           {menuItems.length > 0 && (
             <IconButton aria-label={t('processes.panel.menu')} aria-haspopup="menu" disabled={busy}
               onClick={(e) => { setActionError(''); setMenuAt(e.currentTarget); }}><MoreHorizRounded /></IconButton>)}
+          {onClose && (
+            <Tooltip title={t('processes.panel.close')}>
+              <IconButton aria-label={t('processes.panel.close')} onClick={onClose}><CloseRounded /></IconButton>
+            </Tooltip>)}
         </Box>
       </Box>
     </Box>
@@ -423,15 +399,14 @@ export function NodePanel({ projectId, nodeId, path, br, dfd, hasChildren, proce
 
         {!node.is_process && live && (
           <FunctionGuide name={node.node_name} level={node.level_no} below={processesBelow} canSwitch={canSwitch} canEdit={editable}
-            busy={busy} onOpenList={(e) => setBelowAt(e.currentTarget)} onMakeProcess={() => setConfirmSwitch(true)}
-            onOpenNode={onOpenNode} />
+            busy={busy} onMakeProcess={() => setConfirmSwitch(true)} />
         )}
 
-        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>{primary}</Box>
+        {!node.is_process && <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>{primary}</Box>}
 
         {node.is_process && (
           <HowItRuns projectId={projectId} node={node} br={showBr ? brEd.br : null} brEditable={showBr && brEd.editable}
-            editable={editable} dfdOn={dfdOn} dfd={liveDfd} onDraftChange={setDraft} />
+            editable={editable} dfdOn={dfdOn} dfd={liveDfd} onDraftChange={setDraft} description={primary} />
         )}
 
         {!node.is_process && live && node.level_no >= FIRST_PROCESS_LEVEL - 1 && dfdOn && (
@@ -524,14 +499,6 @@ export function NodePanel({ projectId, nodeId, path, br, dfd, hasChildren, proce
           <MenuItem key={m.key} onClick={() => { setMenuAt(null); m.run(); }}
             sx={m.warn ? { color: 'warning.main' } : undefined}><ListItemText>{m.label}</ListItemText></MenuItem>
         )))}
-      </Menu>
-      <Menu anchorEl={belowAt} open={Boolean(belowAt)} onClose={() => setBelowAt(null)}
-        slotProps={{ paper: { sx: { maxHeight: 360, maxWidth: 420 } } }}>
-        {processesBelow.map((p) => (
-          <MenuItem key={p.bfc_node_id} onClick={() => { setBelowAt(null); onOpenNode?.(p.bfc_node_id); }}>
-            <ListItemText primary={<><Code tone="muted" sx={{ fontSize: 12.5, mr: 1 }}>{p.hier_code}</Code>{p.node_name}</>}
-              slotProps={{ primary: { sx: { whiteSpace: 'normal', fontSize: 14 } } }} />
-          </MenuItem>))}
       </Menu>
       <ConflictDialog open={save.conflict} unsaved={unsaved} onReload={reload} onClose={() => save.setConflict(false)} />
       {showBr && brEd.dialogs}

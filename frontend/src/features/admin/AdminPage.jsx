@@ -6,6 +6,7 @@ import { Alert, Box, Button, Checkbox, Dialog, DialogActions, DialogContent, Dia
 import { DataGrid } from '@mui/x-data-grid';
 import { api } from '../../api/vb';
 import { useAuth } from '../../app/AuthContext';
+import { isHidden } from '../../app/launchScope';
 import { keys, links } from '../../app/links';
 import { errorText } from '../../api/client';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
@@ -289,7 +290,7 @@ function ComponentPicker({ f, setF, catalogue, templates }) {
           <Select labelId="p-tpl-label" id="p-tpl" label={t('components.template')} value={f.template_code}
             onChange={(e) => { const code = e.target.value;
               const tpl = templates.find((x) => x.code === code);
-              setF({ ...f, template_code: code, component_codes: tpl ? [...tpl.components] : f.component_codes }); }}>
+              setF({ ...f, template_code: code, component_codes: tpl ? tpl.components.filter((c) => !isHidden(c)) : f.component_codes }); }}>
             <MenuItem value="">{t('components.templateNone')}</MenuItem>
             {templates.map((x) => <MenuItem key={x.code} value={x.code}>{x.label}</MenuItem>)}
           </Select>
@@ -304,7 +305,7 @@ function ComponentPicker({ f, setF, catalogue, templates }) {
       </Stack>
       <Typography variant="body2" sx={{ color: 'text.secondary' }}>{t('components.pick')}</Typography>
       <Stack direction="row" useFlexGap sx={{ flexWrap: 'wrap' }}>
-        {catalogue.map((c) => (
+        {catalogue.filter((c) => !isHidden(c.code)).map((c) => (
           <FormControlLabel key={c.code} label={c.label}
             control={<Checkbox size="small" checked={chosen.has(c.code) || added.includes(c.code)}
               disabled={added.includes(c.code)} onChange={() => toggle(c.code)} />} />

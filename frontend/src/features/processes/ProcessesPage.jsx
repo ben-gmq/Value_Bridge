@@ -1,8 +1,8 @@
-import { createContext, forwardRef, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { forwardRef, useEffect, useMemo, useRef, useState } from 'react';
 import { Link as RouterLink, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Alert, Box, Button, Checkbox, Dialog, DialogActions, DialogContent,
-  DialogTitle, FormControlLabel, IconButton, InputAdornment, Snackbar, Stack, Switch, TextField, Tooltip,
+  DialogTitle, FormControlLabel, IconButton, InputAdornment, Slide, Snackbar, Stack, Switch, TextField, Tooltip,
   Typography, useMediaQuery } from '@mui/material';
 import ArrowBackRounded from '@mui/icons-material/ArrowBackRounded';
 import AddRounded from '@mui/icons-material/AddRounded';
@@ -14,7 +14,7 @@ import { RichTreeView } from '@mui/x-tree-view/RichTreeView';
 import { TreeItem } from '@mui/x-tree-view/TreeItem';
 import { useTreeItemModel } from '@mui/x-tree-view/hooks';
 import { errorText, isStale } from '../../api/client';
-import { bfcApi, brApi, dfdApi } from '../../api/scope';
+import { bfcApi, brApi } from '../../api/scope';
 import { useBackGuard } from '../../app/backGuard';
 import { keys, links } from '../../app/links';
 import { useCanEdit } from '../../app/useCanEdit';
@@ -25,6 +25,7 @@ import { Card, Code, InfoTip, LevelBadge, Segmented, Tag } from '../../component
 import { MONO } from '../../theme/theme';
 import { t } from '../../i18n/t';
 import { FIRST_PROCESS_LEVEL, ShowRetired, blankToNull } from './chartKit';
+import { FunctionTable, useChartIo } from './FunctionTable';
 import { NodePanel } from './NodePanel';
 import { CopyChartButton } from './StepDfd';
 import { DfdLight, useDfdRule } from './DfdLight';
@@ -80,6 +81,21 @@ function countBelow(rows) {
   return n;
 }
 
+// The live processes below each function, and how many of them are not Ready — the table's count columns (UF-1).
+function countProcesses(rows) {
+  const byId = new Map(rows.map((r) => [r.bfc_node_id, r]));
+  const out = new Map();
+  for (const r of rows) {
+    if (!r.is_process || !r.is_active) continue;
+    const late = r.dfd_light && r.dfd_light !== 'READY' ? 1 : 0;
+    for (let p = byId.get(r.parent_bfc_node_id); p; p = byId.get(p.parent_bfc_node_id)) {
+      const c = out.get(p.bfc_node_id) ?? { processes: 0, notReady: 0 };
+      out.set(p.bfc_node_id, { processes: c.processes + 1, notReady: c.notReady + late });
+    }
+  }
+  return out;
+}
+
 // A name that ellipsises in a narrow column and shows in full on hover — only when it is actually cut.
 function TruncName({ name, sx }) {
   const ref = useRef(null);
@@ -92,44 +108,12 @@ function TruncName({ name, sx }) {
   );
 }
 
-// Ben 2026-11-17: each process row names its input and output data, read from the top boxes' DFDs (no extra store).
-const IoContext = createContext(null);
-
-/** Process id → { ins, outs } entity names, from the DFD graph of every live top box of the chart. */
-function useChartIo(projectId, rows, enabled) {
-  const roots = useMemo(() => rows.filter((r) => r.parent_bfc_node_id == null && r.is_active && !r.is_process), [rows]);
-  const qs = useQueries({ queries: roots.map((r) => ({ queryKey: keys.dfdGraph(projectId, r.bfc_node_id),
-    queryFn: () => dfdApi.graph(r.bfc_node_id), enabled })) });
-  const stamp = qs.map((q) => q.dataUpdatedAt).join(',');
-  return useMemo(() => {
-    const io = new Map();
-    for (const q of qs) {
-      const g = q.data;
-      if (!g) continue;
-      const name = new Map(g.stores.map((s) => [s.data_entity_id, s.de_name]));
-      for (const f of g.flows) {
-        if (f.kind !== 'STORE') continue;
-        const e = io.get(f.bfc_node_id) ?? { ins: [], outs: [] };
-        const side = f.direction === 'I' ? e.ins : e.outs;
-        const n = name.get(f.data_entity_id) ?? `#${f.data_entity_id}`;
-        if (!side.includes(n)) side.push(n);
-        io.set(f.bfc_node_id, e);
-      }
-    }
-    return io;
-  }, [stamp]); // eslint-disable-line react-hooks/exhaustive-deps -- `qs` is a new array every render; the stamp tracks its data
-}
-
-const shortList = (a) => (a.length <= 2 ? a.join(', ') : `${a.slice(0, 2).join(', ')} +${a.length - 2}`);
-
 function NodeLabel({ node }) {
   const { projectId } = useParams();
   const [params] = useSearchParams();
-  const ioMap = useContext(IoContext);
-  const io = node.is_process ? ioMap?.get(node.bfc_node_id) : null;
   const selected = params.get('node') === String(node.bfc_node_id);
   const flowable = node.is_active && !node.is_process && node.level_no >= FIRST_PROCESS_LEVEL - 1;
-  const row = (
+  return (
     <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', minWidth: 0, minHeight: 28 }}>
       <Box component="span" sx={{ flex: 'none', display: 'inline-flex' }}>
         <LevelBadge level={node.level_no} label={t('processes.levelN', { n: node.level_no })} /></Box>
@@ -152,19 +136,6 @@ function NodeLabel({ node }) {
       {node.below > 0 && <Box component="span" sx={(th) => ({ fontFamily: MONO, fontSize: 12.5, flex: 'none',
         color: th.vars.palette.brand.muted })}>{node.below}</Box>}
     </Stack>
-  );
-  if (!node.is_process || !ioMap) return row;
-  const ins = io?.ins ?? [];
-  const outs = io?.outs ?? [];
-  return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
-      {row}
-      <Box sx={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)', gap: 1, pl: 4.5, pb: 0.25,
-        fontSize: 12, color: 'text.secondary' }}>
-        <TruncName name={`${t('processes.io.in')} ${ins.length ? shortList(ins) : '—'}`} sx={{ fontSize: 12 }} />
-        <TruncName name={`${t('processes.io.out')} ${outs.length ? shortList(outs) : '—'}`} sx={{ fontSize: 12 }} />
-      </Box>
-    </Box>
   );
 }
 
@@ -290,15 +261,23 @@ export default function ProcessesPage() {
   const rows = useMemo(() => treeQ.data ?? [], [treeQ.data]);
   const rowById = useMemo(() => new Map(rows.map((r) => [String(r.bfc_node_id), r])), [rows]);
   const dfdOn = bfcSet === 'AS_IS' ? isOn('AS_IS') : isOn('TO_BE_DFD');     // the chart's DFD component: the light applies
-  const chartIo = useChartIo(projectId, rows, dfdOn);
+  const chartIo = useChartIo(projectId, rows, dfdOn);                       // input, output and next process, for the table
+  const processCounts = useMemo(() => countProcesses(rows), [rows]);
   const { ruleFor } = useDfdRule(projectId);                                // D-70: which fields carry a DFD mark
   const lightFilter = dfdOn && notReadyOnly;
+  const shown = useMemo(() => filterRows(lightFilter ? notReadyRows(rows) : rows, filter), [rows, filter, lightFilter]);
   const items = useMemo(() => {
     const below = countBelow(rows);
-    const shown = filterRows(lightFilter ? notReadyRows(rows) : rows, filter);
     return buildTree(shown.map((r) => ({ ...r, below: below.get(r.bfc_node_id) ?? 0 })));
-  }, [rows, filter, lightFilter]);
+  }, [rows, shown]);
   const selected = selectedId ? rowById.get(selectedId) ?? null : null;
+  // UF-1: the right side is a table of the level below a function; a process — or a function's own details — slides
+  // over it. `in` remembers the table a process was opened from (0 = the top), so closing returns to that table.
+  const panelOpen = Boolean(selected && (selected.is_process || params.get('panel') === '1'));
+  const parentRow = selected ? rowById.get(String(selected.parent_bfc_node_id)) ?? null : null;
+  const openedIn = params.get('in');
+  const scope = !selected ? null : !selected.is_process ? selected
+    : openedIn === '0' ? null : (openedIn && rowById.get(openedIn)) || parentRow;
   // Ben 2026-11-17: the header trail names every level above the selected box, each a link to open it.
   const trail = useMemo(() => {
     if (!selected) return undefined;
@@ -310,12 +289,21 @@ export default function ProcessesPage() {
   const filtering = filter.trim() !== '' || lightFilter;
   const expandedItems = filtering || expanded === null ? rows.map((r) => String(r.bfc_node_id)) : expanded;
 
-  const selectNow = (id) => {
+  // `extra`: { in } a process opened from a table, { panel } a function's own details; both go with any other choice.
+  const selectNow = (id, extra = {}) => {
     setError('');
     const next = new URLSearchParams(params);
     if (id) next.set('node', id); else next.delete('node');
+    for (const k of ['in', 'panel']) if (extra[k] != null) next.set(k, extra[k]); else next.delete(k);
     setParams(next);
   };
+  const openFromTable = (id) => guarded(() => selectNow(String(id),
+    rowById.get(String(id))?.is_process ? { in: scope?.bfc_node_id ?? 0 } : {}));
+  const openDetails = (id) => guarded(() => selectNow(String(id), { panel: 1 }));
+  const closeNow = () => selectNow(scope ? String(scope.bfc_node_id) : null);
+  const closePanel = () => guarded(closeNow);
+  // a retired function has left the chart: its own table is gone too, so the level it sat in shows
+  const afterGone = () => (selected?.is_process ? closeNow() : selectNow(parentRow ? String(parentRow.bfc_node_id) : null));
   const select = (id) => { if (String(id ?? '') !== String(selectedId ?? '')) guarded(() => selectNow(id)); };
   const chooseSet = (v) => guarded(() => { const next = new URLSearchParams(); if (v === 'AS_IS') next.set('set', 'AS_IS'); setParams(next); });
 
@@ -386,13 +374,6 @@ export default function ProcessesPage() {
     return out;
   }, [selected, rowById]);
   const hasChildren = Boolean(selected && rows.some((r) => r.is_active && r.parent_bfc_node_id === selected.bfc_node_id));
-  // D-57: the live processes anywhere below a function, in chart order, for its "Open a process below".
-  const processesBelow = useMemo(() => {
-    if (!selected || selected.is_process) return [];
-    const under = (r) => { for (let p = rowById.get(String(r.parent_bfc_node_id)); p; p = rowById.get(String(p.parent_bfc_node_id))) {
-      if (p.bfc_node_id === selected.bfc_node_id) return true; } return false; };
-    return rows.filter((r) => r.is_active && r.is_process && under(r));
-  }, [selected, rows, rowById]);
   // "Save & next process": the next live process in chart order (rows arrive ordered by hier_code).
   const nextProcess = selected ? rows.slice(rows.findIndex((r) => r.bfc_node_id === selected.bfc_node_id) + 1)
     .find((r) => r.is_process && r.is_active) : null;
@@ -406,7 +387,33 @@ export default function ProcessesPage() {
   // Each column scrolls on its own and stays in view while the page scrolls (D-63).
   const column = wide ? { position: 'sticky', top: 12, height: 'calc(100dvh - 24px)', minHeight: 420 } : {};
   const showTree = wide || !selected;
-  const showPanel = wide || Boolean(selected);
+  const showRight = wide || Boolean(selected);
+  const showTable = wide || !panelOpen;
+
+  // The covered table is inert, so focus moves into the panel (unless the person is working in the tree) and back.
+  const panelBoxRef = useRef(null);
+  const tableBoxRef = useRef(null);
+  const wasOpen = useRef(false);
+  useEffect(() => {
+    const inTree = treeBoxRef.current?.contains(document.activeElement);
+    if (!inTree && panelOpen) panelBoxRef.current?.focus({ preventScroll: true });
+    else if (!inTree && wasOpen.current) tableBoxRef.current?.focus({ preventScroll: true });
+    wasOpen.current = panelOpen;
+  }, [panelOpen, selectedId]);
+
+  const panel = panelOpen && (
+    <Box ref={panelBoxRef} tabIndex={-1} role="region" aria-label={`${selected.hier_code} ${selected.node_name}`}
+      onKeyDown={(e) => { if (e.key === 'Escape' && !e.defaultPrevented) closePanel(); }}
+      sx={{ outline: 'none', display: 'flex', flexDirection: 'column', minWidth: 0,
+        ...(wide ? { position: 'absolute', top: 0, right: 0, bottom: 0, width: 'min(100%, 900px)', zIndex: 2 } : {}) }}>
+      <NodePanel key={selected.bfc_node_id} projectId={projectId} nodeId={selected.bfc_node_id} wide={wide}
+        path={path} br={br} dfd={{ light: selected.dfd_light, missing: selected.dfd_missing ?? [], advised: selected.dfd_advised ?? [], rule: ruleFor(bfcSet) ?? [] }}
+        hasChildren={hasChildren} processesBelow={processCounts.get(selected.bfc_node_id)?.processes ?? 0}
+        showRetired={showRetired} guardRef={guardRef} onClose={closePanel}
+        onNext={nextProcess ? () => selectNow(String(nextProcess.bfc_node_id), openedIn ? { in: openedIn } : {}) : null}
+        onNotice={setNotice} onGone={afterGone} />
+    </Box>
+  );
 
   return (
     <Page title={t('processes.title')} subtitle={t(bfcSet === 'AS_IS' ? 'processes.subtitleAsIs' : 'processes.subtitle')}
@@ -484,35 +491,33 @@ export default function ProcessesPage() {
                 {t(lightFilter && filter.trim() === '' ? 'processes.dfdLight.allReady' : 'processes.noMatch')}</Typography>
             )}
             <Box ref={treeBoxRef} sx={{ minWidth: 0, minHeight: 0, flex: 1, overflowX: 'hidden', overflowY: wide ? 'auto' : 'visible' }}>
-              <IoContext.Provider value={dfdOn ? chartIo : null}>
-                <RichTreeView items={items} getItemId={(n) => String(n.bfc_node_id)} getItemLabel={(n) => `${n.hier_code} ${n.node_name}`}
-                  getItemChildren={(n) => n.children} slots={{ item: NodeItem }}
-                  selectedItems={selectedId} onSelectedItemsChange={(_, id) => select(id)}
-                  expandedItems={expandedItems} onExpandedItemsChange={(_, ids) => { if (!filtering) setExpanded(ids); }}
-                  expansionTrigger="iconContainer" sx={treeSx} />
-              </IoContext.Provider>
+              <RichTreeView items={items} getItemId={(n) => String(n.bfc_node_id)} getItemLabel={(n) => `${n.hier_code} ${n.node_name}`}
+                getItemChildren={(n) => n.children} slots={{ item: NodeItem }}
+                selectedItems={selectedId} onSelectedItemsChange={(_, id) => select(id)}
+                expandedItems={expandedItems} onExpandedItemsChange={(_, ids) => { if (!filtering) setExpanded(ids); }}
+                expansionTrigger="iconContainer" sx={treeSx} />
             </Box>
           </Card>
         )}
-        {showPanel && (
-          <Box sx={{ ...column, display: 'flex', flexDirection: 'column', gap: 1, minWidth: 0 }}>
+        {showRight && (
+          <Box sx={{ ...column, display: 'flex', flexDirection: 'column', gap: 1, minWidth: 0, ...(wide ? { overflow: 'hidden' } : {}) }}>
             {!wide && (
-              <Button startIcon={<ArrowBackRounded />} sx={{ alignSelf: 'flex-start' }} onClick={() => select(null)}>
-                {t('processes.backChart')}</Button>)}
-            {selected ? (
-              <Box sx={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
-                <NodePanel key={selected.bfc_node_id} projectId={projectId} nodeId={selected.bfc_node_id} wide={wide}
-                  path={path} br={br} dfd={{ light: selected.dfd_light, missing: selected.dfd_missing ?? [], advised: selected.dfd_advised ?? [], rule: ruleFor(bfcSet) ?? [] }} hasChildren={hasChildren} processesBelow={processesBelow}
-                  onOpenNode={(id) => select(String(id))} showRetired={showRetired} guardRef={guardRef}
-                  onNext={nextProcess ? () => selectNow(String(nextProcess.bfc_node_id)) : null}
-                  onNotice={setNotice} onGone={() => selectNow(null)} />
-              </Box>
-            ) : (
-              <Card>
-                <Typography sx={{ color: 'text.secondary' }}>
-                  {selectedId && !treeQ.isLoading ? t('processes.notInTree') : t('processes.pickNode')}</Typography>
-              </Card>
-            )}
+              <Button startIcon={<ArrowBackRounded />} sx={{ alignSelf: 'flex-start' }}
+                onClick={() => (panelOpen ? closePanel() : select(null))}>
+                {t(panelOpen ? 'processes.panel.close' : 'processes.backChart')}</Button>)}
+            {selectedId && !selected && !treeQ.isLoading && (
+              <Alert severity="info">{t('processes.notInTree')}</Alert>)}
+            {showTable && !treeQ.isLoading && (
+              <Box ref={tableBoxRef} tabIndex={-1} inert={wide && panelOpen ? '' : undefined}
+                sx={{ outline: 'none', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
+                <FunctionTable projectId={projectId} rows={shown} scope={scope} selectedId={selectedId} io={chartIo.io}
+                  ioLoading={chartIo.loading} ioError={chartIo.error} dfdOn={dfdOn} counts={processCounts}
+                  emptyText={filtering ? t('processes.noMatch') : null}
+                  onOpen={openFromTable} onDetails={openDetails} sx={wide ? { maxHeight: '100%' } : undefined} />
+              </Box>)}
+            {wide && panelOpen && (
+              <Box aria-hidden onClick={closePanel} sx={{ position: 'absolute', inset: 0, zIndex: 1, bgcolor: 'background.default', opacity: 0.6 }} />)}
+            {panel && (wide ? <Slide in appear direction="left" timeout={200}>{panel}</Slide> : panel)}
           </Box>
         )}
       </Box>

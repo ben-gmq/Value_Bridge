@@ -20,7 +20,7 @@ import { useCodes } from '../../app/useCodes';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { ConflictDialog } from '../../components/ConflictDialog';
 import { ImportWizard } from '../../components/ImportWizard';
-import { Card, Code, ListRow, MonoChip, Status, Tag } from '../../components/kit';
+import { Card, Code, ListRow, MonoChip, SectionLabel, Status, Tag } from '../../components/kit';
 import { Page } from '../../components/Page';
 import { MONO } from '../../theme/theme';
 import { t } from '../../i18n/t';
@@ -106,27 +106,32 @@ function ModelChecks({ fields, ready }) {
   );
 }
 
+// UF-1: which processes read this entity and which produce it, side by side. A process that does both is in both.
 function UsedBy({ projectId, rows, loading, error }) {
+  const side = (direction, title, none) => {
+    const list = rows.filter((r) => r.directions.includes(direction));
+    return (
+      <Box component="section" sx={{ display: 'flex', flexDirection: 'column', gap: 0.75, minWidth: 0 }}>
+        <SectionLabel action={<Code tone="muted">{list.length}</Code>}>{title}</SectionLabel>
+        {list.length === 0 && <Typography sx={{ fontSize: 13, color: 'text.secondary' }}>{none}</Typography>}
+        {list.map((r) => (
+          <ListRow key={r.bfc_node_id} component={RouterLink} to={links.node(projectId, r.bfc_node_id, r.bfc_set_code)}
+            sx={{ py: 1 }}>
+            <Code tone="purple" sx={{ fontSize: 12 }}>{r.hier_code}</Code>
+            <Typography component="span" sx={{ fontSize: 13.5, flexGrow: 1, minWidth: 0 }}>{r.node_name}</Typography>
+            {r.bfc_set_code === 'AS_IS' && <Tag tone="neutral">{t('data.usedByAsIs')}</Tag>}
+          </ListRow>))}
+      </Box>
+    );
+  };
   return (
-    <Card title={t('data.usedBy')} bodySx={{ gap: 1 }}
-      action={!loading && !error && <Code tone="muted">{rows.length}</Code>}>
+    <Card title={t('data.usedBy')} sx={{ mb: 2 }}>
       {error ? <Alert severity="error" sx={{ whiteSpace: 'pre-wrap' }}>{loadText(error)}</Alert>
-        : loading ? null : rows.length === 0 ? (
-        <Typography sx={{ fontSize: 13, color: 'text.secondary' }}>{t('data.usedByNone')}</Typography>
-      ) : rows.map((r) => (
-        <ListRow key={r.bfc_node_id} component={RouterLink} to={links.node(projectId, r.bfc_node_id, r.bfc_set_code)}
-          sx={{ py: 1 }}>
-          <Code tone="purple" sx={{ fontSize: 12 }}>{r.hier_code}</Code>
-          <Typography component="span" sx={{ fontSize: 13.5, flexGrow: 1, minWidth: 0 }}>
-            {r.node_name}
-            {r.bfc_set_code === 'AS_IS' && <Code tone="muted" sx={{ fontSize: 11, ml: 1 }}>{t('data.usedByAsIs')}</Code>}
-          </Typography>
-          <Typography component="span" aria-label={t('data.usedByDirection')}
-            sx={{ fontFamily: MONO, fontSize: 12.5, fontWeight: 700, color: 'brand.purpleText' }}>
-            {r.directions.map((d) => t(d === 'I' ? 'data.usedByIn' : 'data.usedByOut')).join(' · ')}
-          </Typography>
-        </ListRow>
-      ))}
+        : loading ? <Typography sx={{ fontSize: 13, color: 'text.secondary' }}>{t('data.usedByLoading')}</Typography> : (
+          <Box sx={{ display: 'grid', gap: 2.5, gridTemplateColumns: { xs: 'minmax(0,1fr)', md: 'repeat(2, minmax(0,1fr))' } }}>
+            {side('I', t('data.usedAsInput'), t('data.usedAsInputNone'))}
+            {side('O', t('data.producedAsOutput'), t('data.producedAsOutputNone'))}
+          </Box>)}
     </Card>
   );
 }
@@ -290,6 +295,7 @@ export default function DataEntityPage() {
       {entity && <EntityForm key={`${entity.data_entity_id}-${entity.is_active}`} entity={entity} disabled={retired || !canEdit}
         onSaved={(saved) => { qc.setQueryData(keys.entity(deId), saved); qc.invalidateQueries({ queryKey: keys.entities(projectId) });
           setNotice({ text: t('data.saved') }); }} />}
+      {entity && <UsedBy projectId={projectId} rows={used} loading={usedQ.isLoading} error={usedQ.error} />}
       {entity && (
         <Box sx={{ display: 'grid', gap: 2, alignItems: 'start',
           gridTemplateColumns: { xs: 'minmax(0,1fr)', lg: 'minmax(0,1fr) 320px' } }}>
@@ -313,7 +319,6 @@ export default function DataEntityPage() {
           </Card>
           <Stack spacing={2} sx={{ minWidth: 0 }}>
             <ModelChecks fields={fields} ready={fieldsQ.isSuccess} />
-            <UsedBy projectId={projectId} rows={used} loading={usedQ.isLoading} error={usedQ.error} />
           </Stack>
         </Box>
       )}

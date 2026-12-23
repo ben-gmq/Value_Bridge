@@ -1,5 +1,5 @@
 /**
- * What the first launch leaves off the screens (Ben 2026-11-17, history §3 PS-5…PS-12). Hide, never delete: every
+ * What the first launch leaves off the screens (Ben 2026-11-17, history §3 PS-5…PS-12; UF-2). Hide, never delete: every
  * table, row and baseline stays, and the server's guards are unchanged. To bring a feature back, delete its line.
  *
  * Project components (EFFORT, ISSUE, RISK, BENEFIT, CHANGE_REQUEST) are also switched off per project, so the
@@ -19,6 +19,12 @@ export const HIDDEN = new Set([
   'BENEFIT',
   'CHANGE_REQUEST',
   'DECISIONS',
+  'PHASING',         // UF-2: waves
 ]);
 
 export const isHidden = (key) => HIDDEN.has(key);
+
+// The control rules and reports that only measure a hidden feature go with it.
+const ANALYSIS_NEEDS = { priced_diff: 'EFFORT', risk_register: 'RISK', benefit_gap: 'BENEFIT',
+  org_impact_heatmap: 'RACI', stakeholder_engagement: 'RACI' };
+export const isAnalysisHidden = (code) => isHidden(ANALYSIS_NEEDS[code]);
