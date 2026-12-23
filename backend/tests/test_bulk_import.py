@@ -883,7 +883,7 @@ def _schema_cap(model, name):
 
 @pytest.mark.parametrize("target, patch", [
     ("data-entities", "schemas.scope:DataEntityPatch"), ("data-fields", "schemas.scope:DataFieldPatch"),
-    ("business-requirements", "schemas.scope:BrPatch"),
+    ("business-requirements", "schemas.scope:BrPatch"), ("business-functions", "schemas.scope:BfcNodePatch"),
     ("function-requirements", "schemas.function_requirement:FrPatch"), ("issues", "schemas.issue:IssuePatch")])
 def test_no_import_column_is_capped_below_what_the_screen_accepts(target, patch):
     """sara M1 (slice 1e): a column capped lower than its screen fails TOO_LONG on an unchanged re-import."""

@@ -360,6 +360,7 @@ class OutColumn:
     width: int = 20
     locked: bool = False                         # a protected column (the row token)
     choices: tuple[str, ...] | None = None       # a data-validation list (resolved codes)
+    text_format: bool = False                    # Excel text format, so a typed 01.10 stays 01.10 (BU-1)
 
 
 @dataclass(frozen=True)
@@ -371,6 +372,7 @@ class OutSheet:
 
 
 _UNLOCKED = Protection(locked=False)
+TEXT_FORMAT = "@"
 
 
 def write_cell(ws, row: int, column: int, value, *, locked: bool = True, bold: bool = False):
@@ -420,6 +422,8 @@ def write_book(sheets: list[OutSheet]) -> bytes:
             dim.width = col.width
             if not col.locked:
                 dim.protection = _UNLOCKED            # cells typed later stay editable
+            if col.text_format:
+                dim.number_format = TEXT_FORMAT       # cells typed later stay text
             if col.choices:
                 formula = _inline_list(col.choices)
                 if formula is None:
@@ -437,7 +441,9 @@ def write_book(sheets: list[OutSheet]) -> bytes:
                 ws.add_data_validation(dv)
         for r, values in enumerate(spec.rows, start=FIRST_DATA_ROW):
             for i, (col, value) in enumerate(zip(spec.columns, values), start=2):
-                write_cell(ws, r, i, value, locked=col.locked)
+                cell = write_cell(ws, r, i, value, locked=col.locked)
+                if col.text_format:
+                    cell.number_format = TEXT_FORMAT
         ws.row_dimensions[1].hidden = True
         ws.freeze_panes = "B3"
         # Protection keeps hands off row 1 and the token column; it is a guard rail, not

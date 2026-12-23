@@ -43,7 +43,7 @@ from config import get_settings
 from models import (AppUser, AuditEvent, BfcNode, BrFunctionRequirement, BusinessRequirement, CodeMaster,
                     DataEntity, DataField, FrInterface, FunctionRequirement, ImportBatch, ImportRow, Issue, IssueBr,
                     OrgUnit, Solution, Stakeholder)
-from services import audit, code_master, components, effort, errors, xlsx
+from services import audit, bfc, code_master, components, effort, errors, lifecycle, step_retire, xlsx
 from services import business_requirement as br_service
 from services import function_requirement as fr_service
 from services import issue as issue_service
@@ -126,6 +126,7 @@ class Column:
     width: int = 24
     parse: Callable = as_text                   # cell → JSON scalar, or ValueError
     choices: tuple[str, ...] | None = None      # a fixed list for the template (e.g. Y / N)
+    text_format: bool = False                   # Excel's Text format: a typed 01.10 stays 01.10 (BU-1)
 
 
 @dataclass
@@ -148,6 +149,7 @@ class Staged:
     info: dict | None = None                    # display only: resolved parents, the relationship
     plan: dict = field(default_factory=dict)    # the target's working notes from validate to apply
     token_key: str | None = None                # the key column a token message points at (slice 1e)
+    target: dict | None = None                  # a RETIRE row: the live row it retires {table, id, label}
 
 
 @dataclass
@@ -174,6 +176,7 @@ class Target:
     component: str | None = None                # D-37: checked at validate and commit (§5.2)
     max_rows: int | None = None                 # a lower cap than xlsx.MAX_ROWS (slice 1e, P7)
     reupload_warning: bool = False              # warn when this file was committed before (slice 1e, P1)
+    confirm_updates: bool = False               # the changed-row count is typed too, as inserts are (BU-1)
 
     @property
     def codes(self) -> tuple[str, ...]:
@@ -1756,11 +1759,369 @@ ISSUE = Target("ISSUE", "issues", "Issues", Issue.__tablename__, ISSUE_COLUMNS, 
                _issue_current, _issue_validate, _issue_apply, component="ISSUE", max_rows=ROW_CAP_1E,
                reupload_warning=True)
 
+# ---- BFC_NODE: the business function chart (BU-1, design §7.11) ------------------------------------------------------
+# One row per to-be function: add, change and delete in one file. A delete is VB's retire (law 1), asked for with a Y;
+# a row left out of the file is never deleted. A function is never moved: its code is the app's, the file's only names
+# the parent of a new row (BU-3).
+
+_CODE_RULE = ("Write the code as text with two digits for every level, such as 03 or 03.02. Excel drops zeros from a "
+              "number (01.10 becomes 1.1): format the cell as Text and type the code again.")
+
+
+def as_hier_code(value):
+    """A chart code. A whole number is a level-1 code; any other number, or a date, is refused: 1.1 may have been
+    01.01 or 01.10, and a guess would put a function under the wrong parent."""
+    if value is None:
+        return None
+    if isinstance(value, float) and value.is_integer():
+        value = int(value)
+    if isinstance(value, bool) or not isinstance(value, (str, int)):
+        raise ValueError(_CODE_RULE)
+    code = str(value)
+    if re.fullmatch(r"[0-9]", code):
+        code = "0" + code
+    parts = code.split(".")
+    if not all(re.fullmatch(r"[0-9]{2}", p) and p != "00" for p in parts):
+        raise ValueError(_CODE_RULE)
+    if len(parts) > bfc.MAX_LEVEL:
+        raise ValueError(f"The chart is fixed at {bfc.MAX_LEVEL} levels.")
+    return code
+
+
+BFC_COLUMNS = (
+    Column("hier_code", "Code (new row: parent's code + next number)", parse=as_hier_code, width=18, text_format=True),
+    Column("node_name", "Name", max_len=200, width=40),
+    Column("purpose_desc", "Purpose", max_len=4000, width=48),
+    Column("is_process", "Process (Y/N, level 3 to 5)", parse=as_yes_no, choices=("Y", "N"), width=14),
+    Column("data_processing_desc", "Data processing (processes only)", max_len=4000, width=48),
+    Column("delete", "Delete (Y)", parse=as_yes_no, choices=("Y",), width=11),
+    Column("row_token", "Row token (do not edit)", max_len=200, protected=True, width=14),
+)
+BFC_COMPARE = ("node_name", "purpose_desc", "is_process", "data_processing_desc")
+_NAMED = 10                                                  # how many rows a message names before "+n more"
+
+
+def _bfc_chart(db: Session, project_id: int, lock: bool = False) -> list[BfcNode]:
+    """The live to-be chart in chart order; at commit every row is locked, so nothing in it changes under the apply."""
+    q = select(BfcNode).where(BfcNode.project_id == project_id, BfcNode.bfc_set_code == "TO_BE",
+                              BfcNode.is_active).order_by(BfcNode.bfc_node_id)
+    if lock:
+        q = q.with_for_update(of=BfcNode)
+    return sorted(db.scalars(q.execution_options(populate_existing=True)), key=lambda n: n.hier_code)
+
+
+def _bfc_values(n: BfcNode) -> dict:
+    return {k: getattr(n, k) for k in BFC_COMPARE}
+
+
+def _bfc_export_rows(db: Session, project_id: int) -> list[dict]:
+    return [{**_bfc_values(n), "hier_code": n.hier_code, "is_process": "Y" if n.is_process else "N", "delete": None,
+             "row_token": row_token(project_id, BfcNode.__tablename__, n.bfc_node_id, n.row_version)}
+            for n in _bfc_chart(db, project_id)]
+
+
+def _bfc_current(db: Session, project_id: int, ids: list[int]) -> dict[int, dict]:
+    if not ids:
+        return {}
+    return {n.bfc_node_id: _bfc_values(n) for n in db.scalars(select(BfcNode).where(
+        BfcNode.project_id == project_id, BfcNode.bfc_node_id.in_(ids)))}
+
+
+def _listed(labels: list[str]) -> str:
+    more = f" (+{len(labels) - _NAMED} more)" if len(labels) > _NAMED else ""
+    return "; ".join(labels[:_NAMED]) + more
+
+
+def _bfc_validate(ctx: Ctx, rows: list[Staged]) -> None:
+    chart = _bfc_chart(ctx.db, ctx.project_id, lock=ctx.for_commit)
+    kids: dict[int | None, list[BfcNode]] = {}
+    for n in chart:
+        kids.setdefault(n.parent_bfc_node_id, []).append(n)
+    _bfc_keys(rows, {n.bfc_node_id: n for n in chart})
+    going = {r.plan["node"].bfc_node_id for r in rows if r.verdict == "RETIRE"}
+    for r in rows:
+        if r.verdict == "RETIRE":
+            _bfc_check_delete(ctx.db, r, kids, going)
+        elif "node" in r.plan:
+            _bfc_check_change(ctx.db, r, kids, going)
+    new = _bfc_check_new(rows, chart, going)
+    _bfc_check_names(rows, new, kids, going)
+    _bfc_assign_codes(new, kids, going)
+
+
+def _bfc_keys(rows: list[Staged], by_id: dict[int, BfcNode]) -> None:
+    """Codes and tokens: each row becomes INSERT (no token), RETIRE (its node, Delete = Y) or a change, with
+    `plan['node']` set only when the token names this live row at its current version."""
+    first: dict[str, int] = {}
+    for r in rows:
+        c, code = r.cells, r.cells["hier_code"]
+        r.verdict = "INSERT" if c["row_token"] is None else "UPDATE"
+        r.values = {k: c[k] for k in BFC_COMPARE}
+        if code is None:
+            if not any(e["column"] == "hier_code" for e in r.errors):
+                r.errors.append(msg("REQUIRED", "A function needs its chart code.", "hier_code"))
+            continue
+        if code in first:
+            r.errors.append(msg("DUPLICATE_KEY", f"{code} also appears on row {first[code]}.", "hier_code", key=code,
+                                first_row=first[code]))
+            continue
+        first[code] = r.sheet_row_no
+        r.business_key = code
+        if r.token is None:
+            continue                                          # a new row, or the token's own error is recorded
+        node = by_id.get(r.token.row_id)
+        if node is None:
+            r.errors.append(msg("ROW_RETIRED", f"{code} was retired or changed since export: re-export.", "hier_code",
+                                key=code))
+        elif node.row_version != r.token.row_version:
+            current = _bfc_values(node)
+            stale = [k for k in BFC_COMPARE if not _same(current[k], c[k])]
+            for k in stale:
+                r.errors.append(msg("ROW_STALE", f"{code} changed since export. Current value: {_q(current[k])}", k,
+                                    key=code, current=current[k]))
+            if not stale:
+                r.errors.append(msg("ROW_STALE", f"{code} changed since export. Re-export.", None, key=code))
+        elif node.hier_code != code:
+            r.errors.append(msg("CODE_CHANGED", f"This row is {node.hier_code} {node.node_name}, but its code here is "
+                                f"{code}. A file does not move a function or change its code. Put {node.hier_code} "
+                                "back, or export again.", "hier_code", key=code, current=node.hier_code,
+                                name=node.node_name))
+        else:
+            r.plan["node"] = node
+            r.target_id, r.target_row_version = node.bfc_node_id, node.row_version
+            if c["delete"]:
+                r.verdict = "RETIRE"
+                r.target = {"table": BfcNode.__tablename__, "id": node.bfc_node_id,
+                            "label": f"{node.hier_code} {node.node_name}"}
+
+
+def _bfc_check_delete(db: Session, r: Staged, kids: dict, going: set[int]) -> None:
+    """The screen's retire, asked before the commit: what goes with the function, and what still holds it."""
+    node: BfcNode = r.plan["node"]
+    under = kids.get(node.bfc_node_id, [])
+    left = [f"{k.hier_code} {k.node_name}" for k in under if k.bfc_node_id not in going]
+    if left:
+        r.errors.append(msg("HAS_CHILDREN", f"These functions under it are not marked for delete: {_listed(left)}. "
+                            "Put Y on their rows too, or keep this one.", "delete", names=_listed(left)))
+    if node.is_process:
+        found = step_retire.preview(db, node)
+        r.pins["dependents"] = found["confirm_hash"]          # anything linked or unlinked since stops the commit
+        r.info = {"also_removed": [o["label"] for o in found["owned"]]}
+        blockers = [b["label"] for b in found["blockers"]]
+        if found["tag_drift"]:
+            frs = ", ".join(found["tag_drift"])
+            r.warnings.append(msg("TAG_DRIFT", f"After this, the solution of {frs} answers none of the requirements "
+                                  "left on it.", "delete", names=frs))
+    else:
+        mine = {(BfcNode.__tablename__, k.bfc_node_id) for k in under}
+        blockers = [lifecycle.label(db.get(lifecycle.mapper_for(t), i))
+                    for t, i in sorted(lifecycle.active_dependent_ids(db, node) - mine)]
+    if blockers:
+        r.errors.append(msg("STILL_USED", f"Still used by: {_listed(blockers)}. Remove these on screen first.", "delete",
+                            names=_listed(blockers)))
+    current = _bfc_values(node)
+    if any(not _same(current[k], r.cells[k]) for k in BFC_COMPARE):
+        r.warnings.append(msg("EDITS_IGNORED", "This row is deleted, so its other changes are ignored.", "delete"))
+
+
+def _bfc_check_change(db: Session, r: Staged, kids: dict, going: set[int]) -> None:
+    node: BfcNode = r.plan["node"]
+    v, current = r.values, _bfc_values(node)
+    if v["is_process"] is None:
+        v["is_process"] = node.is_process                     # a blank Y/N is "unchanged", never "no" (as Q-5)
+    if v["node_name"] is None and not any(e["column"] == "node_name" for e in r.errors):
+        r.errors.append(msg("REQUIRED", "A function needs a name.", "node_name"))
+    _bfc_check_process(r, node.level_no)
+    if v["is_process"] and not node.is_process:
+        left = [f"{k.hier_code} {k.node_name}" for k in kids.get(node.bfc_node_id, []) if k.bfc_node_id not in going]
+        if left:
+            r.errors.append(msg("PROCESS_HAS_CHILDREN", f"A process has no functions under it: {_listed(left)}.",
+                                "is_process", names=_listed(left)))
+    elif node.is_process and not v["is_process"]:
+        held = [b for b in bfc.step_blockers(db, node) if b != bfc.DATA_PROCESSING_BLOCKER]    # a column of this file
+        if held:
+            r.errors.append(msg("PROCESS_IN_USE", f"It cannot stop being a process while it has: {_listed(held)}. "
+                                "Retire these on screen first.", "is_process", names=_listed(held)))
+    r.verdict = "UPDATE" if any(not _same(current[k], v[k]) for k in BFC_COMPARE) else "MATCH"
+
+
+def _bfc_check_process(r: Staged, level: int) -> None:
+    v = r.values
+    if v["is_process"] and level not in bfc.PROCESS_LEVELS:
+        r.errors.append(msg("PROCESS_LEVEL", "A process sits at level 3, 4 or 5.", "is_process"))
+    if level == bfc.MAX_LEVEL and v["is_process"] is False:
+        r.errors.append(msg("PROCESS_LEVEL_5", "A level-5 function is always a process.", "is_process"))
+    if v["data_processing_desc"] is not None and not v["is_process"]:
+        r.errors.append(msg("DATA_PROCESSING_PROCESS", "Only a process describes its data processing.",
+                            "data_processing_desc"))
+
+
+def _bfc_check_new(rows: list[Staged], chart: list[BfcNode], going: set[int]) -> list[Staged]:
+    """The new rows, parents before children; `plan['parent']` is a live node, a new row of this file, or None at
+    level 1. A row whose parent cannot hold it has its error and no `plan['parent']`."""
+    by_code = {n.hier_code: n for n in chart}
+    changed_rows = {r.plan["node"].bfc_node_id: r for r in rows if "node" in r.plan and r.verdict != "RETIRE"}
+    new = sorted((r for r in rows if r.verdict == "INSERT" and r.business_key), key=lambda r: r.business_key)
+    file_new = {r.business_key: r for r in new if r.business_key not in by_code}
+    for r in new:
+        code, v = r.business_key, r.values
+        if r.cells["delete"]:
+            r.errors.append(msg("DELETE_NEEDS_EXPORT", "Only a row from an export can be deleted. Export first, then "
+                                "put Y on its row.", "delete"))
+        if code in by_code:
+            r.errors.append(msg("CODE_EXISTS", f"{code} is already in the chart: {by_code[code].node_name}. To change "
+                                "it, export first. To add a function, use a code that is not in the chart.",
+                                "hier_code", key=code, name=by_code[code].node_name))
+            continue
+        level = code.count(".") + 1
+        if v["node_name"] is None and not any(e["column"] == "node_name" for e in r.errors):
+            r.errors.append(msg("REQUIRED", "A function needs a name.", "node_name"))
+        if v["is_process"] is None and not any(e["column"] == "is_process" for e in r.errors):
+            v["is_process"] = level == bfc.MAX_LEVEL          # A-54: level 5 is a process, any other level says so
+        _bfc_check_process(r, level)
+        if level == 1:
+            r.plan["parent"] = None
+            continue
+        up = code.rpartition(".")[0]
+        parent = by_code.get(up) or file_new.get(up)
+        if parent is None:
+            r.errors.append(msg("PARENT_NOT_FOUND", f"There is no function {up} in the chart or in this file to put it "
+                                "under.", "hier_code", key=up))
+            continue
+        if isinstance(parent, BfcNode):
+            if parent.bfc_node_id in going:
+                r.errors.append(msg("PARENT_DELETED", f"This file deletes {up}, so nothing can be added under it.",
+                                    "hier_code", key=up))
+                continue
+            row = changed_rows.get(parent.bfc_node_id)
+            holds = not (row.values["is_process"] if row else parent.is_process)
+        else:
+            holds = not parent.values["is_process"]
+        if not holds:
+            r.errors.append(msg("PARENT_IS_PROCESS", f"{up} is a process, and a process has no functions under it.",
+                                "hier_code", key=up))
+            continue
+        r.plan["parent"] = parent
+    return [r for r in new if "parent" in r.plan]
+
+
+def _bfc_group(r: Staged):
+    """What a new row's siblings share: the live parent's id (None at the top), or the new parent's row."""
+    p = r.plan["parent"]
+    return ("new", p.sheet_row_no) if isinstance(p, Staged) else ("live", p.bfc_node_id if p is not None else None)
+
+
+def _bfc_check_names(rows: list[Staged], new: list[Staged], kids: dict, going: set[int]) -> None:
+    """A name is free under its parent, by the screen's own rule (bfc.normalise_name), once the deletes are done. A
+    name another function still holds is refused even if this file renames that one too: a swap would clash halfway."""
+    renamed = {r.plan["node"].bfc_node_id: r for r in rows if r.verdict == "UPDATE" and "node" in r.plan
+               and r.values["node_name"] is not None and not _same(r.plan["node"].node_name, r.values["node_name"])}
+    taken: dict[tuple, dict[str, str]] = {}
+    for parent_id, under in kids.items():
+        names = taken[("live", parent_id)] = {}
+        live = [n for n in under if n.bfc_node_id not in going]
+        held = {bfc.normalise_name(n.node_name): n for n in live}
+        names.update({k: n.hier_code for k, n in held.items() if n.bfc_node_id not in renamed})
+        for n in live:
+            r = renamed.get(n.bfc_node_id)
+            if r is None:
+                continue
+            key = bfc.normalise_name(r.values["node_name"])
+            other = held.get(key)
+            if other is not None and other is not n:
+                _bfc_name_taken(r, other.hier_code)
+            elif key in names:
+                _bfc_name_taken(r, names[key])
+            else:
+                names[key] = n.hier_code
+    for r in new:
+        if r.values["node_name"] is None:
+            continue
+        names, key = taken.setdefault(_bfc_group(r), {}), bfc.normalise_name(r.values["node_name"])
+        if key in names:
+            _bfc_name_taken(r, names[key])
+        else:
+            names[key] = r.business_key
+
+
+def _bfc_name_taken(r: Staged, code: str) -> None:
+    r.errors.append(msg("SIBLING_NAME", f"{code} has the same name under the same parent.", "node_name", key=code))
+
+
+def _bfc_assign_codes(new: list[Staged], kids: dict, going: set[int]) -> None:
+    """The code each new function will get: the next free place under its parent, as on screen, in the file's code
+    order. Pinned, so a chart that changed since the preview stops the commit; a different typed code is a warning."""
+    last: dict[tuple, int] = {}
+    for r in new:
+        p = r.plan["parent"]
+        if isinstance(p, Staged) and "code" not in p.plan:
+            continue                                          # its parent has an error of its own
+        group = _bfc_group(r)
+        if group not in last:
+            live = kids.get(group[1], []) if group[0] == "live" else []
+            last[group] = max((n.seq_no for n in live if n.bfc_node_id not in going), default=0)
+        last[group] += 1
+        if last[group] > bfc.MAX_SIBLINGS:
+            r.errors.append(msg("SIBLING_LIMIT", f"A function holds at most {bfc.MAX_SIBLINGS} functions.", "hier_code",
+                                max=bfc.MAX_SIBLINGS))
+        up = "" if p is None else (p.plan["code"] if isinstance(p, Staged) else p.hier_code) + "."
+        code = r.plan["code"] = r.pins["assigned_code"] = f"{up}{last[group]:02d}"
+        if code != r.business_key:
+            r.warnings.append(msg("CODE_ASSIGNED", f"It will get the code {code}, not {r.business_key}: a new function "
+                                  "takes the next free number under its parent.", "hier_code", key=r.business_key,
+                                  assigned=code))
+
+
+def _bfc_apply(ctx: Ctx, rows: list[Staged]) -> None:
+    """Deletes first, deepest first, so the names and places they free are free; then changes; then the new functions,
+    parents before children. Everything goes through the screen's own services, in their no-commit forms."""
+    db, actor = ctx.db, ctx.actor_id
+    for r in sorted((r for r in rows if r.verdict == "RETIRE"), key=lambda r: -r.plan["node"].level_no):
+        ctx.current_row = r
+        node = r.plan["node"]
+        r.before = {**_bfc_values(node), "hier_code": node.hier_code, "row_version": node.row_version}
+        if node.is_process:
+            step_retire.retire(db, actor, node, r.pins["dependents"], commit=False)
+        else:
+            lifecycle.retire(db, actor, node, r.target_row_version, commit=False)
+    for r in rows:
+        if r.verdict != "UPDATE":
+            continue
+        ctx.current_row = r
+        node, v = r.plan["node"], r.values
+        r.before = {**_bfc_values(node), "row_version": node.row_version}
+        if v["is_process"] and not node.is_process:           # before its data-processing text, which needs a process
+            bfc.mark_process(db, actor, node, node.row_version, True, commit=False)
+        fields = {k: v[k] for k in ("node_name", "purpose_desc", "data_processing_desc")
+                  if not _same(getattr(node, k), v[k])}
+        if fields:
+            bfc.update_node(db, actor, node, node.row_version, fields, commit=False)
+        if node.is_process and not v["is_process"]:
+            bfc.mark_process(db, actor, node, node.row_version, False, commit=False)
+    for r in sorted((r for r in rows if r.verdict == "INSERT"), key=lambda r: r.business_key):
+        ctx.current_row = r
+        v, p = r.values, r.plan["parent"]
+        node = bfc.create_node(db, actor, ctx.project_id,
+                               None if p is None else p.target_id if isinstance(p, Staged) else p.bfc_node_id,
+                               v["node_name"], bool(v["is_process"]), v["purpose_desc"], commit=False)
+        if node.hier_code != r.pins["assigned_code"]:
+            raise ValueError(f"the function would get the code {node.hier_code}, not {r.pins['assigned_code']}")
+        if v["data_processing_desc"] is not None:
+            bfc.update_node(db, actor, node, node.row_version, {"data_processing_desc": v["data_processing_desc"]},
+                            commit=False)
+        r.target_id = node.bfc_node_id
+    ctx.current_row = None
+
+
+BFC_NODE = Target("BFC_NODE", "business-functions", "Business functions", BfcNode.__tablename__, BFC_COLUMNS,
+                  BFC_COMPARE, _bfc_export_rows, _bfc_current, _bfc_validate, _bfc_apply, max_rows=ROW_CAP_1E,
+                  reupload_warning=True, confirm_updates=True)
+
 # A workbook of several targets' sheets, one batch per sheet (S4-12): template and export only.
 BOOKS: dict[str, tuple[Target, ...]] = {"data-model": (DATA_ENTITY, DATA_FIELD)}
 
 TARGETS: dict[str, Target] = {t.slug: t for t in (DATA_ENTITY, DATA_FIELD, BUSINESS_REQUIREMENT,
-                                                  FUNCTION_REQUIREMENT, ISSUE)}
+                                                  FUNCTION_REQUIREMENT, ISSUE, BFC_NODE)}
 BY_CODE: dict[str, Target] = {t.code: t for t in TARGETS.values()}
 
 
@@ -1782,7 +2143,7 @@ def out_columns(db: Session, project_id: int, target: Target) -> tuple[xlsx.OutC
     """Data-validation lists come from THIS project's resolved codes (criterion 47)."""
     return tuple(xlsx.OutColumn(c.code, c.header, c.width, c.protected,
                                 tuple(r.code for r in code_master.resolve(db, project_id, c.category, for_picker=True))
-                                if c.category else c.choices)
+                                if c.category else c.choices, c.text_format)
                  for c in target.columns)
 
 
@@ -1891,6 +2252,8 @@ def _payload(r: Staged, file_info: dict) -> dict:
         p["pins"] = r.pins
     if r.info:
         p["info"] = r.info
+    if r.target is not None:
+        p["target"] = r.target
     return p
 
 
@@ -1963,6 +2326,7 @@ def validate(db: Session, actor_id: int, project_id: int, target: Target, body: 
     # A row with errors counts only as an error, never also as an add or change (UAT 2026-10-08).
     batch.insert_count = sum(1 for r in rows if r.verdict == "INSERT" and not r.errors)
     batch.update_count = sum(1 for r in rows if r.verdict == "UPDATE" and not r.errors)
+    batch.retire_count = sum(1 for r in rows if r.verdict == "RETIRE" and not r.errors)
     batch.status_code_id = status["VALIDATED"]
     db.commit()
     db.refresh(batch)
@@ -2033,6 +2397,7 @@ def preview(db: Session, batch: ImportBatch) -> dict:
                     "is_valid": r.is_valid, "errors": r.error_detail, "warnings": r.warning_detail,
                     "changes": _changes(target, r, current.get(tid)),
                     "resolved": r.payload.get("info"),
+                    "target_label": (r.payload.get("target") or {}).get("label"),     # a RETIRE row's function
                     "committed_target_id": r.committed_target_id})
     return {"batch": batch_out(db, batch, rows), "purged": batch.rows_purged_at is not None, "rows": out}
 
@@ -2099,8 +2464,8 @@ def commit(db: Session, actor_id: int, batch_id: int, row_version: int,
            acknowledged_inserts: int | None, source_ip: str | None = None,
            acknowledged_updates: int | None = None, acknowledged_retires: int | None = None) -> ImportBatch:
     """The one commit: lock, status, version, errors, the component, then the target's own apply, and every
-    failure audited. A flow batch takes `acknowledged_updates` (FI-7) and `acknowledged_retires` (replace mode,
-    §7.2b) too, and its component from its anchor (P3)."""
+    failure audited. `acknowledged_retires` counts for every batch that retires, `acknowledged_updates` for a flow
+    batch (FI-7) and a target with `confirm_updates`. A flow batch takes its component from its anchor (P3)."""
     status = _statuses(db)
     project_id = None
     try:
@@ -2125,7 +2490,8 @@ def commit(db: Session, actor_id: int, batch_id: int, row_version: int,
             if target is None:
                 raise HTTPException(404, "Not found")
             components.require_on(db, project_id, target.component)  # D-37 (§5.2, sara L3)
-            result = _commit(db, actor_id, batch, target, status, acknowledged_inserts, source_ip)
+            result = _commit(db, actor_id, batch, target, status, acknowledged_inserts, source_ip,
+                             acknowledged_updates, acknowledged_retires)
         db.commit()                            # the one commit; a failure here is audited too
     except HTTPException as e:                 # refused before anything was applied: unchanged
         db.rollback()
@@ -2164,7 +2530,8 @@ def commit(db: Session, actor_id: int, batch_id: int, row_version: int,
 
 
 def _commit(db: Session, actor_id: int, batch: ImportBatch, target: Target, status: dict[str, int],
-            acknowledged_inserts: int | None, source_ip: str | None = None) -> ImportBatch:
+            acknowledged_inserts: int | None, source_ip: str | None = None,
+            acknowledged_updates: int | None = None, acknowledged_retires: int | None = None) -> ImportBatch:
     stored = _rows_of(db, batch)
     staged = {r.sheet_row_no: r for r in stored}
     rows = [Staged(r.sheet_row_no, dict(r.payload.get("cells", {}))) for r in stored]
@@ -2186,6 +2553,10 @@ def _commit(db: Session, actor_id: int, batch: ImportBatch, target: Target, stat
         pinned = staged[r.sheet_row_no].payload.get("pins") or {}
         for col in sorted(set(pinned) | set(r.pins)):
             if not errs and pinned.get(col) != r.pins.get(col):    # 4a-R13: resolved, then pinned
+                if col == "dependents":                             # a hash, never shown
+                    errs.append(msg("DEPENDENTS_CHANGED", "What this row would delete changed since the upload. "
+                                    "Upload the file again.", None))
+                    continue
                 errs.append(msg("RESOLVED_CHANGED", f"This row's {col} now resolves to "
                                 f"{_q(r.pins.get(col))}, not {_q(pinned.get(col))}: the data changed since "
                                 "the upload. Upload the file again.", col,
@@ -2199,6 +2570,12 @@ def _commit(db: Session, actor_id: int, batch: ImportBatch, target: Target, stat
     inserts = sum(1 for r in rows if r.verdict == "INSERT")
     if inserts and acknowledged_inserts != inserts:
         raise HTTPException(422, f"This will CREATE {inserts} new rows. Confirm the count.")
+    updates = sum(1 for r in rows if r.verdict == "UPDATE")
+    if target.confirm_updates and updates and acknowledged_updates != updates:
+        raise HTTPException(422, f"This will CHANGE {updates} rows. Confirm the count.")
+    retires = sum(1 for r in rows if r.verdict == "RETIRE")
+    if retires and acknowledged_retires != retires:                                    # §7.11 property 6
+        raise HTTPException(422, f"This will DELETE {retires} rows. Confirm the count.")
 
     try:
         with no_commit(db):
@@ -2216,7 +2593,7 @@ def _commit(db: Session, actor_id: int, batch: ImportBatch, target: Target, stat
         for r in rows:
             row = staged[r.sheet_row_no]
             row.committed_target_id = r.target_id
-            if r.verdict == "UPDATE":
+            if r.verdict in ("UPDATE", "RETIRE"):
                 row.payload = {**row.payload, "before": r.before}
         file_info = stored[0].payload.get("file", {}) if stored else {}
         batch.status_code_id = status["COMMITTED"]
@@ -2225,9 +2602,9 @@ def _commit(db: Session, actor_id: int, batch: ImportBatch, target: Target, stat
         audit.record(db, "IMPORT_COMMITTED", actor_id=actor_id, project_id=batch.project_id,
                      target_table="import_batch", target_id=batch.import_batch_id,
                      detail={"entity": target.code, "insert_count": inserts,
-                             "update_count": sum(1 for r in rows if r.verdict == "UPDATE"),
+                             "update_count": updates,
                              "match_count": sum(1 for r in rows if r.verdict == "MATCH"),
-                             "retire_count": 0, "file_sha256": file_info.get("sha256"),
+                             "retire_count": retires, "file_sha256": file_info.get("sha256"),
                              "sheet": file_info.get("sheet")}, source_ip=source_ip)
         db.flush()
     return batch

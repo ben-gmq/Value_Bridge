@@ -17,6 +17,7 @@ MAX_LEVEL = 5
 MAX_SIBLINGS = 99                  # two-digit hier_code segments (S1-3)
 PROCESS_LEVELS = (3, 4, 5)         # A-47
 SETS = ("TO_BE", "AS_IS")          # D-47: the to-be chart (always) and the optional as-is chart
+DATA_PROCESSING_BLOCKER = "the data processing description"    # as step_blockers names it
 PERFORMER_KINDS = ("ORG_UNIT", "ORG_ROLE", "APPLICATION", "AI")           # D-46
 
 
@@ -180,7 +181,7 @@ def reorder(db: Session, actor_id: int, node: BfcNode, row_version: int, new_seq
     return node
 
 
-def _step_blockers(db: Session, node: BfcNode) -> list[str]:
+def step_blockers(db: Session, node: BfcNode) -> list[str]:
     out = []
     br = db.scalars(select(BusinessRequirement).where(
         BusinessRequirement.bfc_node_id == node.bfc_node_id, BusinessRequirement.is_active)).first()
@@ -196,15 +197,16 @@ def _step_blockers(db: Session, node: BfcNode) -> list[str]:
     if node.performer_kind:                                       # D-46: a column, ck_bfc_performer_process
         out.append("the performer")
     if node.data_processing_desc:
-        out.append("the data processing description")
+        out.append(DATA_PROCESSING_BLOCKER)
     if any(getattr(node, f) is not None for f in VOLUME_FIELDS):  # D-67 [Q-24]: cleared on purpose, never dropped
         out.append("the volume figures")
     return out
 
 
 def mark_process(db: Session, actor_id: int, node: BfcNode, row_version: int,
-                 is_process: bool) -> BusinessRequirement | None:
-    """D-23. Promote creates the BR; demote is refused, never cascaded, while step facts live."""
+                 is_process: bool, commit: bool = True) -> BusinessRequirement | None:
+    """D-23. Promote creates the BR; demote is refused, never cascaded, while step facts live. `commit=False` (BU-1):
+    the function upload's form — flush only."""
     lifecycle.check_live(node, row_version)
     if is_process == node.is_process:
         return None
@@ -216,15 +218,19 @@ def mark_process(db: Session, actor_id: int, node: BfcNode, row_version: int,
         node.is_process, node.updated_by = True, actor_id
         db.flush()
         br = business_requirement.create_br(db, actor_id, node) if node.bfc_set_code == "TO_BE" else None
-        db.commit()
+        if commit:
+            db.commit()
         return br
     if node.level_no == MAX_LEVEL:
         raise HTTPException(422, "A level-5 node is always a process")
-    blockers = _step_blockers(db, node)
+    blockers = step_blockers(db, node)
     if blockers:
         raise HTTPException(409, "Retire first: " + ", ".join(blockers))
     node.is_process, node.updated_by = False, actor_id
-    db.commit()
+    if commit:
+        db.commit()
+    else:
+        db.flush()
     return None
 
 

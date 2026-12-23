@@ -29,8 +29,8 @@ class CommitIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     row_version: int
     acknowledged_inserts: int | None = Field(default=None, ge=0)
-    acknowledged_updates: int | None = Field(default=None, ge=0)          # a flow file's changed steps (FI-7)
-    acknowledged_retires: int | None = Field(default=None, ge=0)          # a replace-mode flow file's removals
+    acknowledged_updates: int | None = Field(default=None, ge=0)          # a flow or function file's changes (FI-7)
+    acknowledged_retires: int | None = Field(default=None, ge=0)          # a flow or function file's removals
 
 
 def _xlsx(content: bytes, name: str) -> Response:

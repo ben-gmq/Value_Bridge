@@ -201,7 +201,7 @@ def test_a_process_with_volume_cannot_go_back_to_a_plain_box(client, ed, db):
     from models import BfcNode
     from services import bfc
     node = db.get(BfcNode, s)
-    assert "the volume figures" in bfc._step_blockers(db, node)
+    assert "the volume figures" in bfc.step_blockers(db, node)
 
 
 # ---- 13c-2: the FTE basis (Q-7, C4) and as-is beside to-be (Q-9, Q-28, C7, C9) ------------------------------

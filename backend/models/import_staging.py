@@ -13,7 +13,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from models.base import Base
 
 TARGET_ENTITIES = ("ISSUE", "DATA_ENTITY", "DATA_FIELD", "BUSINESS_REQUIREMENT",
-                   "FUNCTION_REQUIREMENT", "PROCESS_FLOW", "WBS_ITEM")
+                   "FUNCTION_REQUIREMENT", "PROCESS_FLOW", "WBS_ITEM", "BFC_NODE")
 COUNT_COLUMNS = ("row_count", "error_count", "warning_count", "insert_count", "update_count",
                  "retire_count")
 
@@ -92,8 +92,9 @@ class ImportBatch(Base):
         CheckConstraint("error_count <= row_count AND warning_count <= row_count "
                         "AND insert_count + update_count + retire_count <= row_count",
                         name="ck_ib_counts_bounded"),
-        # "Merge never retires" (§7.2b rule 7, §7.11a).
-        CheckConstraint("retire_count = 0 OR import_mode IS NOT DISTINCT FROM 'REPLACE'", name="ck_ib_retire_needs_replace"),
+        # "Merge never retires" (§7.2b rule 7, §7.11a). A function sheet marks its own deletes, row by row (0094).
+        CheckConstraint("target_entity = 'BFC_NODE' OR retire_count = 0 OR import_mode IS NOT DISTINCT FROM 'REPLACE'",
+                        name="ck_ib_retire_needs_replace"),
         CheckConstraint("(committed_at IS NULL) = (committed_by_user_id IS NULL)",
                         name="ck_ib_committed_pair"),
         CheckConstraint("committed_at IS NULL OR committed_at >= uploaded_at",
@@ -116,7 +117,7 @@ class ImportBatch(Base):
 
 ROW_KINDS = ("ISSUE", "DATA_ENTITY", "DATA_FIELD", "BUSINESS_REQUIREMENT", "FUNCTION_REQUIREMENT",
              "WBS_ITEM", "STEP", "STEP_IO", "STEP_ROLE", "FLOW_EDGE", "EXTERNAL_ENTITY",
-             "EXTERNAL_FLOW", "LANE", "PERFORMER", "TRIGGER", "STEP_TRIGGER")
+             "EXTERNAL_FLOW", "LANE", "PERFORMER", "TRIGGER", "STEP_TRIGGER", "BFC_NODE")
 FLOW_ROW_KINDS = ("STEP", "STEP_IO", "STEP_ROLE", "FLOW_EDGE", "EXTERNAL_ENTITY", "EXTERNAL_FLOW",
                   "DATA_ENTITY", "LANE", "PERFORMER", "TRIGGER", "STEP_TRIGGER")
 VERDICTS = ("INSERT", "UPDATE", "MATCH", "RETIRE", "KEPT")
@@ -166,8 +167,9 @@ class ImportRow(Base):
         CheckConstraint(f"row_kind IN ({_in(ROW_KINDS)})", name="ck_ir_row_kind"),
         CheckConstraint(f"CASE WHEN target_entity = 'PROCESS_FLOW' THEN row_kind IN ({_in(FLOW_ROW_KINDS)}) "
                         "ELSE row_kind = target_entity END", name="ck_ir_kind_fits_target"),
-        # S4-1: a database-staged RETIRE / KEPT row has no place in the file.
-        CheckConstraint("CASE WHEN verdict IN ('RETIRE', 'KEPT') THEN num_nonnulls(sheet_row_no, source_path) = 0 "
+        # S4-1: a database-staged RETIRE / KEPT row has no place in the file; a function sheet's delete has (0094).
+        CheckConstraint("CASE WHEN verdict IN ('RETIRE', 'KEPT') AND target_entity <> 'BFC_NODE' "
+                        "THEN num_nonnulls(sheet_row_no, source_path) = 0 "
                         "WHEN target_entity = 'PROCESS_FLOW' THEN source_path IS NOT NULL AND sheet_row_no IS NULL "
                         "ELSE sheet_row_no IS NOT NULL AND source_path IS NULL END", name="ck_ir_locator"),
         CheckConstraint(f"verdict IN ({_in(VERDICTS)})", name="ck_ir_verdict"),
@@ -179,7 +181,8 @@ class ImportRow(Base):
         CheckConstraint("jsonb_typeof(payload) = 'object'", name="ck_ir_payload_object"),
         CheckConstraint("verdict NOT IN ('RETIRE', 'KEPT') OR payload ? 'target'",
                         name="ck_ir_db_staged_target"),
-        CheckConstraint("verdict <> 'RETIRE' OR row_kind IN ('FLOW_EDGE', 'STEP_IO', 'WBS_ITEM', 'STEP_TRIGGER')",
+        CheckConstraint("verdict <> 'RETIRE' OR row_kind IN ('FLOW_EDGE', 'STEP_IO', 'WBS_ITEM', 'STEP_TRIGGER', "
+                        "'BFC_NODE')",
                         name="ck_ir_retire_kinds"),
         CheckConstraint("verdict <> 'KEPT' OR row_kind = 'STEP_IO'", name="ck_ir_kept_kind"),
         CheckConstraint("row_kind NOT IN ('LANE', 'PERFORMER') OR verdict = 'MATCH'", name="ck_ir_match_only"),

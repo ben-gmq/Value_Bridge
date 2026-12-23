@@ -201,7 +201,8 @@ def restore_row(db: Session, actor_id: int, row, action_id: str) -> None:
         lifecycle.restore_row(db, actor_id, row, detail=detail)
 
 
-def retire(db: Session, actor_id: int, step: BfcNode, confirm_hash: str) -> None:
+def retire(db: Session, actor_id: int, step: BfcNode, confirm_hash: str, commit: bool = True) -> None:
+    """`commit=False` (BU-1): the function upload's form — flush only, the pipeline owns the transaction."""
     lifecycle.lock(db, step)            # serialises the child writers (SR-5)
     _require_step(step)
     if not step.is_active:
@@ -228,7 +229,10 @@ def retire(db: Session, actor_id: int, step: BfcNode, confirm_hash: str) -> None
                  target_table="bfc_node", target_id=step.bfc_node_id,
                  detail={"action_id": action_id, "rows": done, "confirm_hash": h,
                          "deleted_at": at.isoformat()})
-    db.commit()
+    if commit:
+        db.commit()
+    else:
+        db.flush()
 
 
 def _retired_with_dependents(db: Session, step: BfcNode) -> dict | None:

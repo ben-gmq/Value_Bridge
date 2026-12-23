@@ -257,9 +257,10 @@ def relink(db: Session, actor_id: int, row, detail: dict | None = None) -> None:
                  detail={"label": _label(row), **(detail or {})})
 
 
-def retire(db: Session, actor_id: int, obj, row_version: int) -> None:
+def retire(db: Session, actor_id: int, obj, row_version: int, commit: bool = True) -> None:
     """The one DELETE. Refuses with the blockers named (Q4); commits on success. The row is
-    locked first, so a child writer holding it FOR SHARE (SR-5) finishes before the check."""
+    locked first, so a child writer holding it FOR SHARE (SR-5) finishes before the check.
+    `commit=False` (BU-1): the function upload's form — flush only."""
     lock(db, obj)
     check_version(obj, row_version)
     if not obj.is_active:
@@ -273,7 +274,10 @@ def retire(db: Session, actor_id: int, obj, row_version: int) -> None:
             parts.append(f"{kind}: {names}{more}")
         raise HTTPException(409, "Retire these first: " + "; ".join(parts))
     retire_row(db, actor_id, obj)
-    db.commit()
+    if commit:
+        db.commit()
+    else:
+        db.flush()
 
 
 def retire_row(db: Session, actor_id: int, obj, at: datetime | None = None,
