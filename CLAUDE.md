@@ -24,7 +24,7 @@ only; once Ben decides, it moves to history §3 and the spec is rewritten to the
   (creates roles `vb_owner`/`vb_app`, databases `vb_db`/`vb_test_db`, writes gitignored `.env` and `.env.owner`),
   then `./venv/bin/alembic upgrade head && ./venv/bin/python -m seeds.seed_code_master && ./venv/bin/python -m seeds.seed_project_templates && ./venv/bin/python -m seeds.seed_control_rules`
   (no house control rules → `create_project` is 409).
-  **Servers:** `docs/DEPLOY.md` (first install, updates, jobs, backups, after a restore).
+  **Servers:** `docs/DEPLOY.md`; Ben runs `scripts/deploy.sh` (AR-32), a session never does. An update does not install changed `deploy/` files: say so in the release.
   **VB-011 split (every checkout, once):** `python -m scripts.split_env`, or alembic, the owner jobs and the server stop.
   **Control-A deploy (and every later control slice that adds a rule):** `seeds.seed_control_rules --actor-email <admin>`
   adds the house rules and copies any a live project lacks (idempotent). Copies into a live project arrive switched

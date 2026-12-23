@@ -8059,12 +8059,40 @@ it.
 |---|---|---|
 | Local | Build machine, PostgreSQL 16 | Seeded fake data only. API on port 8100, web on 5180 |
 | Dev | Azure Japan East (the prod region, so a restore drill never moves data across regions), own resource group, disposable | Seeded fake data only. **Never client data** |
-| Prod | Azure Japan East, FTC tenant | Real engagements |
+| Prod | Fortience's internal server (§15.2) | Real engagements |
 
 This is the environment switch `env-switch` reports on. A write is never made before the
 target is confirmed.
 
 ### 15.2 Production topology
+
+**The internal server** (files in `deploy/`, steps in `docs/DEPLOY.md`):
+
+- **Web**: nginx, own web name and certificate, HTTPS only. It serves the built screens and passes `/api` and `/auth` to
+  the app on an internal port. The CSP of §14.5, `X-Content-Type-Options: nosniff`, `Referrer-Policy:
+  strict-origin-when-cross-origin` and HSTS are in `deploy/value-bridge-headers.inc`, on every answer.
+- **API**: one uvicorn process, a systemd service under its own account (`vbweb`), reachable from this machine only.
+  nginx passes on the caller's address itself, so audit rows cannot carry an invented one.
+- **Two operating-system accounts**: `vbweb` never reads the owner login; `vbops` runs migrations and operator jobs.
+- **Database**: PostgreSQL 16 or newer, the two logins of §6.6 with passwords, set up by the database administrator
+  with `deploy/db_setup.sql`. The secret keys are made on the server at the first install.
+- **A new version** is sent by `scripts/deploy.sh` from Ben's computer, always GitHub's `main`; Ben runs it and types the
+  passwords (AR-32). A backup is taken and read back first; a failure with the database unchanged goes back by itself.
+- **Scheduled jobs**: import clean-up and archive files daily, the archive check weekly (systemd timers).
+- **Backups**: nightly by Fortience IS, where the operator cannot change them, never with the archive keys.
+- **Who holds production server access**: the **Fortience IS department** — the owner role, the operator jobs (migrations,
+  purge, LEGACY grants) and the database admin. Platform admins hold none of it (AR-22), so no single platform admin can
+  both approve inside the app and act on the database. **Temporary exception (AR-31):** Ben, the one platform admin, is
+  the operator until admins 2 to 4 are made or until just before the first contract that promises data removal, whichever
+  is first. IS keep the database administrator login and the backups throughout.
+- **First admins**: first-run setup is switched off (`ALLOW_FIRST_RUN_SETUP=false`); the first two platform admins are
+  created with `python -m seeds.create_admin` as the owner, recorded with who ran it (AR-16). Every later admin comes
+  through a request another admin approves, or a recorded owner grant; a production installation is SHARED and so always
+  needs two approvers (AR-28).
+
+The web server never loads the owner login, the database grants and the upload limits, below, hold on both layouts.
+
+**Azure, only if the internal server is replaced:**
 
 - **Frontend**: Azure Static Web Apps (Standard), custom domain, TLS. The CSP and security
   headers of §14.5 (plus `X-Content-Type-Options: nosniff`, `Referrer-Policy:
@@ -8073,14 +8101,7 @@ target is confirmed.
   day does not cold-start. HTTPS ingress only. uvicorn runs with `--proxy-headers
   --forwarded-allow-ips=<ingress range>` so audit rows record the caller's address, not the
   proxy's (sara L11).
-- **First admins**: first-run setup is switched off in every Azure environment
-  (`ALLOW_FIRST_RUN_SETUP=false`); the first two platform admins are created with
-  `python -m seeds.create_admin` as the owner, run as a one-off Container Apps Job by the Fortience IS department and
-  recorded with who ran it (sara H1, AR-16, AR-22). Every later admin comes through a request another admin approves;
-  a production installation is SHARED and so always needs two approvers (AR-28).
-- **Who holds production server access**: the **Fortience IS department** — the owner role, the operator jobs (migrations,
-  purge, LEGACY grants) and the database admin. Platform admins hold none of it (AR-22), so no single platform admin can
-  both approve inside the app and act on the database.
+- **First admins**: as above, run as a one-off Container Apps Job by the Fortience IS department (sara H1, AR-22).
 - **The web server never loads the owner login** (VB-011, a hard blocker for the first non-local deploy): the API's
   settings carry only `vb_app`; migrations and operator jobs read `MIGRATION_DATABASE_URL` in their own job. The
   server refuses to start when the owner login is in its environment or `.env`, when `DATABASE_URL` signs in with the
@@ -8118,7 +8139,8 @@ target is confirmed.
 
 Point-in-time restore is disaster recovery. It restores the **whole server**, reverting
 every other client's work too, and keeps at most 35 days. It is therefore **not** the way
-back from one wrong freeze, and not evidence.
+back from one wrong freeze, and not evidence. On the internal server the disaster-recovery layer is the nightly backup of
+§15.2, kept as `docs/DEPLOY.md` §5 says; the Azure services named below apply after a move.
 
 | Layer | What | Kept |
 |---|---|---|

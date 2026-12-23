@@ -1,58 +1,92 @@
 # Value Bridge — deploy and restore guide
 
-**For:** Fortience IS, who run the server, and the platform admins, who approve.
-**Covers:** first install, updates, scheduled jobs, backups, removing a project, and what to do after a restore.
+**For:** Ben, who runs the server for now (AR-31); Fortience IS, who hold the database administrator login and the
+backups; and the platform admins, who approve.
+**Covers:** first install, updates, going back, scheduled jobs, backups, removing a project, and what to do after a restore.
 **Not here:** why the rules exist (design §6.6 and §15; `docs/slice16_archive_purge_spec.md`). One-off steps of past
 slices for a database that already holds projects are in `CLAUDE.md`, "First time on a machine".
 
-Run every command from `backend/`, one at a time, and read its output before the next one.
+Installing and updating is one command on Ben's computer, `./scripts/deploy.sh`, from the main Value Bridge folder. It
+always sends what is on GitHub's `main`, shows what it will do, and asks before anything live changes. Ben runs it and
+types the passwords himself; no password is kept on his computer (AR-32).
+
+**A command by hand on the server** (sections 2, 6, 7 and 8), one at a time, reading its output before the next one:
+
+```
+cd /opt/vb/current/backend
+sudo runuser -u vbops -- ./venv/bin/python -m <the command>
+```
 
 ## 1. Who holds what
 
 | Login or file | Who has it | Used for |
 |---|---|---|
-| `vb_app` (`DATABASE_URL` in `backend/.env`) | the web server | everything the app does; it cannot delete business data |
-| `vb_owner` (`MIGRATION_DATABASE_URL` in `backend/.env.owner`) | the IS operator's own account only | migrations and the operator jobs |
-| Archive files (`VB_ARCHIVE_DIR`) | the web server and the operator | one encrypted file per baseline, and the record of each removed project |
-| Archive keys (`VB_ARCHIVE_KEY_DIR`) | the web server and the operator | one key per project; destroying it makes the project's files unreadable for good |
+| Database administrator | IS only | creating the database, restoring a backup |
+| `vb_app` (`DATABASE_URL` in `/opt/vb/shared/.env`) | the web server's account, `vbweb` | everything the app does; it cannot delete business data |
+| `vb_owner` (`MIGRATION_DATABASE_URL` in `/opt/vb/shared/.env.owner`) | the operator's account, `vbops`, only | migrations and the operator jobs |
+| Archive files (`/var/lib/vb/archive`) | both accounts | one encrypted file per baseline, and the record of each removed project |
+| Archive keys (`/var/lib/vb/keys`) | both accounts | one key per project; destroying it makes the project's files unreadable for good |
+| Backups before an update (`/var/backups/vb`) | the operator's account only | going back; the newest five, none older than 90 days |
+| Nightly backups | IS only; Ben cannot change them | everything else |
 
+- **The operator is Ben, as a temporary, written exception (AR-31).** It ends when admins 2 to 4 are made, or before the
+  first contract that promises removal of the client's data is signed, whichever comes first. Until then nobody checks
+  Ben independently: he is the platform admin and can also reach the database. The nightly backups he cannot change are
+  the one safeguard. Nobody else can update or repair the server while he is away.
 - **The owner login must be named exactly `vb_owner`.** The database guards check that name. Under any other name every
   removal fails with "the row is immutable".
-- **The web server must not be able to read `.env.owner`.** Run the web server under its own operating-system account;
-  give `.env.owner` to the operator's account, mode 600. The server refuses to start on a shared installation if it can
-  read that file, and anywhere if the owner login is in its environment or its `.env`.
-- **The two accounts share one group** (called `vb` below; it holds only these two). Through it both can use the archive
-  folders, and the operator can read `.env`. `.env` belongs to the web server's account, group `vb`, mode 640.
+- **The web server must not be able to read `.env.owner`.** The install gives that file to `vbops` alone, mode 600. The
+  server refuses to start on a shared installation if it can read that file, and anywhere if the owner login is in its
+  environment or its `.env`.
+- **The two accounts share one group,** `vb`, which holds only these two. Through it both can use the archive folders,
+  and the operator can read `.env` (mode 640).
+
+**When the exception ends,** the same day:
+
+1. IS name the new operator, who gets a server login with admin rights; Ben's is taken away.
+2. IS give `vb_owner` a new password, and the new operator writes it into `/opt/vb/shared/.env.owner`. Ben knew the old one.
+3. The new operator puts their name in `VB_OPERATOR`: in `/etc/vb/deploy.conf`, and in the `ExecStart` line of
+   `/etc/systemd/system/vb-weekly-check.service`, followed by `sudo systemctl daemon-reload`.
+4. The new operator runs `./scripts/deploy.sh` from then on, with their own `scripts/deploy.env`.
+5. Lilly records the end in `docs/VB_design_history.md` and takes the exception out of this section and design §15.2.
 
 ## 2. First install
 
-1. **Database** (PostgreSQL 16, by the database administrator): create the logins `vb_owner` and `vb_app` and a database
-   owned by `vb_owner`. `vb_app` needs CONNECT only: no TEMP on the database, no CREATE on schema `public`. Do **not** use
-   `scripts/bootstrap_local_db.sh`; it is for a developer's machine.
-2. **Accounts and folders:** create the web server's account, the operator's account and the group `vb` that holds both.
-   Create the archive file folder and the archive key folder, both outside the code, neither inside the other, each with
-   `install -d -m 2770 -g vb <folder>`. **The mode matters:** the leading 2 and the group's write right tell the app
-   that two accounts work here. Without them each account locks the other out, and a removal stops before its keys are
-   destroyed. The server refuses folders inside the code, and on a shared installation it refuses if they do not exist.
-3. **Settings:** copy `.env.example` to `.env` and `.env.owner.example` to `.env.owner` and fill them in. In `.env` also set
-   `VB_INSTANCE_ID` (a short name for this installation, such as `ftc-prod-1`), `VB_ARCHIVE_DIR`, `VB_ARCHIVE_KEY_DIR`,
-   and `FRONTEND_URL` (the real https address). Keep `ALLOW_FIRST_RUN_SETUP=false`.
-4. **Tables and lists**
-   - `./venv/bin/alembic upgrade head`
-   - `./venv/bin/python -m seeds.seed_code_master`
-   - `./venv/bin/python -m seeds.seed_project_templates`
-   - `./venv/bin/python -m seeds.seed_control_rules`
-5. **Identity**
-   - `./venv/bin/python -m scripts.stamp_instance <VB_INSTANCE_ID> --operator "<your name>"`
-   - `./venv/bin/python -m scripts.instance_settings --declare-kind SHARED --operator "<your name>"` — this cannot be
-     undone; from here every removal needs two admins.
-6. **The first admin**, typing their own password (more are added later, below):
-   `./venv/bin/python -m seeds.create_admin --email <admin 1> --name "<name>" --operator "<your name>"`
-7. **First-launch scope:**
-   `./venv/bin/python -m scripts.apply_launch_scope --actor-email <admin 1> --operator "<your name>"`
-8. **Check before starting:** in the database, `SELECT fn_backdating_allowed()` must be false.
-9. **Start the web server**, set up the scheduled jobs (section 4) and rehearse one restore (section 7) with both
-   operating-system accounts, before any client data goes in. A removal cannot be rehearsed on this server yet (next).
+**Needed first, from IS**
+
+- An internal Linux server with systemd, nginx, Python 3.11 or newer (with `venv`), and `pg_dump` version 16 or newer and
+  not older than the database server. It can reach pypi.org.
+- A login for Ben with admin rights (sudo), and VPN access.
+- The web name, its certificate with the chain, and its key, as files on the server. Value Bridge gets its own name; the
+  same name as another app, on another port, is the fallback.
+- A free internal port (8003 is proposed) and an open HTTPS port.
+- PostgreSQL 16 or newer. The database administrator runs `deploy/db_setup.sql` once, which creates the two logins and the
+  database, and gives the two passwords to Ben directly, not by mail or chat.
+- Nightly backups as in section 5.
+
+**Then Ben, on his own computer** (it needs git, ssh and Node.js):
+
+1. `cp scripts/deploy.env.example scripts/deploy.env`, and fill in what IS gave. No password goes in it.
+   `VB_INSTANCE_ID` is permanent.
+2. `./scripts/deploy.sh --check` — is the server reached? It changes nothing.
+3. `./scripts/deploy.sh --first-install`. It asks, in this order: `yes` to send the version; the password of the server
+   login, if sudo wants it; the passwords of `vb_owner` and `vb_app`; the word `SHARED`; and twice the password Ben will
+   sign in with. Nothing appears while a password is typed.
+4. Open the web address, sign in, and create one project.
+5. Rehearse one restore (section 7) with IS **before any client data goes in.** A removal cannot be rehearsed on this
+   server yet (below).
+
+**If it stops,** it says at which step and why. Correct that and run the same command again: what is done is kept, and only
+what is missing is asked. It refuses once the install is finished. If the new site would take over another app's address
+on the same port, it takes itself out again and says so.
+
+**What it does,** so that nobody has to guess: accounts and folders; one folder per version in `/opt/vb/releases`, with
+`/opt/vb/current` pointing at the running one; tables and lists; the installation's identity, declared shared (this cannot
+be undone); the first admin; the first-launch scope; the app as a service (`vb-api`); the web site with its security
+headers; the scheduled jobs. It refuses a database that allows back-dated audit records. `scripts/bootstrap_local_db.sh`
+is for a developer's machine, never for a server.
+
+**The certificate** is replaced by IS under the same file names, then `sudo systemctl reload nginx`.
 
 ### The admins
 
@@ -91,36 +125,73 @@ another address. Admins 3 and 4 may already have ordinary accounts.
 
 If one of admins 3 and 4 leaves, no pair is left: make a new admin the same way at once, and run `--check` again.
 
-## 3. Updating an installation
+## 3. Updating, and going back
 
-1. Stop the web server and take a database backup.
-2. Install the new version.
-3. **Once, on an installation from before the login split:** `./venv/bin/python -m scripts.split_env` moves the owner
-   login from `.env` to `.env.owner`. Both files then belong to whoever ran it, mode 600: give `.env.owner` to the
-   operator's account, and `.env` back to the web server's account (group `vb`, mode 640). If the archive folders are
-   already in use, give them and everything in them to the group `vb`: folders mode 2770, files 440.
-4. `./venv/bin/alembic upgrade head` (read what it prints; `CLAUDE.md` says what each line asks), `seeds.seed_code_master`,
-   `seeds.seed_project_templates`, and `seeds.seed_control_rules --actor-email <admin>`. All are safe to run again.
-5. Start the web server. If it stops, its last line says what to do.
+**Updating.** Tell the users first: the app is down for a minute or two, and unsaved typing is lost.
+
+1. `./scripts/deploy.sh` on Ben's computer. It shows what changed since the server's version and asks for `yes`. The new
+   version is then prepared next to the running one; nobody notices yet.
+2. It lists the database changes the version brings, and every line that removes something. **If a "removes" line is
+   shown that Lilly did not announce, stop there** (type `n`). It asks for `yes`, or for `APPLY` when the database changes.
+3. It stops the app, takes a backup and reads it back, changes the database, starts the new version and checks that it
+   answers. Read what it prints; `CLAUDE.md` says what each line of a database change asks.
+4. Open the web address, press Ctrl+Shift+R, sign in and open one project.
+
+An update does not change the service or nginx files. If a version brings new ones it says so: ask Lilly.
+A changed `scripts/deploy.env` is not read by an update either; the server's copy is `/etc/vb/deploy.conf`.
+
+**If it fails**
+
+| It says | What it means | Do this |
+|---|---|---|
+| "Nothing live was changed" | the running version never stopped | send Lilly the lines above it |
+| "the version from before is running again" | it failed with the database unchanged, and went back by itself | the same; the users can go on |
+| "THE APP IS STOPPED" | the database may have changed | send Lilly the lines. Either the cause is corrected and `./scripts/deploy.sh` is run again, or go back |
+
+**Going back** to the version before: `./scripts/deploy.sh --rollback <commit>`. The update prints the exact line at its
+end, also when it fails. The five newest versions stay on the server.
+
+- **No database change in between:** that one command is all. Nothing typed since is lost.
+- **A database change in between:** it refuses, "This version does not fit the database". A backup must be restored
+  first, and **everything typed since that backup is lost,** so correcting the new version is usually better. If it has to
+  be done:
+  1. On the server: `sudo systemctl stop vb-api vb-purge-imports.timer vb-write-archives.timer vb-weekly-check.timer`
+  2. IS restore the backup the update named (`/var/backups/vb/…`) with the two commands at the top of
+     `deploy/db_restore.sql`. The present database is kept under another name.
+  3. Compare the user list with what it should be (section 7, step 4).
+  4. `./scripts/deploy.sh --rollback <commit>`. It starts the app and the jobs again. If the app stops with "This database
+     was restored to before a removal", do section 7, steps 5 to 7, and run this line once more.
+
+**Once, on an installation from before the login split** (never on a server installed with these scripts):
+`./venv/bin/python -m scripts.split_env` moves the owner login from `.env` to `.env.owner`. Both files then belong to
+whoever ran it, mode 600: give `.env.owner` to the operator's account, and `.env` back to the web server's account (group
+`vb`, mode 640). If the archive folders are already in use, give them and everything in them to the group `vb`: folders
+mode 2770, files 440.
 
 ## 4. Scheduled jobs
 
-Each ends with exit code 1 when something needs a person; the scheduler must report that.
+The install sets them up; they run as the web server's account.
 
-| Job | How often |
-|---|---|
-| `python -m scripts.purge_import_rows` | daily |
-| `python -m scripts.write_archives` | daily; writes any baseline file still owed |
-| `python -m scripts.weekly_check --actor-email <admin> --operator "<name>"` | weekly; the Removals page warns after 8 days without one |
+| Job | When (server time) | What it does |
+|---|---|---|
+| `vb-purge-imports` | daily, 03:10 | deletes uploaded import rows older than 90 days |
+| `vb-write-archives` | daily, 03:30 | writes any baseline file still owed |
+| `vb-weekly-check` | Mondays, 04:00 | checks the archive; the Removals page warns after 8 days without one |
+
+A job that needs a person ends as "failed". **Nobody is told by itself:** Ben looks once a week with
+`./scripts/deploy.sh --check`, until IS connect the server's own alerting. The reason is in
+`sudo journalctl -u <job> -n 50`; `sudo systemctl start <job>` runs it again.
 
 `write_archives` prints how many files are still owed but does not fail on it: the weekly check reports them.
 
 ## 5. Backups
 
-- **Back up the database every night, and the archive file folder.**
-- **Never back up the key folder.** Exclude it from every backup, snapshot and sync. Destroying a project's key is what
-  makes a removed client's data unreadable; a copy of the key in a backup would undo that. The other side of the rule:
-  if the key folder is lost, the archive files cannot be read again. The baselines themselves are still in the database.
+- **IS back up the database every night, and the archive file folder** `/var/lib/vb/archive`, to a place Ben cannot change
+  (AR-31). The backups before an update are extra, on the same machine: they do not replace these.
+- **Never back up the key folder** `/var/lib/vb/keys`. Exclude it from every backup, snapshot and sync, whole-machine
+  snapshots included. Destroying a project's key is what makes a removed client's data unreadable; a copy of the key in a
+  backup would undo that. The other side of the rule: if the key folder is lost, the archive files cannot be read again.
+  The baselines themselves are still in the database.
 - Backups that hold a removed project's rows must expire within 13 months; the removal record states the date.
 
 ## 6. Removing a project (by contract)
@@ -145,8 +216,9 @@ must be gone. The archive folder remembers, so the server compares the two and r
 1. **Restore the database only. Never roll the archive file or key folder back with it.** They are what remembers the
    removals.
    Restore a full backup, never the data alone into a ready-made database: a data-only restore gives every audit record
-   today's time.
-2. Leave the web server stopped, and pause the scheduled jobs (section 4).
+   today's time. IS do it with the two commands at the top of `deploy/db_restore.sql`.
+2. Leave the web server stopped, and pause the scheduled jobs:
+   `sudo systemctl stop vb-api vb-purge-imports.timer vb-write-archives.timer vb-weekly-check.timer`
 3. If the backup is from an older version: `./venv/bin/alembic upgrade head`, and read what it prints.
 4. **Compare the user list with what it should be.** A restore also brings back old passwords, people who had left, and
    admin rights that had been taken away. Nobody whose rights were taken away may act in step 6.
@@ -160,8 +232,8 @@ must be gone. The archive folder remembers, so the server compares the two and r
    - The database still requires two different, independent admins, the approver an admin for at least 30 days. Only the
      24-hour wait is skipped, because the removal was already approved once.
 7. Run `--check` again. It must say "Nothing to do".
-8. Correct what step 4 found. Start the web server and the scheduled jobs. Tell Ben, and the client contact of any
-   project that was removed again.
+8. Correct what step 4 found. Start the web server and the scheduled jobs (step 2's command, with `start`). Tell Ben,
+   and the client contact of any project that was removed again.
 
 If `--check` finds something to do and names no pair, the restore point is from before the admins were made or before
 their 30 days were over. The server then stays down: choose a later restore point if there is one, and call Ben.
@@ -184,9 +256,9 @@ without a word. A copy's record will list production's keys as outstanding. That
 | `MIGRATION_DATABASE_URL is in the web server's …` | run `scripts.split_env`, or take it out of the server's environment |
 | `DATABASE_URL signs in with the database owner's rights` | point `DATABASE_URL` at `vb_app` |
 | `The web server can read .env.owner` | give that file to the operator's account only, mode 600 |
-| `VB_ARCHIVE_DIR is inside a code folder`, `must be two separate folders` | move the folders (section 2, step 2) |
+| `VB_ARCHIVE_DIR is inside a code folder`, `must be two separate folders` | set them back to `/var/lib/vb/archive` and `/var/lib/vb/keys` in `/opt/vb/shared/.env` |
 | `… are not set`, `is not a folder on this host`, `holds no folder for instance` | the archive folders are missing or not mounted; fix that, never create an empty one in their place |
 | `holds none of the keys …: is the key folder mounted?` | mount it. If the keys are really lost, the old archive files can never be read again (the baselines are still in the database): call Ben, then give the installation a new identity (`scripts.stamp_instance <new id> --operator "<your name>" --restamp`, the same id in `VB_INSTANCE_ID`), so that new keys get new names. Removing a project from before that day then lists its old key as outstanding for good: the key is lost, not hidden |
-| `The web server's account may not read …` | the group or mode of the archive folders (section 2, step 2) |
+| `The web server's account may not read …` | the group or mode of the archive folders: both group `vb`, mode 2770. The leading 2 and the group's write right tell the app that two accounts work here; without them each account locks the other out |
 | `This database was restored to before a removal` | section 7 |
 | `VB_INSTANCE_ID is … but this database is stamped …` | the wrong database, or a copy not yet given its own identity |

@@ -88,6 +88,8 @@ Nothing here is in the spec yet.
   rules: a BR and an FR name their systems directly; solutions leave daily use.
 - **2026-12-23** — BU-1…BU-3 folded into §4.5a, §5.3 (import staging, constraint table), §7.11 (Business functions) and
   the import routes: business functions are added, changed and deleted from Excel.
+- **2026-12-23** — AR-31 and AR-32 folded into §15.1–§15.3: the internal server is described as built (`deploy/`,
+  `scripts/deploy.sh`); Ben is its operator for now; the Azure layout is kept for a later move.
 - **2026-12-23** — AR-30 folded into the access model (§7.8 platform admin): a server may go live with one platform admin.
 - **2026-12-22** — AR-29 folded into the access model (§7.8 platform admin): a new server has four platform admins.
 
@@ -861,6 +863,14 @@ it alone; add more later). No access rule or database guard changes.
 | # | Decision | Supersedes / answers |
 |---|---|---|
 | AR-30 | **The server goes live with one platform admin, Ben; admins 2, 3 and 4 are added later.** Until 30 days after admins 3 and 4 are made no project can be removed; the way there, and what else waits, is `docs/DEPLOY.md` §2. Pinned by `tests/test_one_admin_golive.py` | AR-29's timing (four on the first day); its rule, that it takes four before any two can remove a project, stands |
+
+**Same day — who runs the server, and how a version gets there.** Lilly's recommendations on both questions; Ben, via
+Ren: 「すべて推奨通りでいきましょう」 (let us go with everything as recommended).
+
+| # | Decision | Supersedes / answers |
+|---|---|---|
+| AR-31 | **Ben is the server operator for now: a temporary, written exception to AR-22.** It ends when admins 2 to 4 are made, or before the first contract that promises removal of the client's data is signed, whichever is first. Fortience IS keep the database administrator login and hold nightly backups Ben cannot change. **What is lost until then:** the independent check on Ben (the platform admin can also reach the database), and cover while he is away. The hand-over is `docs/DEPLOY.md` §1 | AR-22 for that time; its rule stands and returns |
+| AR-32 | **Lilly prepares the script and the steps; Ben runs them and types the passwords** (`scripts/deploy.sh`, `docs/DEPLOY.md` §2, §3). Not taken: Lilly deploying from a session | — |
 
 ### Ben's ruling, 2026-12-23 — business functions from Excel (BU-1…BU-3)
 
