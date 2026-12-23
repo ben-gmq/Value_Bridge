@@ -219,6 +219,13 @@
   "processes.retireKind.bfc_node_org_role": "Step roles ({n})",
   "processes.retireKind.bfc_node_external_flow": "Outside flows ({n})",
   "processes.retireKind.bfc_node_flow": "Arrows in the flow ({n})",
+  "processes.retireKind.br_function_requirement": "Links to function requirements ({n})",
+  "processes.retireKind.br_solution": "Links to solutions ({n})",
+  "processes.retireKind.br_requirement_line": "Requirement lines ({n})",
+  "processes.retireKind.br_data_field": "Requirement fields ({n})",
+  "processes.retireKind.br_system_flow": "Data from and to systems ({n})",
+  "processes.retireKind.application_bfc_node": "Systems supporting the step ({n})",
+  "processes.retireKind.bfc_node_trigger": "Step triggers ({n})",
   "processes.retireKind.other": "{table} ({n})",
   "processes.restoreWithDependents": "Restore with its requirement and flows",
   "processes.restoredWithDependents": "Step restored with its requirement and flows ({n} records).",
@@ -354,7 +361,6 @@
   "processes.run.more": "+{n} more",
   "processes.run.noOthers": "No R, C or I yet",
   "processes.run.done": "Done",
-  "processes.sec.solutions": "Solutions",
   "processes.sec.frs": "Function requirements",
   "processes.sec.parties": "External parties",
   "processes.sec.none": "None yet",
@@ -542,5 +548,7 @@
   "processes.vsum.reason.ONLY_TO_BE": "Only on the to-be chart",
   "processes.vsum.hours": "{h} h / yr",
   "processes.dfdList.pick": "Diagram",
-  "processes.panel.saved": "Saved · v{v} · {who} {when}"
+  "processes.panel.saved": "Saved · v{v} · {who} {when}",
+  "processes.retireStepSystems": "After this, no requirement left on these function requirements uses their system: {frs}. They are kept as they are.",
+  "processes.retireKind.br_application": "Requirement systems ({n})"
 }

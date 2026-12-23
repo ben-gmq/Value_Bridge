@@ -82,15 +82,16 @@ def _to_be_uses(db: Session, app: Application) -> list[str]:
 
 # ---- the catalogue -----------------------------------------------------------------------------
 def list_applications(db: Session, project_id: int, include_retired: bool = False) -> list[tuple]:
-    """Each application with its live allocation and as-is step counts."""
-    def counts(model):
+    """Each application with its live requirement (one that rules it out is not a use), FR and as-is step counts."""
+    def counts(model, *more):
         return dict(db.execute(select(model.application_id, func.count()).where(
-            model.project_id == project_id, model.is_active).group_by(model.application_id)).all())
-    sols, steps = counts(ApplicationSolution), counts(ApplicationBfcNode)
+            model.project_id == project_id, model.is_active, *more).group_by(model.application_id)).all())
+    brs = counts(BrApplication, BrApplication.fit_behaviour != "NOT_USED")
+    frs, steps = counts(FunctionRequirement), counts(ApplicationBfcNode)
     q = select(Application).where(Application.project_id == project_id)
     if not include_retired:
         q = q.where(Application.is_active)
-    return [(a, sols.get(a.application_id, 0), steps.get(a.application_id, 0))
+    return [(a, brs.get(a.application_id, 0), frs.get(a.application_id, 0), steps.get(a.application_id, 0))
             for a in db.scalars(q.order_by(Application.application_code))]
 
 

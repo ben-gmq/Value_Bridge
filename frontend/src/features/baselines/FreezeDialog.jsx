@@ -28,6 +28,8 @@ export function itemText(x) {
   if (x.solution_number && x.depends_on_solution_number) return `${x.solution_number} → ${x.depends_on_solution_number}`;
   // slice CR (CR-1): a seed of a change not approved whose edit is still in the working set
   if (x.cr_number && x.number) return t('baselines.dlg.crEdit', { number: x.number, cr: x.cr_number, status: x.status_code.toLowerCase() });
+  // UF-3: an FR or a requirement and the system the line is about
+  if (x.application_code && (x.fr_number ?? x.number)) return `${x.fr_number ?? x.number} · ${x.application_code}`;
   return fmtValue(x.label ?? x.component ?? x.de_number ?? x.br_number ?? x.solution_number ?? '');
 }
 

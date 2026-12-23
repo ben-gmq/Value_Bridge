@@ -274,9 +274,9 @@ def test_create_with_br_id_links_in_one_step_and_applies_the_br_rule(client, ed,
 
 def test_register_filters_and_counts(client, ed):
     br, _, _, _ = two_brs(client, ed)
-    s = sol(client, ed)
+    from tests.test_application_api import app
     traced = fr(client, ed, name="Traced")
-    loose = fr(client, ed, name="Loose", solution_id=s["solution_id"])
+    loose = fr(client, ed, name="Loose", application_id=app(client, ed)["application_id"])
     lnk(client, ed, br, traced)
     url = f"{API}/projects/{ed['p']}/function-requirements"
     assert [x["fr_name"] for x in client.get(url, headers=ed["h"], params={"unlinked": True}).json()] == ["Loose"]

@@ -16,7 +16,7 @@ import { Loading, Printable } from '../reports/reportKit';
 
 // Slice 1f §3.6: on paper the grid gives way to a plain table (a data grid prints only the rows and columns in view),
 // with the Excel file's columns except effort (a vendor scope print, not an estimate). Text renders through React.
-const PRINT_COLS = ['number', 'name', 'type', 'route', 'pattern', 'method', 'frequency', 'carried', 'solution', 'brs',
+const PRINT_COLS = ['number', 'name', 'type', 'route', 'pattern', 'method', 'frequency', 'carried', 'brs',
   'status', 'completeHead'];
 
 function PrintTable({ rows, missingText }) {
@@ -30,7 +30,7 @@ function PrintTable({ rows, missingText }) {
           r.is_described ? `${r.source_application_code} → ${r.target_application_code}` : '',
           r.pattern_label, r.method_label, r.frequency_label,
           (r.carried ?? []).map((c) => `${c.de_number} ${c.de_name}${c.note ? ` (${c.note})` : ''}`).join(', '),
-          r.solution_number, (r.br_numbers ?? []).join(', '), r.fulfilment_status_label,
+          (r.br_numbers ?? []).join(', '), r.fulfilment_status_label,
           r.is_complete ? t('interfaces.completeChip') : t('interfaces.missingTip', { items: missingText(r.missing) }),
         ].map((v, i) => <Box component="td" key={PRINT_COLS[i]} sx={cell}>{v ?? ''}</Box>)}</tr>))}
       </tbody>
@@ -90,8 +90,6 @@ export default function InterfacesPage() {
     { field: 'frequency_label', headerName: t('interfaces.frequency'), width: 130 },
     { field: 'carried', headerName: t('interfaces.carried'), flex: 1, minWidth: 220, sortable: false,
       valueGetter: (v) => (v ?? []).map((c) => (c.note ? `${c.de_number} (${c.note})` : c.de_number)).join(', ') },
-    { field: 'solution_number', headerName: t('interfaces.solution'), width: 110,
-      renderCell: ({ value }) => (value ? <Code>{value}</Code> : null) },
     { field: 'br_numbers', headerName: t('interfaces.brs'), width: 160, valueGetter: (v) => (v ?? []).join(', '),
       renderCell: ({ row }) => (
         <Box component="span" sx={{ display: 'inline-flex', gap: 1, overflow: 'hidden' }}>

@@ -345,6 +345,9 @@ def _own_label(e, row: dict) -> str:
     return " ".join(str(row[c]) for c in e.label_columns if row.get(c) not in (None, ""))
 
 
+_NAMED_IDS = {"application_id": "application", "solution_id": "solution"}    # changed ids a comparison shows by name
+
+
 class _Labeller:
     """Labels rows from the rows of the same side, so a removed link to a removed BR still reads
     'BR-0042 ↔ SOL-0003' (§5.3)."""
@@ -356,6 +359,11 @@ class _Labeller:
         if table not in self.cache:
             self.cache[table] = _side_rows(self.db, self.project_id, self.side, table, self.on)
         return self.cache[table]
+
+    def named(self, col: str, row_id: int) -> str:
+        """An id a changed field holds, by its row's label on the same side; the id itself when the side lacks it."""
+        ref = self.rows(_NAMED_IDS[col]).get(row_id)
+        return self.label(_NAMED_IDS[col], ref) if ref is not None else f"#{row_id}"
 
     def label(self, table: str, row: dict) -> str:
         e = BY_TABLE[table]
@@ -531,12 +539,14 @@ def diff(db: Session, project_id: int, a, b) -> dict:
             else:
                 continue
             row = rb or ra
-            shown = (lambda r, c: raiser.get(r.get(c), r.get(c)) if c == "raised_by_stakeholder_id"
-                     else _shown(r, c))
+            def shown(r, c, lab):
+                if c == "raised_by_stakeholder_id":
+                    return raiser.get(r.get(c), r.get(c))
+                return lab.named(c, r[c]) if c in _NAMED_IDS and r.get(c) is not None else _shown(r, c)
             changes.append({"source_id": sid, "change": kind, "fields": fields, "moved": moved,
                             "label": (lb if rb else la).label(e.table, row),
-                            "before": {c: shown(ra, c) for c in fields} if ra and fields else {},
-                            "after": {c: shown(rb, c) for c in fields} if rb and fields else {}})
+                            "before": {c: shown(ra, c, la) for c in fields} if ra and fields else {},
+                            "after": {c: shown(rb, c, lb) for c in fields} if rb and fields else {}})
             if not unfrozen:
                 (issue_summary if e.area == ISSUE_AREA else benefit_summary if e.area == BENEFIT_AREA
                  else summary)[kind] += 1

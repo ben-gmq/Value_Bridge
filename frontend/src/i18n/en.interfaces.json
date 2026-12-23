@@ -14,7 +14,6 @@
   "interfaces.method": "Method",
   "interfaces.frequency": "Frequency",
   "interfaces.carried": "Data carried",
-  "interfaces.solution": "Solution",
   "interfaces.brs": "Requirements",
   "interfaces.status": "Status",
   "interfaces.completeChip": "complete",

@@ -275,10 +275,12 @@ def _open(body: bytes):
         raise _unreadable(e)
 
 
-def read_rows(body: bytes, target_code: str, column_codes: tuple[str, ...]) -> SheetRead:
+def read_rows(body: bytes, target_code: str, column_codes: tuple[str, ...],
+              old_columns: dict[str, str] | None = None) -> SheetRead:
     """The data rows of the one sheet tagged `sheet:<target_code>`, keyed by column code.
     Blank rows are skipped; text is cleaned. File-level problems are a 422 with nothing read:
-    no tagged sheet or several, a mapped column missing or repeated, the caps."""
+    no tagged sheet or several, a mapped column missing or repeated, the caps. `old_columns`: a column code an
+    earlier version wrote → the message that refuses its file."""
     zip_prepass(body)
     wb = _open(body)
     try:
@@ -294,7 +296,7 @@ def read_rows(body: bytes, target_code: str, column_codes: tuple[str, ...]) -> S
                                  "Start from a VB template or export.")
                 raise refuse(f"More than one sheet is marked {tag}: {names}. Keep one.")
             ws = tagged[0]
-            read = _read_sheet(wb, ws, column_codes)
+            read = _read_sheet(wb, ws, column_codes, old_columns or {})
             read.other_sheets = [(o.title, a1[len(SHEET_TAG):]) for o, a1 in a1s
                                  if o is not ws and isinstance(a1, str) and a1.startswith(SHEET_TAG)]
             return read
@@ -306,7 +308,7 @@ def read_rows(body: bytes, target_code: str, column_codes: tuple[str, ...]) -> S
         wb.close()
 
 
-def _read_sheet(wb, ws, column_codes: tuple[str, ...]) -> SheetRead:
+def _read_sheet(wb, ws, column_codes: tuple[str, ...], old_columns: dict[str, str]) -> SheetRead:
     by_col: dict[int, str] = {}
     ignored: list[str] = []
     rows: list[tuple[int, dict]] = []
@@ -325,6 +327,8 @@ def _read_sheet(wb, ws, column_codes: tuple[str, ...]) -> SheetRead:
                 code = str(code)
                 if code in by_col.values():
                     raise refuse(f"Column code {code[:40]} appears twice in row 1.")
+                if code in old_columns:
+                    raise refuse(old_columns[code])
                 if code in column_codes:
                     by_col[c["column"]] = code
                 else:

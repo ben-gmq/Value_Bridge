@@ -282,7 +282,7 @@
   "baselines.field.bfc_node_id": "Step",
   "baselines.field.br_id": "Requirement",
   "baselines.field.fr_id": "Function requirement",
-  "baselines.field.application_id": "Application",
+  "baselines.field.application_id": "System",
   "baselines.field.external_entity_id": "External party",
   "baselines.field.process_trigger_id": "Trigger",
   "baselines.field.ref_data_entity_id": "Refers to entity",
@@ -331,5 +331,12 @@
   "baselines.line.solution_phase_split_not_100": "Solutions whose wave shares do not total 100 %",
   "baselines.line.solution_dependency_cycle": "Solutions in a dependency loop",
   "baselines.line.solution_phase_under_inactive": "Wave splits under a retired solution or wave",
-  "baselines.line.solution_dependency_under_inactive": "Dependencies on a retired solution"
+  "baselines.line.solution_dependency_under_inactive": "Dependencies on a retired solution",
+  "baselines.entity.br_application": "Requirement ↔ system",
+  "baselines.field.fit_code": "Verdict",
+  "baselines.field.fit_reason": "Reason",
+  "baselines.field.no_system_needed": "No system needed",
+  "baselines.line.fr_on_unused_system": "Function requirements on a system their requirements mark not used",
+  "baselines.line.fr_system_outside_its_brs": "Function requirements on a system none of their requirements lists",
+  "baselines.line.as_is_system_in_use": "As-is only systems used in the to-be design"
 }

@@ -1,4 +1,5 @@
 // Small presentation helpers for the requirement screens (D-51, mockup 03). No logic lives here.
+import { useCodes } from '../../app/useCodes';
 import { Tag } from '../../components/kit';
 
 // DR 10d-5 (pending Ben, recommended yes): a requirement retires only with its process step — retiring the
@@ -15,7 +16,20 @@ export function BrStatusTag({ code, behaviour, label, sx }) {
   return <Tag tone={STATUS_TONE[code] ?? (behaviour === 'AGREED' ? 'ok' : 'neutral')} sx={sx}>{label}</Tag>;
 }
 
-// The pill box shared by the RACI toggle and the solution tags: field fill, hairline, fully round.
+// UF-4: the verdict on a system a requirement names, by behaviour (law 5); the label is the list's.
+export const NOT_USED = 'NOT_USED';
+export const NOT_JUDGED = 'NOT_JUDGED';
+const FIT_TONE = { FIT: 'ok', GAP: 'caution', NOT_USED: 'neutral', NOT_JUDGED: 'navy' };
+
+export function FitTag({ projectId, behaviour, code }) {
+  const { codes, getLabel } = useCodes(projectId, 'BR_SYSTEM_FIT');
+  const shown = code ?? codes.find((c) => c.behaviour_code === behaviour)?.code;
+  return <Tag tone={FIT_TONE[behaviour] ?? 'neutral'}>{shown ? getLabel(shown) : ''}</Tag>;
+}
+
+export const systemLabel = (a) => `${a.application_code} ${a.application_name}`;
+
+// The pill box of the RACI toggle: field fill, hairline, fully round.
 export const pillBox = (th) => ({
   display: 'inline-flex', alignItems: 'center', borderRadius: 999, bgcolor: th.vars.palette.background.field,
   border: `1px solid ${th.vars.palette.divider}`,

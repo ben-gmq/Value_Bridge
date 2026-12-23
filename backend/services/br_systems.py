@@ -170,6 +170,29 @@ def systems_of_br(db: Session, br: BusinessRequirement) -> list[dict]:
     return sorted((shown(r) for r in rows), key=lambda d: d["application_code"])
 
 
+def brs_of_application(db: Session, app: Application) -> list[dict]:
+    """The system page: every live requirement that names this system, with its verdict and reason."""
+    rows = db.execute(select(BrApplication, BusinessRequirement, BfcNode)
+                      .join(BusinessRequirement, BusinessRequirement.br_id == BrApplication.br_id)
+                      .join(BfcNode, BfcNode.bfc_node_id == BusinessRequirement.bfc_node_id)
+                      .where(BrApplication.application_id == app.application_id, BrApplication.is_active)
+                      .order_by(BusinessRequirement.br_number)).all()
+    return [{**shown(r), "br_number": br.br_number, "hier_code": n.hier_code, "node_name": n.node_name}
+            for r, br, n in rows]
+
+
+def unused_line(db: Session, br_ids, application_id: int) -> str | None:
+    """Which warning line an FR on this system would be on if it served exactly these requirements: None when one of
+    them uses the system, or there are none (nothing to disagree with). Same rule as `fr_lines`."""
+    if not br_ids:
+        return None
+    fits = set(db.scalars(select(BrApplication.fit_behaviour).where(
+        BrApplication.br_id.in_(br_ids), BrApplication.application_id == application_id, BrApplication.is_active)))
+    if fits - {NOT_USED}:
+        return None
+    return UNUSED_LINE if fits else OUTSIDE_LINE
+
+
 # ---- FRs whose system their requirements do not use (a warning, never changed automatically) -----------------------
 def fr_lines(db: Session, project_id: int | None, fr_ids=None) -> dict[str, list[dict]]:
     """Live FRs with a system and at least one live requirement, where none of those requirements uses the system: at

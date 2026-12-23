@@ -18,7 +18,7 @@ from models import (AppUser, Application, ApplicationBfcNode, ApplicationSolutio
 from routers.guards import GuardedRouter, object_guard, project_ctx
 from schemas.erd import ErdGraphOut
 from schemas.scope import (ScopeSummaryOut, BfcNodeDetailOut, BfcNodeIn, BfcNodeOut, BrDetailOut, BrLineIn,
-                           BrLineOrderIn, BrLineOut, BrLinePatch, BrGridIn, BrGridOut, BrSystemIn, BrSystemOut, BrSystemPatch, BrFlowIn, BrFlowOut, BrFlowPatch, BrFlowsToFrIn, BrFlowsToFrOut, BfcNodePatch, BrDataEntityIn, BrDataEntityOut,
+                           BrLineOrderIn, BrLineOut, BrLinePatch, BrGridIn, BrGridOut, BrSystemIn, BrSystemOut, BrSystemPatch, SystemBrOut, BrFlowIn, BrFlowOut, BrFlowPatch, BrFlowsToFrIn, BrFlowsToFrOut, BfcNodePatch, BrDataEntityIn, BrDataEntityOut,
                            BrOut, BrPatch, BrRaciOut, DataEntityIn, DataEntityListOut, DataEntityOut,
                            DataEntityPatch, DataEntityUseOut,
                            DataFieldIn, DataFieldOut, DataFieldPatch, ExternalEntityIn,
@@ -505,7 +505,7 @@ def _fr_out(fr: FunctionRequirement, warnings: list[str | dict] | None = None) -
 @router.get("/projects/{project_id}/function-requirements", response_model=list[FrOut], **_read.route)
 def list_frs(project_id: int, include_retired: bool = False, unlinked: bool = False, unassigned: bool = False,
              db: Session = Depends(get_db)):
-    """slice10b §6.10: `unlinked` = no live BR link (untraced); `unassigned` = no solution."""
+    """slice10b §6.10: `unlinked` = no live BR link (untraced); `unassigned` = no system (UF-3)."""
     return fr_service.list_frs(db, project_id, include_retired, unlinked, unassigned)
 
 
@@ -666,8 +666,9 @@ _app_r, _app_w = _og(Application, "VIEW"), _og(Application, "EDIT", "APPLICATION
 
 @router.get("/projects/{project_id}/applications", response_model=list[ApplicationListOut], **_read.route)
 def list_applications(project_id: int, include_retired: bool = False, db: Session = Depends(get_db)):
-    return [ApplicationListOut.model_validate(a).model_copy(update={"live_solution_count": ns, "live_step_count": nn})
-            for a, ns, nn in app_service.list_applications(db, project_id, include_retired)]
+    return [ApplicationListOut.model_validate(a).model_copy(update={"live_br_count": nb, "live_fr_count": nf,
+                                                                           "live_step_count": nn})
+            for a, nb, nf, nn in app_service.list_applications(db, project_id, include_retired)]
 
 
 @router.post("/projects/{project_id}/applications", response_model=ApplicationOut, status_code=201, **_edit_app.route)
@@ -698,6 +699,18 @@ _retire_and_restore("applications", Application, ApplicationOut, on_restore=app_
 @router.get("/applications/{id}/solutions", response_model=list[AllocationOut], **_app_r.route)
 def list_application_solutions(id: int, app: Application = Depends(_app_r.dep), db: Session = Depends(get_db)):
     return app_service.allocations(db, application_id=app.application_id)
+
+
+@router.get("/applications/{id}/business-requirements", response_model=list[SystemBrOut], **_app_r.route)
+def list_application_brs(id: int, app: Application = Depends(_app_r.dep), db: Session = Depends(get_db)):
+    return br_systems.brs_of_application(db, app)
+
+
+@router.get("/applications/{id}/function-requirements", response_model=list[FrOut], **_app_r.route)
+def list_application_frs(id: int, app: Application = Depends(_app_r.dep), db: Session = Depends(get_db)):
+    counts = fr_service.br_counts(db, app.project_id)
+    return [FrOut.model_validate(f).model_copy(update={"br_count": counts.get(f.fr_id, 0)})
+            for f in fr_service.frs_of_application(db, app)]
 
 
 @router.get("/applications/{id}/bfc-nodes", response_model=list[SupportOut], **_app_r.route)

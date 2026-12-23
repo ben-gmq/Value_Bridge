@@ -162,6 +162,7 @@ def preview(db: Session, step: BfcNode) -> dict:
     owned, blockers, h = _assess(db, step)
     return {"owned": [_ref(r, describe(db, r)) for r in owned],
             "blockers": [_ref(b) for b in blockers], "confirm_hash": h, "tag_drift": _tag_drift(db, owned),
+            "system_drift": _system_drift(db, owned),
             # I-3 (Q-41): the issues losing their link to this step's BR; they stay live (information, not hashed)
             "issues": sorted(r.issue_row.issue_number for r in owned if isinstance(r, IssueBr))}
 
@@ -187,6 +188,23 @@ def _tag_drift(db: Session, owned: list) -> list[str]:
         answered = db.scalar(select(BrSolution.br_solution_id).where(
             BrSolution.br_id.in_(others), BrSolution.solution_id == fr.solution_id, BrSolution.is_active).limit(1))
         if answered is None:
+            out.append(fr.fr_number)
+    return sorted(out)
+
+
+def _system_drift(db: Session, owned: list) -> list[str]:
+    """UF-3: the same question about the FR's system. An FR no requirement uses the system of today is named
+    too: what counts is what is left afterwards."""
+    out = []
+    for link in (r for r in owned if isinstance(r, BrFunctionRequirement)):
+        fr = link.fr_row
+        if fr.application_id is None:
+            continue
+        left = list(db.scalars(select(BrFunctionRequirement.br_id)
+                               .join(BusinessRequirement, BusinessRequirement.br_id == BrFunctionRequirement.br_id)
+                               .where(BrFunctionRequirement.fr_id == fr.fr_id, BrFunctionRequirement.is_active,
+                                      BrFunctionRequirement.br_id != link.br_id, BusinessRequirement.is_active)))
+        if br_systems.unused_line(db, left, fr.application_id):
             out.append(fr.fr_number)
     return sorted(out)
 

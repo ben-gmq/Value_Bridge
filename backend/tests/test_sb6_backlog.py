@@ -17,13 +17,12 @@ from tests import test_bulk_import_fr as fr_file
 from tests.conftest import OWNER_URL
 from tests.test_application_api import app, as_is_steps
 from tests.test_baseline import scope
-from tests.test_br_fr import lnk, set_components
+from tests.test_br_fr import set_components
 from tests.test_dfd_api import area, io, party  # noqa: F401 — area is a fixture
 from tests.test_function_requirement_api import fr
 from tests.test_interface_api import put as put_interface
 from tests.test_reports_coverage import lines
 from tests.test_scope_api import API, ed, entity  # noqa: F401 — ed is a fixture
-from tests.test_solution_api import link, sol
 
 
 # ---- B16, B18: two connections ----------------------------------------------------------------------------------------
@@ -137,14 +136,12 @@ def test_a_status_only_the_freeze_sets(client, ed):
     assert [(e["code"], e["message"]) for e in errors] == [("SYSTEM_SET", said + ".")]
 
 
-def test_a_solution_that_answers_none_of_the_frs_requirements(client, ed):
-    s = scope(client, ed)
-    so, f = sol(client, ed, "Portal", "TECHNOLOGY"), fr(client, ed)
-    assert link(client, ed, s["br2"]["br_id"], so["solution_id"]).status_code == 201
-    lnk(client, ed, s["br1"], f)
-    said = screen(client, ed, f"function-requirements/{f['fr_id']}", {"solution_id": so["solution_id"]})
-    e = from_file(client, ed, f, "solution_number", so["solution_number"])
-    assert (e["code"], e["message"]) == ("SOLUTION_ANSWERS_NO_BR", said)
+def test_a_system_of_today_takes_no_fr(client, ed):
+    """UF-3: the file names a system where it named a solution; an as-is only one is refused in the same words."""
+    old, f = app(client, ed, "OLD", "Old ledger", "AS_IS"), fr(client, ed)
+    said = screen(client, ed, f"function-requirements/{f['fr_id']}", {"application_id": old["application_id"]})
+    e = from_file(client, ed, f, "system_code", "OLD")
+    assert (e["code"], e["message"]) == ("SYSTEM_AS_IS_ONLY", said)
 
 
 def test_an_interface_fr_with_detail_keeps_an_interface_type(client, ed):

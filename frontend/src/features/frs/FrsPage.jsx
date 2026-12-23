@@ -6,31 +6,33 @@ import { Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, 
 import AddRounded from '@mui/icons-material/AddRounded';
 import { DataGrid } from '@mui/x-data-grid';
 import { errorText } from '../../api/client';
-import { frApi, solutionApi } from '../../api/scope';
+import { appApi, frApi } from '../../api/scope';
 import { keys, links } from '../../app/links';
 import { useCanEdit } from '../../app/useCanEdit';
 import { isHidden } from '../../app/launchScope';
 import { useCodes } from '../../app/useCodes';
+import { useComponents } from '../../app/useComponents';
 import { ListImportActions } from '../../components/ImportWizard';
 import { Card, Code, PurpleTile, Segmented, Tag, Tile } from '../../components/kit';
 import { Page } from '../../components/Page';
 import { t } from '../../i18n/t';
 import { MONO } from '../../theme/theme';
 import { ShowRetired, SimpleSelect } from '../processes/chartKit';
-import { FrWarnings, GRID_SX, TileRow, Toolbar, solutionOptions } from './frKit';
+import { FrWarnings, GRID_SX, INTERFACE, TileRow, Toolbar, systemOptions } from './frKit';
 
-const EMPTY = { fr_name: '', fr_type_code: '', solution_id: '', description: '' };
+const EMPTY = { fr_name: '', fr_type_code: '', application_id: '', description: '' };
 const ERR_SX = { mb: 2, whiteSpace: 'pre-wrap' };
 const firstLine = (v) => (v ?? '').split('\n')[0];
 
-function AddFrDialog({ projectId, solutions, onClose, onDone }) {
+function AddFrDialog({ projectId, apps, systemsOn, onClose, onDone }) {
   const [f, setF] = useState(EMPTY);
   const [error, setError] = useState('');
-  const { options: typeOptions } = useCodes(projectId, 'FR_TYPE');
+  const { codes: types, options: typeOptions } = useCodes(projectId, 'FR_TYPE');
+  const isInterface = types.find((c) => c.code === f.fr_type_code)?.behaviour_code === INTERFACE;
   const m = useMutation({
     // The number, status and the type's behaviour are set by the server (VB law 6).
     mutationFn: () => frApi.create(projectId, { fr_name: f.fr_name.trim(), fr_type_code: f.fr_type_code,
-      solution_id: f.solution_id === '' ? null : f.solution_id, description: f.description.trim() || null }),
+      application_id: !systemsOn || isInterface || f.application_id === '' ? null : f.application_id, description: f.description.trim() || null }),
     onSuccess: (fr) => { onDone(fr); onClose(); },
     onError: (err) => setError(errorText(err, t('common.saveFailed'))),
   });
@@ -44,8 +46,10 @@ function AddFrDialog({ projectId, solutions, onClose, onDone }) {
             onChange={(e) => setF({ ...f, fr_name: e.target.value })} slotProps={{ htmlInput: { maxLength: 200 } }} />
           <SimpleSelect id="fr-new-type" label={t('frs.type')} value={f.fr_type_code}
             onChange={(v) => setF({ ...f, fr_type_code: v })} options={typeOptions().map((c) => ({ value: c.code, label: c.label }))} />
-          <SimpleSelect id="fr-new-solution" label={t('frs.solution')} value={f.solution_id} allowEmpty
-            emptyLabel={t('frs.noSolution')} onChange={(v) => setF({ ...f, solution_id: v })} options={solutionOptions(solutions)} />
+          {systemsOn && (isInterface
+            ? <Typography sx={{ fontSize: 13, color: 'text.secondary' }}>{t('frs.interfaceSystem')}</Typography>
+            : <SimpleSelect id="fr-new-system" label={t('frs.system')} value={f.application_id} allowEmpty
+                emptyLabel={t('frs.noSystem')} onChange={(v) => setF({ ...f, application_id: v })} options={systemOptions(apps)} />)}
           <TextField id="fr-new-desc" label={t('frs.description')} multiline minRows={2} value={f.description}
             onChange={(e) => setF({ ...f, description: e.target.value })} slotProps={{ htmlInput: { maxLength: 4000 } }} />
           <Typography sx={{ fontSize: 13, color: 'text.secondary' }}>{t('frs.numberMinted')}</Typography>
@@ -61,8 +65,8 @@ function AddFrDialog({ projectId, solutions, onClose, onDone }) {
   );
 }
 
-// The register's views (D-52): untraced = no live BR link (the D-28 warning, re-based); no solution = no tag,
-// which is information only now that the solution is optional (slice10b_schema §6.10).
+// The register's views (D-52): untraced = no live BR link (the D-28 warning, re-based); unassigned = no system
+// named yet (UF-3); an interface has a source and a target instead, so it is never in that view.
 const FILTERS = ['all', 'untraced', 'unassigned'];
 
 // The FR register (§4.4, D-28), the second tab of the BR–FR map (S6a-4).
@@ -80,8 +84,10 @@ export default function FrsPage() {
   const q = useQuery({ queryKey: keys.frList(projectId, filter, withRetired),
     queryFn: () => frApi.list(projectId, { includeRetired: withRetired, unlinked: filter === 'untraced',
       unassigned: filter === 'unassigned' }), placeholderData: (prev) => prev });
-  const solsQ = useQuery({ queryKey: keys.solutions(projectId), queryFn: () => solutionApi.list(projectId) });
-  const solById = useMemo(() => new Map((solsQ.data ?? []).map((s) => [s.solution_id, s])), [solsQ.data]);
+  const { isOn } = useComponents(projectId);
+  const systemsOn = isOn('APPLICATION');
+  const appsQ = useQuery({ queryKey: keys.applications(projectId), queryFn: () => appApi.list(projectId), enabled: systemsOn });
+  const appById = useMemo(() => new Map((appsQ.data ?? []).map((a) => [a.application_id, a])), [appsQ.data]);
   const { getLabel: typeLabel } = useCodes(projectId, 'FR_TYPE');
   const { getLabel: statusLabel } = useCodes(projectId, 'FR_FULFILMENT_STATUS');
   const [adding, setAdding] = useState(false);
@@ -91,7 +97,7 @@ export default function FrsPage() {
   const rows = q.data ?? [];
   const activeCount = rows.filter((r) => r.is_active).length;
   const untracedCount = rows.filter((r) => r.is_active && r.br_count === 0).length;
-  const unassignedCount = rows.filter((r) => r.is_active && !r.solution_id).length;
+  const unassignedCount = rows.filter((r) => r.is_active && !r.application_id && r.fr_type_behaviour !== INTERFACE).length;
   const unratedCount = rows.filter((r) => r.is_active && r.effort_days == null).length;
 
   const columns = [
@@ -117,14 +123,20 @@ export default function FrsPage() {
           <Tooltip title={t('frs.untracedTip')}>
             <Box component="span"><Tag tone="caution">{t('frs.untracedChip')}</Tag></Box>
           </Tooltip>)) },
-    { field: 'solution_id', headerName: t('frs.solution'), flex: 1, minWidth: 200,
-      valueGetter: (v) => (v ? `${solById.get(v)?.solution_number ?? ''} ${solById.get(v)?.solution_name ?? ''}` : ''),
-      renderCell: ({ row }) => (row.solution_id ? (
-        <Link component={RouterLink} to={links.solution(projectId, row.solution_id)} underline="hover"
-          onClick={(e) => e.stopPropagation()} color="inherit" sx={{ display: 'inline-flex', gap: 0.75, alignItems: 'baseline', minWidth: 0 }}>
-          <Code>{solById.get(row.solution_id)?.solution_number ?? ''}</Code>
-          <Box component="span" sx={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{solById.get(row.solution_id)?.solution_name ?? ''}</Box></Link>
-      ) : <Tag tone="neutral">{t('frs.noSolution')}</Tag>) },
+    systemsOn && { field: 'application_id', headerName: t('frs.system'), flex: 1, minWidth: 200,
+      valueGetter: (v) => (v ? `${appById.get(v)?.application_code ?? ''} ${appById.get(v)?.application_name ?? ''}` : ''),
+      renderCell: ({ row }) => {
+        if (row.application_id) {
+          return (
+            <Link component={RouterLink} to={links.application(projectId, row.application_id)} underline="hover"
+              onClick={(e) => e.stopPropagation()} color="inherit" sx={{ display: 'inline-flex', gap: 0.75, alignItems: 'baseline', minWidth: 0 }}>
+              <Code>{appById.get(row.application_id)?.application_code ?? ''}</Code>
+              <Box component="span" sx={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{appById.get(row.application_id)?.application_name ?? ''}</Box></Link>);
+        }
+        return row.fr_type_behaviour === INTERFACE
+          ? <Tooltip title={t('frs.interfaceSystem')}><Box component="span" sx={{ color: 'text.secondary' }}>—</Box></Tooltip>
+          : <Tag tone="neutral">{t('frs.noSystem')}</Tag>;
+      } },
     { field: 'fulfilment_status_code', headerName: t('frs.status'), width: 170,
       renderCell: ({ value }) => <Tag tone="neutral">{statusLabel(value)}</Tag> },
     !isHidden('EFFORT') && { field: 'effort_days', headerName: t('frs.trace.effort'), width: 100, type: 'number',
@@ -147,7 +159,7 @@ export default function FrsPage() {
         <TileRow>
           <PurpleTile label={t('frs.tiles.shown')} value={activeCount} />
           <Tile label={t('frs.tiles.untraced')} value={untracedCount} tone={untracedCount ? 'caution' : undefined} note={t('frs.tiles.untracedNote')} />
-          <Tile label={t('frs.tiles.unassigned')} value={unassignedCount} note={t('frs.tiles.unassignedNote')} />
+          {systemsOn && <Tile label={t('frs.tiles.unassigned')} value={unassignedCount} note={t('frs.tiles.unassignedNote')} />}
           {!isHidden('EFFORT') && <Tile label={t('frs.tiles.unrated')} value={unratedCount} tone={unratedCount ? 'caution' : undefined} note={t('frs.tiles.unratedNote')} />}
         </TileRow>)}
       <Card>
@@ -156,7 +168,7 @@ export default function FrsPage() {
             <Typography sx={{ fontSize: 13.5, color: 'text.secondary' }}>{t('frs.count', { n: activeCount })}</Typography>)}
           <Box sx={{ flex: 1 }} />
           <Segmented size="sm" label={t('frs.filter.label')} value={filter} onChange={setFilter}
-            options={FILTERS.map((f) => ({ value: f, label: t(`frs.filter.${f}`) }))} />
+            options={FILTERS.filter((f) => f !== 'unassigned' || systemsOn).map((f) => ({ value: f, label: t(`frs.filter.${f}`) }))} />
           {filter === 'untraced'
             ? <Typography sx={{ fontSize: 12.5, color: 'text.secondary' }}>{t('frs.filter.untracedLiveOnly')}</Typography>
             : <ShowRetired id="fr-show-retired" checked={showRetired} onChange={setShowRetired} />}
@@ -169,9 +181,11 @@ export default function FrsPage() {
             initialState={{ sorting: { sortModel: [{ field: 'fr_number', sort: 'asc' }] } }}
             sx={GRID_SX} />)}
       </Card>
-      {adding && <AddFrDialog projectId={projectId} solutions={solsQ.data} onClose={() => setAdding(false)}
+      {adding && <AddFrDialog projectId={projectId} apps={appsQ.data} systemsOn={systemsOn} onClose={() => setAdding(false)}
         onDone={(fr) => { qc.invalidateQueries({ queryKey: keys.frs(projectId) });
           qc.invalidateQueries({ queryKey: keys.frTrace() });
+          qc.invalidateQueries({ queryKey: keys.appLinks() });
+          qc.invalidateQueries({ queryKey: keys.applications(projectId) });
           setWarnings(fr.warnings ?? []); setNotice(t('frs.created', { number: fr.fr_number })); }} />}
       <Snackbar open={Boolean(notice)} autoHideDuration={4000} onClose={() => setNotice('')} message={notice} />
     </Page>

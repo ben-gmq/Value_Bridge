@@ -50,7 +50,8 @@ class ApplicationOut(Orm):
 
 
 class ApplicationListOut(ApplicationOut):
-    live_solution_count: int = 0
+    live_br_count: int = 0                 # requirements that name it, those marking it not used left out
+    live_fr_count: int = 0
     live_step_count: int = 0
 
 

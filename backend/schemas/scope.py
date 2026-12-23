@@ -69,6 +69,7 @@ class RetirePreviewOut(BaseModel):
     confirm_hash: str
     # slice10b §4.2: FRs whose solution tag will answer none of their remaining BRs (information, not hashed)
     tag_drift: list[str] = []
+    system_drift: list[str] = []            # UF-3: FRs whose system none of their remaining requirements uses
     # slice 14 (I-3, Q-41): issues whose link to this step's BR retires with it; each stays live (information)
     issues: list[str] = []
 
@@ -313,6 +314,13 @@ class BrSystemOut(BaseModel):
     fit_reason: str | None
     row_version: int
     warnings: list[SystemWarning] = []
+
+
+class SystemBrOut(BrSystemOut):
+    """One live requirement that names a system (the system page)."""
+    br_number: str
+    hier_code: str
+    node_name: str
 
 
 # ---- the CRUD grid with attribute ticks (D-60b, slice11_schema §2) ----

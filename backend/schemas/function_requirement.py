@@ -82,6 +82,10 @@ class BrFrOut(BaseModel):
     solution_number: str | None
     solution_name: str | None
     tag_answers_this_br: bool
+    application_id: int | None = None        # UF-3: the FR's system, and this BR's verdict on it (None: not listed here)
+    application_code: str | None = None
+    application_name: str | None = None
+    system_fit: str | None = None
     warnings: list[DriftWarning] = []
 
 
@@ -115,3 +119,4 @@ class FrBrOut(BaseModel):
     hier_code: str
     node_name: str
     tag_answers_br: bool
+    system_fit: str | None = None            # this BR's verdict on the FR's system (UF-4)

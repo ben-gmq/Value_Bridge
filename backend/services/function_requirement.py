@@ -51,10 +51,17 @@ def _solution(db: Session, project_id: int, solution_id: int) -> Solution:
 def _system(db: Session, project_id: int, application_id: int) -> Application:
     """UF-3: the FR's one system — of this project (404), live and held FOR SHARE, and part of the to-be landscape."""
     app = br_systems.hold_live(db, br_systems.scoped_application(db, project_id, application_id))
-    if is_as_is_only(app):
-        raise HTTPException(422, f"{app.application_code} is marked as-is only. Mark it Both before giving it a function "
-                                 "requirement.")
+    if refused := as_is_refusal(app):
+        raise refused.http()
     return app
+
+
+def as_is_refusal(app: Application) -> errors.Refusal | None:
+    """An as-is only system takes no FR. One rule for the screen's save and the import's preview (B19)."""
+    if is_as_is_only(app):
+        return errors.Refusal("SYSTEM_AS_IS_ONLY", f"{app.application_code} is marked as-is only. Mark it Both before "
+                              "giving it a function requirement.")
+    return None
 
 
 def system_refusal(fr_number: str | None, behaviour: str, app: Application | None) -> errors.Refusal | None:
@@ -110,7 +117,8 @@ def _warnings(db: Session, fr: FunctionRequirement, sol: Solution | None) -> lis
 
 def list_frs(db: Session, project_id: int, include_retired: bool = False, unlinked: bool = False,
              unassigned: bool = False) -> list[FunctionRequirement]:
-    """slice10b §6.10 [Q-17]: `unlinked` = no live BR link (untraced, `fr_trace`); `unassigned` = no solution tag.
+    """slice10b §6.10 [Q-17]: `unlinked` = no live BR link (untraced, `fr_trace`); `unassigned` = no system named
+    (UF-3; an interface FR never names one, so it is not in that view).
     Each FR carries `br_numbers`, its live BRs, and their count. The untraced view is live FRs only whatever `include_retired`
     says — a retired FR is not untraced work, and the panel's `fr_unlinked` count reads this list (VB-005 C3 L2)."""
     q = select(FunctionRequirement).where(FunctionRequirement.project_id == project_id)
@@ -119,7 +127,8 @@ def list_frs(db: Session, project_id: int, include_retired: bool = False, unlink
     if unlinked:
         q = q.where(FunctionRequirement.fr_id.not_in(fr_trace.traced_fr_query(project_id)))
     if unassigned:
-        q = q.where(FunctionRequirement.solution_id.is_(None))
+        q = q.where(FunctionRequirement.application_id.is_(None),
+                    FunctionRequirement.fr_type_behaviour != interface.INTERFACE)
     frs = list(db.scalars(q.order_by(FunctionRequirement.fr_number)))
     numbers = br_numbers(db, project_id)
     for f in frs:
@@ -160,22 +169,31 @@ def frs_of_solution(db: Session, sol: Solution) -> list[FunctionRequirement]:
         .order_by(FunctionRequirement.fr_number)))
 
 
+def frs_of_application(db: Session, app: Application) -> list[FunctionRequirement]:
+    return list(db.scalars(select(FunctionRequirement).where(
+        FunctionRequirement.application_id == app.application_id, FunctionRequirement.is_active)
+        .order_by(FunctionRequirement.fr_number)))
+
+
 _BR_FR_ROWS = """
         SELECT v.br_function_requirement_id, l.row_version, v.coverage_note, v.br_id,
                v.fr_id, v.fr_number, fr.fr_name, ft.code AS fr_type_code, fr.fr_type_behaviour,
                fr.row_version AS fr_row_version,
-               v.solution_id, s.solution_number, s.solution_name, v.tag_answers_br AS tag_answers_this_br
+               v.solution_id, s.solution_number, s.solution_name, v.tag_answers_br AS tag_answers_this_br,
+               fr.application_id, a.application_code, a.application_name, ba.fit_behaviour AS system_fit
         FROM   v_br_function_requirement v
         JOIN   br_function_requirement l ON l.br_function_requirement_id = v.br_function_requirement_id
         JOIN   function_requirement fr   ON fr.fr_id = v.fr_id
         JOIN   code_master ft            ON ft.code_id = fr.fr_type_code_id
         LEFT JOIN solution s             ON s.solution_id = v.solution_id
+        LEFT JOIN application a          ON a.application_id = fr.application_id
+        LEFT JOIN br_application ba      ON ba.br_id = v.br_id AND ba.application_id = fr.application_id AND ba.is_active
         WHERE  v.br_id = :br AND v.project_id = :p"""
 
 
 def frs_of_br(db: Session, br: BusinessRequirement) -> list[dict]:
-    """slice10b §6.2: one row per live link (D-52), the FR's solution tag nullable, and whether that tag is a
-    live solution of THIS BR."""
+    """slice10b §6.2: one row per live link (D-52), with the FR's system (UF-3) and `system_fit`, THIS BR's verdict
+    on that system: None when the FR names no system or this BR does not list it."""
     rows = db.execute(text(_BR_FR_ROWS + " ORDER BY v.fr_number"),
                       {"br": br.br_id, "p": br.project_id}).mappings().all()
     return [dict(r) for r in rows]
@@ -192,11 +210,13 @@ def brs_of_fr(db: Session, fr: FunctionRequirement) -> list[dict]:
     """The FR's live BR links (the FR page's traceability), with whether its tag answers each BR."""
     rows = db.execute(text("""
         SELECT v.br_function_requirement_id, l.row_version, v.coverage_note, v.br_id, br.br_number,
-               n.hier_code, n.node_name, v.tag_answers_br
+               n.hier_code, n.node_name, v.tag_answers_br, ba.fit_behaviour AS system_fit
         FROM   v_br_function_requirement v
         JOIN   br_function_requirement l ON l.br_function_requirement_id = v.br_function_requirement_id
         JOIN   business_requirement br   ON br.br_id = v.br_id
         JOIN   bfc_node n                ON n.bfc_node_id = br.bfc_node_id
+        JOIN   function_requirement fr   ON fr.fr_id = v.fr_id
+        LEFT JOIN br_application ba      ON ba.br_id = v.br_id AND ba.application_id = fr.application_id AND ba.is_active
         WHERE  v.fr_id = :f AND v.project_id = :p
         ORDER  BY br.br_number"""), {"f": fr.fr_id, "p": fr.project_id}).mappings().all()
     return [dict(r) for r in rows]

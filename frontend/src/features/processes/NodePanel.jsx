@@ -25,7 +25,7 @@ import { DfdLight } from './DfdLight';
 import { PanelSection, useOpenSections, useSectionFacts } from './PanelSections';
 import { AppLinkPanel } from '../applications/AppLinkPanel';
 import { useBrEditor } from '../requirements/BrEditor';
-import { BrSolutionTags } from '../requirements/BrSolutionTags';
+import { BrSystems } from '../requirements/BrSystems';
 import { BrFrLinks } from '../requirements/BrFrLinks';
 import { BrFlows } from '../requirements/BrFlows';
 import { BrStatusTag, OFFER_RETIRE_BR } from '../requirements/reqKit';
@@ -252,11 +252,11 @@ export function NodePanel({ projectId, nodeId, path, br, dfd, hasChildren, proce
 
   const asIs = node?.bfc_set_code === 'AS_IS';
   const dfdOn = asIs ? isOn('AS_IS') : isOn('TO_BE_DFD');      // the chart's DFD component (D-37, D-47)
-  const solutionsOn = isOn('SOLUTION');
+  const brSystemsOn = isOn('APPLICATION');                     // UF-3: a requirement names its systems
   const frsOn = isOn('FUNCTION_REQUIREMENT');
   const systemsOn = asIs && isOn('APPLICATION', 'AS_IS');
   const liveDfd = node?.is_process && live && dfdOn && dfd?.light ? dfd : null;
-  const facts = useSectionFacts({ projectId, br: showBr ? brEd.br : null, nodeId, solutionsOn, frsOn,
+  const facts = useSectionFacts({ projectId, br: showBr ? brEd.br : null, nodeId, brSystemsOn, frsOn,
     partiesOn: false, systemsOn: Boolean(node?.is_process) && systemsOn });
 
   if (nodeQ.error) return <Card><Alert severity="error">{errorText(nodeQ.error)}</Alert></Card>;
@@ -419,18 +419,19 @@ export function NodePanel({ projectId, nodeId, path, br, dfd, hasChildren, proce
 
         {node.is_process && (
           <Box>
-            {/* D-66: the delivery items lead the collapsed sections — Solutions, then Function requirements */}
-            {showBr && solutionsOn && (
-              <PanelSection id="solutions" sections={sections} title={t('processes.sec.solutions')}
-                count={facts.solutions.count} summary={facts.solutions.summary}>
-                <BrSolutionTags projectId={projectId} br={brEd.br} disabled={!brEd.editable} onWarnings={brEd.onLinkWarnings} bare />
+            {/* D-66: the delivery items lead the collapsed sections — Systems, then Function requirements */}
+            {showBr && brSystemsOn && (
+              <PanelSection id="brsystems" sections={sections} title={t('requirements.systems.title')}
+                count={facts.brSystems.count} summary={facts.brSystems.summary}>
+                <BrSystems projectId={projectId} br={brEd.br} disabled={!brEd.editable} onWarnings={brEd.onLinkWarnings}
+                  onBr={brEd.onBrRow} bare />
               </PanelSection>
             )}
-            {/* D-52: the BR maps to FRs directly; linking needs FUNCTION_REQUIREMENT only, the solution picker SOLUTION too */}
+            {/* D-52: the BR maps to FRs directly; linking needs FUNCTION_REQUIREMENT only, the system picker APPLICATION too */}
             {showBr && frsOn && (
               <PanelSection id="frs" sections={sections} title={t('processes.sec.frs')}
                 count={facts.frs.count} summary={facts.frs.summary}>
-                <BrFrLinks projectId={projectId} br={brEd.br} disabled={!brEd.editable} solutionsOn={solutionsOn} bare
+                <BrFrLinks projectId={projectId} br={brEd.br} disabled={!brEd.editable} systemsOn={brSystemsOn} bare
                   warnings={brEd.frWarnings} setWarnings={brEd.setFrWarnings} onNotice={onNotice} />
               </PanelSection>
             )}
@@ -454,7 +455,7 @@ export function NodePanel({ projectId, nodeId, path, br, dfd, hasChildren, proce
                 {describe}
               </PanelSection>
             )}
-            {/* Supporting systems of an as-is step (Q-23): a to-be step's come from its solutions. */}
+            {/* Supporting systems of an as-is step (Q-23): a to-be step's are its requirement's. */}
             {systemsOn && (
               <PanelSection id="systems" sections={sections} title={t('processes.sec.systems')}
                 count={facts.systems.count} summary={facts.systems.summary}>

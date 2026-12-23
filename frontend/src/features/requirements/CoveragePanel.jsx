@@ -44,7 +44,7 @@ export function CoveragePanel({ projectId, brId }) {
         const d = days.get(r.fr_id);
         return (
           <Box key={r.fr_id} component={RouterLink} to={links.fr(projectId, r.fr_id)}
-            title={r.solution_number ? t('frs.via', { solution: `${r.solution_number} ${r.solution_name ?? ''}` }) : undefined}
+            title={r.application_code ? t('frs.inSystem', { system: `${r.application_code} ${r.application_name ?? ''}` }) : undefined}
             sx={(th) => ({ display: 'flex', alignItems: 'center', gap: 1, px: 1.5, minHeight: 38, py: 0.5, borderRadius: '14px',
               textDecoration: 'none', bgcolor: th.vars.palette.brand.onFtcFill,
               '&:hover': { bgcolor: th.vars.palette.brand.onFtcHover } })}>

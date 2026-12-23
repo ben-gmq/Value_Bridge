@@ -20,11 +20,12 @@ export const HIDDEN = new Set([
   'CHANGE_REQUEST',
   'DECISIONS',
   'PHASING',         // UF-2: waves
+  'SOLUTION',        // UF-3: requirements and FRs name systems directly; old solutions stay as history
 ]);
 
 export const isHidden = (key) => HIDDEN.has(key);
 
 // The control rules and reports that only measure a hidden feature go with it.
-const ANALYSIS_NEEDS = { priced_diff: 'EFFORT', risk_register: 'RISK', benefit_gap: 'BENEFIT',
+const ANALYSIS_NEEDS = { priced_diff: 'EFFORT', solution_matrix: 'SOLUTION', risk_register: 'RISK', benefit_gap: 'BENEFIT',
   org_impact_heatmap: 'RACI', stakeholder_engagement: 'RACI' };
 export const isAnalysisHidden = (code) => isHidden(ANALYSIS_NEEDS[code]);

@@ -14,9 +14,9 @@ import { BrStatusTag } from './reqKit';
 import { DfdMark, useDfdRule } from '../processes/DfdLight';
 
 // Business requirement page — mockup 03 (D-51). D-53: a BR is part of the function chart and is
-// edited in its process's panel there; this page stays as the deep link (from FRs, solutions, the
+// edited in its process's panel there; this page stays as the deep link (from FRs, systems, the
 // baseline diff), crumbed under Business functions. Both use one editor (BrEditor.useBrEditor).
-// Left: the Requirement card; right: Coverage (FRs reached through solutions) and the Record card.
+// Left: the Requirement card; right: Coverage (its FRs) and the Record card.
 export default function RequirementPage() {
   const { projectId, brId } = useParams();
   const [notice, setNotice] = useState('');

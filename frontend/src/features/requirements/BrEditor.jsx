@@ -15,7 +15,7 @@ import { t } from '../../i18n/t';
 import { SimpleSelect, blankToNull, useEditForm, useFormSave } from '../processes/chartKit';
 import { CrudGrid } from './CrudGrid';
 import { BrRaci } from './BrRaci';
-import { BrSolutionTags } from './BrSolutionTags';
+import { BrSystems } from './BrSystems';
 import { BrFrLinks } from './BrFrLinks';
 import { warningList } from '../frs/frKit';
 import { CoveragePanel } from './CoveragePanel';
@@ -54,7 +54,7 @@ export function useBrEditor({ projectId, brId, onNotice, embedded = false, crudM
   // A refused save (stale version or a validation error) stays marked "not saved" after its dialog
   // closes, until a save succeeds, the edits are discarded or the record is reloaded.
   const [refused, setRefused] = useState(false);
-  // D-52 drift warnings from the FR links or a solution unlink, shown in the FR section. Kept per BR, so
+  // D-52 drift warnings from the FR links or a system's removal, shown in the FR section. Kept per BR, so
   // the panel moving to another process never carries them over.
   const [frWarn, setFrWarn] = useState({ brId: null, list: [] });
   const frWarnings = String(frWarn.brId) === String(brId) ? frWarn.list : [];
@@ -95,6 +95,8 @@ export function useBrEditor({ projectId, brId, onNotice, embedded = false, crudM
       save.setConflict(false);
     }
   };
+  // "No system needed" saves at once: the fresh record moves the form's version on and keeps what was typed.
+  const onBrRow = (row) => { form.rebase(row); qc.setQueryData(keys.br(brId), row); refreshAll(); };
   const actionFail = (err) => {
     refreshAll();
     setActionError(isStale(err) ? t('processes.staleAction') : errorText(err, t('common.saveFailed')));
@@ -158,7 +160,7 @@ export function useBrEditor({ projectId, brId, onNotice, embedded = false, crudM
     </>
   );
   const lines = <BrLines projectId={projectId} br={br} priorityCode={br.priority_code} disabled={!editable} />;
-  // Fields, then CRUD beside RACI and solutions. The caller gives it a container (containerType: inline-size).
+  // Fields, then CRUD beside RACI and systems. The caller gives it a container (containerType: inline-size).
   const fields = (
     <>
       <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: 'minmax(0,1fr)',
@@ -184,7 +186,7 @@ export function useBrEditor({ projectId, brId, onNotice, embedded = false, crudM
         {!isHidden('BR_CRUD') && <CrudGrid projectId={projectId} br={br} disabled={!editable} mark={crudMark?.(br.bfc_node_id)} />}
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2.5, minWidth: 0 }}>
           {!isHidden('RACI') && <BrRaci projectId={projectId} br={br} disabled={!editable} />}
-          {isOn('SOLUTION') && <BrSolutionTags projectId={projectId} br={br} disabled={!editable} onWarnings={onLinkWarnings} />}
+          {isOn('APPLICATION') && <BrSystems projectId={projectId} br={br} disabled={!editable} onWarnings={onLinkWarnings} onBr={onBrRow} />}
         </Box>
       </Box>
       {/* D-61: the data this requirement copies between systems; needs APPLICATION */}
@@ -193,11 +195,11 @@ export function useBrEditor({ projectId, brId, onNotice, embedded = false, crudM
           <Divider />
           <BrFlows projectId={projectId} br={br} disabled={!editable} frOn={isOn('FUNCTION_REQUIREMENT')} />
         </>)}
-      {/* D-52: the BR maps to FRs directly, here; linking needs FUNCTION_REQUIREMENT only, the solution picker SOLUTION too */}
+      {/* D-52: the BR maps to FRs directly, here; linking needs FUNCTION_REQUIREMENT only, the system picker APPLICATION too */}
       {isOn('FUNCTION_REQUIREMENT') && (
         <>
           <Divider />
-          <BrFrLinks projectId={projectId} br={br} disabled={!editable} solutionsOn={isOn('SOLUTION')}
+          <BrFrLinks projectId={projectId} br={br} disabled={!editable} systemsOn={isOn('APPLICATION')}
             warnings={frWarnings} setWarnings={setFrWarnings} onNotice={onNotice} />
         </>)}
     </>
@@ -218,5 +220,5 @@ export function useBrEditor({ projectId, brId, onNotice, embedded = false, crudM
     values: v, set: form.set, changedCount: form.changed.length, editable, statusSettable, statusOptions, statusBehaviour,
     refused, saveError: save.error, actionError, clearActionError: () => setActionError(''),
     askRetire: () => { setActionError(''); setConfirmRetire(true); }, restoreNow: () => { setActionError(''); restore.mutate(); },
-    frWarnings, setFrWarnings, onLinkWarnings };
+    frWarnings, setFrWarnings, onLinkWarnings, onBrRow };
 }

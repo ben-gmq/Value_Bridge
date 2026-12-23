@@ -5,9 +5,19 @@ import { t, tOr } from '../../i18n/t';
 // Shared pieces of the FR screens (Slice 6a), and the layout pieces the solution, FR, effort,
 // application and interface screens share (Slice 9, D-51). Built only from the kit and theme tokens.
 
-// The live solutions an FR may sit under, as select options; '' means none (D-28).
-export const solutionOptions = (solutions) => (solutions ?? []).filter((s) => s.is_active)
-  .map((s) => ({ value: s.solution_id, label: `${s.solution_number} ${s.solution_name}` }));
+export const INTERFACE = 'INTERFACE';           // the FR type's behaviour (D-27), never a type code
+
+// The systems an FR may name, as select options; '' means none yet (UF-3). An as-is only system takes no FR. `current`
+// stays selectable while the list loads, or if it no longer qualifies.
+export const systemOptions = (apps, current) => {
+  const out = (apps ?? []).filter((a) => a.is_active && a.lifecycle_code !== 'AS_IS')
+    .map((a) => ({ value: a.application_id, label: `${a.application_code} ${a.application_name}` }));
+  if (current && !out.some((o) => o.value === current.application_id)) {
+    out.unshift({ value: current.application_id,
+      label: current.application_code ? `${current.application_code} ${current.application_name}` : t('frs.loading') });
+  }
+  return out;
+};
 
 /** The server's warnings as one shape: [{code, frs}] (D-52 drift, naming FR numbers) or plain codes. */
 export const warningList = (ws) => (Array.isArray(ws) ? ws : [])

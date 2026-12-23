@@ -94,6 +94,7 @@ export const keys = {
   application: (id) => ['application', String(id)],
   appLinks: () => ['app-links'],
   appLinksOf: (kind, id) => ['app-links', kind, String(id)],                                                     // allocations and as-is links, every page
+  brSystems: (brId) => ['app-links', 'br', String(brId)],                          // under appLinks(): a BR's systems (UF-3)
   iface: (frId) => ['fr-interface', String(frId)],
   interfaces: (p) => ['interfaces', String(p)],
   rateCard: (p) => ['rate-card', String(p)],

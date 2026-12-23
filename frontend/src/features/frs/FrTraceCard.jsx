@@ -2,11 +2,13 @@ import { Link as RouterLink } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { Alert, Box, Link, Typography } from '@mui/material';
 import { errorText } from '../../api/client';
-import { solutionApi } from '../../api/scope';
+import { frApi } from '../../api/scope';
 import { keys, links } from '../../app/links';
 import { Card, Tag } from '../../components/kit';
 import { t } from '../../i18n/t';
 import { MONO } from '../../theme/theme';
+import { FitTag } from '../requirements/reqKit';
+import { INTERFACE } from './frKit';
 
 function Line({ k, children }) {
   return (
@@ -20,42 +22,40 @@ function Line({ k, children }) {
 const none = <Typography sx={{ fontSize: 13, color: 'text.secondary', pt: '3px' }}>—</Typography>;
 
 /**
- * Where an FR traces to (mockup 06's Traceability card). D-52: the FR's requirements are its direct BR
- * links (FrBrsCard, at the top of the page). Its solution is an optional tag; when it has one, the
- * BRs that solution answers, their business functions and the to-be applications delivering it follow —
- * read with the same queries the solution page uses, so its edits refresh this.
+ * Where an FR traces to (mockup 06's Traceability card): the business functions of its requirements (the same links
+ * FrBrsCard edits), its one system (UF-3), and what each requirement decided about that system.
  */
-export function FrTraceCard({ projectId, solutionId, solution }) {
-  const sid = solutionId;
-  const brsQ = useQuery({ queryKey: [...keys.solutionLinks(), 'solution', String(sid)], queryFn: () => solutionApi.brs(sid),
-    enabled: Boolean(sid) });
-  const appsQ = useQuery({ queryKey: keys.appLinksOf('solution', sid), queryFn: () => solutionApi.apps(sid), enabled: Boolean(sid) });
+export function FrTraceCard({ projectId, fr, system }) {
+  const brsQ = useQuery({ queryKey: keys.frBrs(fr.fr_id), queryFn: () => frApi.brs(fr.fr_id) });
   const brs = brsQ.data ?? [];
-  const steps = [...new Map(brs.map((b) => [b.hier_code, b])).values()];
-  const tagLink = (to, tone, label, key) => (
-    <Link key={key} component={RouterLink} to={to} underline="none"><Tag tone={tone} sx={{ cursor: 'pointer' }}>{label}</Tag></Link>
+  const steps = [...new Set(brs.map((b) => b.hier_code))];
+  const tagLink = (to, tone, label) => (
+    <Link component={RouterLink} to={to} underline="none"><Tag tone={tone} sx={{ cursor: 'pointer' }}>{label}</Tag></Link>
   );
   return (
     <Card title={t('frs.trace.title')} bodySx={{ gap: 1 }}>
-      {!sid && <Typography sx={{ fontSize: 13, color: 'text.secondary' }}>{t('frs.noSolutionTip')}</Typography>}
-      {(brsQ.error || appsQ.error) && <Alert severity="error">{errorText(brsQ.error || appsQ.error)}</Alert>}
-      {sid && (
-        <>
-          <Line k={t('frs.trace.bfc')}>
-            {steps.length ? steps.map((b) => <Tag key={b.hier_code} tone="purple" sx={{ fontFamily: MONO }}>{b.hier_code}</Tag>) : none}
-          </Line>
-          <Line k={t('frs.trace.solutionBrs')}>
-            {brs.length ? brs.map((b) => tagLink(links.requirement(projectId, b.br_id), 'purple', b.br_number, b.br_solution_id)) : none}
-          </Line>
-          <Line k={t('frs.solution')}>
-            {tagLink(links.solution(projectId, sid), 'navy', solution?.solution_number ?? t('frs.loading'), 'sol')}
-          </Line>
-          <Line k={t('frs.trace.system')}>
-            {(appsQ.data ?? []).length ? appsQ.data.map((a) => tagLink(links.application(projectId, a.application_id), 'teal',
-              a.application_name, a.application_solution_id)) : none}
-          </Line>
-        </>
-      )}
+      {brsQ.error && <Alert severity="error">{errorText(brsQ.error)}</Alert>}
+      <Line k={t('frs.trace.bfc')}>
+        {steps.length ? steps.map((c) => <Tag key={c} tone="purple" sx={{ fontFamily: MONO }}>{c}</Tag>) : none}
+      </Line>
+      {fr.fr_type_behaviour === INTERFACE ? (
+        <Typography sx={{ fontSize: 13, color: 'text.secondary' }}>{t('frs.interfaceSystem')}</Typography>
+      ) : (
+        <Line k={t('frs.system')}>
+          {fr.application_id ? tagLink(links.application(projectId, fr.application_id), 'teal',
+            system ? system.application_name : t('frs.loading')) : none}
+        </Line>)}
+      {fr.application_id && brs.length > 0 && (
+        <Line k={t('frs.trace.verdict')}>
+          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.75 }}>
+            {brs.map((b) => (
+              <Box key={b.br_function_requirement_id} sx={{ display: 'flex', gap: 0.75, alignItems: 'center' }}>
+                {tagLink(links.requirement(projectId, b.br_id), 'purple', b.br_number)}
+                {b.system_fit ? <FitTag projectId={projectId} behaviour={b.system_fit} />
+                  : <Tag tone="caution">{t('frs.trace.notListed')}</Tag>}
+              </Box>))}
+          </Box>
+        </Line>)}
     </Card>
   );
 }

@@ -41,9 +41,9 @@ from sqlalchemy.types import Text
 
 from config import get_settings
 from models import (AppUser, AuditEvent, BfcNode, BrFunctionRequirement, BusinessRequirement, CodeMaster,
-                    DataEntity, DataField, FrInterface, FunctionRequirement, ImportBatch, ImportRow, Issue, IssueBr,
-                    OrgUnit, Solution, Stakeholder)
-from services import audit, bfc, code_master, components, effort, errors, lifecycle, step_retire, xlsx
+                    Application, DataEntity, DataField, FrInterface, FunctionRequirement, ImportBatch, ImportRow, Issue, IssueBr,
+                    OrgUnit, Stakeholder)
+from services import audit, bfc, br_systems, code_master, components, effort, errors, lifecycle, step_retire, xlsx
 from services import business_requirement as br_service
 from services import function_requirement as fr_service
 from services import issue as issue_service
@@ -176,6 +176,7 @@ class Target:
     component: str | None = None                # D-37: checked at validate and commit (§5.2)
     max_rows: int | None = None                 # a lower cap than xlsx.MAX_ROWS (slice 1e, P7)
     reupload_warning: bool = False              # warn when this file was committed before (slice 1e, P1)
+    old_columns: dict[str, str] = field(default_factory=dict)     # a column an earlier version wrote → the refusal
     confirm_updates: bool = False               # the changed-row count is typed too, as inserts are (BU-1)
 
     @property
@@ -1170,7 +1171,7 @@ FR_COLUMNS = (
     Column("fr_name", "Name", max_len=200, width=36),
     Column("fr_type_code", "Type", max_len=40, category="FR_TYPE", width=16),
     Column("complexity_code", "Complexity", max_len=40, category="FR_COMPLEXITY", width=14),
-    Column("solution_number", "Solution number", max_len=20, width=14),
+    Column("system_code", "System code", max_len=30, width=14),
     Column("br_numbers", "BRs (add only)", max_len=4000, width=24),
     Column("br_links_at_export", "BRs at export (do not edit)", max_len=4000, protected=True, width=14),
     Column("description", "Description", max_len=4000, width=48),
@@ -1181,15 +1182,17 @@ FR_COLUMNS = (
     Column("interface_target_app", "Interface target (read only)", max_len=40, width=14),
     Column("row_token", "Row token (do not edit)", max_len=200, protected=True, width=14),
 )
-FR_VALUES = ("fr_name", "fr_type_code", "complexity_code", "solution_number", "description", "acceptance_note",
+FR_VALUES = ("fr_name", "fr_type_code", "complexity_code", "system_code", "description", "acceptance_note",
              "status_code")
 FR_COMPARE = (*FR_VALUES, "links_added")                  # the preview's "links added: BR-0007" (P5)
+FR_OLD_COLUMNS = {"solution_number": "This file is from before systems replaced solutions: it has a Solution number column. "
+                  "Export the function requirements again, then name each one's system in System code."}      # UF-3
 FR_DEFAULT_STATUS = "SPECIFIED"                           # what create_fr sets
 
 
 def _fr_values(fr: FunctionRequirement) -> dict:
     return {"fr_name": fr.fr_name, "fr_type_code": fr.fr_type_code, "complexity_code": fr.complexity_code,
-            "solution_number": fr.solution_row.solution_number if fr.solution_row else None,
+            "system_code": fr.application_row.application_code if fr.application_row else None,
             "description": fr.description, "acceptance_note": fr.acceptance_note,
             "status_code": fr.fulfilment_status_code, "links_added": None}
 
@@ -1301,10 +1304,10 @@ def _fr_validate(ctx: Ctx, rows: list[Staged]) -> None:
     types, cxs = _codes_by(db, pid, "FR_TYPE"), _codes_by(db, pid, "FR_COMPLEXITY")
     pick = {c: picker_codes(db, pid, c) for c in ("FR_TYPE", "FR_COMPLEXITY", "FR_FULFILMENT_STATUS")}
     brs = live_brs(db, pid, {n for r in rows for n in br_list(r.cells["br_numbers"])}, lock=ctx.for_commit)
-    sol_numbers = sorted({r.cells["solution_number"].strip().upper() for r in rows if r.cells["solution_number"]})
-    sols = {s.solution_number: s for s in db.scalars(select(Solution).where(
-        Solution.project_id == pid, Solution.is_active, Solution.solution_number.in_(sol_numbers)))} \
-        if sol_numbers else {}
+    codes = sorted({r.cells["system_code"].strip().upper() for r in rows if r.cells["system_code"]})
+    systems = {a.application_code: a for a in db.scalars(select(Application).where(
+        Application.project_id == pid, Application.is_active, Application.application_code.in_(codes)))} \
+        if codes else {}
 
     def code_ok(r: Staged, col: str, category: str, value: str) -> None:
         if value not in pick[category]:
@@ -1328,10 +1331,10 @@ def _fr_validate(ctx: Ctx, rows: list[Staged]) -> None:
 
         cur = _fr_values(fr) if fr else dict.fromkeys(FR_COMPARE)
         v = {k: c[k] for k in FR_VALUES}
-        if v["solution_number"] is not None:
-            v["solution_number"] = v["solution_number"].strip().upper()
+        if v["system_code"] is not None:
+            v["system_code"] = v["system_code"].strip().upper()
         if fr is not None:                               # Q-5, N3, N5: a blank is "unchanged", never "cleared"
-            for k in ("solution_number", "complexity_code"):
+            for k in ("system_code", "complexity_code"):
                 if v[k] is None:
                     v[k] = cur[k]
         elif v["status_code"] is None:
@@ -1374,31 +1377,40 @@ def _fr_validate(ctx: Ctx, rows: list[Staged]) -> None:
         if adds:
             r.pins["br_numbers"] = ",".join(str(brs[n].br_id) for n in adds)
         if not final_ids:
-            r.warnings.append(msg("NO_BR", "No BR: this FR will not trace.", "br_numbers"))   # D-28; none for SOL
+            r.warnings.append(msg("NO_BR", "No BR: this FR will not trace.", "br_numbers"))   # D-28
 
-        # solution: a live SOL- of this project (never created, D-34), answering one of the final BRs (Q-3)
-        if v["solution_number"] is not None and ("solution_number" in diff):
-            sol = sols.get(v["solution_number"])
-            if sol is None:
-                r.errors.append(msg("NOT_FOUND", f"{v['solution_number']} is not a live solution of this project.",
-                                    "solution_number", key=v["solution_number"]))
-            elif "SOLUTION" not in on:
-                r.errors.append(msg("COMPONENT_OFF", "Tagging a solution needs the Solution component, which is "
-                                    "off in this project.", "solution_number", component="SOLUTION"))   # S1
+        # system (UF-3): a live system of this project, never created here; its BRs need not list it (a warning)
+        system = fr.application_row if fr is not None else None
+        if "system_code" in diff and v["system_code"] is not None:
+            system = systems.get(v["system_code"])
+            if "APPLICATION" not in on:
+                r.errors.append(msg("COMPONENT_OFF", "Naming a system needs the Applications component, which is "
+                                    "off in this project.", "system_code", component="APPLICATION"))   # S1
+            elif system is None:
+                r.errors.append(msg("NOT_FOUND", f"{v['system_code']} is not a live system of this project.",
+                                    "system_code", key=v["system_code"]))
             else:
-                r.pins["solution_number"] = sol.solution_id
-                refuse(r, fr_service.tag_refusal(db, fr.fr_number if fr else None, final_ids, sol, lock=False),
-                       "solution_number", key=sol.solution_number)
+                r.pins["system_code"] = system.application_id
+                refuse(r, fr_service.as_is_refusal(system), "system_code", key=system.application_code)
+        if system is not None and ({"system_code", "links_added"} & diff or fr is None):
+            line = br_systems.unused_line(db, final_ids, system.application_id)
+            if line:
+                r.warnings.append(msg("SYSTEM_NOT_USED", f"The requirements of this FR mark {system.application_code} "
+                                      "as not used.", "system_code", key=system.application_code)
+                                  if line == br_systems.UNUSED_LINE else
+                                  msg("SYSTEM_NOT_LISTED", f"None of this FR's requirements lists {system.application_code}.",
+                                      "system_code", key=system.application_code))
 
         # type and complexity: the rate cells update_fr and rate_fr will need (P3c, N1, criterion 124)
         final_type = fr.fr_type_code_row if fr is not None and "fr_type_code" not in diff else \
             types.get(v["fr_type_code"])
         if fr is not None and "fr_type_code" in diff and final_type is not None:
             refuse(r, fr_service.retype_refusal(db, fr, final_type), "fr_type_code")
-            refuse(r, fr_service.system_refusal(fr.fr_number, final_type.behaviour_code, fr.application_row),
-                   "fr_type_code")                                                               # UF-3
             if fr.complexity_code_id is not None:
                 refuse(r, effort.find_rate(db, pid, final_type, fr.complexity_code_row, lock=False)[1], "fr_type_code")
+        if final_type is not None and {"fr_type_code", "system_code"} & diff:                     # UF-3
+            refuse(r, fr_service.system_refusal(fr.fr_number if fr else None, final_type.behaviour_code, system),
+                   "system_code" if "system_code" in diff else "fr_type_code")
         if rating and final_type is not None and v["complexity_code"] in cxs:
             if not refuse(r, effort.type_refusal(final_type), "complexity_code"):                 # N1
                 refuse(r, effort.find_rate(db, pid, final_type, cxs[v["complexity_code"]], lock=False)[1],
@@ -1435,7 +1447,7 @@ def _br_ids_of(db: Session, fr_id: int) -> list[int]:
 
 
 def _fr_apply(ctx: Ctx, rows: list[Staged]) -> None:
-    """P3a/b: create (with the first link) → the other links → update_fr (solution, status, type, text) → rate_fr.
+    """P3a/b: create (with the first link) → the other links → update_fr (system, status, type, text) → rate_fr.
     Each call takes the FR's current row_version (P3d)."""
     db, pid = ctx.db, ctx.project_id
     for r in rows:
@@ -1460,7 +1472,7 @@ def _fr_apply(ctx: Ctx, rows: list[Staged]) -> None:
         if added and r.before is not None:
             r.before["links_added_ids"] = added                             # P6: kept for a manual reversal
         texts = {k: v[k] for k in fr_service.EDITABLE if changed(cur[k], v[k])}
-        extra = {"solution_id": r.pins["solution_number"]} if "solution_number" in r.pins else {}
+        extra = {"application_id": r.pins["system_code"]} if "system_code" in r.pins else {}
         new_type = v["fr_type_code"] if changed(cur["fr_type_code"], v["fr_type_code"]) else None
         status = v["status_code"] if changed(cur["status_code"], v["status_code"]) else None
         if texts or extra or new_type or status:
@@ -1474,7 +1486,7 @@ def _fr_apply(ctx: Ctx, rows: list[Staged]) -> None:
 FUNCTION_REQUIREMENT = Target("FUNCTION_REQUIREMENT", "function-requirements", "Function requirements",
                               FunctionRequirement.__tablename__, FR_COLUMNS, FR_COMPARE, _fr_export_rows,
                               _fr_current, _fr_validate, _fr_apply, component="FUNCTION_REQUIREMENT",
-                              max_rows=ROW_CAP_1E, reupload_warning=True)
+                              max_rows=ROW_CAP_1E, reupload_warning=True, old_columns=FR_OLD_COLUMNS)
 
 
 # ---- ISSUE (slice 1e-a, spec §7.3, round-2 N1/N4/N8) --------------------------------------------------------------
@@ -1913,6 +1925,10 @@ def _bfc_check_delete(db: Session, r: Staged, kids: dict, going: set[int]) -> No
             frs = ", ".join(found["tag_drift"])
             r.warnings.append(msg("TAG_DRIFT", f"After this, the solution of {frs} answers none of the requirements "
                                   "left on it.", "delete", names=frs))
+        if found["system_drift"]:
+            frs = ", ".join(found["system_drift"])
+            r.warnings.append(msg("SYSTEM_DRIFT", f"After this, no requirement left on {frs} uses its system.", "delete",
+                                  names=frs))
     else:
         mine = {(BfcNode.__tablename__, k.bfc_node_id) for k in under}
         blockers = [lifecycle.label(db.get(lifecycle.mapper_for(t), i))
@@ -2278,7 +2294,7 @@ def _file_warnings(sheet: xlsx.SheetRead) -> list[dict]:
 
 def _read(body: bytes, target: Target) -> xlsx.SheetRead:
     with xlsx.parse_slot():
-        sheet = xlsx.read_rows(body, target.code, target.codes)
+        sheet = xlsx.read_rows(body, target.code, target.codes, target.old_columns)
     if not sheet.rows:
         raise HTTPException(422, "The sheet has no data rows.")
     if target.max_rows is not None and len(sheet.rows) > target.max_rows:

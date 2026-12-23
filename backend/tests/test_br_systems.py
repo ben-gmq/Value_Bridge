@@ -406,3 +406,71 @@ def test_the_new_table_has_its_own_owner_login_free_of_delete(client, ed):
                           f"has_table_privilege('vb_app', '{t}', 'DELETE')")[0] == (True, False)
     finally:
         eng.dispose()
+
+
+# ---- the pages that read it (piece 2) ------------------------------------------------------------------------------
+
+def test_the_system_page_lists_its_requirements_with_their_verdict_and_its_frs(client, ed):
+    br, other, _ = two_brs(client, ed)
+    a = app(client, ed)
+    name(client, ed, br, a, "GAP", "No credit check")
+    name(client, ed, other, a, "NOT_USED", "Too small")
+    f = fr(client, ed, "Order form", "FORM", application_id=a["application_id"])
+    link_fr(client, ed, br, f)
+    url = f"{API}/applications/{a['application_id']}"
+    rows = client.get(f"{url}/business-requirements", headers=ed["rv"]).json()
+    assert [(r["br_number"], r["fit_behaviour"], r["fit_reason"]) for r in rows] == \
+        [(br["br_number"], "GAP", "No credit check"), (other["br_number"], "NOT_USED", "Too small")]
+    assert all(r["hier_code"] and r["node_name"] for r in rows)
+    frs = client.get(f"{url}/function-requirements", headers=ed["rv"]).json()
+    assert [(x["fr_number"], x["br_count"]) for x in frs] == [(f["fr_number"], 1)]
+    listed_app = next(x for x in client.get(f"{API}/projects/{ed['p']}/applications", headers=ed["h"]).json()
+                      if x["application_id"] == a["application_id"])
+    assert (listed_app["live_br_count"], listed_app["live_fr_count"]) == (1, 1)      # ruled out is not a use
+
+
+def test_a_requirements_fr_rows_carry_the_system_and_this_requirements_verdict_on_it(client, ed):
+    br, other, _ = two_brs(client, ed)
+    a = app(client, ed)
+    name(client, ed, br, a, "FIT")
+    f = fr(client, ed, "Order form", "FORM", application_id=a["application_id"])
+    link_fr(client, ed, br, f)
+    link_fr(client, ed, other, f)
+
+    def row(b):
+        return client.get(f"{API}/business-requirements/{b['br_id']}/function-requirements", headers=ed["h"]).json()[0]
+    assert (row(br)["application_code"], row(br)["system_fit"]) == (a["application_code"], "FIT")
+    assert (row(other)["application_code"], row(other)["system_fit"]) == (a["application_code"], None)
+    brs = client.get(f"{API}/function-requirements/{f['fr_id']}/business-requirements", headers=ed["h"]).json()
+    assert {b["br_id"]: b["system_fit"] for b in brs} == {br["br_id"]: "FIT", other["br_id"]: None}
+
+
+def test_the_retire_preview_names_frs_left_on_a_system_nothing_uses(client, ed):
+    br, other, step = two_brs(client, ed)
+    a = app(client, ed)
+    name(client, ed, br, a, "FIT")
+    f = fr(client, ed, "Order form", "FORM", application_id=a["application_id"])
+    alone = fr(client, ed, "Alone", "FORM", application_id=a["application_id"])
+    for b, x_ in ((br, f), (other, f), (br, alone)):
+        link_fr(client, ed, b, x_)
+
+    def drift():
+        r = client.get(f"{API}/bfc-nodes/{step['bfc_node_id']}/retire-preview", headers=ed["h"])
+        assert r.status_code == 200, r.text
+        return r.json()["system_drift"]
+    assert drift() == [f["fr_number"]]                       # "Alone" keeps no requirement to disagree with
+    name(client, ed, other, a)
+    assert drift() == []
+
+
+def test_a_comparison_shows_a_changed_system_by_its_code_and_name(client, ed):
+    s = scope(client, ed)
+    old, new = app(client, ed, "OLDSYS", "Old system", "BOTH"), app(client, ed, "NEWSYS", "New system")
+    f = fr(client, ed, "Order form", "FORM", application_id=old["application_id"])
+    link_fr(client, ed, s["br1"], f)
+    v1 = freeze(client, ed)
+    assert patch_fr(client, ed, client.get(f"{API}/function-requirements/{f['fr_id']}", headers=ed["h"]).json(),
+                    application_id=new["application_id"]).status_code == 200
+    row = next(r for r in diff(client, ed, bid(v1), "live")["entities"]["function_requirement"]["rows"]
+               if r["change"] == "CHANGED")
+    assert "OLDSYS" in str(row["before"]["application_id"]) and "New system" in str(row["after"]["application_id"])

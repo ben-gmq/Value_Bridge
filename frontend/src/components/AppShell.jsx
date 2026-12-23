@@ -82,7 +82,7 @@ export const NAV = [
 // PS-12: rail items the first launch leaves off (app/launchScope.js), whatever their component says.
 const LAUNCH_KEY = { 'nav.effort': 'EFFORT', 'nav.volume': 'VOLUME', 'nav.issues': 'ISSUE', 'nav.risks': 'RISK',
   'nav.benefits': 'BENEFIT', 'nav.changes': 'CHANGE_REQUEST', 'nav.decisions': 'DECISIONS',
-  'nav.waves': 'PHASING' };
+  'nav.waves': 'PHASING', 'nav.solutions': 'SOLUTION' };
 const ITEMS = NAV.flatMap((g) => g.items.map((i) => ({ group: g.group, key: i[0], path: i[1] })));
 // Pages that belong to an item without a rail entry of their own. D-53: a business requirement is part
 // of the function chart, so its deep link (requirements/:id) sits under Business functions.
@@ -91,7 +91,7 @@ const ALSO = { requirements: 'nav.functions' };
 // The current section: the item whose path is the longest prefix of the route under /p/:id.
 function sectionOf(rest) {
   const under = (path) => path && (rest === path || rest.startsWith(`${path}/`));
-  const hits = ITEMS.filter((i) => under(i.path));
+  const hits = ITEMS.filter((i) => under(i.path) && !isHidden(LAUNCH_KEY[i.key]));
   if (!hits.length) {
     const alias = Object.keys(ALSO).find(under);
     if (alias) return ITEMS.find((i) => i.key === ALSO[alias]);

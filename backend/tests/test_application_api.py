@@ -130,8 +130,6 @@ def test_as_is_cannot_deliver_a_solution_and_both_can(client, ed):
     assert allocate(client, ed, s, both).status_code == 409                     # duplicate
     listed = client.get(f"{API}/solutions/{s['solution_id']}/applications", headers=ed["rv"]).json()
     assert [x["application_code"] for x in listed] == ["SAP-ECC"]
-    reg = client.get(f"{API}/projects/{ed['p']}/applications", headers=ed["h"]).json()
-    assert {x["application_code"]: x["live_solution_count"] for x in reg} == {"LEGACY": 0, "SAP-ECC": 1}
 
 
 def test_an_allocated_application_cannot_move_to_as_is(client, ed):
