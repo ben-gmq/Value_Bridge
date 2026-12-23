@@ -1,8 +1,8 @@
 # Value Bridge — BUGLOG
 
-**Id prefix:** `VB-###` · **Next id:** VB-017 *(derive it, never trust this line — see the
+**Id prefix:** `VB-###` · **Next id:** VB-018 *(derive it, never trust this line — see the
 `buglog` skill Step 0b)*
-**Open: VB-005 (the standing backlog, answered line by line by Ben 2026-12-22; its entry names what is still to build).**
+**Open: VB-017 (before the first update of a live server) · VB-005 (the standing backlog, answered line by line by Ben 2026-12-22; its entry names what is still to build).**
 **Archives:** none yet.
 
 **Status of the app:** design signed off 2026-09-28; foundation, Slice 1 (chart, requirements,
@@ -21,6 +21,16 @@ place.
 ---
 
 ## Open
+
+### VB-017 | Every update puts the company code lists back to FTC's wording and order | OPEN, waits for Ben
+- **type:** BUG · **found:** 2026-12-23, `sara`, review of the deploy scripts · **depends-on:** —
+- **What:** an admin may rename and reorder company codes that are not system codes (`code_lists.update_code`). Each update
+  runs `seeds.seed_code_master`, which sets label and order of every library row back, with no audit event.
+- **root cause:** `seed()` compares with `LIBRARY` and overwrites, whoever changed the row last. · **files:**
+  `backend/seeds/seed_code_master.py`
+- **Fix proposed:** leave label and order alone on a row a person has changed (`updated_by` is set); FTC's own rewording
+  still reaches untouched rows. To check: every path that changes a company row sets `updated_by`. One test.
+- **Severity:** HIGH for a live server, harmless at the first install. Do it before the first update.
 
 ### VB-016 | The entity relationship diagram is blank when opened by its address or reloaded | CLOSED, not a defect
 - **CLOSED 2026-12-22, G3.5 (b), no code changed:** the diagram draws. The cards take about 0.35 s to be laid out, and the check
@@ -846,3 +856,6 @@ place.
   `apply_launch_scope` is deliberately untested (Grade 2). Fixed in the build: lock order (L3), exit 1 on a refusal
   (L4), operator on the house event (L1), house-event test (L2), stale docstring (L6). The entity page's "used by N
   requirements" heading was found by ui-verifier and fixed (now counts process steps).
+- **2026-12-23 · go-live, the security headers in a browser (LOW):** saving the ERD as a picture fills the browser's
+  console with "base-uri 'none'" messages (`html-to-image` sets a base address in a scratch page). The picture is complete.
+  `base-uri 'self'` would silence it; §14.5 says `'none'`, so it stays.

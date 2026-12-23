@@ -43,6 +43,9 @@ fill() {                            # fill <template>: the server's facts into a
 # What a visitor without our web name gets on this port: another app on the server must not lose it to us.
 other_site() { timeout 5 openssl s_client -connect "127.0.0.1:$VB_HTTPS_PORT" </dev/null 2>/dev/null \
                  | openssl x509 -noout -fingerprint 2>/dev/null || true; }
+# The same certificate can serve both apps, so also: does that visitor now get our page?
+ours_by_default() { local js; js="$(grep -o 'index-[A-Za-z0-9_-]*\.js' "$NEW/web/index.html" | head -1)"
+  [[ "$(curl -ksS --max-time 5 "https://127.0.0.1:$VB_HTTPS_PORT/" 2>/dev/null)" == *"$js"* ]]; }
 
 load_conf "$STAGE/deploy.conf"
 lock
@@ -87,15 +90,17 @@ if [[ ! -f $SHARED/.env.owner ]]; then
 fi
 db check "$SHARED/.env.owner" MIGRATION_DATABASE_URL vb_owner \
   || { rm -f "$SHARED/.env.owner"; die "The login vb_owner was not accepted." "Run the install again and type it again."; }
-if [[ ! -f $SHARED/.env ]]; then
-  ask_password vb_app
-  site="https://$VB_WEB_NAME"; [[ "$VB_HTTPS_PORT" == 443 ]] || site+=":$VB_HTTPS_PORT"
-  { db_url vb_app | sed "s/.*/DATABASE_URL='&'/"
-    printf '%s\n' "JWT_SECRET_KEY=$(secret)" "ROW_TOKEN_KEY=$(secret)" "FRONTEND_URL=$site" \
-      "ALLOWED_EMAIL_DOMAINS=$VB_EMAIL_DOMAINS" "ALLOW_FIRST_RUN_SETUP=false" "ENABLE_API_DOCS=false" \
-      "VB_INSTANCE_ID=$VB_INSTANCE_ID" "VB_ARCHIVE_DIR=$ARCHIVE_DIR" "VB_ARCHIVE_KEY_DIR=$KEY_DIR"
-  } | put "$SHARED/.env" "$WEB_USER" 640
-fi
+[[ -f $SHARED/.env ]] || ask_password vb_app
+site="https://$VB_WEB_NAME"; [[ "$VB_HTTPS_PORT" == 443 ]] || site+=":$VB_HTTPS_PORT"
+{ if [[ -f $SHARED/.env ]]; then      # a second run: the login and keys stay, a corrected setting is taken over
+    grep -E '^(DATABASE_URL|JWT_SECRET_KEY|ROW_TOKEN_KEY)=' "$SHARED/.env"
+  else
+    db_url vb_app | sed "s/.*/DATABASE_URL='&'/"
+    printf '%s\n' "JWT_SECRET_KEY=$(secret)" "ROW_TOKEN_KEY=$(secret)"
+  fi
+  printf '%s\n' "FRONTEND_URL=$site" "ALLOWED_EMAIL_DOMAINS=$VB_EMAIL_DOMAINS" "ALLOW_FIRST_RUN_SETUP=false" \
+    "ENABLE_API_DOCS=false" "VB_INSTANCE_ID=$VB_INSTANCE_ID" "VB_ARCHIVE_DIR=$ARCHIVE_DIR" "VB_ARCHIVE_KEY_DIR=$KEY_DIR"
+} | put "$SHARED/.env" "$WEB_USER" 640
 db check "$SHARED/.env" DATABASE_URL vb_app \
   || { rm -f "$SHARED/.env"; die "The login vb_app was not accepted." "Run the install again and type it again."; }
 unset PASSWORD
@@ -146,15 +151,22 @@ ok "running on the internal port $VB_API_PORT"
 step "The web address"
 if command -v getenforce >/dev/null && [[ "$(getenforce)" == Enforcing ]]; then setsebool -P httpd_can_network_connect 1; fi
 site_file=/etc/nginx/conf.d/zz-value-bridge.conf          # zz: read last, so another app stays the default site
+# Debian and Ubuntu read sites-enabled after conf.d, so there "last" is in that folder
+if [[ -d /etc/nginx/sites-enabled ]] && grep -q '^[^#]*sites-enabled' /etc/nginx/nginx.conf; then
+  site_file=/etc/nginx/sites-enabled/zz-value-bridge.conf
+fi
 before="$(other_site)"
 [[ -f $site_file ]] && before=""                           # a second run: our own site may be the answer already
-install -m 644 "$STAGE/deploy/value-bridge-headers.inc" /etc/nginx/value-bridge-headers.inc
+# HSTS counts for a web name on every port: only when the name is ours alone, which is when we have port 443
+if [[ "$VB_HTTPS_PORT" == 443 ]]; then cat "$STAGE/deploy/value-bridge-headers.inc"
+else grep -v Strict-Transport-Security "$STAGE/deploy/value-bridge-headers.inc"; fi > /etc/nginx/value-bridge-headers.inc
+chmod 644 /etc/nginx/value-bridge-headers.inc
 fill nginx-value-bridge.conf > "$site_file"
 nginx -t 2>&1 | sed 's/^/      /' || { rm -f "$site_file"; die "nginx refuses the new site; it was taken out again."; }
 systemctl is-active -q nginx || systemctl enable -q --now nginx
 systemctl reload nginx
 sleep 1
-if [[ -n "$before" && "$(other_site)" != "$before" ]]; then
+if [[ -n "$before" ]] && { [[ "$(other_site)" != "$before" ]] || ours_by_default; }; then
   rm -f "$site_file"; systemctl reload nginx
   die "The new site took over another app's address on port $VB_HTTPS_PORT; it was taken out again." \
       "Nothing else changed. Use another VB_HTTPS_PORT, or ask Lilly."

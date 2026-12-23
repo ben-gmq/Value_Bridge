@@ -1,6 +1,8 @@
 """Which database migrations a release still has to run. Reads the files only: no database, no app import.
     python3 pending_migrations.py <versions folder> <current revision, or none>
-Prints one line per pending migration, oldest first, and below it each statement that removes something. Exit 3: the
+    python3 pending_migrations.py <versions folder> head      the newest revision of this release
+Prints one line per pending migration, oldest first, and below it the lines of its upgrade() that
+remove something (SQL kept in a constant or a helper is not seen). Exit 3: the
 database is at a revision this release does not know (a newer version, or another history)."""
 import ast
 import re
@@ -46,6 +48,9 @@ def chain(migrations: dict) -> list[str]:
 def main() -> None:
     migrations = read(Path(sys.argv[1]))
     line, current = chain(migrations), sys.argv[2]
+    if current == "head":
+        print(line[-1])
+        return
     if current != "none" and current not in line:
         print(f"The database is at revision {current}, which this release does not contain.", file=sys.stderr)
         raise SystemExit(3)

@@ -131,7 +131,8 @@ If one of admins 3 and 4 leaves, no pair is left: make a new admin the same way 
 
 1. `./scripts/deploy.sh` on Ben's computer. It shows what changed since the server's version and asks for `yes`. The new
    version is then prepared next to the running one; nobody notices yet.
-2. It lists the database changes the version brings, and every line that removes something. **If a "removes" line is
+2. It lists the database changes the version brings, with the lines it finds that remove something. The list is a help,
+   not a proof: Lilly names every removal when a version is released. **If a "removes" line is
    shown that Lilly did not announce, stop there** (type `n`). It asks for `yes`, or for `APPLY` when the database changes.
 3. It stops the app, takes a backup and reads it back, changes the database, starts the new version and checks that it
    answers. Read what it prints; `CLAUDE.md` says what each line of a database change asks.
@@ -145,17 +146,18 @@ A changed `scripts/deploy.env` is not read by an update either; the server's cop
 | It says | What it means | Do this |
 |---|---|---|
 | "Nothing live was changed" | the running version never stopped | send Lilly the lines above it |
-| "the version from before is running again" | it failed with the database unchanged, and went back by itself | the same; the users can go on |
-| "THE APP IS STOPPED" | the database may have changed | send Lilly the lines. Either the cause is corrected and `./scripts/deploy.sh` is run again, or go back |
+| "the version from before is running again" | it failed, the version from before still fits the database, and it went back by itself | the same; the users can go on |
+| "THE APP IS STOPPED" | the database has changed, or the version from before does not start either | send Lilly the lines. Either the cause is corrected and `./scripts/deploy.sh` is run again, or go back |
 
 **Going back** to the version before: `./scripts/deploy.sh --rollback <commit>`. The update prints the exact line at its
-end, also when it fails. The five newest versions stay on the server.
+end, also when it fails. The five newest versions, and the five newest backups, stay on the server; a failed update deletes neither.
 
 - **No database change in between:** that one command is all. Nothing typed since is lost.
 - **A database change in between:** it refuses, "This version does not fit the database". A backup must be restored
   first, and **everything typed since that backup is lost,** so correcting the new version is usually better. If it has to
   be done:
-  1. On the server: `sudo systemctl stop vb-api vb-purge-imports.timer vb-write-archives.timer vb-weekly-check.timer`
+  1. On the server: `sudo systemctl disable --now vb-api vb-purge-imports.timer vb-write-archives.timer vb-weekly-check.timer`
+     (`disable`, so that a restart of the machine does not start the app in the middle)
   2. IS restore the backup the update named (`/var/backups/vb/…`) with the two commands at the top of
      `deploy/db_restore.sql`. The present database is kept under another name.
   3. Compare the user list with what it should be (section 7, step 4).
@@ -178,7 +180,7 @@ The install sets them up; they run as the web server's account.
 | `vb-write-archives` | daily, 03:30 | writes any baseline file still owed |
 | `vb-weekly-check` | Mondays, 04:00 | checks the archive; the Removals page warns after 8 days without one |
 
-A job that needs a person ends as "failed". **Nobody is told by itself:** Ben looks once a week with
+`./scripts/deploy.sh --check` also asks the app itself for an answer. A job that needs a person ends as "failed". **Nobody is told by itself:** Ben looks once a week with
 `./scripts/deploy.sh --check`, until IS connect the server's own alerting. The reason is in
 `sudo journalctl -u <job> -n 50`; `sudo systemctl start <job>` runs it again.
 
@@ -218,13 +220,16 @@ must be gone. The archive folder remembers, so the server compares the two and r
    Restore a full backup, never the data alone into a ready-made database: a data-only restore gives every audit record
    today's time. IS do it with the two commands at the top of `deploy/db_restore.sql`.
 2. Leave the web server stopped, and pause the scheduled jobs:
-   `sudo systemctl stop vb-api vb-purge-imports.timer vb-write-archives.timer vb-weekly-check.timer`
+   `sudo systemctl disable --now vb-api vb-purge-imports.timer vb-write-archives.timer vb-weekly-check.timer`
 3. If the backup is from an older version: `./venv/bin/alembic upgrade head`, and read what it prints.
 4. **Compare the user list with what it should be.** A restore also brings back old passwords, people who had left, and
    admin rights that had been taken away. Nobody whose rights were taken away may act in step 6.
 5. `./venv/bin/python -m scripts.repurge --check` says what there is to do and changes nothing. It also names the admins
    who can do it together. "Nothing to do": go to step 8.
-6. With two of those admins at the keyboard:
+6. **Only the counters are behind** (it says "the next … would be number …" and names no removed project): no admin is needed.
+   `./venv/bin/python -m scripts.repurge --operator "<your name>"`, then step 7. This is the usual case after a restore: a
+   project or baseline was made after the backup.
+   **A removed project is back:** with two of those admins at the keyboard:
    `./venv/bin/python -m scripts.repurge --operator "<your name>" --requester-email <admin> --approver-email <admin>`
    - It moves the number counters forward, so no new project, baseline or removal request reuses an old number.
    - Each admin types their **own** password: the one in use at the restore point, if it has changed since.
@@ -232,10 +237,10 @@ must be gone. The archive folder remembers, so the server compares the two and r
    - The database still requires two different, independent admins, the approver an admin for at least 30 days. Only the
      24-hour wait is skipped, because the removal was already approved once.
 7. Run `--check` again. It must say "Nothing to do".
-8. Correct what step 4 found. Start the web server and the scheduled jobs (step 2's command, with `start`). Tell Ben,
+8. Correct what step 4 found. Start the web server and the scheduled jobs (step 2's command, with `enable`). Tell Ben,
    and the client contact of any project that was removed again.
 
-If `--check` finds something to do and names no pair, the restore point is from before the admins were made or before
+If `--check` names a removed project that is back, and no pair of admins, the restore point is from before the admins were made or before
 their 30 days were over. The server then stays down: choose a later restore point if there is one, and call Ben.
 
 If the tool says **"created after removal … call IS"**, a new project has taken an old number. Do not go on: nothing may
@@ -251,7 +256,9 @@ without a word. A copy's record will list production's keys as outstanding. That
 
 ## 8. When the server will not start
 
-| The last line says | Do this |
+`sudo journalctl -u vb-api -n 50` shows the reason, a few lines above the end.
+
+| It says | Do this |
 |---|---|
 | `MIGRATION_DATABASE_URL is in the web server's …` | run `scripts.split_env`, or take it out of the server's environment |
 | `DATABASE_URL signs in with the database owner's rights` | point `DATABASE_URL` at `vb_app` |

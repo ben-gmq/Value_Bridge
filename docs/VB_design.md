@@ -8070,14 +8070,16 @@ target is confirmed.
 
 - **Web**: nginx, own web name and certificate, HTTPS only. It serves the built screens and passes `/api` and `/auth` to
   the app on an internal port. The CSP of §14.5, `X-Content-Type-Options: nosniff`, `Referrer-Policy:
-  strict-origin-when-cross-origin` and HSTS are in `deploy/value-bridge-headers.inc`, on every answer.
+  strict-origin-when-cross-origin` and HSTS are in `deploy/value-bridge-headers.inc`, on every answer (HSTS only when
+  the web name is Value Bridge's alone).
 - **API**: one uvicorn process, a systemd service under its own account (`vbweb`), reachable from this machine only.
   nginx passes on the caller's address itself, so audit rows cannot carry an invented one.
 - **Two operating-system accounts**: `vbweb` never reads the owner login; `vbops` runs migrations and operator jobs.
 - **Database**: PostgreSQL 16 or newer, the two logins of §6.6 with passwords, set up by the database administrator
   with `deploy/db_setup.sql`. The secret keys are made on the server at the first install.
 - **A new version** is sent by `scripts/deploy.sh` from Ben's computer, always GitHub's `main`; Ben runs it and types the
-  passwords (AR-32). A backup is taken and read back first; a failure with the database unchanged goes back by itself.
+  passwords (AR-32). A backup is taken and read back first; a failure goes back by itself when
+  the version from before still fits the database, and otherwise leaves the app stopped.
 - **Scheduled jobs**: import clean-up and archive files daily, the archive check weekly (systemd timers).
 - **Backups**: nightly by Fortience IS, where the operator cannot change them, never with the archive keys.
 - **Who holds production server access**: the **Fortience IS department** — the owner role, the operator jobs (migrations,

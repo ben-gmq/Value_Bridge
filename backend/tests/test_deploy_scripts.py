@@ -25,7 +25,9 @@ def test_the_real_migrations_are_one_line_and_all_pending_on_an_empty_database()
     assert out.returncode == 0, out.stderr
     names = [line for line in out.stdout.splitlines() if not line.startswith(" ")]
     assert sorted(names) == sorted(p.stem for p in VERSIONS.glob("*.py"))
-    assert pending(VERSIONS, names[-1].split("_")[0]).stdout == ""
+    head = pending(VERSIONS, "head").stdout.strip()
+    assert names[-1].startswith(head)
+    assert pending(VERSIONS, head).stdout == ""
 
 
 def test_only_what_comes_after_is_listed_and_only_upgrade_counts_as_removing(tmp_path):
