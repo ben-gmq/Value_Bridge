@@ -243,7 +243,9 @@ def test_making_an_fr_with_a_system_an_interface_is_refused_in_the_preview(clien
     f = fr(client, ed, "Order form", "FORM", application_id=app(client, ed)["application_id"])
     body = edit(export(client, ed), lambda ws, col, rows, add: put(ws, rows[f["fr_number"]], col["fr_type_code"],
                                                                    "INTERFACE"))
-    assert "INTERFACE_HAS_NO_SYSTEM" in codes_of(by_key(client, ed, staged(client, ed, body))[f["fr_number"]])
+    row = by_key(client, ed, staged(client, ed, body))[f["fr_number"]]
+    assert "INTERFACE_HAS_NO_SYSTEM" in codes_of(row)
+    assert any("clear it on the FR's page" in e["message"] for e in row["errors"])
 
 
 # ---- §10.7: likely duplicates --------------------------------------------------------------------------------------

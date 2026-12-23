@@ -1409,8 +1409,11 @@ def _fr_validate(ctx: Ctx, rows: list[Staged]) -> None:
             if fr.complexity_code_id is not None:
                 refuse(r, effort.find_rate(db, pid, final_type, fr.complexity_code_row, lock=False)[1], "fr_type_code")
         if final_type is not None and {"fr_type_code", "system_code"} & diff:                     # UF-3
-            refuse(r, fr_service.system_refusal(fr.fr_number if fr else None, final_type.behaviour_code, system),
-                   "system_code" if "system_code" in diff else "fr_type_code")
+            refused = fr_service.system_refusal(fr.fr_number if fr else None, final_type.behaviour_code, system)
+            if refused and "system_code" not in diff:         # the file cannot clear a system (Q-5): say where to
+                refused = errors.Refusal(refused.code, f"{refused.message} A blank cell leaves the system unchanged, so "
+                                         "clear it on the FR's page.")
+            refuse(r, refused, "system_code" if "system_code" in diff else "fr_type_code")
         if rating and final_type is not None and v["complexity_code"] in cxs:
             if not refuse(r, effort.type_refusal(final_type), "complexity_code"):                 # N1
                 refuse(r, effort.find_rate(db, pid, final_type, cxs[v["complexity_code"]], lock=False)[1],

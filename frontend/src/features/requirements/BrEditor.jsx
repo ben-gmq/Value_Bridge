@@ -95,8 +95,9 @@ export function useBrEditor({ projectId, brId, onNotice, embedded = false, crudM
       save.setConflict(false);
     }
   };
-  // "No system needed" saves at once: the fresh record moves the form's version on and keeps what was typed.
-  const onBrRow = (row) => { form.rebase(row); qc.setQueryData(keys.br(brId), row); refreshAll(); };
+  // "No system needed" saves at once. The form follows the fresh record itself (useEditForm): its version moves on only
+  // when no field changed underneath, so a colleague's edit still meets the conflict dialog. Never rebase here.
+  const onBrRow = (row) => { qc.setQueryData(keys.br(brId), row); refreshAll(); };
   const actionFail = (err) => {
     refreshAll();
     setActionError(isStale(err) ? t('processes.staleAction') : errorText(err, t('common.saveFailed')));
