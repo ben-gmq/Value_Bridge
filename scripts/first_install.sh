@@ -57,7 +57,7 @@ done
 [[ "$(pg_dump --version | grep -oE '[0-9]+' | head -1)" -ge 16 ]] || die "pg_dump must be version 16 or newer."
 [[ -r "$VB_TLS_CERT" && -r "$VB_TLS_KEY" ]] || die "The certificate or its key is not at the path given." \
   "VB_TLS_CERT and VB_TLS_KEY in scripts/deploy.env."
-openssl x509 -in "$VB_TLS_CERT" -noout -checkhost "$VB_WEB_NAME" | grep -q 'does match' \
+[[ "$(openssl x509 -in "$VB_TLS_CERT" -noout -checkhost "$VB_WEB_NAME")" == *"does match"* ]] \
   || die "The certificate is not for $VB_WEB_NAME."
 if ! systemctl is-active -q "$SERVICE" && (exec 3<>"/dev/tcp/127.0.0.1/$VB_API_PORT") 2>/dev/null; then
   die "Port $VB_API_PORT is used by another program." "Choose another VB_API_PORT."

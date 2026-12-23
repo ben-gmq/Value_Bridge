@@ -99,8 +99,8 @@ run_seeds() {                       # safe to run again; $1 = the admin, once th
 api_answers() {                     # a page that asks the database, needs no sign-in
   local i
   for i in $(seq 30); do
-    if curl -fsS --max-time 5 "http://127.0.0.1:$VB_API_PORT/auth/setup" 2>/dev/null \
-         | grep -q '"setup_required":false'; then return 0; fi
+    [[ "$(curl -fsS --max-time 5 "http://127.0.0.1:$VB_API_PORT/auth/setup" 2>/dev/null)" \
+         != *'"setup_required":false'* ]] || return 0
     systemctl is-active -q "$SERVICE" || return 1
     sleep 1
   done
@@ -112,8 +112,8 @@ show_api_log() { journalctl -u "$SERVICE" -n 15 --no-pager -o cat 2>/dev/null | 
 screens_served() {
   local want
   want="$(grep -o 'index-[A-Za-z0-9_-]*\.js' "$APP/current/web/index.html" | head -1)"
-  [[ -n "$want" ]] && curl -kfsS --max-time 10 --resolve "$VB_WEB_NAME:$VB_HTTPS_PORT:127.0.0.1" \
-    "https://$VB_WEB_NAME:$VB_HTTPS_PORT/" 2>/dev/null | grep -qF "$want"
+  [[ -n "$want" && "$(curl -kfsS --max-time 10 --resolve "$VB_WEB_NAME:$VB_HTTPS_PORT:127.0.0.1" \
+    "https://$VB_WEB_NAME:$VB_HTTPS_PORT/" 2>/dev/null)" == *"$want"* ]]
 }
 
 timers() { systemctl "$@" "${JOBS[@]/%/.timer}"; }
