@@ -127,8 +127,8 @@ timers enable -q --now
 printf 'OK %s %s\n' "$RELEASE" "$(date -u +%FT%TZ)" > "$APP/DEPLOYED"
 STOPPED=no
 record "$([[ $ROLLBACK == yes ]] && echo "WENT BACK" || echo UPDATED)"
-if screens_served; then ok "https://$VB_WEB_NAME serves the new screens"
-else warn "The app runs, but https://$VB_WEB_NAME does not serve the new screens: sudo tail -20 /var/log/nginx/error.log"; fi
+if screens_served; then ok "$SITE serves the new screens"
+else warn "The app runs, but $SITE does not serve the new screens: sudo tail -20 /var/log/nginx/error.log"; fi
 
 # Only now, after a success: backups hold client data and password hashes: the last few only, and none older than 90 days.
 # shellcheck disable=SC2012
@@ -144,5 +144,5 @@ done
 step "Done"
 diff -rq "$GOOD/deploy" "$NEW/deploy" >/dev/null 2>&1 \
   || warn "This version brings other service or nginx files (deploy/); an update does not install them. Ask Lilly."
-info "Open https://$VB_WEB_NAME, press Ctrl+Shift+R, sign in and open one project."
+info "Open $SITE, press Ctrl+Shift+R, sign in and open one project."
 [[ "$GOOD" == "$NEW" ]] || info "Back to the version before: scripts/deploy.sh --rollback $(basename "$GOOD")"

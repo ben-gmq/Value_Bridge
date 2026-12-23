@@ -46,7 +46,7 @@ if [[ $MODE == --check ]]; then
   on_server "systemctl list-units --all --no-pager --no-legend 'vb-*'; systemctl list-timers --all --no-pager 'vb-*'" || true
   if [[ -n "$running" ]]; then
     # asked directly: an app that keeps restarting never shows as "failed"
-    on_server "curl -fsS --max-time 10 http://127.0.0.1:${VB_API_PORT:?}/auth/setup" > /dev/null 2>&1 \
+    on_server "curl -fsS --max-time 10 --retry 4 --retry-delay 2 --retry-connrefused http://127.0.0.1:${VB_API_PORT:?}/auth/setup" > /dev/null 2>&1 \
       || die "THE APP DOES NOT ANSWER on the server." "ssh $VB_SSH_TARGET, then sudo journalctl -u vb-api -n 50; docs/DEPLOY.md §8"
     ok "the app answers and reaches its database"
   fi

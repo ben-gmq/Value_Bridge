@@ -50,6 +50,7 @@ load_conf() {
   [[ "$VB_ADMIN_EMAIL" =~ ^[A-Za-z0-9._+-]+@[A-Za-z0-9.-]+$ ]] || die "VB_ADMIN_EMAIL is not an address."
   [[ "$VB_OPERATOR" != *[\"\\%\$]* && "$VB_TLS_CERT$VB_TLS_KEY" =~ ^[A-Za-z0-9/._-]+$ ]] \
     || die "VB_OPERATOR or a certificate path holds a character that is not allowed."
+  SITE="https://$VB_WEB_NAME"; [[ "$VB_HTTPS_PORT" == 443 ]] || SITE+=":$VB_HTTPS_PORT"
 }
 
 lock() { exec 9>/run/lock/vb-deploy.lock; flock -n 9 || die "Another install or update is running."; }

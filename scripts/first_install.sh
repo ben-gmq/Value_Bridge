@@ -91,14 +91,13 @@ fi
 db check "$SHARED/.env.owner" MIGRATION_DATABASE_URL vb_owner \
   || { rm -f "$SHARED/.env.owner"; die "The login vb_owner was not accepted." "Run the install again and type it again."; }
 [[ -f $SHARED/.env ]] || ask_password vb_app
-site="https://$VB_WEB_NAME"; [[ "$VB_HTTPS_PORT" == 443 ]] || site+=":$VB_HTTPS_PORT"
 { if [[ -f $SHARED/.env ]]; then      # a second run: the login and keys stay, a corrected setting is taken over
     grep -E '^(DATABASE_URL|JWT_SECRET_KEY|ROW_TOKEN_KEY)=' "$SHARED/.env"
   else
     db_url vb_app | sed "s/.*/DATABASE_URL='&'/"
     printf '%s\n' "JWT_SECRET_KEY=$(secret)" "ROW_TOKEN_KEY=$(secret)"
   fi
-  printf '%s\n' "FRONTEND_URL=$site" "ALLOWED_EMAIL_DOMAINS=$VB_EMAIL_DOMAINS" "ALLOW_FIRST_RUN_SETUP=false" \
+  printf '%s\n' "FRONTEND_URL=$SITE" "ALLOWED_EMAIL_DOMAINS=$VB_EMAIL_DOMAINS" "ALLOW_FIRST_RUN_SETUP=false" \
     "ENABLE_API_DOCS=false" "VB_INSTANCE_ID=$VB_INSTANCE_ID" "VB_ARCHIVE_DIR=$ARCHIVE_DIR" "VB_ARCHIVE_KEY_DIR=$KEY_DIR"
 } | put "$SHARED/.env" "$WEB_USER" 640
 db check "$SHARED/.env" DATABASE_URL vb_app \
@@ -171,8 +170,8 @@ if [[ -n "$before" ]] && { [[ "$(other_site)" != "$before" ]] || ours_by_default
   die "The new site took over another app's address on port $VB_HTTPS_PORT; it was taken out again." \
       "Nothing else changed. Use another VB_HTTPS_PORT, or ask Lilly."
 fi
-screens_served || die "The sign-in page is not served at https://$VB_WEB_NAME." "sudo tail -20 /var/log/nginx/error.log"
-ok "https://$VB_WEB_NAME answers"
+screens_served || die "The sign-in page is not served at $SITE." "sudo tail -20 /var/log/nginx/error.log"
+ok "$SITE answers"
 
 step "Scheduled jobs"
 timers enable -q --now
@@ -181,6 +180,6 @@ printf 'OK %s %s\n' "$RELEASE" "$(date -u +%FT%TZ)" > "$APP/DEPLOYED"
 record INSTALLED
 
 step "Installed. Still to do by hand (docs/DEPLOY.md §2)"
-info "1. Open https://$VB_WEB_NAME on your own computer and sign in."
+info "1. Open $SITE on your own computer and sign in."
 info "2. Ask IS to confirm: nightly backups run, WITHOUT the folder $KEY_DIR."
 info "3. Rehearse one restore before any client data goes in (docs/DEPLOY.md §7)."
