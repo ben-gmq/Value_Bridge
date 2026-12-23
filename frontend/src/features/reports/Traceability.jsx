@@ -60,7 +60,7 @@ function StepAndBr({ projectId, r }) {
 }
 
 const GRID = { display: 'grid', gap: 1.5, alignItems: 'center',
-  gridTemplateColumns: { xs: 'minmax(0,1fr)', md: 'minmax(0,1.1fr) minmax(0,1.6fr) minmax(0,1.3fr) minmax(0,1.4fr) auto' } };
+  gridTemplateColumns: { xs: 'minmax(0,1fr)', md: 'minmax(0,1.1fr) minmax(0,1.6fr) minmax(0,1.3fr) minmax(0,1.4fr) 120px' } };
 
 function Header() {
   return (
