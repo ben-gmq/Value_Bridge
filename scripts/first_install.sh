@@ -11,6 +11,7 @@ finished() {
   [[ $rc -eq 0 ]] || printf '\n%sThe install is not finished.%s It stopped at: %s\n  Fix the cause above and run it again: what is done is kept.\n' \
     "$BOLD" "$OFF" "$STEP"
 }
+[[ ! -e $APP/DEPLOYED ]] || die "Value Bridge is already installed here." "For a new version: scripts/deploy.sh"
 trap finished EXIT
 
 ask_password() {                    # ask_password <login> → PASSWORD
@@ -46,7 +47,6 @@ other_site() { timeout 5 openssl s_client -connect "127.0.0.1:$VB_HTTPS_PORT" </
 load_conf "$STAGE/deploy.conf"
 lock
 read_release
-[[ ! -e $APP/DEPLOYED ]] || die "Value Bridge is already installed here." "For a new version: scripts/deploy.sh"
 
 step "Check the server"
 for tool in "$VB_PYTHON" nginx pg_dump pg_restore curl openssl runuser flock; do
