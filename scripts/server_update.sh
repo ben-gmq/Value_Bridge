@@ -8,18 +8,20 @@ set -euo pipefail
 # shellcheck source=server_lib.sh
 . "$(dirname "${BASH_SOURCE[0]}")/server_lib.sh"
 
-STOPPED=no; CHANGED=no; BACKUP=""; OLD=""; REVISION=""
+STOPPED=no; CHANGED=no; BACKUP=""; OLD=""; GOOD=""; REVISION=""
 finished() {
   local rc=$? now=""
   [[ $rc -ne 0 ]] || return 0
   set +e
   printf '\n%sThe update did not finish.%s It stopped at: %s\n' "$BOLD" "$OFF" "$STEP"
   if [[ $STOPPED == no ]]; then
-    info "Nothing live was changed; the version from before is still running."
+    if systemctl is-active -q "$SERVICE"; then info "Nothing live was changed; the version from before is still running."
+    else info "Nothing was changed. The app was already stopped, and still is."; fi
     exit "$rc"
   fi
   [[ $CHANGED == yes ]] || now="$(db revision "$SHARED/.env.owner" MIGRATION_DATABASE_URL 2>/dev/null)"
-  if [[ $CHANGED == no && -n "$now" && "$now" == "$REVISION" ]]; then
+  # OLD is what "current" named; after an earlier failed run that is not the version that last worked (GOOD).
+  if [[ $CHANGED == no && "$OLD" == "$GOOD" && -n "$now" && "$now" == "$REVISION" ]]; then
     switch_to "$OLD"
     systemctl restart "$SERVICE"
     if api_answers; then
@@ -34,9 +36,9 @@ finished() {
   printf '%s  THE APP IS STOPPED, and so are its scheduled jobs.%s Keep it that way and do this:\n' "$RED" "$OFF"
   info "1. Send Lilly the lines above."
   info "2. If the cause can be fixed, run scripts/deploy.sh again: every step is safe to repeat."
-  info "3. To go back instead, IS restores this backup (docs/DEPLOY.md §3, Going back):"
-  info "   ${BACKUP:-none was taken}"
-  info "   and the version from before is $(basename "$OLD")"
+  info "3. To go back instead: scripts/deploy.sh --rollback $(basename "$GOOD")"
+  info "   If it answers that the version does not fit the database, IS restores this backup first (docs/DEPLOY.md §3,"
+  info "   Going back): ${BACKUP:-none was taken in this run; the newest one in $BACKUP_DIR}"
   exit "$rc"
 }
 trap finished EXIT
@@ -47,6 +49,8 @@ lock
 OLD="$(readlink -f "$APP/current" || true)"
 [[ -f "$OLD/.complete" && -f $APP/DEPLOYED ]] || die "No installed version was found." "First: scripts/deploy.sh --first-install"
 PY_DB=$OLD
+read -r _ GOOD _ < "$APP/DEPLOYED"
+GOOD=$APP/releases/$GOOD
 
 if [[ "${1:-}" == --rollback ]]; then
   ROLLBACK=yes
@@ -88,7 +92,7 @@ ok "stopped"
 
 step "Back up the database"
 file="$BACKUP_DIR/${VB_DB_NAME}_$(date -u +%Y%m%d_%H%M%S).dump"
-db dump "$SHARED/.env.owner" MIGRATION_DATABASE_URL "$file" || die "The backup failed. Nothing was updated."
+db dump "$SHARED/.env.owner" MIGRATION_DATABASE_URL "$file" || { rm -f "$file"; die "The backup failed. Nothing was updated."; }
 contents="$(as_ops pg_restore --list "$file")" || die "The backup cannot be read back. Nothing was updated."
 for table in alembic_version app_user audit_event project baseline code_master; do
   grep -qE "TABLE DATA public $table " <<< "$contents" || die "The backup holds no $table. Nothing was updated."
@@ -128,9 +132,11 @@ else warn "The app runs, but https://$VB_WEB_NAME does not serve the new screens
 # shellcheck disable=SC2012
 ls -1dt "$APP"/releases/*/ | tail -n +$((KEEP + 1)) | while read -r dir; do
   dir="${dir%/}"
-  [[ "$dir" == "$NEW" || "$dir" == "$OLD" ]] || rm -rf -- "$dir"
+  [[ "$dir" == "$NEW" || "$dir" == "$OLD" || "$dir" == "$GOOD" ]] || rm -rf -- "$dir"
 done
 
 step "Done"
+diff -rq "$GOOD/deploy" "$NEW/deploy" >/dev/null 2>&1 \
+  || warn "This version brings other service or nginx files (deploy/); an update does not install them. Ask Lilly."
 info "Open https://$VB_WEB_NAME, press Ctrl+Shift+R, sign in and open one project."
-info "Back to the version before: scripts/deploy.sh --rollback $(basename "$OLD")"
+[[ "$GOOD" == "$NEW" ]] || info "Back to the version before: scripts/deploy.sh --rollback $(basename "$GOOD")"

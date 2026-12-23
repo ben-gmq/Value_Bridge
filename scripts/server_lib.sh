@@ -72,7 +72,7 @@ prepare_release() {                 # code, packages and screens, next to the ru
   if [[ -f "$NEW/.complete" ]]; then ok "already on the server"; return; fi
   rm -rf -- "${NEW:?}"
   install -d -m 755 "$APP" "$APP/releases" "$NEW" "$NEW/scripts"
-  cp -r "$STAGE/backend" "$STAGE/web" "$NEW/"
+  cp -r "$STAGE/backend" "$STAGE/web" "$STAGE/deploy" "$NEW/"
   cp "$STAGE"/scripts/server_db.py "$STAGE"/scripts/pending_migrations.py "$NEW/scripts/"
   rm -rf -- "$NEW/backend/tests" "$NEW/backend/venv" "$NEW/backend/.env" "$NEW/backend/.env.owner"
   "$VB_PYTHON" -m venv "$NEW/backend/venv"
