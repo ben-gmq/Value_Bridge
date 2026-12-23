@@ -1,0 +1,14 @@
+[Unit]
+Description=Value Bridge: delete uploaded import rows older than 90 days
+
+[Service]
+Type=oneshot
+User=vbweb
+Group=vb
+WorkingDirectory=/opt/vb/current/backend
+ExecStart=/opt/vb/current/backend/venv/bin/python -m scripts.purge_import_rows
+UMask=0027
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict

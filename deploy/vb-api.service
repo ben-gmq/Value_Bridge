@@ -1,0 +1,23 @@
+[Unit]
+Description=Value Bridge API
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=vbweb
+Group=vb
+WorkingDirectory=/opt/vb/current/backend
+# Only nginx on this machine reaches it; the address nginx passes on is the one the audit log records.
+# One process, no --workers: when the app refuses to start (docs/DEPLOY.md §8) the service must be seen to fail.
+ExecStart=/opt/vb/current/backend/venv/bin/uvicorn main:app --host 127.0.0.1 --port @API_PORT@ --proxy-headers --forwarded-allow-ips=127.0.0.1 --no-access-log
+Restart=on-failure
+RestartSec=5
+UMask=0027
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/vb
+
+[Install]
+WantedBy=multi-user.target

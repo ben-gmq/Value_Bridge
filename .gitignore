@@ -7,6 +7,7 @@ venv/
 .env.*
 !.env.example
 !.env.owner.example
+/scripts/deploy.env
 
 # Node
 node_modules/

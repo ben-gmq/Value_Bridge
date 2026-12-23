@@ -1,0 +1,136 @@
+#!/usr/bin/env bash
+# Value Bridge — put a new version on the server, or go back to one that is still there. Started by scripts/deploy.sh.
+#   server_update.sh                       the version in the holding folder
+#   server_update.sh --rollback <commit>   an earlier version, only if no database change lies between
+# If it fails while the database is still as the old version left it, the old version is started again. After that the
+# app stays stopped and the steps back are printed.
+set -euo pipefail
+# shellcheck source=server_lib.sh
+. "$(dirname "${BASH_SOURCE[0]}")/server_lib.sh"
+
+STOPPED=no; CHANGED=no; BACKUP=""; OLD=""; REVISION=""
+finished() {
+  local rc=$? now=""
+  [[ $rc -ne 0 ]] || return 0
+  set +e
+  printf '\n%sThe update did not finish.%s It stopped at: %s\n' "$BOLD" "$OFF" "$STEP"
+  if [[ $STOPPED == no ]]; then
+    info "Nothing live was changed; the version from before is still running."
+    exit "$rc"
+  fi
+  [[ $CHANGED == yes ]] || now="$(db revision "$SHARED/.env.owner" MIGRATION_DATABASE_URL 2>/dev/null)"
+  if [[ $CHANGED == no && -n "$now" && "$now" == "$REVISION" ]]; then
+    switch_to "$OLD"
+    systemctl restart "$SERVICE"
+    if api_answers; then
+      timers start
+      record "FAILED at: $STEP; old version running"
+      ok "The database is unchanged and the version from before is running again."
+      exit "$rc"
+    fi
+  fi
+  systemctl stop "$SERVICE"
+  record "FAILED at: $STEP; app stopped"
+  printf '%s  THE APP IS STOPPED, and so are its scheduled jobs.%s Keep it that way and do this:\n' "$RED" "$OFF"
+  info "1. Send Lilly the lines above."
+  info "2. If the cause can be fixed, run scripts/deploy.sh again: every step is safe to repeat."
+  info "3. To go back instead, IS restores this backup (docs/DEPLOY.md §3, Going back):"
+  info "   ${BACKUP:-none was taken}"
+  info "   and the version from before is $(basename "$OLD")"
+  exit "$rc"
+}
+trap finished EXIT
+trap 'exit 130' INT TERM HUP
+
+load_conf "$CONF"
+lock
+OLD="$(readlink -f "$APP/current" || true)"
+[[ -f "$OLD/.complete" && -f $APP/DEPLOYED ]] || die "No installed version was found." "First: scripts/deploy.sh --first-install"
+PY_DB=$OLD
+
+if [[ "${1:-}" == --rollback ]]; then
+  ROLLBACK=yes
+  RELEASE="${2:-}"
+  [[ "$RELEASE" =~ ^[0-9a-f]{40}$ && -f "$APP/releases/$RELEASE/.complete" ]] \
+    || die "That version is not on the server." "There: $(cd "$APP/releases" && echo *)"
+  NEW=$APP/releases/$RELEASE
+else
+  ROLLBACK=no
+  read_release
+  prepare_release
+fi
+
+step "Database changes"
+REVISION="$(db revision "$SHARED/.env.owner" MIGRATION_DATABASE_URL)"
+[[ -n "$REVISION" ]] || die "The database's version could not be read."
+pending="$("$VB_PYTHON" -I "$NEW/scripts/pending_migrations.py" "$NEW/backend/alembic/versions" "$REVISION")" \
+  || die "This version does not fit the database (see above). Nothing was changed." \
+         "Going back across a database change means restoring a backup: docs/DEPLOY.md §3."
+if [[ -n "$pending" ]]; then
+  printf '%s\n' "$pending" | sed 's/^/    /'
+else
+  ok "none"
+fi
+
+step "Stop the app"
+for job in "${JOBS[@]}"; do
+  ! systemctl is-active -q "$job.service" || die "The scheduled job $job is running." "Wait a few minutes and run this again."
+done
+info "now running: $(basename "$OLD")"
+info "next:        $RELEASE"
+info "The app is down from here until the end, about two minutes. Unsaved typing is lost: tell the users first."
+if [[ -n "$pending" ]]; then word=APPLY; else word=yes; fi
+confirm "Type $word to continue:" "$word" || { ok "Nothing was changed."; exit 0; }
+STOPPED=yes
+timers stop
+systemctl stop "$SERVICE"
+ok "stopped"
+
+step "Back up the database"
+file="$BACKUP_DIR/${VB_DB_NAME}_$(date -u +%Y%m%d_%H%M%S).dump"
+db dump "$SHARED/.env.owner" MIGRATION_DATABASE_URL "$file" || die "The backup failed. Nothing was updated."
+contents="$(as_ops pg_restore --list "$file")" || die "The backup cannot be read back. Nothing was updated."
+for table in alembic_version app_user audit_event project baseline code_master; do
+  grep -qE "TABLE DATA public $table " <<< "$contents" || die "The backup holds no $table. Nothing was updated."
+done
+BACKUP="$file"
+ok "$file ($(du -h "$file" | cut -f1)), read back and complete"
+# It holds client data and password hashes: the last few only, and none older than 90 days.
+# shellcheck disable=SC2012
+ls -1t "$BACKUP_DIR"/*.dump | tail -n +$((KEEP + 1)) | xargs -r rm -f --
+find "$BACKUP_DIR" -name '*.dump' -mtime +90 -delete
+
+if [[ $ROLLBACK == no ]]; then
+  if [[ -n "$pending" ]]; then
+    step "Change the database"
+    in_new ./venv/bin/alembic upgrade head
+    ok "done; read the lines above (CLAUDE.md says what each asks)"
+  fi
+  step "Lists and control rules"
+  CHANGED=yes
+  run_seeds "$VB_ADMIN_EMAIL"
+  ok "done"
+fi
+
+step "Start version ${RELEASE:0:7}"
+switch_to "$NEW"
+systemctl start "$SERVICE"
+api_answers || { show_api_log; die "The new version did not start." "docs/DEPLOY.md §8 says what the last line means."; }
+ok "the app answers and reaches its database"
+timers start
+printf 'OK %s %s\n' "$RELEASE" "$(date -u +%FT%TZ)" > "$APP/DEPLOYED"
+STOPPED=no
+record "$([[ $ROLLBACK == yes ]] && echo "WENT BACK" || echo UPDATED)"
+if screens_served; then ok "https://$VB_WEB_NAME serves the new screens"
+else warn "The app runs, but https://$VB_WEB_NAME does not serve the new screens: sudo tail -20 /var/log/nginx/error.log"; fi
+
+# Old versions: keep the newest few, never the running one or the one before it.
+# shellcheck disable=SC2012
+ls -1dt "$APP"/releases/*/ | tail -n +$((KEEP + 1)) | while read -r dir; do
+  dir="${dir%/}"
+  [[ "$dir" == "$NEW" || "$dir" == "$OLD" ]] || rm -rf -- "$dir"
+done
+
+step "Done"
+info "Open https://$VB_WEB_NAME, press Ctrl+Shift+R, sign in and open one project."
+info "Back to the version before: scripts/deploy.sh --rollback $(basename "$OLD")"

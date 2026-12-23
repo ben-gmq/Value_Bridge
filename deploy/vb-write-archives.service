@@ -1,0 +1,15 @@
+[Unit]
+Description=Value Bridge: write baseline archive files still owed
+
+[Service]
+Type=oneshot
+User=vbweb
+Group=vb
+WorkingDirectory=/opt/vb/current/backend
+ExecStart=/opt/vb/current/backend/venv/bin/python -m scripts.write_archives
+UMask=0027
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/vb
