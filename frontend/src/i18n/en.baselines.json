@@ -107,7 +107,7 @@
   "baselines.dlg.done": "{label} frozen.",
   "baselines.line.process_missing_input": "Steps with no input or trigger",
   "baselines.line.process_missing_output": "Steps with no output data entity",
-  "baselines.line.process_missing_data_in": "Steps with no input data entity",
+  "baselines.line.process_missing_data_in": "Steps with no input data entity and no trigger",
   "baselines.line.process_missing_order": "Steps not joined to another step through their data",
   "baselines.line.diagram_missing_external": "Diagrams with no outside party",
   "baselines.line.project_without_dfd_rule": "Charts with no saved DFD rule",

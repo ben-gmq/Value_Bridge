@@ -47,7 +47,7 @@ def test_each_light_on_a_to_be_process(client, ed):
     r = ready_of(client, ed)
     assert r["rule_applies"] is True and r["rule"] == ["STARTED", "DATA_OUT"]
     assert r["processes"][str(done["bfc_node_id"])] == {"light": "PARTIAL", "missing": [],
-                                                         "advised": ["DATA_IN", "ORDER"]}
+                                                         "advised": ["ORDER"]}      # the trigger stands in for DATA_IN (DF-1)
 
 
 def test_an_inbound_party_or_a_data_input_meets_started_and_no_data_in_element_exists(client, ed):

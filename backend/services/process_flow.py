@@ -25,13 +25,17 @@ def _ref(n: BfcNode) -> dict:
 
 # ---- completeness (D-38, D-49, §9.7) -------------------------------------------------------------
 
+def _has_trigger():
+    return exists().where(BfcNodeTrigger.bfc_node_id == BfcNode.bfc_node_id, BfcNodeTrigger.is_active)
+
+
 def _has_input():
     return or_(
         exists().where(BfcNodeDataEntity.bfc_node_id == BfcNode.bfc_node_id, BfcNodeDataEntity.is_active,
                        BfcNodeDataEntity.direction == "I"),
         exists().where(BfcNodeExternalFlow.bfc_node_id == BfcNode.bfc_node_id, BfcNodeExternalFlow.is_active,
                        BfcNodeExternalFlow.direction == "I"),
-        exists().where(BfcNodeTrigger.bfc_node_id == BfcNode.bfc_node_id, BfcNodeTrigger.is_active))
+        _has_trigger())
 
 
 def _has_output():
@@ -57,8 +61,12 @@ READY, PARTIAL, NOT_READY = "READY", "PARTIAL", "NOT_READY"
 
 
 def _has_data_in():
-    return exists().where(BfcNodeDataEntity.bfc_node_id == BfcNode.bfc_node_id, BfcNodeDataEntity.is_active,
-                          BfcNodeDataEntity.direction == "I")
+    """DF-1: a process that a trigger starts may have no data to read, so a trigger meets this element too. An inbound
+    outside party alone does not (it meets STARTED only)."""
+    return or_(
+        exists().where(BfcNodeDataEntity.bfc_node_id == BfcNode.bfc_node_id, BfcNodeDataEntity.is_active,
+                       BfcNodeDataEntity.direction == "I"),
+        _has_trigger())
 
 
 def _has_order():

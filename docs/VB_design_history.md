@@ -83,6 +83,7 @@ Nothing here is in the spec yet.
   (`CR_STATUS` behaviours, `CR_IMPACT_TYPE`), criteria 64–66 and 66a–66c, and §12.1 (change requests built).
 - **2026-12-22** — SB-2 folded into §4 `export_dfd` and `export_erd`: exports are recorded and go only into
   approved tools.
+- **2026-12-23** — DF-1 folded into §4.1a, §7.2a and criterion 162: a trigger stands in for input data in the DFD rule.
 - **2026-12-23** — UF-3 and UF-4 folded into §2, §4.1–§4.13, §5 (`BR_APPLICATION`, the FR's system), §6 (hash spec 8,
   constraint table), §7.5, §7.9, §7.11, §7.12, §8 (`BR_SYSTEM_FIT`), §9, criteria 87, 105, 106, 133–134b, 156, A-27 and the screen
   rules: a BR and an FR name their systems directly; solutions leave daily use.
@@ -871,6 +872,17 @@ Ren: 「すべて推奨通りでいきましょう」 (let us go with everything
 |---|---|---|
 | AR-31 | **Ben is the server operator for now: a temporary, written exception to AR-22.** It ends when admins 2 to 4 are made, or before the first contract that promises removal of the client's data is signed, whichever is first. Fortience IS keep the database administrator login and hold nightly backups Ben cannot change. **What is lost until then:** the independent check on Ben (the platform admin can also reach the database), and cover while he is away. The hand-over is `docs/DEPLOY.md` §1 | AR-22 for that time; its rule stands and returns |
 | AR-32 | **Lilly prepares the script and the steps; Ben runs them and types the passwords** (`scripts/deploy.sh`, `docs/DEPLOY.md` §2, §3). Not taken: Lilly deploying from a session | — |
+
+### Ben's ruling, 2026-12-23 — a trigger stands in for input data (DF-1)
+
+Nine starting processes of his demo data had a trigger and no input data, and blocked the freeze. Ben, via Ren, refused
+switching the check off: 「いや、入力データ必須という風な形を外すんじゃなくて、既存の工程に対してトリガーをつけませんか？」 (rather
+than dropping "input data required", let us put triggers on the processes). They already had triggers, which did not
+count; asked whether the rule should let them count, for every project: 「はい、その形で直してください。」 (yes, fix it that way).
+
+| # | Decision | Supersedes / answers |
+|---|---|---|
+| DF-1 | **In the DFD rule, a live trigger meets `DATA_IN` as a data input does.** The element stays in the recommended set. A process with neither still blocks the freeze, also when only an inbound outside party starts it. Every project; no migration; baselines already frozen are unchanged | D-70 (the meaning of `DATA_IN` only) |
 
 ### Ben's ruling, 2026-12-23 — business functions from Excel (BU-1…BU-3)
 

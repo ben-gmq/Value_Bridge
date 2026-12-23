@@ -44,7 +44,7 @@
   "components.dfdRule.element.STARTED.label": "Something starts it",
   "components.dfdRule.element.STARTED.help": "A trigger, a data input, or an inbound outside party. Always required.",
   "components.dfdRule.element.DATA_IN.label": "Data in",
-  "components.dfdRule.element.DATA_IN.help": "At least one data entity the process reads.",
+  "components.dfdRule.element.DATA_IN.help": "At least one data entity the process reads, or a trigger that starts it.",
   "components.dfdRule.element.DATA_OUT.label": "Data out",
   "components.dfdRule.element.DATA_OUT.help": "At least one data entity the process writes.",
   "components.dfdRule.element.EXTERNAL.label": "An outside party on each diagram",

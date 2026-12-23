@@ -211,7 +211,7 @@ code-defined list:
 | Element | Met when the process has… |
 |---|---|
 | `STARTED` | a live step input, a live inbound external flow or a live trigger link (D-49). **Always required** — a process nothing starts cannot be placed |
-| `DATA_IN` | a live step input (a data entity) |
+| `DATA_IN` | a live step input (a data entity) or a live trigger link: a process a trigger starts may have nothing to read (DF-1). An inbound outside party alone does not meet it |
 | `DATA_OUT` | a live step output (a data entity) |
 | `ORDER` | a derived order link to at least one other process of its chart (it reads what another writes, or writes what another reads); a one-process chart passes. Selectable only with `DATA_IN` and `DATA_OUT`, because order is data |
 | `EXTERNAL` | checked **per diagram**, not per process: the diagram has at least one outside party. Off by default; it never changes a process's light and shows on the DFD index only (Q-6, Q-16) |
@@ -220,7 +220,7 @@ One rule **per chart** (Q-15), so a rough as-is chart never blocks the to-be fre
 the recommended set — to-be: `STARTED`, `DATA_IN`, `DATA_OUT`, `ORDER`; as-is: `STARTED`. **A chart with no live
 rule rows reads as `STARTED` + `DATA_OUT` — never as "nothing required"** (fails closed), and the consistency line
 `project_without_dfd_rule` refuses the freeze until an admin saves one. A requirement for a trigger as such is not
-an element: `STARTED` covers it (Q-14).
+an element: `STARTED` covers it (Q-14), and it stands in for `DATA_IN` (DF-1).
 
 **The readiness light** (D-68, Q-13) on every process of a chart whose DFD component is on: **red** — a rule
 element is missing, so the process **blocks the freeze**; **yellow** — the rule is met but a recommended element
@@ -4164,7 +4164,7 @@ dfd_rule.codes(project_id, bfc_set) -> tuple:     # D-70; THE one reader of the 
 
 ELEMENTS = {   # code → predicate over one live process (EXISTS sub-selects, one SQL pass)
   STARTED:  a live step input OR a live inbound external flow (with or without a DE) OR a live trigger link
-  DATA_IN:  a live step input (a data entity)
+  DATA_IN:  a live step input (a data entity) OR a live trigger link (DF-1)
   DATA_OUT: a live step output (an outbound external flow with only a flow_label is not a data entity)
   ORDER:    joined to another process of its chart by the derived order (generate_dfd's pairs); one process passes
   EXTERNAL: per DIAGRAM (the DFD listed for a direct parent of processes, D-54): at least one outside party —
@@ -7273,9 +7273,10 @@ Each is observable by someone who did not build it.
      project starts with STARTED, DATA_IN, DATA_OUT and ORDER on the to-be chart and STARTED on the
      as-is chart.
 162. **(D-70, 13b B2–B3)** Removing DATA_OUT from the to-be rule: a process with a trigger and no data
-     turns green and no longer blocks the freeze, and the audit holds `PROJECT_DFD_RULE_CHANGED` with
+     no longer blocks the freeze, and the audit holds `PROJECT_DFD_RULE_CHANGED` with
      from, to and the would-block count. Adding DATA_IN: the preview names how many processes would
-     block, and after saving the freeze refuses with that list.
+     block, and after saving the freeze refuses with that list. A process with a trigger is never in it;
+     one with neither a trigger nor a data input is, also when an inbound outside party starts it (DF-1).
 163. **(D-70, 13b B4–B5)** ORDER without DATA_IN and DATA_OUT returns 422; dropping STARTED returns
      422. A non-admin `PUT /dfd-rule` returns 403; a non-member of a restricted project gets 404 on the
      GET.

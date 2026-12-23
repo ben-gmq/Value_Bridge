@@ -102,7 +102,7 @@ def test_dropping_data_out_unblocks_a_trigger_only_process_and_is_audited(client
     assert (p["would_block"], p["current"], p["codes"]) == (0, ["STARTED", "DATA_OUT"], ["STARTED"])
     out = set_rule(client, world, ed["p"], ["STARTED"])
     assert codes_of(out) == ["STARTED"] and codes_of(out, "AS_IS") == ["STARTED", "DATA_OUT"]   # per chart (Q-15)
-    assert lights(client, ed)[s["bfc_node_id"]] == ("PARTIAL", [], ["DATA_IN", "DATA_OUT", "ORDER"])
+    assert lights(client, ed)[s["bfc_node_id"]] == ("PARTIAL", [], ["DATA_OUT", "ORDER"])    # DF-1
     f = freeze(client, ed)
     assert f["baseline"]["dfd_rule_to_be"] == ["STARTED"] and f["baseline"]["dfd_rule_as_is"] == ["STARTED", "DATA_OUT"]
     ev = db.scalars(select(AuditEvent).where(AuditEvent.event_type == "PROJECT_DFD_RULE_CHANGED")).one()
@@ -117,10 +117,10 @@ def test_dropping_data_out_unblocks_a_trigger_only_process_and_is_audited(client
 
 
 def test_adding_data_in_previews_the_blockers_and_the_freeze_refuses_with_that_list(client, world, ed):
-    """B3."""
+    """B3, DF-1: an inbound party starts the process but is no data in; a trigger then stands in for it."""
     w = scope(client, ed)
     s = node(client, ed, "Ship order", w["group"]["bfc_node_id"], is_process=True)
-    starts(client, ed, s, trigger(client, ed, "Order paid"))
+    ext_flow(client, ed, s, party(client, ed, "Carrier"), "I", label="Pick-up call")
     io(client, ed, s, entity(client, ed, "Shipment"), "O")
     assert freeze(client, ed)["baseline"]["version_label"] == "v1.0"           # passes today's rule
     p = preview_rule(client, world, ed["p"], ["STARTED", "DATA_IN", "DATA_OUT"])
@@ -130,6 +130,31 @@ def test_adding_data_in_previews_the_blockers_and_the_freeze_refuses_with_that_l
     out = freeze(client, ed, expect=409)
     assert [r["bfc_node_id"] for r in out["detail"]["freeze_blocking"]["process_missing_data_in"]] == [s["bfc_node_id"]]
     assert completeness(client, ed)["missing_data_in"][0]["bfc_node_id"] == s["bfc_node_id"]
+    starts(client, ed, s, trigger(client, ed, "Order paid"))
+    assert lights(client, ed)[s["bfc_node_id"]][1] == []
+    assert preview(client, ed)["freeze_blocking"] == {}
+    owner_sql("UPDATE bfc_node_trigger SET is_active = false, deleted_at = now() WHERE bfc_node_id = :n",
+              n=s["bfc_node_id"])                                              # a retired link counts for nothing
+    assert [r["bfc_node_id"] for r in preview(client, ed)["freeze_blocking"]["process_missing_data_in"]] == [
+        s["bfc_node_id"]]
+
+
+def test_a_process_with_neither_trigger_nor_data_in_still_blocks_and_a_trigger_only_one_does_not(client, world, ed):
+    """DF-1, under the set a new project starts with: Ben's 9 starting processes, and the one that must still stop."""
+    b = group(client, ed)
+    first, second, bare = (node(client, ed, n, b["bfc_node_id"], is_process=True) for n in ("Take", "Bill", "Bare"))
+    order, invoice = entity(client, ed, "Order"), entity(client, ed, "Invoice")
+    starts(client, ed, first, trigger(client, ed, "Customer calls"))
+    io(client, ed, first, order, "O")
+    io(client, ed, second, order, "I")
+    io(client, ed, second, invoice, "O")
+    io(client, ed, bare, order, "O")
+    set_rule(client, world, ed["p"], ["STARTED", "DATA_IN", "DATA_OUT", "ORDER"])
+    got = lights(client, ed)
+    assert got[first["bfc_node_id"]] == got[second["bfc_node_id"]] == ("READY", [], [])
+    assert got[bare["bfc_node_id"]] == ("NOT_READY", ["STARTED", "DATA_IN"], [])
+    blocking = preview(client, ed)["freeze_blocking"]
+    assert [r["bfc_node_id"] for r in blocking["process_missing_data_in"]] == [bare["bfc_node_id"]]
 
 
 def test_an_invalid_set_is_422(client, world, ed):
@@ -205,7 +230,7 @@ def test_the_light_and_its_codes_follow_the_rule(client, world, ed):
     has it; outside the rule it is a recommendation (yellow), never a blocker."""
     b = group(client, ed)
     s = node(client, ed, "Pick", b["bfc_node_id"], is_process=True)
-    starts(client, ed, s, trigger(client, ed, "Daily"))
+    ext_flow(client, ed, s, party(client, ed, "Customer"), "I", label="Call")    # a start that is no data in (DF-1)
     io(client, ed, s, entity(client, ed, "Pick list"), "O")
     assert lights(client, ed)[s["bfc_node_id"]] == ("PARTIAL", [], ["DATA_IN"])          # one process: ORDER passes
     set_rule(client, world, ed["p"], ["STARTED", "DATA_IN", "DATA_OUT"])
@@ -238,7 +263,7 @@ def test_a_stricter_as_is_rule_never_changes_the_to_be_and_an_as_is_gap_still_re
     root = as_is_root(client, ed)
     desk = node(client, ed, "Order desk", root["bfc_node_id"])
     old = node(client, ed, "Key in order", desk["bfc_node_id"], is_process=True)
-    starts(client, ed, old, trigger(client, ed, "Phone call"))
+    ext_flow(client, ed, old, party(client, ed, "Caller"), "I", label="Phone call")
     io(client, ed, old, entity(client, ed, "Paper order"), "O")
     before = lights(client, ed)
     assert freeze(client, ed)["baseline"]["version_label"] == "v1.0"
@@ -312,7 +337,7 @@ def test_a_diagram_with_no_derived_order_ranks_in_chart_order(client, world, ed)
     assert g["order_source"] == "CHART" and g["order"] == []
     assert [(p["node_name"], p["rank"]) for p in g["processes"]] == [("First", 0), ("Second", 1), ("Third", 2)]
     # outside the rule, the recommended elements are information on the warnings panel, never a gap
-    assert g["completeness"]["advised"][str(steps[1]["bfc_node_id"])] == ["DATA_IN", "DATA_OUT", "ORDER"]
+    assert g["completeness"]["advised"][str(steps[1]["bfc_node_id"])] == ["DATA_OUT", "ORDER"]   # DF-1
     assert g["completeness"]["missing_output"] == [] and g["completeness"]["missing_data_in"] == []
     de = entity(client, ed, "Pick list")
     io(client, ed, steps[2], de, "O")

@@ -9,7 +9,7 @@ The elements are a closed, code-defined vocabulary (each one is a predicate in s
 on the table, labelled in the screen's i18n file [Q-17]. Option A (Q-3, §8a): order stays derived from data, so
 ORDER is only valid with DATA_IN and DATA_OUT; STARTED is always required (a process nothing starts cannot be
 placed, A-13-3). EXTERNAL is checked per diagram, never per process, and never changes a process's light (Q-6,
-Q-16). A trigger is not an element of its own: STARTED covers it (Q-14).
+Q-16). A trigger is not an element of its own: STARTED covers it (Q-14), and it stands in for DATA_IN (DF-1).
 
 Changed only by `set_rule` — project ADMIN (platform admin, Q-5), optimistic lock on the project's row_version,
 the preview digest the admin confirmed, audited PROJECT_DFD_RULE_CHANGED. A setting, not scope: not shadowed, not in
