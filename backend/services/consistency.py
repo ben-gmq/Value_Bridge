@@ -9,7 +9,7 @@ must-be-empty lines. Slice 10b adds `brfr_under_inactive` (must be empty) and th
 `fr_solution_outside_its_brs` (D-52, Q-4)."""
 from sqlalchemy.orm import Session
 
-from services import (application, components, consistency_data, dfd_rule, function_requirement, import_purge,
+from services import (application, br_systems, components, consistency_data, dfd_rule, function_requirement, import_purge,
                       interface, phasing, solution)
 
 # Lines that report an operations lapse, not scope drift: they never count toward the freeze
@@ -19,7 +19,8 @@ INFORMATIONAL = frozenset({"purge_overdue", "as_is_support_by_to_be",
 # Warning lines: shown, and a freeze warns about them, but they never refuse it (4a-R10; Ben,
 # 2026-10-09: a baseline with fieldless entities warns and is still allowed).
 WARNINGS = frozenset({"entities_without_fields", "entities_keys_only",   # + D-39
-                      "fr_solution_outside_its_brs"})                    # + D-52 (slice10b Q-4, DR10b-S3)
+                      "fr_solution_outside_its_brs",                     # + D-52 (slice10b Q-4, DR10b-S3)
+                      br_systems.UNUSED_LINE, br_systems.OUTSIDE_LINE})  # + UF-3: warned, never changed or refused
 # D-38 / S7-3: amber while editing, a REFUSAL at freeze — a process of a chart whose DFD is on with no
 # input-or-trigger, or no output data entity (slice7_schema §9.7).
 # Slice 8 [Q-12]: live rows in an off component also refuse the freeze, so a component gate never silently
@@ -47,6 +48,9 @@ def consistency_check(project_id: int | None, db: Session) -> dict[str, list]:
         "brfr_under_inactive": function_requirement.brfr_under_inactive(db, project_id),
         "fr_solution_outside_its_brs": function_requirement.fr_solution_outside_its_brs(db, project_id),
         **application.consistency_lines(db, project_id),
+        # UF-3, UF-4: must be empty; then the two warning lines on an FR's system
+        "as_is_system_in_use": br_systems.as_is_system_in_use(db, project_id),
+        **br_systems.fr_lines(db, project_id),
         "interface_under_inactive": interface.interface_under_inactive(db, project_id),
         "rows_in_off_component": (components.rows_in_off_component(db, project_id)       # D-37, DR7-P2
                                   if project_id is not None else []),

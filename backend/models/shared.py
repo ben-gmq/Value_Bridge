@@ -21,6 +21,7 @@ CR_STATUS_BEHAVIOURS = ("OPEN", "PRICED", "DEFERRED", "APPROVED", "REJECTED")   
 SOLUTION_STATUS_BEHAVIOURS = ("ANSWER", "NOT_AN_ANSWER")   # VB-005 B15 (0092): does the solution count
 BR_STATUS_BEHAVIOURS = ("OPEN", "AGREED")              # VB-005 B15 (0092)
 INTERFACE_PATTERN_BEHAVIOURS = ("ONE_WAY", "TWO_WAY")  # VB-005 B15 (0092)
+BR_SYSTEM_FIT_BEHAVIOURS = ("NOT_JUDGED", "FIT", "GAP", "NOT_USED")   # UF-4 (0095): the verdict on a BR's system
 SEQUENCE_CODES = ("DE", "BR", "FR", "ISSUE", "SOL", "BEN", "RSK", "CR", "DEC", "EXT")
 
 
@@ -52,7 +53,8 @@ class CodeMaster(AuditMixin, Base):
               postgresql_nulls_not_distinct=True),
         CheckConstraint(
             "(category IN ('FR_TYPE','RACI_TYPE','ISSUE_STATUS','PROJECT_STATUS','RISK_PROBABILITY','RISK_IMPACT',"
-            "'RISK_STATUS','BENEFIT_STATUS','CR_STATUS','SOLUTION_STATUS','BR_STATUS','INTERFACE_PATTERN')) "
+            "'RISK_STATUS','BENEFIT_STATUS','CR_STATUS','SOLUTION_STATUS','BR_STATUS','INTERFACE_PATTERN',"
+            "'BR_SYSTEM_FIT')) "
             "= (behaviour_code IS NOT NULL)",
             name="ck_code_behaviour_present"),
         CheckConstraint(f"category NOT IN ({_in(RISK_WEIGHT_CATEGORIES)}) OR behaviour_code IN ({_in(RISK_WEIGHTS)})",
@@ -77,6 +79,8 @@ class CodeMaster(AuditMixin, Base):
                         name="ck_code_br_status_behaviour"),
         CheckConstraint(f"category <> 'INTERFACE_PATTERN' OR behaviour_code IN ({_in(INTERFACE_PATTERN_BEHAVIOURS)})",
                         name="ck_code_interface_pattern_behaviour"),
+        CheckConstraint(f"category <> 'BR_SYSTEM_FIT' OR behaviour_code IN ({_in(BR_SYSTEM_FIT_BEHAVIOURS)})",
+                        name="ck_code_br_system_fit_behaviour"),
         # Composite-FK target: category is in it because both vocabularies share OTHER (§5.3).
         UniqueConstraint("code_id", "category", "behaviour_code", name="uq_code_behaviour_target"),
         UniqueConstraint("code_id", "category", name="uq_code_category_target"),

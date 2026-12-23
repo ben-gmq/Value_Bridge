@@ -93,7 +93,8 @@ export default function ApplicationsPage() {
       renderCell: ({ value }) => <Tag tone="teal">{lifecycleLabel(value)}</Tag> },
     { field: 'app_kind_code', headerName: t('applications.kind'), width: 130, valueGetter: (v) => (v ? kindLabel(v) : '') },
     { field: 'vendor', headerName: t('applications.vendor'), width: 160 },
-    { field: 'live_solution_count', headerName: t('applications.solutions'), width: 110, type: 'number' },
+    { field: 'live_br_count', headerName: t('applications.brs'), width: 130, type: 'number' },
+    { field: 'live_fr_count', headerName: t('applications.frs'), width: 130, type: 'number' },
     { field: 'live_step_count', headerName: t('applications.steps'), width: 140, type: 'number' },
   ];
 
@@ -104,7 +105,7 @@ export default function ApplicationsPage() {
       {!q.error && q.data && (
         <TileRow>
           <PurpleTile label={t('applications.tiles.live')} value={live.length} />
-          <Tile label={t('applications.tiles.delivering')} value={live.filter((r) => r.live_solution_count > 0).length}
+          <Tile label={t('applications.tiles.delivering')} value={live.filter((r) => r.live_br_count + r.live_fr_count > 0).length}
             note={t('applications.tiles.deliveringNote')} />
           <Tile label={t('applications.tiles.supporting')} value={live.filter((r) => r.live_step_count > 0).length}
             note={t('applications.tiles.supportingNote')} />

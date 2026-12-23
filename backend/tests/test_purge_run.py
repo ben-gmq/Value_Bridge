@@ -44,6 +44,15 @@ def rich(client, world, ed, db, owner, monkeypatch):
         for cat in ("ISSUE_TYPE", "PROJECT_COMPONENT"):
             run(owner, "INSERT INTO code_master (project_id, category, code, label, created_by) "
                        "VALUES (:p, :c, 'LOCAL', 'Local', :u)", p=p, c=cat, u=admin.app_user_id)
+    # UF-3: the showcase names no system on a requirement or an FR yet; the removal must take both
+    run(owner, "INSERT INTO br_application (project_id, br_id, application_id, fit_code_id, fit_behaviour, created_by) "
+               "SELECT :p, (SELECT min(br_id) FROM business_requirement WHERE project_id = :p AND is_active), "
+               "(SELECT min(application_id) FROM application WHERE project_id = :p AND is_active), code_id, code, :u "
+               "FROM code_master WHERE category = 'BR_SYSTEM_FIT' AND code = 'NOT_JUDGED' AND project_id IS NULL",
+        p=victim, u=admin.app_user_id)
+    run(owner, "UPDATE function_requirement SET application_id = (SELECT min(application_id) FROM application "
+               "WHERE project_id = :p AND is_active) WHERE project_id = :p AND is_active "
+               "AND fr_type_behaviour <> 'INTERFACE'", p=victim)
     _RICH.update({"p": victim, "c": client_id, "a1": admin.app_user_id, "a2": a2,
                   "a2_email": "a2.purge@example.test", "code": "KAITO/CSR27"})
     save_state("rich")

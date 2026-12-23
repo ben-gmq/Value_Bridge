@@ -13,12 +13,12 @@ from auth.dependencies import current_user
 from database import get_db
 from models import (AppUser, Application, ApplicationBfcNode, ApplicationSolution, BfcNode, BfcNodeDataEntity, BfcNodeExternalFlow, BfcNodeOrgRole,
                     BrDataEntity, BrOrgRole, BrRequirementLine, BrSystemFlow, BusinessRequirement, DataEntity, DataField,
-                    ExternalEntity, OrgRole, OrgUnit, BrFunctionRequirement, BrSolution, FunctionRequirement,
+                    ExternalEntity, OrgRole, OrgUnit, BrApplication, BrFunctionRequirement, BrSolution, FunctionRequirement,
                     Solution)
 from routers.guards import GuardedRouter, object_guard, project_ctx
 from schemas.erd import ErdGraphOut
 from schemas.scope import (ScopeSummaryOut, BfcNodeDetailOut, BfcNodeIn, BfcNodeOut, BrDetailOut, BrLineIn,
-                           BrLineOrderIn, BrLineOut, BrLinePatch, BrGridIn, BrGridOut, BrFlowIn, BrFlowOut, BrFlowPatch, BrFlowsToFrIn, BrFlowsToFrOut, BfcNodePatch, BrDataEntityIn, BrDataEntityOut,
+                           BrLineOrderIn, BrLineOut, BrLinePatch, BrGridIn, BrGridOut, BrSystemIn, BrSystemOut, BrSystemPatch, SystemBrOut, BrFlowIn, BrFlowOut, BrFlowPatch, BrFlowsToFrIn, BrFlowsToFrOut, BfcNodePatch, BrDataEntityIn, BrDataEntityOut,
                            BrOut, BrPatch, BrRaciOut, DataEntityIn, DataEntityListOut, DataEntityOut,
                            DataEntityPatch, DataEntityUseOut,
                            DataFieldIn, DataFieldOut, DataFieldPatch, ExternalEntityIn,
@@ -36,7 +36,7 @@ from schemas.function_requirement import (BrFrIn, BrFrOut, BrFrPatch, BrFrSoluti
                                          WarningsOut)
 from schemas.solution import (BrSolutionIn, BrSolutionOut, BrSolutionPatch, SolutionBrOut, SolutionIn,
                              SolutionListOut, SolutionOut, SolutionPatch)
-from services import audit, bfc, br_flows, br_lines, business_requirement as br_service, client_org, data_entity as de_service
+from services import audit, bfc, br_flows, br_lines, br_systems, business_requirement as br_service, client_org, data_entity as de_service
 from services import components, external_entity as ext_service, lifecycle, raci, render, stamp, step_io, step_retire
 from services import effort as effort_service, interface as iface_service, scope_summary as summary_service
 from services import application as app_service, function_requirement as fr_service, solution as sol_service
@@ -318,6 +318,36 @@ def flows_to_interface_fr(id: int, body: BrFlowsToFrIn, br: BusinessRequirement 
     return {"fr_id": fr.fr_id, "fr_number": fr.fr_number, "warnings": warnings}
 
 
+# ---- the systems a BR names, with a verdict (UF-3, UF-4) — component APPLICATION ----------------------------
+@router.get("/business-requirements/{id}/applications", response_model=list[BrSystemOut], **_br_r.route)
+def list_br_systems(id: int, br: BusinessRequirement = Depends(_br_r.dep), db: Session = Depends(get_db)):
+    return br_systems.systems_of_br(db, br)
+
+
+@router.post("/business-requirements/{id}/applications", response_model=BrSystemOut, status_code=201,
+             **_br_app_w.route)
+def add_br_system(id: int, body: BrSystemIn, br: BusinessRequirement = Depends(_br_app_w.dep),
+                  user: AppUser = Depends(current_user), db: Session = Depends(get_db)):
+    row, warnings = br_systems.add(db, _uid(user), br, body.application_id, body.fit_code, body.fit_reason)
+    return {**br_systems.shown(row), "warnings": warnings}
+
+
+@router.patch("/business-requirements/{id}/applications/{link_id}", response_model=BrSystemOut, **_br_app_w.route)
+def update_br_system(id: int, link_id: int, body: BrSystemPatch, br: BusinessRequirement = Depends(_br_app_w.dep),
+                     user: AppUser = Depends(current_user), db: Session = Depends(get_db)):
+    row, warnings = br_systems.update(db, _uid(user), br, _child(db, BrApplication, link_id, "br_id", br.br_id),
+                                      body.row_version, body.model_dump(exclude_unset=True, exclude={"row_version"}))
+    return {**br_systems.shown(row), "warnings": warnings}
+
+
+@router.delete("/business-requirements/{id}/applications/{link_id}", response_model=WarningsOut, **_br_app_w.route)
+def remove_br_system(id: int, link_id: int, row_version: int, br: BusinessRequirement = Depends(_br_app_w.dep),
+                     user: AppUser = Depends(current_user), db: Session = Depends(get_db)):
+    """200 with the FRs whose system none of their requirements uses any more; no FR is changed."""
+    return {"warnings": br_systems.remove(db, _uid(user), br, _child(db, BrApplication, link_id, "br_id", br.br_id),
+                                          row_version)}
+
+
 @router.get("/business-requirements/{id}/data-grid", response_model=BrGridOut, **_br_r.route)
 def read_br_grid(id: int, br: BusinessRequirement = Depends(_br_r.dep), db: Session = Depends(get_db)):
     return br_service.grid(db, br)
@@ -468,14 +498,14 @@ _fr_effort_w = _og(FunctionRequirement, "EDIT", ("FUNCTION_REQUIREMENT", "EFFORT
 _fr_iface_w = _og(FunctionRequirement, "EDIT", ("FUNCTION_REQUIREMENT", "APPLICATION"))
 
 
-def _fr_out(fr: FunctionRequirement, warnings: list[str] | None = None) -> FrOut:
+def _fr_out(fr: FunctionRequirement, warnings: list[str | dict] | None = None) -> FrOut:
     return FrOut.model_validate(fr).model_copy(update={"warnings": warnings or []})
 
 
 @router.get("/projects/{project_id}/function-requirements", response_model=list[FrOut], **_read.route)
 def list_frs(project_id: int, include_retired: bool = False, unlinked: bool = False, unassigned: bool = False,
              db: Session = Depends(get_db)):
-    """slice10b §6.10: `unlinked` = no live BR link (untraced); `unassigned` = no solution."""
+    """slice10b §6.10: `unlinked` = no live BR link (untraced); `unassigned` = no system (UF-3)."""
     return fr_service.list_frs(db, project_id, include_retired, unlinked, unassigned)
 
 
@@ -485,7 +515,7 @@ def create_fr(project_id: int, body: FrIn, user: AppUser = Depends(current_user)
     # the SOLUTION check (after the BR's 404) lives in the service, shared with the import (slice 1e, S1)
     fr, warnings = fr_service.create_fr(db, _uid(user), project_id, body.fr_name, body.fr_type_code,
                                         body.solution_id, body.model_dump(include={"description", "acceptance_note"}),
-                                        br_id=body.br_id)
+                                        br_id=body.br_id, application_id=body.application_id)
     return _fr_out(fr, warnings)
 
 
@@ -499,7 +529,7 @@ def update_fr(id: int, body: FrPatch, fr: FunctionRequirement = Depends(_fr_w.de
               user: AppUser = Depends(current_user), db: Session = Depends(get_db)):
     sent = body.model_dump(exclude_unset=True)
     fields = {k: sent[k] for k in fr_service.EDITABLE if k in sent}
-    extra = {"solution_id": sent["solution_id"]} if "solution_id" in sent else {}
+    extra = {k: sent[k] for k in ("solution_id", "application_id") if k in sent}
     fr, warnings = fr_service.update_fr(db, _uid(user), fr, body.row_version, fields,
                                         sent.get("fr_type_code"), sent.get("fulfilment_status_code"), **extra)
     return _fr_out(fr, warnings).model_copy(update={"effort_change": getattr(fr, "effort_change", None)})
@@ -508,7 +538,7 @@ def update_fr(id: int, body: FrPatch, fr: FunctionRequirement = Depends(_fr_w.de
 def _restore_fr(db: Session, actor_id: int, fr: FunctionRequirement) -> FunctionRequirement:
     """DR7-P2: a rated FR needs EFFORT on, a linked one SOLUTION, before it comes back live."""
     components.require_on(db, fr.project_id, components.needed_for_rows([fr]))
-    lifecycle.restore(db, actor_id, fr)
+    lifecycle.restore(db, actor_id, fr, before_activate=lambda r: br_systems.refuse_as_is_restore(db, [r]))
     # slice10b §2.2 case 5: the tag comes back as it was; say so if it answers none of the FR's BRs
     return _fr_out(fr_service.with_br_count(db, fr), fr_service.drift_warnings(db, [fr.fr_id], include_no_br=True))
 
@@ -636,8 +666,9 @@ _app_r, _app_w = _og(Application, "VIEW"), _og(Application, "EDIT", "APPLICATION
 
 @router.get("/projects/{project_id}/applications", response_model=list[ApplicationListOut], **_read.route)
 def list_applications(project_id: int, include_retired: bool = False, db: Session = Depends(get_db)):
-    return [ApplicationListOut.model_validate(a).model_copy(update={"live_solution_count": ns, "live_step_count": nn})
-            for a, ns, nn in app_service.list_applications(db, project_id, include_retired)]
+    return [ApplicationListOut.model_validate(a).model_copy(update={"live_br_count": nb, "live_fr_count": nf,
+                                                                           "live_step_count": nn})
+            for a, nb, nf, nn in app_service.list_applications(db, project_id, include_retired)]
 
 
 @router.post("/projects/{project_id}/applications", response_model=ApplicationOut, status_code=201, **_edit_app.route)
@@ -668,6 +699,18 @@ _retire_and_restore("applications", Application, ApplicationOut, on_restore=app_
 @router.get("/applications/{id}/solutions", response_model=list[AllocationOut], **_app_r.route)
 def list_application_solutions(id: int, app: Application = Depends(_app_r.dep), db: Session = Depends(get_db)):
     return app_service.allocations(db, application_id=app.application_id)
+
+
+@router.get("/applications/{id}/business-requirements", response_model=list[SystemBrOut], **_app_r.route)
+def list_application_brs(id: int, app: Application = Depends(_app_r.dep), db: Session = Depends(get_db)):
+    return br_systems.brs_of_application(db, app)
+
+
+@router.get("/applications/{id}/function-requirements", response_model=list[FrOut], **_app_r.route)
+def list_application_frs(id: int, app: Application = Depends(_app_r.dep), db: Session = Depends(get_db)):
+    counts = fr_service.br_counts(db, app.project_id)
+    return [FrOut.model_validate(f).model_copy(update={"br_count": counts.get(f.fr_id, 0)})
+            for f in fr_service.frs_of_application(db, app)]
 
 
 @router.get("/applications/{id}/bfc-nodes", response_model=list[SupportOut], **_app_r.route)

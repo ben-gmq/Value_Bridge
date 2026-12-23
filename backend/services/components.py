@@ -17,7 +17,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from models import (AppUser, Base, ApplicationBfcNode, Application, AuditEvent, BfcNode, BfcNodeExternalFlow,
-                    BfcNodeTrigger, BrFunctionRequirement, BrSystemFlow, BrSolution, CodeMaster, FunctionRequirement, ProcessTrigger, Project,
+                    BfcNodeTrigger, BrApplication, BrFunctionRequirement, BrSystemFlow, BrSolution, CodeMaster, FunctionRequirement, ProcessTrigger, Project,
                     ProjectComponent, ProjectTemplateComponent, Solution, Issue, IssueBr, Stakeholder, Phase,
                     Risk, SolutionDependency, SolutionPhase, Benefit, BenefitSolution, ChangeRequest)
 from services import audit
@@ -25,12 +25,11 @@ from services import audit
 CATEGORY = "PROJECT_COMPONENT"
 ALL = ("SOLUTION", "FUNCTION_REQUIREMENT", "APPLICATION", "EFFORT", "ISSUE", "TO_BE_DFD", "AS_IS",
        "WBS", "BENEFIT", "RISK", "CHANGE_REQUEST", "PHASING")
-# OR-2 [Q-3, Q-4]: a component that reads another's tables needs it on. Code facts, not data.
+# OR-2 [Q-3, Q-4]: a component that reads another's tables needs it on. Code facts, not data. BENEFIT and PHASING stand
+# alone since UF-3: a benefit or a wave is live without solutions; only its split over solutions needs them.
 COMPONENT_REQUIRES: dict[str, frozenset[str]] = {
     "EFFORT": frozenset({"FUNCTION_REQUIREMENT"}),
-    "BENEFIT": frozenset({"SOLUTION"}),
     "CHANGE_REQUEST": frozenset({"EFFORT"}),
-    "PHASING": frozenset({"SOLUTION"}),                                   # W-3: waves split solutions
 }
 # Components with screens today; the rest can be switched on but show "not yet available" (§7 risk 4).
 BUILT = frozenset({"SOLUTION", "FUNCTION_REQUIREMENT", "APPLICATION", "EFFORT", "ISSUE", "TO_BE_DFD", "AS_IS",
@@ -112,6 +111,7 @@ FREEZE_GATES: dict[str, Gate] = {
     "process_trigger": Gate(any_of=frozenset({"TO_BE_DFD", "AS_IS"})),
     "application": Gate(all_of=frozenset({"APPLICATION"})),
     "br_system_flow": Gate(all_of=frozenset({"APPLICATION"})),                            # D-61, slice11_schema §4
+    "br_application": Gate(all_of=frozenset({"APPLICATION"})),                           # UF-3
     "application_bfc_node": Gate(all_of=frozenset({"APPLICATION"}), by_step_set={"AS_IS": "AS_IS"}),
     "solution": Gate(all_of=frozenset({"SOLUTION"})),
     "br_solution": Gate(all_of=frozenset({"SOLUTION"})),
@@ -123,7 +123,7 @@ FREEZE_GATES: dict[str, Gate] = {
     "effort_rate": Gate(all_of=frozenset({"EFFORT"})),
     "issue": Gate(all_of=frozenset({"ISSUE"})),                                          # slice14 schema §3.5
     "issue_br": Gate(all_of=frozenset({"ISSUE"})),
-    "phase": Gate(all_of=frozenset({"PHASING", "SOLUTION"})),                            # slice15 schema §3.5
+    "phase": Gate(all_of=frozenset({"PHASING"})),                                        # slice15 schema §3.5, UF-3
     "solution_phase": Gate(all_of=frozenset({"PHASING", "SOLUTION"})),
     "solution_dependency": Gate(all_of=frozenset({"PHASING", "SOLUTION"})),
     "benefit": Gate(all_of=frozenset({"BENEFIT"})),                                     # slice Benefits §7
@@ -134,8 +134,9 @@ ALWAYS = Gate()
 
 # B22 (SB-4): link and detail tables a baseline leaves out while a component is off. COMPONENT_ROWS probes the things
 # themselves; a live row here would otherwise be missing from a signed baseline without a word.
-GATED_LINKS = ("br_system_flow", "application_bfc_node", "br_solution", "br_function_requirement", "fr_interface",
-               "fr_interface_data_entity", "application_solution", "issue_br", "benefit_solution")
+GATED_LINKS = ("br_system_flow", "br_application", "application_bfc_node", "br_solution", "br_function_requirement", "fr_interface",
+               "fr_interface_data_entity", "application_solution", "issue_br", "benefit_solution",
+               "solution_phase", "solution_dependency")                 # UF-3: live while PHASING is on, SOLUTION off
 # Gated tables whose live rows are expected while the component is off: every project keeps its rate card.
 GATED_EXEMPT = frozenset({"effort_rate"})
 
@@ -166,6 +167,7 @@ ROW_COMPONENTS: dict[type, tuple[str, ...]] = {
     BrSolution: ("SOLUTION",),
     BrFunctionRequirement: ("FUNCTION_REQUIREMENT",),       # slice10b §4.1: a step restore brings links back
     BrSystemFlow: ("APPLICATION",),                         # D-61: a step restore brings flows back
+    BrApplication: ("APPLICATION",),                        # UF-3: a step restore brings a BR's systems back
     Stakeholder: ("ISSUE",),                                # I-9
     Issue: ("ISSUE",),
     IssueBr: ("ISSUE",),                                    # a step restore brings issue links back (I-3)
@@ -195,7 +197,7 @@ def node_set_component(node) -> str | None:
 
 def needed_for_rows(rows, bfc_set: str | None = None) -> tuple[str, ...]:
     """Every component the rows about to become live need, including an FR's rating (EFFORT)
-    and its solution link (SOLUTION), and a step's DFD rows (its chart's DFD). A performer needs only its
+    its solution link (SOLUTION) and its system (APPLICATION), and a step's DFD rows (its chart's DFD). A performer needs only its
     chart (S10c-2)."""
     out: set[str] = set()
     for r in rows:
@@ -209,6 +211,8 @@ def needed_for_rows(rows, bfc_set: str | None = None) -> tuple[str, ...]:
                 out.add("EFFORT")
             if r.solution_id is not None:
                 out.add("SOLUTION")
+            if r.application_id is not None:
+                out.add("APPLICATION")
     return tuple(sorted(out))
 
 

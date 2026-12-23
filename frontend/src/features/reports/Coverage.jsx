@@ -10,13 +10,12 @@ import { t } from '../../i18n/t';
 import { Loading, Off, Printable } from './reportKit';
 
 // Coverage (spec §3.2, function 56): one card per gap kind, in the server's order, each with the rows it lists. A line
-// whose component is off is null (A1) and names the component it waits for — the first one off, FR before SOLUTION.
+// whose component is off is null (A1) and names the component it waits for — the first one off, FR before APPLICATION.
 const NEEDS = {
-  br_without_solution: ['SOLUTION'], br_without_fr: ['FUNCTION_REQUIREMENT'],
-  fr_without_br: ['FUNCTION_REQUIREMENT'], fr_without_solution: ['FUNCTION_REQUIREMENT', 'SOLUTION'],
-  fr_solution_outside_its_brs: ['FUNCTION_REQUIREMENT', 'SOLUTION'],
-  solution_reach_without_link: ['FUNCTION_REQUIREMENT', 'SOLUTION'], fr_rejected_tag: ['FUNCTION_REQUIREMENT', 'SOLUTION'],
-  tech_solution_without_fr: ['FUNCTION_REQUIREMENT', 'SOLUTION'], flow_uncovered: ['APPLICATION'],
+  br_without_system: ['APPLICATION'], br_without_fr: ['FUNCTION_REQUIREMENT'],
+  fr_without_br: ['FUNCTION_REQUIREMENT'], fr_without_system: ['FUNCTION_REQUIREMENT', 'APPLICATION'],
+  fr_on_unused_system: ['FUNCTION_REQUIREMENT', 'APPLICATION'],
+  fr_system_outside_its_brs: ['FUNCTION_REQUIREMENT', 'APPLICATION'], flow_uncovered: ['APPLICATION'],
 };
 
 function ItemLink({ to, code, tone, text }) {
@@ -28,7 +27,7 @@ function ItemLink({ to, code, tone, text }) {
   );
 }
 
-// A row names whichever items it carries: the BR, the FR, the flow, the solution or the data entity.
+// A row names whichever items it carries: the BR, the FR and its system, the flow or the data entity.
 function Row({ projectId, r }) {
   return (
     <ListRow sx={{ display: 'flex', gap: 1.5, alignItems: 'center', flexWrap: 'wrap' }}>
@@ -42,9 +41,7 @@ function Row({ projectId, r }) {
           <Tag tone="navy">{r.target_code ?? t('reports.cov.retiredSystem')}</Tag>
         </Stack>
       )}
-      {r.solution_id != null
-        ? <ItemLink to={links.solution(projectId, r.solution_id)} code={r.solution_number} text={r.solution_name} />
-        : r.solution_number && <Tag tone="neutral">{t('reports.cov.tag', { n: r.solution_number })}</Tag>}
+      {r.application_code && <Tag tone="navy">{r.application_code}</Tag>}
       {r.data_entity_id != null && <ItemLink to={links.entity(projectId, r.data_entity_id)} code={r.de_number} tone="teal" text={r.de_name} />}
     </ListRow>
   );

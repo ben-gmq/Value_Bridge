@@ -13,9 +13,9 @@ from fastapi import HTTPException
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from models import CodeMaster, EffortRate, FunctionRequirement, Solution
+from models import Application, CodeMaster, EffortRate, FunctionRequirement, Solution
 from seeds.ftc_rate_card import FTC_DEFAULT_RATE_CARD
-from services import audit, components, errors, fr_trace, lifecycle
+from services import audit, br_systems, components, errors, fr_trace, lifecycle
 from services.code_master import resolve, validate_required_code
 
 log = logging.getLogger("vb")
@@ -251,29 +251,46 @@ def rederive_on_type_change(db: Session, fr: FunctionRequirement, new_type: Code
 
 
 # ---- the summary --------------------------------------------------------------------------------
-def rejected_solution_ids(db: Session, project_id: int) -> set[int]:
-    """The solutions whose FRs stay out of every effort total (S6c-8): the one definition, for this page's headline and
-    the home page's effort (scope_summary, SB-12)."""
-    return set(db.scalars(select(Solution.solution_id).join(CodeMaster, CodeMaster.code_id == Solution.status_code_id)
-                          .where(Solution.project_id == project_id, CodeMaster.behaviour_code == "NOT_AN_ANSWER")))
+def left_out_fr_ids(db: Session, project_id: int) -> set[int]:
+    """The FRs that stay out of every effort total (S6c-8, UF-3): on a system their requirements mark "not used". The one
+    definition, for this page's headline and the home page's effort (scope_summary, SB-12)."""
+    return {r["fr_id"] for r in br_systems.fr_lines(db, project_id)[br_systems.UNUSED_LINE]}
+
+
+def solution_basis(db: Session, project_id: int) -> tuple[Decimal, dict[int | None, Decimal], int]:
+    """Total rated days, days by solution and the unrated count of the live FRs, those under a rejected solution left
+    out: the wave plan's own basis while waves still split solutions (W-2; Waves is hidden, UF-2)."""
+    rejected = set(db.scalars(select(Solution.solution_id).join(CodeMaster, CodeMaster.code_id == Solution.status_code_id)
+                              .where(Solution.project_id == project_id, CodeMaster.behaviour_code == "NOT_AN_ANSWER")))
+    days: dict[int | None, Decimal] = {}
+    unrated = 0
+    for sid, d in db.execute(select(FunctionRequirement.solution_id, FunctionRequirement.effort_days).where(
+            FunctionRequirement.project_id == project_id, FunctionRequirement.is_active)):
+        if sid in rejected:
+            continue
+        if d is None:
+            unrated += 1
+        else:
+            days[sid] = days.get(sid, Decimal(0)) + d
+    return sum(days.values(), Decimal(0)), days, unrated
 
 
 def summary(db: Session, project_id: int) -> dict:
-    """Live FRs. Headline excludes FRs under rejected solutions (S6c-8); types grouped by code_id with the
+    """Live FRs. Headline leaves out FRs on a system not used (S6c-8); types grouped by code_id with the
     label from the code row, so a retired type still shows (DR6c-D5)."""
     base = select(FunctionRequirement).where(FunctionRequirement.project_id == project_id, FunctionRequirement.is_active)
     frs = list(db.scalars(base))
-    rej_ids = rejected_solution_ids(db, project_id)
-    sols = {s.solution_id: s for s in db.scalars(select(Solution).where(Solution.project_id == project_id))}
+    out_ids = left_out_fr_ids(db, project_id)
+    apps = {a.application_id: a for a in db.scalars(select(Application).where(Application.project_id == project_id))}
     unconfirmed = {(r.fr_type_code_id, r.complexity_code_id) for r in db.scalars(select(EffortRate).where(
         EffortRate.project_id == project_id, EffortRate.is_active, EffortRate.row_version == 1,
         EffortRate.change_rationale.is_(None)))}
-    head = [f for f in frs if f.solution_id not in rej_ids]
+    head = [f for f in frs if f.fr_id not in out_ids]
     current = {(r.fr_type_code_id, r.complexity_code_id): r.standard_days for r in db.scalars(select(EffortRate).where(
         EffortRate.project_id == project_id, EffortRate.is_active))}
     off_head = [f for f in head if f.effort_days is not None
                 and current.get((f.fr_type_code_id, f.complexity_code_id), f.effort_days) != f.effort_days]
-    rej = [f for f in frs if f.solution_id in rej_ids]
+    unused = [f for f in frs if f.fr_id in out_ids]
     # slice10b §6.4 [Q-18]: information only — every live FR with no live BR link. Never added
     # into a total, and effort is never summed by BR (an FR serving three BRs would count three times).
     traced = fr_trace.traced_fr_ids(db, project_id)                      # VB-005 C3 L1: the one definition
@@ -282,7 +299,7 @@ def summary(db: Session, project_id: int) -> dict:
     def total(rows):
         return sum((f.effort_days for f in rows if f.effort_days is not None), Decimal(0))
     by_type: dict = {}
-    by_sol: dict = {}
+    by_system: dict = {}
     for f in head:
         if f.effort_days is None:
             continue
@@ -291,21 +308,22 @@ def summary(db: Session, project_id: int) -> dict:
                                    "count": 0, "days": Decimal(0)})
         e["count"] += 1
         e["days"] += f.effort_days
-        s = sols.get(f.solution_id)
-        e2 = by_sol.setdefault(f.solution_id, {"solution_id": f.solution_id,
-                                               "solution_number": s.solution_number if s else None,
-                                               "solution_name": s.solution_name if s else None, "count": 0, "days": Decimal(0)})
+        a = apps.get(f.application_id)
+        e2 = by_system.setdefault(f.application_id, {"application_id": f.application_id,
+                                                     "application_code": a.application_code if a else None,
+                                                     "application_name": a.application_name if a else None,
+                                                     "count": 0, "days": Decimal(0)})
         e2["count"] += 1
         e2["days"] += f.effort_days
     return {
         "total_days": total(head), "rated_count": sum(1 for f in head if f.effort_days is not None),
         "unrated_count": sum(1 for f in head if f.effort_days is None),
         "by_type": sorted(by_type.values(), key=lambda e: e["fr_type_code"]),
-        "by_solution": sorted(by_sol.values(), key=lambda e: (e["solution_number"] is None, e["solution_number"] or "")),
-        "rejected": {"count": len(rej), "days": total(rej)},
+        "by_system": sorted(by_system.values(), key=lambda e: (e["application_code"] is None, e["application_code"] or "")),
+        "not_used": {"count": len(unused), "days": total(unused)},
         "on_unconfirmed_default": sum(1 for f in head if f.effort_days is not None
                                       and (f.fr_type_code_id, f.complexity_code_id) in unconfirmed),
-        # Same basis as the headline total (sara L-1): FRs under rejected solutions are reported apart.
+        # Same basis as the headline total (sara L-1): FRs on a system not used are reported apart.
         "not_at_current_rate": {"count": len(off_head), "days": sum((f.effort_days for f in off_head), Decimal(0))},
         "untraced": {"count": len(untraced), "days": total(untraced)},
     }

@@ -53,6 +53,7 @@ import ReportsPage from '../features/reports/ReportsPage';
 import ControlPanelPage from '../features/control/ControlPanelPage';
 import ComponentOff from '../features/common/ComponentOff';
 import { useComponents } from './useComponents';
+import { isHidden } from './launchScope';
 import ApplicationsPage from '../features/applications/ApplicationsPage';
 import ApplicationPage from '../features/applications/ApplicationPage';
 import BaselinesPage from '../features/baselines/BaselinesPage';
@@ -63,12 +64,18 @@ import BaselinePage from '../features/baselines/BaselinePage';
 const SECTIONS = [   // [path, i18n section key, build slice] — sections not built yet
 ];
 
+// UF-3: the solution list left the menu; its old address opens the function requirements.
+function FrsMoved() {
+  const { projectId } = useParams();
+  return <Navigate to={links.frs(projectId)} replace />;
+}
+
 // Slice 1 pages (addresses in app/links.js). "Processes" opens the function chart; the
 // process flow arrives later as a view of it (Ben, 2026-09-29, S1-9).
 const PAGES = [
   ['processes', ProcessesPage], ['processes/:nodeId/dfd', DfdPage], ['dfd', DfdListPage],
   ['requirements/:brId', RequirementPage], ['data', DataEntitiesPage], ['data/diagram', ErdPage], ['data/:deId', DataEntityPage],
-  ['interfaces', InterfacesPage], ['br-fr', SolutionsPage], ['br-fr/frs', FrsPage], ['br-fr/effort', EffortPage], ['volume', VolumePage], ['br-fr/frs/:frId', FrPage], ['br-fr/:solutionId', SolutionPage],
+  ['interfaces', InterfacesPage], ['br-fr', isHidden('SOLUTION') ? FrsMoved : SolutionsPage], ['br-fr/frs', FrsPage], ['br-fr/effort', EffortPage], ['volume', VolumePage], ['br-fr/frs/:frId', FrPage], ['br-fr/:solutionId', SolutionPage],
   ['organisation', OrganisationPage], ['systems', ApplicationsPage], ['systems/:appId', ApplicationPage],
   ['settings', SettingsPage], ['settings/parties', PartiesPage], ['settings/stakeholders', StakeholdersPage], ['settings/components', ComponentsPage],
   ['settings/rate-card', RateCardPage], ['settings/code-lists', CodeListsPage],

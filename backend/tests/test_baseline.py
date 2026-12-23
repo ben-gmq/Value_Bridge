@@ -11,7 +11,7 @@ from sqlalchemy import create_engine, select, text
 from models import AuditEvent, SHADOW_TABLES
 from services.baseline import local_today
 from services.baseline_shadow import parity_problems, shadow_table
-from services.freeze_set import FREEZE_SET
+from services.freeze_set import CURRENT_HASH_SPEC, FREEZE_SET, columns_for
 from tests.conftest import OWNER_URL, login
 from tests.test_components import new_project
 from tests.test_effort_api import rate
@@ -554,8 +554,8 @@ def test_the_hash_is_pinned_to_its_canonical_text(client, ed, db):
     v10 = bid(freeze(client, ed))
     row = db.execute(text("SELECT * FROM baseline_business_requirement WHERE baseline_id = :b AND source_id = :s"),
                      {"b": v10, "s": w["br1"]["br_id"]}).mappings().one()
-    cols = next(e for e in FREEZE_SET if e.table == "business_requirement").hash_columns[1]
-    vals = [None if row[c] is None else str(row[c]) for c in cols]
+    cols = columns_for(next(e for e in FREEZE_SET if e.table == "business_requirement"), CURRENT_HASH_SPEC)
+    vals = [None if row[c] is None else str(row[c]).lower() if isinstance(row[c], bool) else str(row[c]) for c in cols]
     assert row["content_hash"] == _py_hash(vals)
     assert _py_hash(["A\x1fB", "C"]) != _py_hash(["A", "B\x1fC"]) and _py_hash([""]) != _py_hash([None])
     patch_br(client, ed, w["br1"], br_statement=None)

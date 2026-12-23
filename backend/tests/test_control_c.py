@@ -1,17 +1,19 @@
 """Control-C piece C1: where change lands and master data candidates, their panel rows (docs/slice_control_c_spec.md §8
 tests 1, 2, 6; CC-1, CC-2). Grade 2: a wrong figure reaches a steering meeting and is corrected once noticed.
 
-Deliberately uncovered: weighting by solution category (CC-1 keeps every change equal); speed at the design bound
+Deliberately uncovered: weighting (CC-1 keeps every change equal); speed at the design bound
 beyond one timed run."""
 from sqlalchemy import select, text
 
 from models import ControlRule
 from services import control
 from tests.conftest import owner_engine
+from tests.test_application_api import app
 from tests.test_br_fr import set_components
+from tests.br_system_rows import drop, link_fr, listed, name
 from tests.test_control import edit, panel, row
+from tests.test_function_requirement_api import fr
 from tests.test_scope_api import API, ed, entity, node  # noqa: F401 — ed is a fixture
-from tests.test_solution_api import link, sol
 
 
 def intensity(client, ed, headers=None, expect=200):
@@ -38,24 +40,24 @@ def area(client, ed, name, steps):
     return top, [node(client, ed, f"{name} step {i}", group, is_process=True)["bfc_node_id"] for i in range(steps)]
 
 
-def change(client, ed, step_ids, s):
+def change(client, ed, step_ids, a, fit="NOT_JUDGED", reason=None):
     by_step = brs_by_step(client, ed)
     for step in step_ids:
-        assert link(client, ed, by_step[step]["br_id"], s["solution_id"]).status_code == 201
+        name(client, ed, by_step[step], a, fit, reason)
 
 
 # ---- 1. where change lands (CC-1) ------------------------------------------------------------------------------------
 def test_changed_steps_per_area_one_count_per_step_and_the_50_70_boundaries(client, ed):
     sales, s_steps = area(client, ed, "Sales", 4)
     fin, f_steps = area(client, ed, "Finance", 3)
-    tech, people = sol(client, ed, "Portal", "TECHNOLOGY"), sol(client, ed, "Training", "PEOPLE")
+    tech, second = app(client, ed, "PORTAL", "Portal", "TO_BE"), app(client, ed, "WMS", "Warehouse", "BOTH")
     change(client, ed, s_steps[:2], tech)
-    change(client, ed, s_steps[:1], people)                     # two solutions on one step: still one step
-    change(client, ed, f_steps[:2], tech)
+    change(client, ed, s_steps[:1], second)                     # two systems on one step: still one step
+    change(client, ed, f_steps[:1], tech)
+    link_fr(client, ed, brs_by_step(client, ed)[f_steps[1]], fr(client, ed, "Ledger form"))      # an FR and no system
     out = intensity(client, ed)
     got = {a["area_name"]: a for a in out["areas"]}
     assert (got["Sales"]["changed_steps"], got["Sales"]["steps"], got["Sales"]["share"]) == (2, 4, "50.00")
-    assert got["Sales"]["by_category"]["TECHNOLOGY"] == 2 and got["Sales"]["by_category"]["PEOPLE"] == 1
     assert got["Sales"]["bfc_node_id"] == sales["bfc_node_id"] and got["Finance"]["bfc_node_id"] == fin["bfc_node_id"]
     h = out["headline"]
     assert (h["measured"], h["top_area"], h["areas_at_top"], h["changed_steps"], h["areas"]) == \
@@ -71,37 +73,34 @@ def test_changed_steps_per_area_one_count_per_step_and_the_50_70_boundaries(clie
     intensity(client, ed, headers=ed["out"], expect=404)
 
 
-def test_rejected_and_retired_solutions_do_not_count_and_an_area_is_its_node_not_its_code(client, ed):
+def test_ruled_out_as_is_only_and_retired_systems_do_not_count_and_an_area_is_its_node_not_its_code(client, ed):
     _, s_steps = area(client, ed, "Sales", 2)
     _, f_steps = area(client, ed, "Finance", 2)
-    tech = sol(client, ed, "Portal", "TECHNOLOGY")
+    tech = app(client, ed, "PORTAL", "Portal", "TO_BE")
     change(client, ed, s_steps + f_steps[:1], tech)
-    dropped = sol(client, ed, "Dropped", "PROCESS")
-    change(client, ed, f_steps[1:], dropped)
-    r = client.patch(f"{API}/solutions/{dropped['solution_id']}", headers=ed["h"],
-                     json={"row_version": dropped["row_version"], "status_code": "REJECTED"})
-    assert r.status_code == 200, r.text
+    change(client, ed, f_steps[1:], app(client, ed, "CRM", "Dropped", "TO_BE"), "NOT_USED", "Too costly")
+    change(client, ed, f_steps[1:], app(client, ed, "OLD", "Old ERP", "AS_IS"))
     before = {a["bfc_node_id"]: a["changed_steps"] for a in intensity(client, ed)["areas"]}
     assert sorted(before.values()) == [1, 2]
     node(client, ed, "Aardvark")                                # a new L1 renumbers the others' hier_codes
     after = intensity(client, ed)
     assert {a["bfc_node_id"]: a["changed_steps"] for a in after["areas"] if a["steps"]} == before
-    gone = sol(client, ed, "Gone", "TECHNOLOGY")
-    with owner_engine().begin() as c:                           # a retired solution's links are not changes
-        c.execute(text(f"UPDATE solution SET is_active = false WHERE solution_id = {tech['solution_id']}"))
+    for step in s_steps + f_steps[:1]:                          # a removed system is not a change
+        br = brs_by_step(client, ed)[step]
+        drop(client, ed, listed(client, ed, br)["PORTAL"])
     h = intensity(client, ed)["headline"]
-    assert (h["measured"], h["reason"]) == (None, "NO_CHANGES") and gone
+    assert (h["measured"], h["reason"]) == (None, "NO_CHANGES")
 
 
 def test_change_intensity_not_measured_cases(client, ed, world):
-    set_components(client, world, ed["p"], ["FUNCTION_REQUIREMENT"])
+    set_components(client, world, ed["p"], ["AS_IS"])
     out = intensity(client, ed)
-    assert (out["headline"]["reason"], out["areas"]) == ("SOLUTION_OFF", None)
+    assert (out["headline"]["reason"], out["areas"]) == ("COMPONENTS_OFF", None)
     assert row(panel(client, ed), "process_change_intensity")["verdict"] == "NOT_MEASURED"
-    set_components(client, world, ed["p"], ["FUNCTION_REQUIREMENT", "SOLUTION"])
+    set_components(client, world, ed["p"], ["APPLICATION"])
     _, s_steps = area(client, ed, "Sales", 2)
     assert intensity(client, ed)["headline"]["reason"] == "FEWER_THAN_TWO_AREAS"
-    change(client, ed, s_steps, sol(client, ed, "Portal", "TECHNOLOGY"))
+    change(client, ed, s_steps, app(client, ed, "PORTAL", "Portal", "TO_BE"))
     assert intensity(client, ed)["headline"]["reason"] == "FEWER_THAN_TWO_AREAS"     # one area always 100 %
     area(client, ed, "Finance", 1)
     assert intensity(client, ed)["headline"]["measured"] == "100.00"

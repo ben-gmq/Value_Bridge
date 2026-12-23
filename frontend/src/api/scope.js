@@ -65,6 +65,11 @@ export const brApi = {
   linkSolution: (id, body) => d(http.post(`${V}/business-requirements/${id}/solutions`, body)),
   editSolutionLink: (id, linkId, body) => d(http.patch(`${V}/business-requirements/${id}/solutions/${linkId}`, body)),
   unlinkSolution: (id, linkId, rowVersion) => del(`${V}/business-requirements/${id}/solutions/${linkId}`, rowVersion),
+  // UF-3 / UF-4: the systems a requirement names, each with a verdict; the behaviour is the server's.
+  systems: (id) => d(http.get(`${V}/business-requirements/${id}/applications`)),
+  addSystem: (id, body) => d(http.post(`${V}/business-requirements/${id}/applications`, body)),
+  updateSystem: (id, linkId, body) => d(http.patch(`${V}/business-requirements/${id}/applications/${linkId}`, body)),
+  removeSystem: (id, linkId, rowVersion) => del(`${V}/business-requirements/${id}/applications/${linkId}`, rowVersion),
   // D-61: system-to-system flows; coverage is derived by the server, never sent.
   flows: (id) => d(http.get(`${V}/business-requirements/${id}/flows`)),
   addFlow: (id, body) => d(http.post(`${V}/business-requirements/${id}/flows`, body)),
@@ -100,8 +105,8 @@ export const solutionApi = {
 };
 
 // Slice 6a (docs/slice6a_spec.md), re-based by D-52 (docs/slice10b_schema.md §1.2): a BR maps to FRs through a
-// stored link, made from the BR screen; the FR's solution is an optional tag. `unlinked` = no live BR link,
-// `unassigned` = no solution. `create` takes an optional br_id: create and link in one step.
+// stored link, made from the BR screen; the FR names one system or none (UF-3). `unlinked` = no live BR link,
+// `unassigned` = no system. `create` takes an optional br_id: create and link in one step.
 export const frApi = {
   list: (projectId, { includeRetired = false, unlinked = false, unassigned = false } = {}) =>
     d(http.get(`${P(projectId)}/function-requirements`, { params: { include_retired: includeRetired, unlinked, unassigned } })),
@@ -116,9 +121,6 @@ export const frApi = {
   linkToBr: (brId, body) => d(http.post(`${V}/business-requirements/${brId}/function-requirements`, body)),
   editBrLink: (brId, linkId, body) => d(http.patch(`${V}/business-requirements/${brId}/function-requirements/${linkId}`, body)),
   unlinkFromBr: (brId, linkId, rowVersion) => del(`${V}/business-requirements/${brId}/function-requirements/${linkId}`, rowVersion),
-  // The FR's solution tag, set from this BR's row: only one of this BR's live solutions, or null (422 otherwise).
-  setSolutionFromBr: (brId, linkId, body) =>
-    d(http.put(`${V}/business-requirements/${brId}/function-requirements/${linkId}/solution`, body)),
 };
 
 export const dataApi = {
@@ -406,6 +408,8 @@ export const appApi = {
   restore: (id) => d(http.patch(`${V}/applications/${id}/restore`)),
   solutions: (id) => d(http.get(`${V}/applications/${id}/solutions`)),
   steps: (id) => d(http.get(`${V}/applications/${id}/bfc-nodes`)),
+  brs: (id) => d(http.get(`${V}/applications/${id}/business-requirements`)),     // each with its verdict (UF-4)
+  frs: (id) => d(http.get(`${V}/applications/${id}/function-requirements`)),
 };
 
 // Slice 6b-2 (docs/slice6b2_spec.md). The detail is one PUT (the whole carried set) per FR.

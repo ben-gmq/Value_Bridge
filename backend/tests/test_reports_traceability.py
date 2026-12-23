@@ -3,11 +3,12 @@ client deck or the vendor scope list and is corrected by fixing the data once so
 on a built fixture.
 
 Deliberately uncovered (spec §5): very large projects (no performance test); the print layout (browser pass)."""
-from tests.test_application_api import allocate, app
+from tests.test_application_api import app
 from tests.test_br_fr import lnk, rows, set_components, two_brs, unlnk
+from tests.br_system_rows import name, none_needed
 from tests.test_function_requirement_api import fr
-from tests.test_scope_api import API, ed  # noqa: F401 — ed is a fixture
-from tests.test_solution_api import link, sol
+from tests.test_scope_api import API, ed, node  # noqa: F401 — ed is a fixture
+from tests.test_step_retire import _br
 
 
 def report(client, ed, headers=None, expect=200):
@@ -40,76 +41,64 @@ def test_an_fr_on_two_brs_is_two_rows_grouped_by_type_in_behaviour_order(client,
     assert out["untraced"] == []
 
 
-def test_an_fr_reached_only_through_a_solution_is_no_row_and_untraced_is_listed(client, ed):
-    """D-52: the solution is not a path to a BR; the FR shows in the untraced group with its tag."""
+def test_an_fr_on_a_brs_system_but_not_linked_is_no_row_and_untraced_is_listed(client, ed):
+    """D-52: sharing a system is not a path to a BR; the FR shows in the untraced group with its system."""
     b1, _, _, _ = two_brs(client, ed)
-    s = sol(client, ed, "Order portal", "TECHNOLOGY")
-    assert link(client, ed, b1["br_id"], s["solution_id"]).status_code == 201
-    loose = fr(client, ed, "Portal page", solution_id=s["solution_id"])
+    a = app(client, ed, "PORTAL", "Order portal", "TO_BE")
+    name(client, ed, b1, a, "FIT")
+    loose = fr(client, ed, "Portal page", application_id=a["application_id"])
     out = report(client, ed)
     assert out["groups"] == []
-    assert [(r["fr_number"], r["solution"]["solution_number"], r["tag_answers_br"]) for r in out["untraced"]] == [
-        (loose["fr_number"], s["solution_number"], None)]
+    assert [(r["fr_number"], r["system"]["application_code"], r["system_fit"]) for r in out["untraced"]] == [
+        (loose["fr_number"], "PORTAL", None)]
 
 
-def test_tag_flags_and_applications(client, ed):
-    """tag_answers_br false when the tag is not a solution of that BR; REJECTED carries its own flag (D4) and
-    never counts as an answer; the tag's applications ride along."""
-    b1, b2, _, _ = two_brs(client, ed)
-    s = sol(client, ed, "Order portal", "TECHNOLOGY")
-    assert link(client, ed, b1["br_id"], s["solution_id"]).status_code == 201
-    a = app(client, ed, "PORTAL", "Order portal app", "TO_BE")
-    assert allocate(client, ed, s, a).status_code == 201
-    f = fr(client, ed, "Portal page", solution_id=s["solution_id"])
-    lnk(client, ed, b1, f)
-    lnk(client, ed, b2, f)
-    rows = {r["br_number"]: r for r in report(client, ed)["groups"][0]["rows"]}
-    assert rows[b1["br_number"]]["tag_answers_br"] is True
-    assert rows[b2["br_number"]]["tag_answers_br"] is False                   # flagged: not a solution of that BR
-    assert rows[b1["br_number"]]["applications"] == [{"application_code": "PORTAL",
-                                                      "application_name": "Order portal app"}]
-    assert rows[b1["br_number"]]["rejected_solution"] is False
-    _set_status(client, ed, s, "REJECTED")
-    rows = {r["br_number"]: r for r in report(client, ed)["groups"][0]["rows"]}
-    assert rows[b1["br_number"]]["tag_answers_br"] is False and rows[b1["br_number"]]["rejected_solution"] is True
-    assert len(rows) == 2                                                     # the FR stays on the list
+def test_each_row_carries_the_frs_system_and_that_brs_verdict_on_it(client, ed):
+    """One FR on three kinds of BR: judged a gap, ruled out, and not listed at all (None). An interface FR has no
+    system of its own and says so."""
+    b1, b2, _, s2 = two_brs(client, ed)
+    step = node(client, ed, "Ship order", s2["parent_bfc_node_id"], is_process=True)
+    b3 = _br(client, ed, step["bfc_node_id"])
+    a = app(client, ed, "PORTAL", "Order portal", "TO_BE")
+    name(client, ed, b1, a, "GAP")
+    name(client, ed, b2, a, "NOT_USED", "Too costly")
+    f, i = fr(client, ed, "Portal page", application_id=a["application_id"]), fr(client, ed, "Order feed", "INTERFACE")
+    for b in (b1, b2, b3):
+        lnk(client, ed, b, f)
+    lnk(client, ed, b1, i)
+    groups = {g["behaviour"]: g["rows"] for g in report(client, ed)["groups"]}
+    assert {r["br_number"]: r["system_fit"] for r in groups["FORM"]} == {
+        b1["br_number"]: "GAP", b2["br_number"]: "NOT_USED", b3["br_number"]: None}
+    assert groups["FORM"][0]["system"] == {"application_id": a["application_id"], "application_code": "PORTAL",
+                                           "application_name": "Order portal"}
+    assert [(r["system"], r["system_fit"], r["is_interface"]) for r in groups["INTERFACE"]] == [(None, None, True)]
+    assert not any(r["is_interface"] for r in groups["FORM"])
 
 
-def test_answered_without_software(client, ed):
-    """Criterion 10: a PEOPLE solution on two BRs with no FR reads as a complete answer; a TECHNOLOGY one with no FR
-    is a coverage line instead (D5); a REJECTED one is not an answer; one carrying an FR is not listed."""
-    b1, b2, _, _ = two_brs(client, ed)
-    people = sol(client, ed, "Approval matrix", "PEOPLE")
-    tech = sol(client, ed, "Order portal", "TECHNOLOGY")
-    gone = sol(client, ed, "Old habit", "PROCESS")
-    used = sol(client, ed, "Checklist", "PROCESS")
-    for b in (b1, b2):
-        assert link(client, ed, b["br_id"], people["solution_id"]).status_code == 201
-    for s in (tech, gone, used):
-        assert link(client, ed, b1["br_id"], s["solution_id"]).status_code == 201
-    _set_status(client, ed, gone, "REJECTED")
-    fr(client, ed, "Checklist form", solution_id=used["solution_id"])
-    out = report(client, ed)["answered_without_software"]
-    assert [(r["solution_number"], r["br_numbers"]) for r in out] == [
-        (people["solution_number"], sorted([b1["br_number"], b2["br_number"]]))]
+def test_requirements_marked_no_system_needed_are_listed(client, ed):
+    """Criterion 10: the answers without software. A BR with a system, and one with nothing recorded, are not here."""
+    b1, _, _, _ = two_brs(client, ed)
+    none_needed(client, ed, b1)
+    assert [(r["br_number"], r["step_name"]) for r in report(client, ed)["no_system_needed"]] == [
+        (b1["br_number"], "Take order")]
+    none_needed(client, ed, b1, False)
+    assert report(client, ed)["no_system_needed"] == []
 
 
 def test_components_off_are_null_not_empty(client, ed, world):
     """A1: a part whose component is off is null, so it never reads "no gaps". A component with live rows cannot be
     switched off, so each state is set before its rows exist."""
     b1, _, _, _ = two_brs(client, ed)
-    set_components(client, world, ed["p"], ["SOLUTION"])
+    set_components(client, world, ed["p"], ["APPLICATION"])
     out = report(client, ed)
-    assert (out["groups"], out["untraced"], out["answered_without_software"]) == (None, None, None)
+    assert (out["groups"], out["untraced"], out["no_system_needed"]) == (None, None, None)
     set_components(client, world, ed["p"], ["FUNCTION_REQUIREMENT"])
     lnk(client, ed, b1, fr(client, ed))
     out = report(client, ed)
     row = out["groups"][0]["rows"][0]
-    assert (row["solution"], row["applications"], row["tag_answers_br"]) == (None, None, None)
-    assert out["answered_without_software"] is None
-    set_components(client, world, ed["p"], ["FUNCTION_REQUIREMENT", "SOLUTION"])
-    out = report(client, ed)
-    assert out["groups"][0]["rows"][0]["applications"] is None and out["answered_without_software"] == []
+    assert (row["system"], row["system_fit"]) == (None, None) and out["no_system_needed"] is None
+    set_components(client, world, ed["p"], ["FUNCTION_REQUIREMENT", "APPLICATION"])
+    assert report(client, ed)["no_system_needed"] == []
 
 
 def test_unlinked_and_retired_rows_move_out_and_an_outsider_gets_404(client, ed):

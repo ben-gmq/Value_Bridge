@@ -70,10 +70,10 @@ class TypeTotal(BaseModel):
     days: Decimal
 
 
-class SolutionTotal(BaseModel):
-    solution_id: int | None
-    solution_number: str | None
-    solution_name: str | None
+class SystemTotal(BaseModel):
+    application_id: int | None
+    application_code: str | None
+    application_name: str | None
     count: int
     days: Decimal
 
@@ -88,8 +88,8 @@ class EffortSummaryOut(BaseModel):
     rated_count: int
     unrated_count: int
     by_type: list[TypeTotal]
-    by_solution: list[SolutionTotal]
-    rejected: CountDays
+    by_system: list[SystemTotal]
+    not_used: CountDays                 # FRs on a system their BRs mark not used: outside every total
     on_unconfirmed_default: int
     not_at_current_rate: CountDays
     untraced: CountDays                 # slice10b Q-18: information, never in a total

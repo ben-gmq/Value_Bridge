@@ -342,7 +342,7 @@
   "data.import.exportBrs": "Export BRs",
   "data.import.importBrs": "Import BRs from Excel",
   "data.import.target.frs": "Function requirements",
-  "data.import.target.frsHelp": "Add new FRs, or change existing ones (name, type, complexity, solution, status, text). BRs are only added by file, never removed. Nothing is retired by an import.",
+  "data.import.target.frsHelp": "Add new FRs, or change existing ones (name, type, complexity, system, status, text). BRs are only added by file, never removed. A blank system leaves it as it is. Nothing is retired by an import.",
   "data.import.target.issues": "Issues",
   "data.import.target.issuesHelp": "Raise new issues, or change open ones (text, type, severity, open status, raiser, dates). The raiser must already be a stakeholder. Closing and reopening happen on the issue screen. BRs are only added by file.",
   "data.import.col.frNumber": "FR number",
@@ -350,7 +350,6 @@
   "data.import.col.title": "Title",
   "data.import.col.type": "Type",
   "data.import.col.complexity": "Complexity",
-  "data.import.col.solution": "Solution",
   "data.import.col.brNumbers": "BRs",
   "data.import.col.brsAtExport": "BRs at export",
   "data.import.col.linksAdded": "BRs added",
@@ -442,5 +441,7 @@
   "data.import.msg.SIBLING_LIMIT": "A function holds at most {max} functions.",
   "data.import.msg.DEPENDENTS_CHANGED": "What this row would delete changed since the upload. Upload the file again.",
   "data.import.msg.EDITS_IGNORED": "This row is deleted, so its other changes are ignored.",
-  "data.import.msg.TAG_DRIFT": "After this, the solution of {names} answers none of the requirements left on it."
+  "data.import.msg.TAG_DRIFT": "After this, the solution of {names} answers none of the requirements left on it.",
+  "data.import.col.system": "System",
+  "data.import.msg.SYSTEM_DRIFT": "After this, no requirement left on {names} uses its system."
 }

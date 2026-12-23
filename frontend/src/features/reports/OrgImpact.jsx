@@ -30,7 +30,7 @@ export function OrgImpact({ projectId }) {
   const d = q.data;
   if (!d) return <Loading />;
   const h = d.headline;
-  if (h.reason === 'SOLUTION_OFF') return <><Generated at={d.generated_at} /><Off projectId={projectId} component="SOLUTION" /></>;
+  if (h.reason === 'COMPONENTS_OFF') return <><Generated at={d.generated_at} /><Off projectId={projectId} component="APPLICATION" /></>;
   const asIs = (d.units ?? []).some((u) => u.as_is_steps !== null);
   const cols = ['unit', 'share', 'changes', 'heard', 'roles', ...(asIs ? ['asIs'] : [])];
   return (

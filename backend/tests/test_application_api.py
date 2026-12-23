@@ -130,8 +130,6 @@ def test_as_is_cannot_deliver_a_solution_and_both_can(client, ed):
     assert allocate(client, ed, s, both).status_code == 409                     # duplicate
     listed = client.get(f"{API}/solutions/{s['solution_id']}/applications", headers=ed["rv"]).json()
     assert [x["application_code"] for x in listed] == ["SAP-ECC"]
-    reg = client.get(f"{API}/projects/{ed['p']}/applications", headers=ed["h"]).json()
-    assert {x["application_code"]: x["live_solution_count"] for x in reg} == {"LEGACY": 0, "SAP-ECC": 1}
 
 
 def test_an_allocated_application_cannot_move_to_as_is(client, ed):
@@ -331,29 +329,24 @@ def test_a_code_that_upper_cases_past_30_characters_is_422(client, ed):
 
 
 # ---- the to-be diagram -------------------------------------------------------------------------
-def test_the_to_be_diagram_shows_no_system_of_a_rejected_solution(client, ed):
-    """SB-13: hidden while its only solution for the step is rejected, kept while another one uses it too, back on return."""
+def test_the_to_be_diagram_shows_the_systems_that_will_do_the_step(client, ed):
+    """SB-13 on systems (UF-3): one marked not used is hidden and comes back with its verdict; as-is only never shows."""
+    from tests.br_system_rows import judge, name
     br, other_br, step_a = two_brs(client, ed)
-    portal, crm_fit = sol(client, ed, "Order portal", "TECHNOLOGY"), sol(client, ed, "CRM fit", "TECHNOLOGY")
-    only, shared = app(client, ed, "PORTAL", "Portal"), app(client, ed, "CRM", "CRM")
-    for s, a in ((portal, only), (portal, shared), (crm_fit, shared)):
-        assert allocate(client, ed, s, a).status_code == 201
-    for b, s in ((br, portal), (br, crm_fit), (other_br, portal)):
-        assert link(client, ed, b["br_id"], s["solution_id"]).status_code == 201
+    portal, crm = app(client, ed, "PORTAL", "Portal"), app(client, ed, "CRM", "CRM")
+    rows = [name(client, ed, b, portal) for b in (br, other_br)]
+    for b in (br, other_br):
+        name(client, ed, b, crm, "GAP")
+    name(client, ed, br, app(client, ed, "OLD", "Old ERP", "AS_IS"))
 
     def shown():
         g = client.get(f"{API}/bfc-nodes/{step_a['parent_bfc_node_id']}/dfd", headers=ed["rv"])
         assert g.status_code == 200, g.text
         return {p["node_name"]: [x["application_code"] for x in p["systems"]] for p in g.json()["processes"]}
 
-    def status(code):
-        cur = client.get(f"{API}/solutions/{portal['solution_id']}", headers=ed["h"]).json()
-        assert client.patch(f"{API}/solutions/{portal['solution_id']}", headers=ed["h"],
-                            json={"row_version": cur["row_version"], "status_code": code}).status_code == 200
-
     both = {"Take order": ["CRM", "PORTAL"], "Approve order": ["CRM", "PORTAL"]}
     assert shown() == both
-    status("REJECTED")
-    assert shown() == {"Take order": ["CRM"], "Approve order": []}
-    status("AGREED")
+    rows[1] = judge(client, ed, rows[1], fit_code="NOT_USED", fit_reason="Too costly")
+    assert shown() == {"Take order": ["CRM", "PORTAL"], "Approve order": ["CRM"]}
+    judge(client, ed, rows[1], fit_code="FIT")
     assert shown() == both

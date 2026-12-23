@@ -14,12 +14,13 @@ import { Page } from '../../components/Page';
 import { t } from '../../i18n/t';
 import { SimpleSelect, blankToNull, useEditForm, useFormSave } from '../processes/chartKit';
 import { CodeTitle, SaveState, TwoCol } from '../frs/frKit';
+import { FitTag, NOT_USED } from '../requirements/reqKit';
 
 const pickApp = (a) => ({ application_code: a.application_code, application_name: a.application_name,
   lifecycle_code: a.lifecycle_code, kind_code: a.app_kind_code ?? '', vendor: a.vendor ?? '',
   version_label: a.version_label ?? '', description: a.description ?? '' });
 
-// What the application touches, read-only here: links are made from the Solution and step pages.
+// What the application touches, read-only here: links are made from the requirement, FR and step pages.
 function UsedBy({ title, empty, query, render }) {
   const rows = query.data ?? [];
   return (
@@ -38,7 +39,8 @@ export default function ApplicationPage() {
   const canEdit = useCanEdit();
   const q = useQuery({ queryKey: keys.application(appId), queryFn: () => appApi.get(appId) });
   const app = q.data;
-  const solsQ = useQuery({ queryKey: keys.appLinksOf('app-solutions', appId), queryFn: () => appApi.solutions(appId) });
+  const brsQ = useQuery({ queryKey: keys.appLinksOf('app-brs', appId), queryFn: () => appApi.brs(appId) });
+  const frsQ = useQuery({ queryKey: keys.appLinksOf('app-frs', appId), queryFn: () => appApi.frs(appId) });
   const stepsQ = useQuery({ queryKey: keys.appLinksOf('app-steps', appId), queryFn: () => appApi.steps(appId) });
   const { options: lifecycleOptions, getLabel: lifecycleLabel } = useCodes(projectId, 'APP_LIFECYCLE');
   const { options: kindOptions, getLabel: kindLabel } = useCodes(projectId, 'APP_KIND');
@@ -128,10 +130,11 @@ export default function ApplicationPage() {
         </>)}
     </>
   );
-  const linkRow = (key, to, code, codeTone, name) => (
+  const linkRow = (key, to, code, codeTone, name, extra = null) => (
     <ListRow key={key} component={RouterLink} to={to}>
       <Code tone={codeTone}>{code}</Code>
-      <Typography sx={{ fontSize: 13.5, fontWeight: 600, minWidth: 0 }}>{name}</Typography>
+      <Typography sx={{ fontSize: 13.5, fontWeight: 600, minWidth: 0, flexGrow: 1 }}>{name}</Typography>
+      {extra}
     </ListRow>
   );
 
@@ -156,9 +159,12 @@ export default function ApplicationPage() {
   );
   const side = (
     <>
-      <PurpleTile label={t('applications.tiles.delivers')} value={solsQ.data ? solsQ.data.length : '—'} />
-      <UsedBy title={t('applications.deliversTitle')} empty={t('applications.noneDelivers')} query={solsQ}
-        render={(r) => linkRow(r.application_solution_id, links.solution(projectId, r.solution_id), r.solution_number, 'navy', r.solution_name)} />
+      <PurpleTile label={t('applications.tiles.delivers')} value={brsQ.data ? brsQ.data.filter((r) => r.fit_behaviour !== NOT_USED).length : '—'} />
+      <UsedBy title={t('applications.brsTitle')} empty={t('applications.noneBrs')} query={brsQ}
+        render={(r) => linkRow(r.br_application_id, links.requirement(projectId, r.br_id), r.br_number, 'purple', r.node_name,
+          <FitTag projectId={projectId} behaviour={r.fit_behaviour} code={r.fit_code} />)} />
+      <UsedBy title={t('applications.frsTitle')} empty={t('applications.noneFrs')} query={frsQ}
+        render={(r) => linkRow(r.fr_id, links.fr(projectId, r.fr_id), r.fr_number, 'navy', r.fr_name)} />
       <UsedBy title={t('applications.supportsTitle')} empty={t('applications.noneSupports')} query={stepsQ}
         render={(r) => linkRow(r.application_bfc_node_id, links.node(projectId, r.bfc_node_id), r.hier_code, 'muted', r.node_name)} />
     </>

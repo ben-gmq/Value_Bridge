@@ -7,7 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from models import BfcNode, BrDataEntity, BrDataField, BusinessRequirement, DataField, Project
-from services import errors, numbering, step_io
+from services import audit, br_systems, components, errors, numbering, step_io
 from services.code_master import resolve, validate_required_code
 from services import lifecycle
 
@@ -54,7 +54,11 @@ def status_refusal(status_code: str) -> errors.Refusal | None:
 def update_br(db: Session, actor_id: int, br: BusinessRequirement, row_version: int,
               fields: dict, status_code: str | None, commit: bool = True) -> BusinessRequirement:
     """`commit=False` (slice 1e): the import's form — flush only, the pipeline owns the transaction."""
+    if "no_system_needed" in fields:
+        lifecycle.lock(db, br)                                 # FOR UPDATE: serialises with br_systems.add (UF-4)
     lifecycle.check_live(br, row_version)
+    if "no_system_needed" in fields:
+        _set_no_system(db, actor_id, br, fields["no_system_needed"])
     for k in EDITABLE:
         if k in fields:
             setattr(br, k, fields[k])
@@ -70,6 +74,24 @@ def update_br(db: Session, actor_id: int, br: BusinessRequirement, row_version: 
     db.commit()
     db.refresh(br)                 # reload the code relationship with the new id
     return br
+
+
+def _set_no_system(db: Session, actor_id: int, br: BusinessRequirement, value: bool | None) -> None:
+    """UF-4: "no system needed" and a system in use exclude each other (fk_brapp_br_needs_system); a NOT_USED one may
+    stay, as the record of what was ruled out."""
+    if value is None:
+        raise HTTPException(422, "no_system_needed is true or false")
+    if value == br.no_system_needed:
+        return
+    if value:                                                  # clearing stays possible with the component off
+        components.require_on(db, br.project_id, "APPLICATION")
+    if value and (held := br_systems.in_use(db, br.br_id)):
+        names = ", ".join(sorted(r.application_row.application_code for r in held))
+        raise HTTPException(409, f"{br.br_number} names {names}. Remove them, or mark them not used, first.")
+    audit.record(db, "RECORD_UPDATED", actor_id=actor_id, project_id=br.project_id,
+                 target_table="business_requirement", target_id=br.br_id,
+                 detail={"label": lifecycle.label(br), "previous_no_system_needed": br.no_system_needed})
+    br.no_system_needed = value
 
 
 def _lock_live(db: Session, br: BusinessRequirement) -> None:

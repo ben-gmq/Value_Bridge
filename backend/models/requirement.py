@@ -26,6 +26,8 @@ class BusinessRequirement(AuditMixin, Base):
     output_expectation: Mapped[str | None] = mapped_column(Text)
     status_code_id: Mapped[int] = mapped_column(BigInteger, nullable=False)
     status_category: Mapped[str] = mapped_column(String(40), Computed("'BR_STATUS'", persisted=True))
+    # UF-4 (0095): the requirement needs no system. Excludes a live br_application row other than NOT_USED (0096).
+    no_system_needed: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
     # S7-2: a BR hangs off a to-be process only (fk_br_node_to_be).
     node_bfc_set: Mapped[str] = mapped_column(String(10), Computed("'TO_BE'", persisted=True))
 
@@ -45,6 +47,9 @@ class BusinessRequirement(AuditMixin, Base):
         UniqueConstraint("project_id", "br_number", name="uq_br_number"),
         UniqueConstraint("br_id", "project_id", name="uq_br_project"),
         UniqueConstraint("br_id", "project_id", "bfc_node_id", name="uq_br_node_carrier"),
+        # UF-3 (0095): the targets of br_application's guards — constraints, not columns
+        UniqueConstraint("br_id", "project_id", "is_active", name="uq_br_live_target"),
+        UniqueConstraint("br_id", "project_id", "no_system_needed", name="uq_br_no_system_target"),
         ForeignKeyConstraint(["bfc_node_id", "project_id"],
                              ["bfc_node.bfc_node_id", "bfc_node.project_id"], name="fk_br_node"),
         ForeignKeyConstraint(["bfc_node_id", "project_id", "node_is_process"],
@@ -188,6 +193,67 @@ class BrSystemFlow(AuditMixin, Base):
         Index("ix_brsf_source", "source_application_id"),
         Index("ix_brsf_target", "target_application_id"),
         Index("ix_brsf_project", "project_id"),
+    )
+
+    def owning_project_id(self) -> int:
+        return self.project_id
+
+
+class BrApplication(AuditMixin, Base):
+    """UF-3, UF-4 (0096): a system a requirement names, and the verdict on it. One row per pair, so naming it again
+    restores the row (S1-7). fit_behaviour is a verified copy (fk_brapp_fit). The database refuses a live row under a
+    retired end, a live row in use on a BR that needs no system, and NOT_USED without a reason."""
+
+    __tablename__ = "br_application"
+
+    br_application_id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    project_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("project.project_id"), nullable=False)
+    br_id: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    application_id: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    fit_code_id: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    fit_category: Mapped[str] = mapped_column(String(40), Computed("'BR_SYSTEM_FIT'", persisted=True))
+    fit_behaviour: Mapped[str] = mapped_column(String(20), nullable=False)
+    fit_reason: Mapped[str | None] = mapped_column(Text)
+    link_live: Mapped[bool | None] = mapped_column(
+        Boolean, Computed("CASE WHEN is_active THEN TRUE END", persisted=True))
+    br_needs_system: Mapped[bool | None] = mapped_column(
+        Boolean, Computed("CASE WHEN is_active AND fit_behaviour <> 'NOT_USED' THEN FALSE END", persisted=True))
+
+    br_row = relationship("BusinessRequirement", viewonly=True, lazy="joined",
+                          primaryjoin="foreign(BrApplication.br_id) == BusinessRequirement.br_id")
+    application_row = relationship("Application", viewonly=True, lazy="joined",
+                                   primaryjoin="foreign(BrApplication.application_id) == Application.application_id")
+    fit_code_row = relationship("CodeMaster", viewonly=True, lazy="joined",
+                                primaryjoin="foreign(BrApplication.fit_code_id) == CodeMaster.code_id")
+
+    @property
+    def fit_code(self) -> str | None:
+        return self.fit_code_row.code if self.fit_code_row is not None else None
+
+    __table_args__ = (
+        UniqueConstraint("br_id", "application_id", name="uq_brapp_grain"),
+        ForeignKeyConstraint(["br_id", "project_id"],
+                             ["business_requirement.br_id", "business_requirement.project_id"], name="fk_brapp_br"),
+        ForeignKeyConstraint(["application_id", "project_id"],
+                             ["application.application_id", "application.project_id"], name="fk_brapp_application"),
+        ForeignKeyConstraint(["br_id", "project_id", "link_live"],
+                             ["business_requirement.br_id", "business_requirement.project_id",
+                              "business_requirement.is_active"], name="fk_brapp_br_live", onupdate="NO ACTION"),
+        ForeignKeyConstraint(["application_id", "project_id", "link_live"],
+                             ["application.application_id", "application.project_id", "application.is_active"],
+                             name="fk_brapp_application_live", onupdate="NO ACTION"),
+        ForeignKeyConstraint(["br_id", "project_id", "br_needs_system"],
+                             ["business_requirement.br_id", "business_requirement.project_id",
+                              "business_requirement.no_system_needed"], name="fk_brapp_br_needs_system",
+                             onupdate="NO ACTION"),
+        ForeignKeyConstraint(["fit_code_id", "fit_category", "fit_behaviour"],
+                             ["code_master.code_id", "code_master.category", "code_master.behaviour_code"],
+                             name="fk_brapp_fit", onupdate="NO ACTION"),
+        CheckConstraint("fit_reason IS NULL OR btrim(fit_reason) <> ''", name="ck_brapp_reason_not_blank"),
+        CheckConstraint("fit_behaviour <> 'NOT_USED' OR fit_reason IS NOT NULL", name="ck_brapp_not_used_reason"),
+        Index("ix_brapp_application", "application_id", "project_id"),
+        Index("ix_brapp_project", "project_id"),
+        Index("ix_brapp_fit", "fit_code_id"),
     )
 
     def owning_project_id(self) -> int:

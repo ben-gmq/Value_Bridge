@@ -20,8 +20,8 @@ export function Engagement({ projectId }) {
   const d = q.data;
   if (!d) return <Loading />;
   const h = d.headline;
-  if (h.reason === 'ISSUE_OFF' || h.reason === 'SOLUTION_OFF') {
-    return <><Generated at={d.generated_at} /><Off projectId={projectId} component={h.reason.replace('_OFF', '')} /></>;
+  if (h.reason === 'ISSUE_OFF' || h.reason === 'COMPONENTS_OFF') {
+    return <><Generated at={d.generated_at} /><Off projectId={projectId} component={h.reason === 'ISSUE_OFF' ? 'ISSUE' : 'APPLICATION'} /></>;
   }
   return (
     <Stack sx={{ gap: 2 }}>

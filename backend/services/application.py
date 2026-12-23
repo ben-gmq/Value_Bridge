@@ -15,7 +15,7 @@ from fastapi import HTTPException
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
-from models import Application, ApplicationBfcNode, ApplicationSolution, BfcNode, CodeMaster, Solution
+from models import Application, ApplicationBfcNode, ApplicationSolution, BfcNode, BrApplication, CodeMaster, FunctionRequirement, Solution
 from services import audit, lifecycle
 from services.code_master import validate_required_code
 
@@ -70,17 +70,28 @@ def _live_steps(db: Session, app: Application) -> list[str]:
         .order_by(BfcNode.hier_code)))
 
 
+def _to_be_uses(db: Session, app: Application) -> list[str]:
+    """The live requirements that judged this system fit or gap, and the live FRs that name it (UF-3, UF-4)."""
+    brs = db.scalars(select(BrApplication).where(
+        BrApplication.application_id == app.application_id, BrApplication.is_active,
+        BrApplication.fit_behaviour.in_(("FIT", "GAP"))))
+    frs = db.scalars(select(FunctionRequirement.fr_number).where(
+        FunctionRequirement.application_id == app.application_id, FunctionRequirement.is_active))
+    return sorted(r.br_row.br_number for r in brs) + sorted(frs)
+
+
 # ---- the catalogue -----------------------------------------------------------------------------
 def list_applications(db: Session, project_id: int, include_retired: bool = False) -> list[tuple]:
-    """Each application with its live allocation and as-is step counts."""
-    def counts(model):
+    """Each application with its live requirement (one that rules it out is not a use), FR and as-is step counts."""
+    def counts(model, *more):
         return dict(db.execute(select(model.application_id, func.count()).where(
-            model.project_id == project_id, model.is_active).group_by(model.application_id)).all())
-    sols, steps = counts(ApplicationSolution), counts(ApplicationBfcNode)
+            model.project_id == project_id, model.is_active, *more).group_by(model.application_id)).all())
+    brs = counts(BrApplication, BrApplication.fit_behaviour != "NOT_USED")
+    frs, steps = counts(FunctionRequirement), counts(ApplicationBfcNode)
     q = select(Application).where(Application.project_id == project_id)
     if not include_retired:
         q = q.where(Application.is_active)
-    return [(a, sols.get(a.application_id, 0), steps.get(a.application_id, 0))
+    return [(a, brs.get(a.application_id, 0), frs.get(a.application_id, 0), steps.get(a.application_id, 0))
             for a in db.scalars(q.order_by(Application.application_code))]
 
 
@@ -122,6 +133,10 @@ def update_application(db: Session, actor_id: int, app: Application, row_version
             if allocated:
                 names = ", ".join(lifecycle.label(r) for r in allocated)
                 raise HTTPException(409, f"{app.application_code} still delivers solutions. Remove these first: {names}")
+            held = _to_be_uses(db, app)            # UF-4: judged fit or gap, or named by an FR
+            if held:
+                raise HTTPException(409, f"{app.application_code} is part of the to-be design, so it cannot be as-is only. "
+                                         f"Change these first: {', '.join(held)}")
         if new.code == "TO_BE":                   # S6b-5, DR6b-P1: never silent
             steps = _live_steps(db, app)
             if steps:

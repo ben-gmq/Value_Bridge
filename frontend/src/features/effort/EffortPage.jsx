@@ -39,8 +39,8 @@ function Totals({ title, rows, label }) {
   );
 }
 
-// The effort summary (§7.9): by type and by solution, Unassigned and unrated never hidden; FRs under
-// rejected solutions apart from the total (S6c-8); off-rate and unconfirmed-default counts (S6c-5).
+// The effort summary (§7.9): by type and by system, Unassigned and unrated never hidden; FRs on a
+// system not used apart from the total (S6c-8); off-rate and unconfirmed-default counts (S6c-5).
 export default function EffortPage() {
   const { projectId } = useParams();
   const q = useQuery({ queryKey: keys.effortSummary(projectId), queryFn: () => effortApi.summary(projectId) });
@@ -59,8 +59,8 @@ export default function EffortPage() {
               tone={s.not_at_current_rate.count > 0 ? 'caution' : undefined}
               note={s.not_at_current_rate.count > 0
                 ? t('effort.offRate', { n: s.not_at_current_rate.count, days: s.not_at_current_rate.days }) : undefined} />
-            <Tile label={t('effort.tiles.rejected')} value={s.rejected.count}
-              note={s.rejected.count > 0 ? t('effort.rejected', { n: s.rejected.count, days: s.rejected.days }) : undefined} />
+            <Tile label={t('effort.tiles.notUsed')} value={s.not_used.count}
+              note={s.not_used.count > 0 ? t('effort.notUsed', { n: s.not_used.count, days: s.not_used.days }) : undefined} />
           </TileRow>
           {/* D-52 (Q-18): information only — these FRs are already inside the totals, never added again */}
           {s.untraced?.count > 0 && (
@@ -70,11 +70,11 @@ export default function EffortPage() {
             <Alert severity="info" sx={{ mb: 2 }}>{t('effort.unconfirmed', { n: s.on_unconfirmed_default })}</Alert>)}
           <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: 'minmax(0,1fr)', md: 'repeat(2, minmax(0,1fr))' } }}>
             <Totals title={t('effort.byType')} rows={s.by_type} label={(r) => <Tag tone="navy">{r.fr_type_label}</Tag>} />
-            <Totals title={t('effort.bySolution')} rows={s.by_solution}
-              label={(r) => (r.solution_id ? (
-                <Link component={RouterLink} to={links.solution(projectId, r.solution_id)} underline="hover" color="inherit"
+            <Totals title={t('effort.bySystem')} rows={s.by_system}
+              label={(r) => (r.application_id ? (
+                <Link component={RouterLink} to={links.application(projectId, r.application_id)} underline="hover" color="inherit"
                   sx={{ display: 'inline-flex', gap: 0.75, alignItems: 'baseline' }}>
-                  <Code>{r.solution_number}</Code>{r.solution_name}</Link>) : <Tag tone="neutral">{t('effort.unassigned')}</Tag>)} />
+                  <Code>{r.application_code}</Code>{r.application_name}</Link>) : <Tag tone="neutral">{t('effort.unassigned')}</Tag>)} />
           </Box>
         </>
       )}

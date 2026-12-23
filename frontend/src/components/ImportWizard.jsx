@@ -71,13 +71,13 @@ export const IMPORT_TARGETS = {
     label: 'data.import.target.frs',
     help: 'data.import.target.frsHelp',
     columns: { fr_number: 'data.import.col.frNumber', fr_name: 'data.name', fr_type_code: 'data.import.col.type',
-      complexity_code: 'data.import.col.complexity', solution_number: 'data.import.col.solution',
+      complexity_code: 'data.import.col.complexity', system_code: 'data.import.col.system',
       br_numbers: 'data.import.col.brNumbers', br_links_at_export: 'data.import.col.brsAtExport',
       links_added: 'data.import.col.linksAdded', description: 'data.description',
       acceptance_note: 'data.import.col.acceptance', status_code: 'data.import.col.status',
       effort_days: 'data.import.col.effortDays', row_token: 'data.import.col.rowToken' },
     reexport: true,                              // P1: an insert makes the open file stale
-    refresh: (p) => [keys.frs(p)],
+    refresh: (p) => [keys.frs(p), ['fr'], keys.frTrace(), keys.appLinks(), keys.applications(p)],
   },
   issues: {
     label: 'data.import.target.issues',
@@ -108,9 +108,9 @@ export const IMPORT_TARGETS = {
     committed: 'data.import.functions.committed',
     reexport: 'data.import.functions.reexport',  // any write makes its row in the open file stale
     // a deleted process takes its requirement and that requirement's links with it
-    refresh: (p) => [keys.tree(p), keys.brs(p), keys.flows(p), keys.frs(p), keys.solutions(p), keys.entities(p),
-      keys.triggers(p), keys.solutionLinks(), keys.frTrace(), keys.volumeSummary(p), keys.issues(p), ['issue'], ['bfc-node'], ['br'], ['fr'],
-      ['solution'], keys.everyEntity(), ['reports', String(p)]],
+    refresh: (p) => [keys.tree(p), keys.brs(p), keys.flows(p), keys.frs(p), keys.applications(p), keys.appLinks(), keys.entities(p),
+      keys.triggers(p), keys.frTrace(), keys.volumeSummary(p), keys.issues(p), ['issue'], ['bfc-node'], ['br'], ['fr'],
+      keys.everyEntity(), ['reports', String(p)]],
   },
   // Slice 1e-b: a vb-process-flow/2.0 file, opened from a DFD's "Flow file" dialog with its anchor node. The mode —
   // merge or replace — is picked here, never by the file (R2-P3); replace lists every removal and asks for its count.

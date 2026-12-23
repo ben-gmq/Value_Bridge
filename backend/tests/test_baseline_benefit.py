@@ -43,7 +43,7 @@ def test_a_spec_6_baseline_keeps_its_digest_and_reads_benefits_as_new_structure(
     assert detail["intact"] is True
     assert detail["counts"]["benefit"] is None and detail["counts"]["benefit_solution"] is None   # never frozen
     assert freeze_set.digest(db, ed["p"], frozenset(), v6, 6) == before.content_digest
-    v7 = bid(freeze(client, ed))
+    v7 = freeze_at_spec(client, ed, monkeypatch, 7)
     assert _stored(db, v7).hash_spec_version == 7
     d = diff(client, ed, v6, v7)
     assert d["entities"]["benefit"]["not_frozen_in"] == "a" and d["entities"]["benefit"]["joined_at_spec"] == 7

@@ -46,14 +46,15 @@ def test_create_mints_numbers_copies_behaviour_and_starts_specified(client, ed):
 
 def test_unlinked_fr_saves_with_a_warning_and_shows_in_the_unlinked_filter(client, ed):
     """Criterion 105 (first half), D-28 re-based by D-52 (slice10b Q-17): `unlinked` = no BR link (no_br);
-    `unassigned` = no solution, which is information now."""
-    s = sol(client, ed, "Order portal", "TECHNOLOGY")
-    fr(client, ed, "Tagged", solution_id=s["solution_id"])
+    `unassigned` = no system (UF-3); an interface FR never names one, so it is not a gap."""
+    from tests.test_application_api import app
+    fr(client, ed, "Tagged", application_id=app(client, ed)["application_id"])
     loose = fr(client, ed, "Loose")
-    assert loose["warnings"] == ["no_br"] and loose["solution_id"] is None
+    fr(client, ed, "Feed", "INTERFACE")
+    assert loose["warnings"] == ["no_br"] and loose["application_id"] is None
     url = f"{API}/projects/{ed['p']}/function-requirements"
     rows = client.get(url, headers=ed["rv"], params={"unlinked": True}).json()
-    assert [r["fr_name"] for r in rows] == ["Tagged", "Loose"]          # by number
+    assert [r["fr_name"] for r in rows] == ["Tagged", "Loose", "Feed"]          # by number
     rows = client.get(url, headers=ed["rv"], params={"unassigned": True}).json()
     assert [r["fr_name"] for r in rows] == ["Loose"]
 

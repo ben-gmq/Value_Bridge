@@ -106,7 +106,7 @@ class MigrationEntity(EntityRef):
     state: str                                 # OK | NO_SOURCE | CONFLICTING
     as_is_steps: int
     sources: list[AppRef]
-    targets: list[AppRef] | None               # None: SOLUTION off
+    targets: list[AppRef]
 
 
 class DataMigrationOut(BaseModel):
@@ -132,7 +132,7 @@ class ImpactUnit(BaseModel):
 
 class OrgImpactOut(BaseModel):
     generated_at: str
-    units: list[ImpactUnit] | None             # None: SOLUTION off
+    units: list[ImpactUnit] | None             # None: APPLICATION and FUNCTION_REQUIREMENT both off
     headline: Headline
 
 
@@ -162,11 +162,6 @@ class EngagementOut(BaseModel):
 
 
 # ---- Control-C report tabs (docs/slice_control_c_spec.md §5) -------------------------------------------------------
-class Category(BaseModel):
-    code: str
-    label: str
-
-
 class ChangeArea(BaseModel):
     bfc_node_id: int
     hier_code: str
@@ -174,13 +169,11 @@ class ChangeArea(BaseModel):
     steps: int
     changed_steps: int
     share: Decimal | None                      # None: no changed step anywhere
-    by_category: dict[str, int]                # context only, never counted (CC-1)
 
 
 class ChangeIntensityOut(BaseModel):
     generated_at: str
-    categories: list[Category] | None          # None: SOLUTION off
-    areas: list[ChangeArea] | None
+    areas: list[ChangeArea] | None             # None: APPLICATION and FUNCTION_REQUIREMENT both off
     headline: Headline
 
 

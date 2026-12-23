@@ -143,7 +143,7 @@ def test_the_app_updates_only_the_rate_columns_it_writes(world, db):
 
 
 # ---- B15: reports read the meaning --------------------------------------------------------------------------------
-def test_a_new_status_that_is_not_an_answer_leaves_every_report_as_rejected_does(client, cl, db):
+def test_a_new_status_that_is_not_an_answer_leaves_the_solution_matrix_as_rejected_does(client, cl, db):
     """The fault B15 names: before, a company's own DECLINED status still counted as an answer and in the headline."""
     add_company(client, cl, "SOLUTION_STATUS", "DECLINED", "Declined", expect=422)               # a meaning is required
     add_company(client, cl, "SOLUTION_STATUS", "DECLINED", "Declined", behaviour_code="AGREED", expect=422)
@@ -152,23 +152,17 @@ def test_a_new_status_that_is_not_an_answer_leaves_every_report_as_rejected_does
     br, _, _ = two_brs(client, e)
     s = sol(client, e, "Order portal", "TECHNOLOGY")
     assert link(client, e, br["br_id"], s["solution_id"]).json()["is_rejected"] is False
-    f = fr(client, e, "Order form", "FORM", solution_id=s["solution_id"])
-    assert rate(client, e, f, "COMPLEX").status_code == 200
 
     def figures():
         db.expire_all()
-        eff = client.get(f"{API}/projects/{e['p']}/effort-summary", headers=e["h"]).json()
-        cov = {ln["code"]: ln["rows"] for ln in reports.coverage(db, e["p"])["lines"]}
         m = reports.solution_matrix(db, e["p"])
-        return (Decimal(eff["total_days"]), eff["rejected"]["count"], br["br_id"] in [r["br_id"] for r in cov["br_without_solution"]],
-                len(cov["fr_rejected_tag"]), m["live_count"], m["rejected_count"],
-                client.get(f"{API}/projects/{e['p']}/scope-summary", headers=e["h"]).json()["totals"]["with_solution"])
+        return m["live_count"], m["rejected_count"]
 
-    assert figures() == (Decimal(8), 0, False, 0, 1, 0, 1)
+    assert figures() == (1, 0)
     r = client.patch(f"{API}/solutions/{s['solution_id']}", headers=e["h"],
                      json={"row_version": s["row_version"], "status_code": "DECLINED"})
     assert r.status_code == 200, r.text
-    assert figures() == (Decimal(0), 1, True, 1, 0, 1, 0)
+    assert figures() == (0, 1)
     assert links(client, e, br["br_id"])[0]["is_rejected"] is True
 
 

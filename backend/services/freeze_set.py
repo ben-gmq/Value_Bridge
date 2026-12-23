@@ -29,7 +29,7 @@ from models.baseline import SHADOW_TABLES, SHADOWED
 from services import components
 from services.baseline_shadow import code_pairs, snapshot_column_names
 
-CURRENT_HASH_SPEC = 7      # 2: br_function_requirement joined the set (slice 10b, D-52)
+CURRENT_HASH_SPEC = 8      # 2: br_function_requirement joined the set (slice 10b, D-52)
 #                             3: bfc_node gained the volume figures (slice 13c, D-67)
 #                             4: slice 11 — br_requirement_line (D-59), br_data_field (D-60b) and br_system_flow
 #                                (D-61) joined the set together (S11-6)
@@ -38,6 +38,8 @@ CURRENT_HASH_SPEC = 7      # 2: br_function_requirement joined the set (slice 10
 #                                (D-18, W-8; one merge, S11-6)
 #                             7: slice Benefits — benefit and benefit_solution joined the set together (BN-5; one
 #                                merge, S11-6)
+#                             8: UF-3, UF-4 — br_application joined the set; business_requirement gained
+#                                no_system_needed and function_requirement its system (one merge, S11-6)
 SEP, NULL_SENTINEL = "\x1f", "\x1e"
 
 
@@ -72,6 +74,10 @@ def _e(table, area, hashed, position=(), label=(), refs=(), step=None, since=1, 
 
 _BFC_1 = ("bfc_set_code", "is_process", "node_name", "purpose_desc", "data_processing_desc", "performer_kind",
           "performer_org_unit_id", "performer_org_role_id", "performer_application_id", "performer_label")
+_BR_1 = ("br_number", "bfc_node_id", "br_statement", "business_logic", "output_expectation")
+# solution_id stays hashed though solutions left daily use (UF-3): a later list extends the earlier one.
+_FR_1 = ("fr_number", "fr_name", "description", "solution_id", "fr_type_code", "fr_type_behaviour",
+         "complexity_code", "effort_days", "acceptance_note")
 BFC, DE, BR, SOL, FR, APP, ORG = ("bfc_node", "data_entity", "business_requirement", "solution",
                                   "function_requirement", "application", "org_role")
 FREEZE_SET: tuple[FrozenEntity, ...] = (
@@ -102,8 +108,8 @@ FREEZE_SET: tuple[FrozenEntity, ...] = (
        step="bfc_node_id"),
     _e("bfc_node_trigger", "DFD", ("bfc_node_id", "process_trigger_id", "note"),
        refs=(("bfc_node_id", BFC), ("process_trigger_id", "process_trigger")), step="bfc_node_id"),
-    _e(BR, "BR", ("br_number", "bfc_node_id", "br_statement", "business_logic", "output_expectation"),
-       label=("br_number",), refs=(("bfc_node_id", BFC),)),
+    _e(BR, "BR", _BR_1, label=("br_number",), refs=(("bfc_node_id", BFC),),
+       more={8: _BR_1 + ("no_system_needed",)}),                                        # UF-4
     _e("br_data_entity", "BR", ("br_id", "data_entity_id", "crud_code", "usage_note"),
        label=("crud_code",), refs=(("br_id", BR), ("data_entity_id", DE))),
     _e("br_org_role", "BR", ("br_id", "org_role_id", "raci_code", "raci_behaviour"),
@@ -120,12 +126,14 @@ FREEZE_SET: tuple[FrozenEntity, ...] = (
     _e("br_system_flow", "BR", ("br_id", "data_entity_id", "source_application_id", "target_application_id", "flow_note"),
        refs=(("br_id", BR), ("data_entity_id", DE), ("source_application_id", APP), ("target_application_id", APP)),
        since=4),
+    # UF-3, UF-4: the systems a BR names, with the verdict and its reason; after `application` (FK order). Spec 8.
+    _e("br_application", "BR", ("br_id", "application_id", "fit_code", "fit_behaviour", "fit_reason"),
+       label=("fit_label",), refs=(("br_id", BR), ("application_id", APP)), since=8),
     _e(SOL, "SOLUTION", ("solution_number", "solution_name", "description", "category_code", "status_code",
                          "benefit_note", "effort_note"), label=("solution_number", "solution_name")),
     _e("br_solution", "SOLUTION", ("br_id", "solution_id", "coverage_note"), refs=(("br_id", BR),
                                                                                   ("solution_id", SOL))),
-    _e(FR, "FR", ("fr_number", "fr_name", "description", "solution_id", "fr_type_code", "fr_type_behaviour",
-                  "complexity_code", "effort_days", "acceptance_note"), label=("fr_number", "fr_name")),
+    _e(FR, "FR", _FR_1, label=("fr_number", "fr_name"), more={8: _FR_1 + ("application_id",)}),        # UF-3
     # D-52 (slice10b §5.2, Q-15): BR ↔ FR, labelled by its ends; joined the set at spec 2.
     _e("br_function_requirement", "FR", ("br_id", "fr_id", "coverage_note"), refs=(("br_id", BR), ("fr_id", FR)),
        since=2),

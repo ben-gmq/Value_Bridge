@@ -1,16 +1,18 @@
 """Control-B2: organisation impact and stakeholder engagement, their panel rows (docs/slice_control_b_spec.md §7 tests 2,
 3; CB-2, CB-3; acceptance 73). Grade 2: a silent GREEN reaches a steering decision and is corrected once noticed.
 
-Deliberately uncovered: weighting changes by solution category (assumption B2 — every change weighs the same); the
+Deliberately uncovered: weighting changes (assumption B2 — every change weighs the same); the
 as-is RACI column beyond one case, as it is context and never counted."""
 from models.control import REGISTRY
 from services import components, control
+from tests.test_application_api import app
 from tests.test_br_fr import set_components
+from tests.br_system_rows import link_fr, name
 from tests.test_control import edit, panel, row
 from tests.test_control_b import _as_is
+from tests.test_function_requirement_api import fr
 from tests.test_migration_0052 import br_role, step_role
 from tests.test_scope_api import API, ed, node  # noqa: F401 — ed is a fixture
-from tests.test_solution_api import link, sol
 
 
 def impact(client, ed, headers=None, expect=200):
@@ -25,15 +27,15 @@ def engagement(client, ed, headers=None, expect=200):
     return r.json()
 
 
-def changes(client, ed, n, solution=None):
-    """n process steps under one area, each BR answered by one live solution: n changes. Returns the BR ids."""
+def changes(client, ed, n):
+    """n process steps under one area, one system doing each BR: n changes. Returns the BR ids."""
     group = node(client, ed, "Orders", node(client, ed, "Sales")["bfc_node_id"])["bfc_node_id"]
     steps = {node(client, ed, f"Step {i:02}", group, is_process=True)["bfc_node_id"] for i in range(n)}
     brs = [b["br_id"] for b in client.get(f"{API}/projects/{ed['p']}/business-requirements", headers=ed["h"]).json()
            if b["bfc_node_id"] in steps]
-    s = solution or sol(client, ed, "Order portal", "TECHNOLOGY")
+    a = app(client, ed, "PORTAL", "Order portal", "TO_BE")
     for br in brs:
-        assert link(client, ed, br, s["solution_id"]).status_code == 201
+        name(client, ed, {"br_id": br}, a)
     return sorted(brs)
 
 
@@ -88,17 +90,13 @@ def test_responsible_or_accountable_counts_consulted_and_informed_do_not_and_the
     impact(client, ed, headers=ed["out"], expect=404)
 
 
-def test_a_rejected_solution_is_not_a_change_and_a_unit_on_every_change_reads_100(client, ed):
+def test_a_ruled_out_system_is_not_a_change_an_fr_is_and_a_unit_on_every_change_reads_100(client, ed):
     brs = changes(client, ed, 2)
-    dropped = sol(client, ed, "Dropped idea", "PROCESS")
-    r = client.patch(f"{API}/solutions/{dropped['solution_id']}", headers=ed["h"],
-                     json={"row_version": dropped["row_version"], "status_code": "REJECTED"})
-    assert r.status_code == 200, r.text
     billing = node(client, ed, "Invoicing", node(client, ed, "Billing")["bfc_node_id"])
     third = node(client, ed, "Step 99", billing["bfc_node_id"], is_process=True)
     br3 = next(b["br_id"] for b in client.get(f"{API}/projects/{ed['p']}/business-requirements",
                                               headers=ed["h"]).json() if b["bfc_node_id"] == third["bfc_node_id"])
-    assert link(client, ed, br3, dropped["solution_id"]).status_code == 201
+    name(client, ed, {"br_id": br3}, app(client, ed, "CRM", "Old idea", "TO_BE"), "NOT_USED", "Too costly")
     fin, ops = unit(client, ed, "FIN"), unit(client, ed, "OPS")
     for br in (*brs, br3):
         br_role(client, ed, br, fin["role"], "R")
@@ -106,14 +104,16 @@ def test_a_rejected_solution_is_not_a_change_and_a_unit_on_every_change_reads_10
     out = impact(client, ed)
     assert (out["headline"]["changes"], out["headline"]["measured"]) == (2, "100.00")
     assert units_by_code(out)["FIN"]["changes"] == 2
+    link_fr(client, ed, {"br_id": br3}, fr(client, ed, "Billing form"))         # an FR alone is a change too
+    assert impact(client, ed)["headline"]["changes"] == 3
 
 
-def test_org_impact_is_not_measured_without_solutions_changes_raci_or_two_units(client, ed, world):
+def test_org_impact_is_not_measured_without_components_changes_raci_or_two_units(client, ed, world):
     set_components(client, world, ed["p"], ["AS_IS"])                       # before any row needs it
     out = impact(client, ed)
-    assert (out["headline"]["reason"], out["units"]) == ("SOLUTION_OFF", None)
+    assert (out["headline"]["reason"], out["units"]) == ("COMPONENTS_OFF", None)
     assert row(panel(client, ed), "org_impact_heatmap")["verdict"] == "NOT_MEASURED"
-    set_components(client, world, ed["p"], ["SOLUTION", "ISSUE"])
+    set_components(client, world, ed["p"], ["APPLICATION", "ISSUE"])
     assert impact(client, ed)["headline"]["reason"] == "NO_CHANGES"
     brs = changes(client, ed, 2)
     fin = unit(client, ed, "FIN")
@@ -194,13 +194,13 @@ def test_acceptance_73_on_a_chart_of_twelve_units_and_the_10_25_boundaries(clien
     assert row(panel(client, ed), "stakeholder_engagement")["verdict"] == "FLAG"
 
 
-def test_stakeholder_engagement_needs_issues_and_solutions_and_org_impact(client, ed, world):
-    set_components(client, world, ed["p"], ["SOLUTION"])                     # before any row needs it
+def test_stakeholder_engagement_needs_issues_and_something_that_changes_and_org_impact(client, ed, world):
+    set_components(client, world, ed["p"], ["APPLICATION"])                  # before any row needs it
     assert engagement(client, ed)["headline"]["reason"] == "ISSUE_OFF"
     set_components(client, world, ed["p"], ["ISSUE"])
     out = engagement(client, ed)
-    assert (out["headline"]["reason"], out["units"]) == ("SOLUTION_OFF", None)
-    set_components(client, world, ed["p"], ["SOLUTION", "ISSUE"])
+    assert (out["headline"]["reason"], out["units"]) == ("COMPONENTS_OFF", None)
+    set_components(client, world, ed["p"], ["APPLICATION", "ISSUE"])
     brs = changes(client, ed, 1)
     fin = unit(client, ed, "FIN")
     br_role(client, ed, brs[0], fin["role"], "R")

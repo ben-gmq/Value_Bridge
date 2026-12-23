@@ -16,11 +16,11 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from models import (ApplicationBfcNode, AuditEvent, BfcNode, BfcNodeDataEntity, BfcNodeExternalFlow,
-                    BfcNodeOrgRole, BfcNodeTrigger, BrDataEntity, BrDataField, BrFunctionRequirement, BrOrgRole, BrRequirementLine,
+                    BfcNodeOrgRole, BfcNodeTrigger, BrApplication, BrDataEntity, BrDataField, BrFunctionRequirement, BrOrgRole, BrRequirementLine,
                     BrSolution, BrSystemFlow,
                     BusinessRequirement,
                     DataEntity, ExternalEntity, IssueBr, OrgRole, ProcessTrigger, Solution)
-from services import audit, bfc, components, lifecycle
+from services import audit, bfc, br_systems, components, lifecycle
 
 RETIRED = "STEP_RETIRED_WITH_DEPENDENTS"
 RESTORED = "STEP_RESTORED_WITH_DEPENDENTS"
@@ -40,6 +40,7 @@ OWNED_BY_BR = (BrDataEntity, BrOrgRole, BrSolution,          # BrSolution: S5-1 
                BrRequirementLine,                             # D-59, slice11_schema §4
                BrDataField,                                   # D-60b: retires before its licence, restores after
                BrSystemFlow,                                  # D-61
+               BrApplication,                                 # UF-3: the system itself survives
                IssueBr)                                       # slice 14 (I-3): the issue itself survives
 
 # Retire order; restore runs it reversed. The D-24 licence FKs (fk_brde_io_licence,
@@ -47,8 +48,8 @@ OWNED_BY_BR = (BrDataEntity, BrOrgRole, BrSolution,          # BrSolution: S5-1 
 TIERS = (
     (BrDataField,),                                           # D-60b: licensed by br_data_entity (fk_brdf_licence)
     (BrDataEntity, BfcNodeExternalFlow),
-    (BfcNodeDataEntity, BrOrgRole, BrSolution, BrFunctionRequirement, BrRequirementLine, BrSystemFlow, BfcNodeOrgRole,
-     ApplicationBfcNode, BfcNodeTrigger, IssueBr),
+    (BfcNodeDataEntity, BrOrgRole, BrSolution, BrFunctionRequirement, BrRequirementLine, BrSystemFlow, BrApplication,
+     BfcNodeOrgRole, ApplicationBfcNode, BfcNodeTrigger, IssueBr),
     (BusinessRequirement,),
     (BfcNode,),
 )
@@ -120,6 +121,8 @@ def describe(db: Session, row) -> str:
         return f"Trigger: {db.get(ProcessTrigger, row.process_trigger_id).trigger_name}"
     if isinstance(row, BrSystemFlow):
         return f"{row.entity_row.de_number} {row.source_row.application_code} → {row.target_row.application_code}"
+    if isinstance(row, BrApplication):
+        return f"{row.application_row.application_code} {row.application_row.application_name}"
     if isinstance(row, BrDataField):
         return f"{row.field_row.field_name} ({row.crud_code})"
     if isinstance(row, BrRequirementLine):
@@ -159,6 +162,7 @@ def preview(db: Session, step: BfcNode) -> dict:
     owned, blockers, h = _assess(db, step)
     return {"owned": [_ref(r, describe(db, r)) for r in owned],
             "blockers": [_ref(b) for b in blockers], "confirm_hash": h, "tag_drift": _tag_drift(db, owned),
+            "system_drift": _system_drift(db, owned),
             # I-3 (Q-41): the issues losing their link to this step's BR; they stay live (information, not hashed)
             "issues": sorted(r.issue_row.issue_number for r in owned if isinstance(r, IssueBr))}
 
@@ -184,6 +188,23 @@ def _tag_drift(db: Session, owned: list) -> list[str]:
         answered = db.scalar(select(BrSolution.br_solution_id).where(
             BrSolution.br_id.in_(others), BrSolution.solution_id == fr.solution_id, BrSolution.is_active).limit(1))
         if answered is None:
+            out.append(fr.fr_number)
+    return sorted(out)
+
+
+def _system_drift(db: Session, owned: list) -> list[str]:
+    """UF-3: the same question about the FR's system. An FR no requirement uses the system of today is named
+    too: what counts is what is left afterwards."""
+    out = []
+    for link in (r for r in owned if isinstance(r, BrFunctionRequirement)):
+        fr = link.fr_row
+        if fr.application_id is None:
+            continue
+        left = list(db.scalars(select(BrFunctionRequirement.br_id)
+                               .join(BusinessRequirement, BusinessRequirement.br_id == BrFunctionRequirement.br_id)
+                               .where(BrFunctionRequirement.fr_id == fr.fr_id, BrFunctionRequirement.is_active,
+                                      BrFunctionRequirement.br_id != link.br_id, BusinessRequirement.is_active)))
+        if br_systems.unused_line(db, left, fr.application_id):
             out.append(fr.fr_number)
     return sorted(out)
 
@@ -248,9 +269,10 @@ def _retired_with_dependents(db: Session, step: BfcNode) -> dict | None:
     return ev.detail
 
 
-# Rows a migration wrote for an older step retire without listing them in its event; they carry its stamp.
+# Rows a migration or a one-off script wrote for an older step retire without listing them in its event; they carry its stamp.
 SAME_STAMP_BR_ROWS = (BrFunctionRequirement,       # slice10b §3.2 [Q-8], 0051
-                      BrOrgRole)                   # slice10d Q-3, 0052: the to-be step roles moved to the BR
+                      BrOrgRole,                   # slice10d Q-3, 0052: the to-be step roles moved to the BR
+                      BrApplication)               # UF-3, solution_move: the systems of the BR's old solutions
 
 
 def _same_stamp_links(db: Session, rows: list, at: datetime) -> list:
@@ -296,7 +318,10 @@ def restore(db: Session, actor_id: int, step: BfcNode) -> dict:
     # slice10b §3.2 [Q-8]: links backfilled for a pre-10b step retire are not in its event; they carry its stamp.
     # Merged BEFORE the parent and component checks, so they are held to the same all-or-nothing rule.
     rows += _same_stamp_links(db, rows, at)
-    keys = {_key(r) for r in rows}
+    # UF-3: solutions are gone for good, so a link to a retired one stays retired; the step would be stuck otherwise.
+    gone = [r for r in rows if isinstance(r, BrSolution) and not db.get(Solution, r.solution_id).is_active]
+    rows = [r for r in rows if r not in gone]
+    keys ={_key(r) for r in rows}
     if _key(step) not in keys:                                 # SR-1, belt and braces
         raise HTTPException(409, "This step was retired on its own. Use Restore.", headers=USE_PLAIN)
     first: dict[tuple[str, int], object] = {}
@@ -311,6 +336,7 @@ def restore(db: Session, actor_id: int, step: BfcNode) -> dict:
         raise HTTPException(409, "Restore these first: " + "; ".join(names), headers=RESTORE_FIRST)
     # DR7-P2: rows coming back live must belong to components that are on (D-37).
     components.require_on(db, step.project_id, components.needed_for_rows(rows, step.bfc_set_code))
+    br_systems.refuse_as_is_restore(db, rows)                                      # UF-4
     action_id = str(uuid.uuid4())
     by_model: dict[type, list] = {}
     for r in rows:
@@ -324,6 +350,7 @@ def restore(db: Session, actor_id: int, step: BfcNode) -> dict:
         db.flush()
     audit.record(db, RESTORED, actor_id=actor_id, project_id=step.project_id,
                  target_table="bfc_node", target_id=step.bfc_node_id,
-                 detail={"action_id": action_id, "retire_action_id": event["action_id"], "rows": done})
+                 detail={"action_id": action_id, "retire_action_id": event["action_id"], "rows": done,
+                         "left_retired": [list(_key(r)) for r in gone]})
     db.commit()
     return {"restored": len(done)}

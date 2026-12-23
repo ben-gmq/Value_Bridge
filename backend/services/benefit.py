@@ -396,7 +396,7 @@ def _reconciliation(db: Session, project_id: int, f: _Facts) -> dict:
         key = "rejected" if sid in f.rejected else "with_value" if sid in with_value else "no_benefit"
         buckets[key] += f.rated(sid)
     es = effort.summary(db, project_id)
-    theirs = es["total_days"] + es["rejected"]["days"]
+    theirs = es["total_days"] + es["not_used"]["days"]
     ours = sum(buckets.values(), Decimal(0))
     return {**{k: _s(v) for k, v in buckets.items()}, "total_days": _s(ours), "effort_summary_days": _s(theirs),
             "difference": _s(ours - theirs)}

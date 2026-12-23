@@ -12,10 +12,10 @@ from sqlalchemy.orm import Session, aliased
 
 from fastapi import HTTPException
 
-from models import (Application, ApplicationBfcNode, ApplicationSolution, BfcNode, BfcNodeDataEntity,
-                    BfcNodeExternalFlow, BfcNodeOrgRole, BfcNodeTrigger, BrDataEntity, BrSolution,
-                    BusinessRequirement, DataEntity, ExternalEntity, OrgRole, OrgUnit, ProcessTrigger, Solution)
-from services import components, dfd_rule, diagram_layout
+from models import (Application, ApplicationBfcNode, BfcNode, BfcNodeDataEntity,
+                    BfcNodeExternalFlow, BfcNodeOrgRole, BfcNodeTrigger, BrDataEntity,
+                    BusinessRequirement, DataEntity, ExternalEntity, OrgRole, OrgUnit, ProcessTrigger)
+from services import br_systems, components, dfd_rule, diagram_layout
 
 
 def _ref(n: BfcNode) -> dict:
@@ -369,9 +369,8 @@ def _lanes(db: Session, steps: list[BfcNode]) -> tuple[list[dict], dict[int, str
 
 
 def _systems(db: Session, node: BfcNode, steps: list[BfcNode]) -> dict[int, list[dict]]:
-    """The supporting systems in each box (§9.8): as-is ← application_bfc_node; to-be ← BR →
-    br_solution → application_solution, only while SOLUTION and APPLICATION are on (OR-2). A rejected solution brings
-    no system (SB-13), as in the application gap; one another solution of the step also uses stays."""
+    """The supporting systems in each box (§9.8): as-is ← application_bfc_node; to-be ← the systems that will do
+    the step's BR (br_systems.will_do, as in the system gap), only while APPLICATION is on."""
     ids = [s.bfc_node_id for s in steps]
     out: dict[int, list[dict]] = {i: [] for i in ids}
     if not ids:
@@ -382,16 +381,12 @@ def _systems(db: Session, node: BfcNode, steps: list[BfcNode]) -> dict[int, list
             ApplicationBfcNode.bfc_node_id.in_(ids), ApplicationBfcNode.is_active)).all()
     else:
         on = components.enabled(db, node.project_id)
-        if not {"SOLUTION", "APPLICATION"} <= on:
+        if "APPLICATION" not in on:
             return out
-        rows = [(nid, app) for nid, app, sol in db.execute(
-            select(BusinessRequirement.bfc_node_id, Application, Solution)
-            .join(BrSolution, BrSolution.br_id == BusinessRequirement.br_id)
-            .join(Solution, Solution.solution_id == BrSolution.solution_id)
-            .join(ApplicationSolution, ApplicationSolution.solution_id == Solution.solution_id)
-            .join(Application, Application.application_id == ApplicationSolution.application_id)
-            .where(BusinessRequirement.bfc_node_id.in_(ids), BusinessRequirement.is_active,
-                   BrSolution.is_active, ApplicationSolution.is_active)) if not sol.is_rejected]
+        node_of = dict(db.execute(select(BusinessRequirement.br_id, BusinessRequirement.bfc_node_id).where(
+            BusinessRequirement.bfc_node_id.in_(ids), BusinessRequirement.is_active)).all())
+        rows = [(node_of[br_id], app) for (br_id, _), (behaviour, app) in br_systems.verdicts(db, node.project_id).items()
+                if br_id in node_of and br_systems.will_do(behaviour, app)]
     for nid, app in rows:
         entry = {"application_id": app.application_id, "application_code": app.application_code,
                  "application_name": app.application_name}

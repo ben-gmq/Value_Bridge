@@ -298,8 +298,8 @@ def _seed_restricted(client, w) -> tuple[int, dict, set[int]]:
     sol = post(f"/projects/{pid}/solutions", {"solution_name": marks["sol"], "category_code": "PROCESS"}, "solution_id")
     post(f"/projects/{pid}/function-requirements", {"fr_name": marks["fr"], "fr_type_code": "FORM",
                                                     "solution_id": sol["solution_id"]}, "fr_id")
-    post(f"/projects/{pid}/applications", {"application_code": marks["app"], "application_name": "Zqx app",
-                                           "lifecycle_code": "AS_IS"}, "application_id")
+    ap = post(f"/projects/{pid}/applications", {"application_code": marks["app"], "application_name": "Zqx app",
+                                                "lifecycle_code": "AS_IS"}, "application_id")
     unit = post(f"/projects/{pid}/org-units", {"org_unit_code": marks["unit"], "org_unit_name": "Zqx unit"}, "org_unit_id")
     post(f"/projects/{pid}/org-roles", {"org_unit_id": unit["org_unit_id"], "org_role_code": marks["role"],
                                         "org_role_name": "Zqx role"}, "org_role_id")
@@ -329,6 +329,8 @@ def _seed_restricted(client, w) -> tuple[int, dict, set[int]]:
                      json={"row_version": br["row_version"], "br_statement": marks["br"]})
     assert r.status_code == 200, r.text
     post(f"/issues/{iss['issue_id']}/brs", {"br_id": br["br_id"]}, "issue_br_id")
+    post(f"/business-requirements/{br['br_id']}/applications", {"application_id": ap["application_id"]},
+         "br_application_id")                                                             # UF-3
     pv = client.get(f"{API}/projects/{pid}/baselines/next", headers=h).json()
     fz = client.post(f"{API}/projects/{pid}/baselines/freeze", headers=h, json={
         "note": marks["baseline"], "bump": "MINOR", "confirm_text": pv["confirm_text"],
@@ -380,6 +382,7 @@ def test_no_get_route_leaks_a_restricted_project(client, world):
                  "/api/v1/projects/{project_id}/traceability",                     # slice 1f: the FR name
                  "/api/v1/projects/{project_id}/coverage",                         # slice 1f: the BR statement
                  "/api/v1/projects/{project_id}/solution-matrix",                  # slice 1f: the area name
+                 "/api/v1/business-requirements/{id}/applications",                # UF-3: the system's code
                  "/api/v1/projects/{project_id}/application-gap"):                 # slice 1f: an unmatched area
         assert must in seen_by_admin, must                                              # positive control
     assert called > 200

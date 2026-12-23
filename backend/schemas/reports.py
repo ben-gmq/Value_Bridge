@@ -3,36 +3,32 @@ is off is None, never an empty list (A1)."""
 from pydantic import BaseModel
 
 
-class SolutionRef(BaseModel):
-    solution_id: int
-    solution_number: str
-    solution_name: str
-    category_code: str | None
-    status_code: str | None
-
-
-class ApplicationRef(BaseModel):
+class SystemRef(BaseModel):
+    application_id: int
     application_code: str
     application_name: str
 
 
-class _FrTag(BaseModel):
+class _FrSystem(BaseModel):
     fr_id: int
     fr_number: str
     fr_name: str
     fulfilment_status_code: str | None
-    solution: SolutionRef | None
-    applications: list[ApplicationRef] | None
-    tag_answers_br: bool | None          # None: no tag, untraced, or SOLUTION off
-    rejected_solution: bool | None
+    system: SystemRef | None
+    system_fit: str | None               # this BR's verdict on the system (behaviour); None: untraced, or not listed
+    is_interface: bool                   # an interface FR has a source and a target, never a system of its own
 
 
-class TraceRow(_FrTag):
+class TraceBr(BaseModel):
     hier_code: str
     step_name: str
     br_id: int
     br_number: str
     br_statement: str | None
+
+
+class TraceRow(_FrSystem, TraceBr):
+    pass
 
 
 class TraceGroup(BaseModel):
@@ -42,19 +38,15 @@ class TraceGroup(BaseModel):
     rows: list[TraceRow]
 
 
-class AnsweredWithoutSoftware(SolutionRef):
-    br_numbers: list[str]
-
-
 class TraceabilityOut(BaseModel):
     generated_at: str
     groups: list[TraceGroup] | None
-    untraced: list[_FrTag] | None
-    answered_without_software: list[AnsweredWithoutSoftware] | None
+    untraced: list[_FrSystem] | None
+    no_system_needed: list[TraceBr] | None       # None: APPLICATION off
 
 
 class CoverageLine(BaseModel):
-    """One gap kind (spec §3.2). A row's keys depend on the kind: the ids and numbers of the BR, FR, solution, flow
+    """One gap kind (spec §3.2). A row's keys depend on the kind: the ids and numbers of the BR, FR, system, flow
     or data entity it names."""
     code: str
     severity: str                         # warning | information
@@ -134,7 +126,7 @@ class GapCounts(BaseModel):
 
 
 class ApplicationGapOut(BaseModel):
-    """§3.4: per system inside each matched area (RP-1). Every part is None with APPLICATION, AS_IS or SOLUTION off."""
+    """§3.4: per system inside each matched area (RP-1). Every part is None with APPLICATION or AS_IS off."""
     generated_at: str
     level: int
     counts: GapCounts | None             # the inputs, so an empty project never reads "no gap" (D3)

@@ -111,3 +111,25 @@ def test_with_phasing_off_and_nothing_live_the_three_tables_freeze_no_rows(clien
     v = bid(freeze(client, ed))
     counts = client.get(f"{API}/baselines/{v}", headers=ed["h"]).json()["counts"]
     assert (counts["phase"], counts["solution_phase"], counts["solution_dependency"]) == (0, 0, 0)
+
+
+def test_waves_freeze_without_solutions_and_a_live_split_left_behind_is_reported(client, ed, world, db):
+    """UF-3: a wave is live while Solutions is off, so it must reach the baseline; a split or a dependency that is still
+    live under the off component would be missing from it, so the freeze check names it."""
+    from services import components
+    from tests.conftest import ALL_COMPONENTS
+    from tests.test_components import switch
+    scope(client, ed)
+    switch(client, world, ed["p"], [c for c in ALL_COMPONENTS if c != "SOLUTION"])
+    w1 = wave(client, ed, "W1")
+    v = bid(freeze(client, ed))
+    assert client.get(f"{API}/baselines/{v}", headers=ed["h"]).json()["counts"]["phase"] == 1
+    switch(client, world, ed["p"], ALL_COMPONENTS)
+    a, b = sol(client, ed, "ERP"), sol(client, ed, "Workflow")
+    assert put_split(client, ed, a, [(w1, 100)]).status_code == 200
+    assert depend(client, ed, b, a).status_code == 201
+    owner_exec("UPDATE project_component SET is_active = false WHERE project_id = :b AND component_code_id = (SELECT "
+               "code_id FROM code_master WHERE category = 'PROJECT_COMPONENT' AND code = 'SOLUTION')", b=ed["p"])
+    db.rollback()
+    named = {s.split()[0] for x in components.rows_in_off_component(db, ed["p"]) for s in x["sample"]}
+    assert {"solution_phase", "solution_dependency"} <= named

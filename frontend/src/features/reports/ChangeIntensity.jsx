@@ -8,8 +8,7 @@ import { t } from '../../i18n/t';
 import { Generated, Loading, Off } from './reportKit';
 
 // Where change lands (docs/slice_control_c_spec.md §2.1, CC-1): per top-level area, the process steps carrying a
-// change against all its steps. Every changed step weighs the same; the solution categories are context. The server
-// works out every figure; the screen lays them out in chart order.
+// change against all its steps. Every changed step weighs the same. The server works out every figure; the screen lays them out in chart order.
 const cellSx = { px: 1.25, py: 1, fontSize: 13.5, borderBottom: 1, borderColor: 'divider', textAlign: 'left' };
 const numSx = { ...cellSx, textAlign: 'right', fontVariantNumeric: 'tabular-nums' };
 const headSx = { fontSize: 12, fontWeight: 600, color: 'text.secondary' };
@@ -20,8 +19,8 @@ export function ChangeIntensity({ projectId }) {
   const d = q.data;
   if (!d) return <Loading />;
   const h = d.headline;
-  if (h.reason === 'SOLUTION_OFF') {
-    return <><Generated at={d.generated_at} /><Off projectId={projectId} component="SOLUTION" /></>;
+  if (h.reason === 'COMPONENTS_OFF') {
+    return <><Generated at={d.generated_at} /><Off projectId={projectId} component="APPLICATION" /></>;
   }
   return (
     <Stack sx={{ gap: 2 }}>
@@ -43,8 +42,6 @@ export function ChangeIntensity({ projectId }) {
                 <Box component="th" scope="col" sx={{ ...cellSx, ...headSx }}>{t('reports.intensity.area')}</Box>
                 {['changed', 'steps', 'share'].map((k) => (
                   <Box component="th" key={k} scope="col" sx={{ ...numSx, ...headSx }}>{t(`reports.intensity.${k}`)}</Box>))}
-                {d.categories.map((c) => (
-                  <Box component="th" key={c.code} scope="col" sx={{ ...numSx, ...headSx }}>{c.label}</Box>))}
               </tr>
             </thead>
             <tbody>
@@ -56,11 +53,9 @@ export function ChangeIntensity({ projectId }) {
                   <Box component="td" sx={numSx}>{a.changed_steps}</Box>
                   <Box component="td" sx={numSx}>{a.steps}</Box>
                   <Box component="td" sx={numSx}>{a.share === null ? '–' : `${Number(a.share)} %`}</Box>
-                  {d.categories.map((c) => <Box component="td" key={c.code} sx={{ ...numSx, color: 'text.secondary' }}>{a.by_category[c.code] || '–'}</Box>)}
                 </tr>))}
             </tbody>
           </Box>
-          <Typography sx={{ fontSize: 12.5, color: 'text.secondary', mt: 1, px: 1.25 }}>{t('reports.intensity.categoryNote')}</Typography>
         </Card>)}
     </Stack>
   );

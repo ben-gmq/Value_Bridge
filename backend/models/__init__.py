@@ -21,7 +21,7 @@ from models.change_request import ChangeRequest, CrImpact  # noqa: F401
 from models.function_requirement import (BrFunctionRequirement, FrInterface, FrInterfaceDataEntity,  # noqa: F401
                                          FunctionRequirement)
 from models.identity import AppUser, AuditEvent, PlatformAdminGrant, ProgramMember, ProjectMember, UserAccessGrant  # noqa: F401
-from models.requirement import (BrDataEntity, BrDataField, BrOrgRole, BrRequirementLine,  # noqa: F401
+from models.requirement import (BrApplication, BrDataEntity, BrDataField, BrOrgRole, BrRequirementLine,  # noqa: F401
                                 BrSystemFlow, BusinessRequirement)
 from models.shared import CodeMaster, ProjectCodeVisibility, ProjectSequence, VbInstance, VbInstanceSettingLog  # noqa: F401
 from models.solution import BrSolution, Solution  # noqa: F401

@@ -439,11 +439,9 @@ def _largest_remainder(values: list[Decimal], target: Decimal) -> list[Decimal]:
 def plan(db: Session, project_id: int) -> dict:
     """Effort per wave from current FR effort × each solution's share (W-2: through the solution only), plus UNPHASED
     (solutions in no wave) and UNASSIGNED (rated FRs with no solution), adding up to the effort headline exactly
-    (R3: built from effort.summary's by_solution, the headline's own basis). Displayed figures are rounded so they
+    (R3: effort.solution_basis; the effort page itself reads systems since UF-3). Displayed figures are rounded so they
     add up too (R6): the lines to the headline, each line's solutions to the line."""
-    summ = effort.summary(db, project_id)
-    headline = summ["total_days"]
-    days_of = {e["solution_id"]: e["days"] for e in summ["by_solution"]}
+    headline, days_of, unrated = effort.solution_basis(db, project_id)
     phases = _live_phases(db, project_id)
     sols = {s.solution_id: s for s in db.scalars(select(Solution).where(Solution.project_id == project_id,
                                                                        Solution.is_active)).unique()}
@@ -509,5 +507,5 @@ def plan(db: Session, project_id: int) -> dict:
                          "depends_on_solution_number": None})
     current = next((p.phase_id for p in phases if p.status_code == IN_DELIVERY), None)          # Q-57
     return {"total_days": headline, "total_shown": headline.quantize(CENT, ROUND_HALF_UP),
-            "unrated_count": summ["unrated_count"], "current_phase_id": current, "lines": lines,
+            "unrated_count": unrated, "current_phase_id": current, "lines": lines,
             "warnings": warnings}

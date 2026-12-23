@@ -71,7 +71,7 @@ export function DataMigration({ projectId }) {
                   </Box>
                   <Box component="td" sx={cellSx}><Status tone={TONE[e.state]} size="sm">{t(`reports.migration.state.${e.state}`)}</Status></Box>
                   <Box component="td" sx={cellSx}>{apps(e.sources)}</Box>
-                  <Box component="td" sx={cellSx}>{e.targets === null ? t('reports.migration.noSolution') : apps(e.targets)}</Box>
+                  <Box component="td" sx={cellSx}>{apps(e.targets)}</Box>
                 </tr>))}
             </tbody>
           </Box>

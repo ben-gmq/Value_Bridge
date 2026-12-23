@@ -11,11 +11,11 @@ import { t } from '../../i18n/t';
 // remembered per user in this browser — a convenience only, so every read and write tolerates blocked storage.
 const storeKey = (userId) => `vb.processPanel.open.${userId ?? 'anon'}`;
 
-// D-66 (slice 13a): Solutions and Function requirements are the sections that may open by themselves; 10e: only
+// D-66 (slice 13a), UF-3: Systems and Function requirements are the sections that may open by themselves; 10e: only
 // when they have something in them — an empty one starts collapsed, its summary reading "None yet". Every other
 // section starts collapsed. Once the user opens or closes a section, that choice is kept for it.
-const OPEN_FIRST = ['solutions', 'frs'];
-const KNOWN = ['solutions', 'frs', 'parties', 'description', 'systems'];
+const OPEN_FIRST = ['brsystems', 'frs'];
+const KNOWN = ['frs', 'parties', 'description', 'systems'];
 
 /** The user's own choices, { key: open }. A list stored before 10e named the open sections (and one "delivery"
  * section before the split): it carries over as a choice for every section it knew about. */
@@ -76,10 +76,10 @@ const firstLine = (s) => (s ?? '').split('\n').find((l) => l.trim())?.trim() ?? 
 const listSummary = (names) => (names.length ? names.join(' · ') : t('processes.sec.none'));
 
 /** The counts and summaries, from the same queries (and caches) as the editors inside. */
-export function useSectionFacts({ projectId, br, nodeId, solutionsOn, frsOn, partiesOn, systemsOn }) {
+export function useSectionFacts({ projectId, br, nodeId, brSystemsOn, frsOn, partiesOn, systemsOn }) {
   const brId = br?.br_id;
-  const solsQ = useQuery({ queryKey: [...keys.solutionLinks(), 'br', String(brId)], queryFn: () => brApi.solutions(brId),
-    enabled: Boolean(brId) && solutionsOn });
+  const brSystemsQ = useQuery({ queryKey: keys.brSystems(brId), queryFn: () => brApi.systems(brId),
+    enabled: Boolean(brId) && brSystemsOn });
   const frsQ = useQuery({ queryKey: keys.brFrs(brId), queryFn: () => frApi.ofBr(brId), enabled: Boolean(brId) && frsOn });
   const flowsQ = useQuery({ queryKey: [...keys.node(nodeId), 'flows'], queryFn: () => bfcApi.flows(nodeId),
     enabled: partiesOn });
@@ -87,15 +87,17 @@ export function useSectionFacts({ projectId, br, nodeId, solutionsOn, frsOn, par
     enabled: partiesOn });
   const appsQ = useQuery({ queryKey: keys.appLinksOf('step', nodeId), queryFn: () => bfcApi.apps(nodeId),
     enabled: systemsOn });
-  const sols = solsQ.data ?? [];
-  const frs = frsQ.data ?? [];
+  // still loading: no count and no "None yet", which would read as real data
+  const list = (q, name) => (q.data ? { count: q.data.length, summary: listSummary(q.data.map(name)) }
+    : { count: null, summary: '' });
   return {
     // D-66: numbers and names, as the sections' own lists show them
-    solutions: { count: sols.length, summary: listSummary(sols.map((s) => `${s.solution_number} ${s.solution_name}`)) },
-    frs: { count: frs.length, summary: listSummary(frs.map((f) => `${f.fr_number} ${f.fr_name}`)) },
+    brSystems: br?.no_system_needed && brSystemsQ.data?.length === 0
+      ? { count: 0, summary: t('requirements.systems.noSystem') } : list(brSystemsQ, (s) => s.application_name),
+    frs: list(frsQ, (f) => `${f.fr_number} ${f.fr_name}`),
     parties: { count: (flowsQ.data ?? []).length, summary: listSummary([...new Set((flowsQ.data ?? []).map((f) => (partiesQ.data ?? [])
       .find((p) => p.external_entity_id === f.external_entity_id)?.ext_name).filter(Boolean))]) },
-    systems: { count: (appsQ.data ?? []).length, summary: listSummary((appsQ.data ?? []).map((a) => a.application_name)) },
+    systems: list(appsQ, (a) => a.application_name),
     description: (purpose) => firstLine(purpose) || t('processes.sec.descriptionEmpty'),
   };
 }

@@ -69,6 +69,9 @@ only; once Ben decides, it moves to history §3 and the spec is rewritten to the
   App code reads the setting only through `services.instance.approvers_required`.
   **0092 deploy (SB-5):** `upgrade head` prints each status or interface pattern the company or a project added itself, as
   `<project id or company>:<list>:<code>`. Each keeps today's report treatment; Ben reviews the list before client data goes in.
+  **0095–0097 deploy (UF-3):** after `upgrade head` run `seeds.seed_code_master` (else naming a system on a BR is 400), `seeds.seed_project_templates`
+  and `scripts.apply_launch_scope`. Only a database that already holds solutions then runs `scripts.move_solutions --actor-email <admin>
+  --operator <name>`, `--check` first, server stopped, after a backup (no undo).
 - **Run:** `cd backend && ./venv/bin/uvicorn main:app --port 8100 --reload` ·
   `cd frontend && npm run dev` → http://localhost:5180 (proxies `/api` and `/auth`).
 - **Test:** `cd backend && ./venv/bin/pytest -q` (runs as `vb_app` against `vb_test_db`; skips the `slow` mark) ·
@@ -125,10 +128,12 @@ only; once Ben decides, it moves to history §3 and the spec is rewritten to the
   `en.<area>.json`, keys prefixed by area. No hard-coded UI text in new screens.
 - **Screen contracts:** page addresses and query keys in `frontend/src/app/links.js`; one API
   function per route in `frontend/src/api/scope.js`. Screens link to each other only through these.
+- **A requirement's systems (UF-3):** which system will do a BR is decided only by `services/br_systems.will_do`; reports and the
+  DFD never read solutions for it.
 - **Edit controls** hide through `frontend/src/app/useCanEdit.js` (reads the project's `my_access_level`
   from `GET /projects/{id}`) and components through `app/useComponents.js` — never computed from
   memberships in the browser. Presentation only; the guards still refuse.
-- **Hidden for the first launch** (history PS-5…PS-12, UF-2): one list, `frontend/src/app/launchScope.js` (`isHidden`).
+- **Hidden for the first launch** (history PS-5…PS-12, UF-2, UF-3): one list, `frontend/src/app/launchScope.js` (`isHidden`).
   A screen hides a launch-cut feature only through it — never by deleting code or data.
 - **Browser Back / Forward** is guarded only through `app/backGuard.js`; a form with unsaved text uses `app/leaveGuard.js` (links too). A screen's own `popstate`
   listener runs after BrowserRouter's and stops nothing (VB-007, VB-010).

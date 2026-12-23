@@ -1,5 +1,5 @@
 """A fuller demo project for screenshots and UAT: a realistic core-systems renewal with four business areas,
-about two dozen processes, filled-in requirements, CRUD, RACI, solutions, rated FRs, systems and two frozen
+about two dozen processes, filled-in requirements, CRUD, RACI, systems with a verdict, rated FRs and two frozen
 baselines with changes after them. Built only through the services, so every row obeys the app's rules.
 Called by seeds.seed_demo after the acceptance-case project; it keeps the same database guard.
 All names, figures and organisations are illustrative."""
@@ -8,8 +8,8 @@ from datetime import date
 from sqlalchemy import select
 
 from models import AppUser, BfcNode, BrOrgRole, BusinessRequirement
-from services import (application, baseline, bfc, br_lines, business_requirement, client_org, components, data_entity, effort,
-                      external_entity, freeze_set, function_requirement, raci, solution, trigger)
+from services import (application, baseline, bfc, br_lines, br_systems, business_requirement, client_org, components, data_entity, effort,
+                      external_entity, freeze_set, function_requirement, raci, trigger)
 from services.project import create_client, create_project
 from services.user_admin import create_user
 
@@ -198,33 +198,44 @@ CHART = [
 APPS = [("SALESPRO", "SalesPro v8", "AS_IS", "CUSTOM"), ("S4", "SAP S/4HANA", "TO_BE", "PACKAGE"),
         ("WMS", "Warehouse management system", "BOTH", "PACKAGE"), ("EDI", "EDI hub", "TO_BE", "INTEGRATION")]
 
-# Solutions: name, category, delivering app, BRs (process names) it covers, FRs [(name, type, complexity)].
-SOLUTIONS = [
-    ("Order-to-cash on S/4HANA", "TECHNOLOGY", "S4",
-     ["Receive order", "Confirm order", "Amend order", "Raise invoice", "Post payment"],
-     [("Sales order entry screen", "FORM", "MEDIUM"), ("Order confirmation output", "REPORT", "SIMPLE"),
-      ("Order amendment workflow", "FORM", "COMPLEX"), ("Invoice output", "REPORT", "SIMPLE"),
-      ("Bank statement import", "INTERFACE", "MEDIUM"), ("Cash application batch", "BATCH", "COMPLEX")]),
-    ("Credit automation", "TECHNOLOGY", "S4", ["Check credit", "Chase overdue"],
-     [("Credit inquiry screen", "FORM", "MEDIUM"), ("Credit decision batch", "BATCH", "COMPLEX"),
-      ("Dunning letters", "REPORT", "SIMPLE")]),
-    ("EDI order intake", "TECHNOLOGY", "EDI", ["Receive order"],
-     [("Inbound EDI order interface", "INTERFACE", "COMPLEX")]),
-    ("Pricing and discount rules", "ORG_AND_RULES", None, ["Maintain price list", "Approve discount"],
-     [("Price list upload", "INTERFACE", "SIMPLE"), ("Discount approval screen", "FORM", "MEDIUM")]),
-    ("Procure-to-pay on S/4HANA", "TECHNOLOGY", "S4",
-     ["Raise purchase request", "Approve purchase request", "Issue purchase order", "Match supplier invoice",
-      "Pay supplier"],
-     [("Reorder proposal batch", "BATCH", "MEDIUM"), ("Purchase approval workflow", "FORM", "COMPLEX"),
-      ("Purchase order output", "REPORT", "SIMPLE"), ("Three-way match exceptions", "REPORT", "MEDIUM"),
-      ("Payment file to bank", "INTERFACE", "MEDIUM")]),
-    ("Supplier master governance", "DATA", None, ["Onboard supplier", "Evaluate supplier"],
-     [("Supplier scorecard", "REPORT", "MEDIUM")]),
-    ("Warehouse on WMS", "TECHNOLOGY", "WMS",
-     ["Receive goods", "Put away stock", "Pick goods", "Ship goods", "Count stock"],
-     [("Goods receipt to S/4HANA", "INTERFACE", "MEDIUM"), ("Pick list", "REPORT", "SIMPLE"),
-      ("Shipment confirmation interface", "INTERFACE", "MEDIUM"), ("Cycle count app", "FORM", "MEDIUM")]),
-    ("Month-end close playbook", "PROCESS", None, ["Close the month", "Adjust stock"], []),
+# Which system does which process's requirement: (system, verdict, reason, processes). One verdict of each kind shows.
+SYSTEMS = [
+    ("S4", "FIT", None, ["Receive order", "Confirm order", "Amend order", "Raise invoice", "Post payment", "Check credit",
+                         "Raise purchase request", "Issue purchase order", "Match supplier invoice", "Pay supplier",
+                         "Adjust stock"]),
+    ("S4", "GAP", "Quarterly prices by customer group need an add-on.", ["Maintain price list"]),
+    ("S4", "GAP", "Approval limits are set per user, not per role.", ["Approve purchase request"]),
+    ("S4", "NOT_JUDGED", None, ["Approve discount", "Chase overdue", "Onboard supplier", "Evaluate supplier"]),
+    ("EDI", "FIT", None, ["Receive order"]),
+    ("WMS", "FIT", None, ["Receive goods", "Put away stock", "Pick goods", "Ship goods", "Count stock"]),
+    ("S4", "NOT_USED", "Stock movements stay in the warehouse system.", ["Pick goods"]),
+]
+NO_SYSTEM = ["Close the month"]                         # done by people from a checklist
+
+# Function requirements: name, type, complexity, the process whose requirement it serves, its system (an interface: none).
+FRS = [
+    ("Sales order entry screen", "FORM", "MEDIUM", "Receive order", "S4"),
+    ("Order confirmation output", "REPORT", "SIMPLE", "Confirm order", "S4"),
+    ("Order amendment workflow", "FORM", "COMPLEX", "Amend order", "S4"),
+    ("Invoice output", "REPORT", "SIMPLE", "Raise invoice", "S4"),
+    ("Bank statement import", "INTERFACE", "MEDIUM", "Post payment", None),
+    ("Cash application batch", "BATCH", "COMPLEX", "Post payment", "S4"),
+    ("Credit inquiry screen", "FORM", "MEDIUM", "Check credit", "S4"),
+    ("Credit decision batch", "BATCH", "COMPLEX", "Chase overdue", "S4"),
+    ("Dunning letters", "REPORT", "SIMPLE", "Chase overdue", "S4"),
+    ("Inbound EDI order interface", "INTERFACE", "COMPLEX", "Receive order", None),
+    ("Price list upload", "INTERFACE", "SIMPLE", "Maintain price list", None),
+    ("Discount approval screen", "FORM", "MEDIUM", "Approve discount", "S4"),
+    ("Reorder proposal batch", "BATCH", "MEDIUM", "Raise purchase request", "S4"),
+    ("Purchase approval workflow", "FORM", "COMPLEX", "Approve purchase request", "S4"),
+    ("Purchase order output", "REPORT", "SIMPLE", "Issue purchase order", "S4"),
+    ("Three-way match exceptions", "REPORT", "MEDIUM", "Match supplier invoice", "S4"),
+    ("Payment file to bank", "INTERFACE", "MEDIUM", "Pay supplier", None),
+    ("Supplier scorecard", "REPORT", "MEDIUM", "Onboard supplier", "S4"),
+    ("Goods receipt to S/4HANA", "INTERFACE", "MEDIUM", "Receive goods", None),
+    ("Pick list", "REPORT", "SIMPLE", "Put away stock", "WMS"),
+    ("Shipment confirmation interface", "INTERFACE", "MEDIUM", "Pick goods", None),
+    ("Cycle count app", "FORM", "MEDIUM", "Ship goods", "WMS"),
 ]
 
 
@@ -247,7 +258,7 @@ def build_showcase(db, admin: AppUser, domain: str, pw: str) -> int:
     y = yamada.app_user_id
     client = create_client(db, admin, "KAITO", "Kaito Manufacturing", "Manufacturing")
     proj = create_project(db, admin, client.client_id, "CSR27", "2027 Core Systems Renewal", None,
-                          date(2026, 4, 1), date(2027, 3, 31), component_codes=list(components.ALL),
+                          date(2026, 4, 1), date(2027, 3, 31), component_codes=[c for c in components.ALL if c != "SOLUTION"],
                           is_restricted=False)
     pid = proj.project_id
     db.commit()
@@ -318,16 +329,16 @@ def build_showcase(db, admin: AppUser, domain: str, pw: str) -> int:
     for code, aname, life, kind in APPS:
         apps[code] = application.create_application(db, y, pid, code, aname, life, kind, {})
 
-    for sname, cat, app, covers, frs in SOLUTIONS:
-        sol = solution.create_solution(db, y, pid, sname, cat, {})
-        if app:
-            application.link_solution(db, y, sol, apps[app].application_id, None)
-        for p in covers:
-            solution.link(db, y, db.get(BusinessRequirement, brs[p]), sol.solution_id, None)
-        for i, (fname, ftype, cx) in enumerate(frs):
-            br_id = brs[covers[min(i, len(covers) - 1)]]
-            fr, _ = function_requirement.create_fr(db, y, pid, fname, ftype, sol.solution_id, {}, br_id=br_id)
-            effort.rate_fr(db, y, fr, fr.row_version, cx)
+    for code, fit, reason, procs in SYSTEMS:
+        for p in procs:
+            br_systems.add(db, y, db.get(BusinessRequirement, brs[p]), apps[code].application_id, fit, reason)
+    for p in NO_SYSTEM:
+        br = db.get(BusinessRequirement, brs[p])
+        business_requirement.update_br(db, y, br, br.row_version, {"no_system_needed": True}, None)
+    for fname, ftype, cx, p, code in FRS:
+        fr, _ = function_requirement.create_fr(db, y, pid, fname, ftype, None, {}, br_id=brs[p],
+                                               application_id=apps[code].application_id if code else None)
+        effort.rate_fr(db, y, fr, fr.row_version, cx)
     db.commit()
 
     # v1.0 frozen and approved, then v1.1 frozen, then work after it so "changed since" has something to show.

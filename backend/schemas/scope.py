@@ -69,6 +69,7 @@ class RetirePreviewOut(BaseModel):
     confirm_hash: str
     # slice10b §4.2: FRs whose solution tag will answer none of their remaining BRs (information, not hashed)
     tag_drift: list[str] = []
+    system_drift: list[str] = []            # UF-3: FRs whose system none of their remaining requirements uses
     # slice 14 (I-3, Q-41): issues whose link to this step's BR retires with it; each stays live (information)
     issues: list[str] = []
 
@@ -130,6 +131,7 @@ class BrOut(Orm):
     business_logic: str | None
     output_expectation: str | None
     status_code: str
+    no_system_needed: bool = False       # UF-4
     is_active: bool
     row_version: int
 
@@ -193,6 +195,7 @@ class BrPatch(_Patch):
     model_config = ConfigDict(extra="forbid")
     br_statement: str | None = Field(default=None, max_length=8000)
     status_code: str | None = Field(default=None, max_length=40)
+    no_system_needed: bool | None = None      # UF-4: refused while the BR names a system in use
 
 
 # ---- step I/O, CRUD, external flows ----
@@ -276,6 +279,48 @@ class BrFlowsToFrOut(BaseModel):
     fr_id: int
     fr_number: str
     warnings: list[str | dict] = []      # as the FR screen's create returns them (e.g. a duplicate name)
+
+
+# ---- the systems a BR names, with a verdict (UF-3, UF-4) ----
+class BrSystemIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    application_id: int
+    fit_code: str = Field(default="NOT_JUDGED", min_length=1, max_length=40)
+    fit_reason: str | None = Field(default=None, max_length=4000)
+
+
+class BrSystemPatch(BaseModel):
+    """Omit a field to leave it; `fit_reason: null` clears it (refused while the verdict is not used)."""
+    model_config = ConfigDict(extra="forbid")
+    row_version: int
+    fit_code: str | None = Field(default=None, min_length=1, max_length=40)
+    fit_reason: str | None = Field(default=None, max_length=4000)
+
+
+class SystemWarning(BaseModel):
+    code: str
+    frs: list[str]
+
+
+class BrSystemOut(BaseModel):
+    br_application_id: int
+    br_id: int
+    application_id: int
+    application_code: str
+    application_name: str
+    lifecycle_code: str
+    fit_code: str
+    fit_behaviour: str
+    fit_reason: str | None
+    row_version: int
+    warnings: list[SystemWarning] = []
+
+
+class SystemBrOut(BrSystemOut):
+    """One live requirement that names a system (the system page)."""
+    br_number: str
+    hier_code: str
+    node_name: str
 
 
 # ---- the CRUD grid with attribute ticks (D-60b, slice11_schema §2) ----
@@ -547,7 +592,7 @@ class ScopeAreaOut(BaseModel):
     brs: int
     confirmed: int
     with_fr: int
-    with_solution: int
+    with_system: int
     frs: int
     effort_days: float
     not_ready_red: int = 0            # S7: to-be processes whose light is red (blocks the freeze) …
@@ -560,11 +605,11 @@ class ScopeTotalsOut(BaseModel):
     brs: int
     confirmed: int
     with_fr: int
-    with_solution: int
+    with_system: int
     frs: int
     frs_traced: int                   # distinct FRs reached from any area — the table's total row
     frs_without_br: int
-    effort_days: float                # every live FR but those under a rejected solution (SB-12), as each figure below
+    effort_days: float                # every live FR but those on a system not used (SB-12), as each figure below
     traced_effort_days: float         # distinct traced FRs — the table's total row
     untraced_effort_days: float
     # slice 12 (docs/slice12_kpis.md)

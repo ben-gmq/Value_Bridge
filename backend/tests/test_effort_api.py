@@ -15,7 +15,9 @@ from services import effort
 from tests.conftest import OWNER_URL
 from tests.test_function_requirement_api import fr, patch as fr_patch
 from tests.test_scope_api import API, ed  # noqa: F401 — ed is a fixture
-from tests.test_solution_api import sol
+from tests.test_application_api import app
+from tests.br_system_rows import link_fr, name
+from tests.test_solution_api import two_brs
 
 
 def card(client, ed, headers=None):
@@ -263,21 +265,24 @@ def test_a_type_change_with_no_cell_is_refused_whole(client, ed, db):
 
 # ---- the summary --------------------------------------------------------------------------
 
-def test_summary_totals_unassigned_unrated_rejected_and_unconfirmed(client, ed):
-    """S6c-4, S6c-8, DR6c-P3."""
-    portal = sol(client, ed, "Portal", "TECHNOLOGY")
-    dead = sol(client, ed, "Dropped idea", "TECHNOLOGY")
-    client.patch(f"{API}/solutions/{dead['solution_id']}", headers=ed["h"],
-                 json={"row_version": dead["row_version"], "status_code": "REJECTED"})
-    rate(client, ed, fr(client, ed, "A", "FORM", portal["solution_id"]), "COMPLEX")      # 8
-    rate(client, ed, fr(client, ed, "B", "INTERFACE", portal["solution_id"]), "SIMPLE")  # 3
+def test_summary_totals_unassigned_unrated_not_used_and_unconfirmed(client, ed):
+    """S6c-4, S6c-8 on systems (UF-3), DR6c-P3. An FR on a system its requirements rule out stays out of the total; one
+    on a system no requirement lists stays in it (a warning only)."""
+    br, _, _ = two_brs(client, ed)
+    portal, dead = app(client, ed, "PORTAL", "Portal", "TO_BE"), app(client, ed, "CRM", "Dropped idea", "TO_BE")
+    name(client, ed, br, dead, "NOT_USED", "Too costly")
+    a = fr(client, ed, "A", "FORM", application_id=portal["application_id"])
+    d = fr(client, ed, "D", "FORM", application_id=dead["application_id"])
+    for f in (a, d):
+        link_fr(client, ed, br, f)
+    rate(client, ed, a, "COMPLEX")                                                       # 8
+    rate(client, ed, fr(client, ed, "B", "INTERFACE"), "SIMPLE")                         # 3, no system of its own
     rate(client, ed, fr(client, ed, "C", "REPORT"), "MEDIUM")                            # 4, unassigned
-    rate(client, ed, fr(client, ed, "D", "FORM", dead["solution_id"]), "SIMPLE")         # 2, rejected
+    rate(client, ed, d, "SIMPLE")                                                        # 2, on a system not used
     fr(client, ed, "E", "BATCH")                                                         # unrated
     s = client.get(f"{API}/projects/{ed['p']}/effort-summary", headers=ed["rv"]).json()
     assert (Decimal(s["total_days"]), s["rated_count"], s["unrated_count"]) == (15, 3, 1)
-    assert (s["rejected"]["count"], Decimal(s["rejected"]["days"])) == (1, 2)
+    assert (s["not_used"]["count"], Decimal(s["not_used"]["days"])) == (1, 2)
     assert {t["fr_type_code"]: Decimal(t["days"]) for t in s["by_type"]} == {"FORM": 8, "INTERFACE": 3, "REPORT": 4}
-    by_sol = {x["solution_number"]: Decimal(x["days"]) for x in s["by_solution"]}
-    assert by_sol == {"SOL-0001": 11, None: 4}
+    assert {x["application_code"]: Decimal(x["days"]) for x in s["by_system"]} == {"PORTAL": 8, None: 7}
     assert s["on_unconfirmed_default"] == 3
