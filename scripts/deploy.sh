@@ -9,6 +9,7 @@
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 SETTINGS=scripts/deploy.env
+export GIT_PAGER=cat SYSTEMD_PAGER=   # never stop in a pager
 HOLD=vb-release                     # the holding folder, in the login's own home on the server
 
 step() { printf '\n\033[1m▸ %s\033[0m\n' "$1"; }
