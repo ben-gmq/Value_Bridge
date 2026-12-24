@@ -118,7 +118,7 @@ export async function arrange(g, collapsed, edges) {
     const p = i.deId != null ? saved.get(i.deId) : null;
     return { id: i.id, ...(p ? { x: p.x, y: p.y } : at.get(i.id)), w: i.w, h: i.h, pinned: Boolean(p) };
   });
-  return pushClear(boxes, { axis: 'y' });
+  return pushClear(boxes);
 }
 
 export function buildNodes(g, collapsed, positions) {

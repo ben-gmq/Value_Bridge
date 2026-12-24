@@ -2,10 +2,11 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { Link as RouterLink, useNavigate, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Handle, Position, useNodesInitialized, useNodesState, useReactFlow, useStore, useStoreApi } from '@xyflow/react';
-import { Alert, Box, Button, Divider, FormControlLabel, IconButton, Switch, Table, TableBody, TableCell, TableHead, TableRow,
+import { Alert, Box, Button, ButtonBase, Divider, FormControlLabel, IconButton, Switch, Table, TableBody, TableCell, TableHead, TableRow,
   Tooltip, Typography } from '@mui/material';
 import { useTheme } from '@mui/material/styles';
 import BoltRounded from '@mui/icons-material/BoltRounded';
+import ChevronRightRounded from '@mui/icons-material/ChevronRightRounded';
 import CloseRounded from '@mui/icons-material/CloseRounded';
 import ScheduleRounded from '@mui/icons-material/ScheduleRounded';
 import { errorText } from '../../api/client';
@@ -13,7 +14,7 @@ import { dfdApi, layoutApi } from '../../api/scope';
 import { keys, links } from '../../app/links';
 import { useCanEdit } from '../../app/useCanEdit';
 import { useComponents } from '../../app/useComponents';
-import { CanvasHeader, DiagramGrid, LegendSwatch, NodeFlag, nodeFrame, nodeHeader } from '../../canvas/CanvasChrome';
+import { CanvasHeader, DiagramGrid, LegendSwatch, NodeFlag, nodeFrame, nodeHeader, toneColors } from '../../canvas/CanvasChrome';
 import { edgeLook } from '../../canvas/edges';
 import { ModelCanvas } from '../../canvas/ModelCanvas';
 import { LOW_ZOOM } from '../../canvas/layout';
@@ -25,8 +26,8 @@ import { Page } from '../../components/Page';
 import { t } from '../../i18n/t';
 import { DrawNotice, useDfdDraw } from './DfdDraw';
 import { DfdEdge } from './DfdEdge';
-import { LABEL_W, TRIG, buildLayout, drawnStores, farNode, flowId, markClear, partyNode, stepNode, storeNode, styleEdges,
-  systemCodes, trigNode } from './dfdLayout';
+import { LABEL_W, TRIG, buildLayout, drawnStores, farNode, flowId, markClear, partyNode, splitParts, stepNode, storeNode,
+  styleEdges, systemCodes, trigNode } from './dfdLayout';
 import { FlowFileButton } from './FlowFileDialog';
 import { isHidden } from '../../app/launchScope';
 
@@ -43,9 +44,10 @@ const READABLE = 0.75;
 const EDGE_ROOM = 12;
 
 /** Inside the canvas: once the boxes are measured, fit the diagram — or, where fitting would shrink it below
- * READABLE, show it at READABLE from its top-left corner. Runs per diagram, never after a drag. It sets the view
- * itself, a frame later than React Flow's own first fit, which would otherwise win. */
-function ReadableFit({ scope }) {
+ * READABLE, show it at READABLE from its top-left corner, or from the selected box if that would be out of sight. Runs
+ * per diagram and part, never after a drag. It sets the view itself, a frame later than React Flow's own first fit,
+ * which would otherwise win. */
+function ReadableFit({ scope, selRef }) {
   const rf = useReactFlow();
   const store = useStoreApi();
   const ready = useNodesInitialized();
@@ -57,10 +59,15 @@ function ReadableFit({ scope }) {
       const fit = Math.min((width - EDGE_ROOM * 2) / all.width, (height - EDGE_ROOM * 2) / all.height, 1);
       const zoom = Math.max(fit, READABLE);
       const start = (room, from, size) => Math.max(EDGE_ROOM, (room - size * zoom) / 2) - from * zoom;
-      rf.setViewport({ x: start(width, all.x, all.width), y: start(height, all.y, all.height), zoom });
+      const view = { x: start(width, all.x, all.width), y: start(height, all.y, all.height), zoom };
+      const box = selRef.current && rf.getNode(selRef.current);
+      if (box && (box.position.y + box.data.size.h) * zoom + view.y > height) {
+        view.y = height / 2 - (box.position.y + box.data.size.h / 2) * zoom;
+      }
+      rf.setViewport(view);
     });
     return () => cancelAnimationFrame(frame);
-  }, [ready, scope, rf, store]);
+  }, [ready, scope, rf, store, selRef]);
   return null;
 }
 const DIAGRAM = 'DFD';
@@ -79,6 +86,62 @@ function Ends({ startOnly = false }) {
       <Handle type="target" position={Position.Left} id="t-L" isConnectable={inOk} style={inOk ? undefined : HIDDEN} />
       <Handle type="source" position={Position.Right} id="s-R" isConnectable={draw} style={draw ? undefined : HIDDEN} />
     </>
+  );
+}
+
+// Going to another part of a long diagram (HR-6): the page's own function (part, box to select there).
+const PartContext = createContext(() => {});
+
+/** The letter a connector and the box it stands for share. */
+function LinkLetter({ children, tone }) {
+  return (
+    <Box component="span" sx={(th) => ({ minWidth: 20, height: 20, px: 0.5, borderRadius: '10px', flexShrink: 0, display: 'inline-flex',
+      alignItems: 'center', justifyContent: 'center', fontSize: 11.5, fontWeight: 700, border: `1.5px solid ${toneColors(th, tone)[0]}`,
+      color: th.vars.palette.text.primary })}>{children}</Box>
+  );
+}
+
+function PartChip({ part, node, name }) {
+  const goTo = useContext(PartContext);
+  return (
+    <ButtonBase className="nodrag" aria-label={t('processes.dfdGoToPart', { n: part + 1, name })} onClick={() => goTo(part, node)}
+      sx={(th) => ({ height: 20, pl: 0.75, borderRadius: '10px', fontSize: 11.5, fontWeight: 600, color: th.vars.palette.brand.link,
+        bgcolor: th.vars.palette.brand.navyTint, whiteSpace: 'nowrap', '&:hover, &:focus-visible': { textDecoration: 'underline' } })}>
+      {t('processes.dfdPart', { n: part + 1 })}<ChevronRightRounded sx={{ fontSize: 15 }} />
+    </ButtonBase>
+  );
+}
+
+/** In a box other parts use: its letter and the parts that show a connector to it. */
+function LinkRow({ id, link, name, tone }) {
+  if (!link) return null;
+  return (
+    <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 0.5, rowGap: '6px', mt: '6px' }}>
+      <LinkLetter tone={tone}>{link.letter}</LinkLetter>
+      {link.others.map((p) => <PartChip key={p} part={p} node={id} name={name} />)}
+    </Box>
+  );
+}
+
+const KIND_TONE = { store: 'teal', party: 'navy', trigger: 'navy' };
+
+/** A connector: the store, party or trigger of another part, by its letter and name. A line to it is a line to that box. */
+function ConnectorBox({ id, data, selected }) {
+  const low = useLowZoom();
+  const tone = KIND_TONE[data.kind];
+  return (
+    <Box aria-label={t('processes.dfdConnector')} sx={(th) => ({ ...nodeFrame(th, tone, { selected, dashed: true, radius: 14 }),
+      width: data.size.w, minHeight: data.size.h, px: 1.25, py: 0.75 })}>
+      <Ends startOnly={data.kind === 'trigger'} />
+      <Box sx={{ visibility: low ? 'hidden' : 'visible' }}>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, mb: 0.5 }}>
+          <LinkLetter tone={tone}>{data.link.letter}</LinkLetter>
+          <Code tone={data.code ? tone : 'muted'} sx={{ fontSize: 11.5, flexGrow: 1 }}>{data.code ?? t('processes.dfdTrigger')}</Code>
+          <PartChip part={data.link.home} node={id} name={data.name} />
+        </Box>
+        <Typography sx={{ fontSize: 13.5, fontWeight: 600, lineHeight: '17px', overflowWrap: 'anywhere' }}>{data.name}</Typography>
+      </Box>
+    </Box>
   );
 }
 
@@ -112,7 +175,7 @@ function StepBox({ data, selected }) {
 }
 
 /** A trigger: the start circle (a clock and a double ring for a time) and its whole name beside it. */
-function TriggerDot({ data, selected }) {
+function TriggerDot({ id, data, selected }) {
   const low = useLowZoom();
   const time = data.trigger.trigger_kind === 'TIME';
   const Icon = time ? ScheduleRounded : BoltRounded;
@@ -126,8 +189,10 @@ function TriggerDot({ data, selected }) {
         color: th.vars.palette.text.secondary, display: 'flex', alignItems: 'center', justifyContent: 'center' })}>
         <Icon sx={{ fontSize: 20 }} />
       </Box>
-      <Typography sx={{ fontSize: 14.5, fontWeight: 700, lineHeight: 1.3, minWidth: 0, alignSelf: 'center', overflowWrap: 'anywhere',
-        visibility: low ? 'hidden' : 'visible' }}>{data.trigger.trigger_name}</Typography>
+      <Box sx={{ minWidth: 0, alignSelf: 'center', visibility: low ? 'hidden' : 'visible' }}>
+        <Typography sx={{ fontSize: 14.5, fontWeight: 700, lineHeight: 1.3, overflowWrap: 'anywhere' }}>{data.trigger.trigger_name}</Typography>
+        <LinkRow id={id} link={data.link} name={data.trigger.trigger_name} tone="navy" />
+      </Box>
     </Box>);
   return data.trigger.schedule_note ? <Tooltip title={data.trigger.schedule_note}>{box}</Tooltip> : box;
 }
@@ -149,7 +214,7 @@ function LaneBand({ data }) {
 }
 
 /** A data store as the mockup draws it: an open-ended teal box, the entity's code under its name. */
-function StoreBox({ data, selected }) {
+function StoreBox({ id, data, selected }) {
   const low = useLowZoom();
   return (
     <Box aria-label={t('processes.dfdStore')} sx={(th) => {
@@ -165,6 +230,7 @@ function StoreBox({ data, selected }) {
         visibility: low ? 'hidden' : 'visible' }}>
         <Typography sx={{ fontSize: 15, fontWeight: 600, lineHeight: 1.25, overflowWrap: 'anywhere' }}>{data.store.de_name}</Typography>
         <Code tone="teal" sx={{ fontSize: 11.5 }}>{data.store.de_number}</Code>
+        <LinkRow id={id} link={data.link} name={data.store.de_name} tone="teal" />
       </Box>
       {data.crossArea && (
         <NodeFlag tone="teal" title={t('processes.dfdCrossAreaHelp')}>{t('processes.dfdCrossArea')}</NodeFlag>)}
@@ -173,7 +239,7 @@ function StoreBox({ data, selected }) {
 }
 
 /** An outside party: navy, heavy-edged, its kind as a small-caps eyebrow. */
-function PartyBox({ data, selected }) {
+function PartyBox({ id, data, selected }) {
   const low = useLowZoom();
   return (
     <Box aria-label={t('processes.dfdParty')} sx={(th) => ({ ...nodeFrame(th, 'navy', { selected, radius: 6 }), borderWidth: 2.5,
@@ -186,6 +252,7 @@ function PartyBox({ data, selected }) {
           <Code tone="navy" sx={{ fontSize: 11 }}>{data.party.ext_number}</Code>
         </Box>
         <Typography sx={{ fontSize: 15, fontWeight: 700, lineHeight: 1.25, overflowWrap: 'anywhere' }}>{data.party.ext_name}</Typography>
+        <LinkRow id={id} link={data.link} name={data.party.ext_name} tone="navy" />
       </Box>
     </Box>
   );
@@ -198,7 +265,7 @@ function FlowPoint({ into }) {
   return null;
 }
 
-const NODE_TYPES = { step: StepBox, store: StoreBox, party: PartyBox, trigger: TriggerDot, lane: LaneBand };
+const NODE_TYPES = { step: StepBox, store: StoreBox, party: PartyBox, trigger: TriggerDot, connector: ConnectorBox, lane: LaneBand };
 const EDGE_TYPES = { dfd: DfdEdge };
 
 const laneTitle = (lane) => (lane.kind === 'UNASSIGNED' ? t('processes.laneUnassigned')
@@ -262,7 +329,7 @@ function FlowRow({ code, tone, name, direction, onClick }) {
 }
 
 /** The right-hand panel: the selected box's facts, or — with nothing selected — the diagram's summary. */
-function Inspector({ g, sel, onSelect, projectId, canEdit, canDraw }) {
+function Inspector({ g, sel, onSelect, projectId, canEdit, canDraw, inParts }) {
   const navigate = useNavigate();
   const gaps = gapsOf(g);
   const close = <IconButton size="small" aria-label={t('processes.dfdCloseInspector')} onClick={() => onSelect(null)}>
@@ -400,7 +467,8 @@ function Inspector({ g, sel, onSelect, projectId, canEdit, canDraw }) {
         </Box>)}
       <Divider />
       <Typography sx={{ fontSize: 12.5, color: 'text.secondary' }}>
-        {t(canDraw ? 'processes.draw.inspectHelp' : canEdit ? 'processes.dfdInspectHelp' : 'processes.dfdInspectHelpReadOnly')}</Typography>
+        {t(canDraw ? 'processes.draw.inspectHelp' : canEdit ? 'processes.dfdInspectHelp' : 'processes.dfdInspectHelpReadOnly')}
+        {canDraw && inParts && ` ${t('processes.dfdPartsDrawHelp')}`}</Typography>
     </Card>
   );
 }
@@ -431,26 +499,38 @@ export function DfdView({ projectId, nodeId, frame, chartLabel = t('processes.ba
   const palette = theme.vars.palette;
   const family = theme.typography.fontFamily;
   const [settled, setSettled] = useState(0);
+  // A long diagram is drawn in parts (HR-6). A change of the data may leave fewer parts than the one looked at.
+  const parts = useMemo(() => (g ? splitParts(g) : null), [g]);
+  const [askedPart, setPart] = useState(0);
+  const part = Math.min(askedPart, (parts?.count ?? 1) - 1);
+  const [drawn, setDrawn] = useState('');
   useEffect(() => {
     if (!g) return undefined;
     let live = true;
     // Boxes are sized from their text, so the page's font has to be there first.
-    document.fonts.ready.then(() => buildLayout(g, { showOrder, gapOf: gapsOf(g), family,
+    document.fonts.ready.then(() => buildLayout(g, { parts, part, showOrder, gapOf: gapsOf(g), family,
       laneData: (lane) => ({ kind: t(`processes.performer.kind.${lane.kind}`), title: laneTitle(lane), subtitle: lane.unit_name }) }))
       .then((r) => {
         if (!live) return;
         setNodes(r.nodes.map((n) => (n.id === selRef.current ? { ...n, selected: true } : n)));
         setBaseEdges(r.edges);
+        setDrawn(`${nodeId}:${part}`);
         setLayoutError('');
       })
       .catch((err) => { if (live) setLayoutError(err.message); });
     return () => { live = false; };
-  }, [g, setNodes, showOrder, family]);
+  }, [g, parts, part, nodeId, setNodes, showOrder, family]);
   const edges = useMemo(() => styleEdges(baseEdges, palette, sel, edgeLook), [baseEdges, palette, sel]);
 
   // A new node (another scope) starts with nothing selected. The inspector's selection owns the
   // ring, whether a click, the inspector or a pane click set it.
-  useEffect(() => { setSel(null); }, [nodeId]);
+  useEffect(() => { setSel(null); setPart(0); }, [nodeId]);
+  const goTo = useCallback((to, id) => { setPart(to); setSel(id); }, []);
+  /** Select a box from the panel: one that is not in this part, not even as a connector, is shown in its own. */
+  const pick = (id) => {
+    if (id && !nodesRef.current.some((n) => n.id === id) && parts.partOf.has(id)) setPart(parts.partOf.get(id));
+    setSel(id);
+  };
   useEffect(() => {
     setNodes((ns) => ns.map((n) => (Boolean(n.selected) === (n.id === sel) ? n : { ...n, selected: n.id === sel })));
   }, [sel, setNodes]);
@@ -537,6 +617,7 @@ export function DfdView({ projectId, nodeId, frame, chartLabel = t('processes.ba
               <LegendSwatch shape="store" label={t('processes.dfdStore')} />
               <LegendSwatch shape="party" label={t('processes.dfdParty')} />
               <LegendSwatch shape="trigger" label={t('processes.dfdTrigger')} />
+              {parts.count > 1 && <LegendSwatch shape="ghost" label={t('processes.dfdConnector')} />}
               {showOrder && <LegendSwatch shape="order" label={t('processes.dfdLegendOrder')} />}
             </>)}>
               {/* DR13-P4: with no order in the data, the steps stand in chart order — said, never drawn as arrows */}
@@ -550,20 +631,28 @@ export function DfdView({ projectId, nodeId, frame, chartLabel = t('processes.ba
                   label={t('processes.dfdShowOrder')}
                   control={<Switch size="small" id="dfd-order" checked={showOrder} onChange={(e) => setShowOrder(e.target.checked)} />} />)}
             </CanvasHeader>
+            {view === 'diagram' && parts.count > 1 && (
+              <Box sx={(th) => ({ px: 2.5, py: 1.25, display: 'flex', alignItems: 'center', gap: 1.5, flexWrap: 'wrap',
+                borderBottom: `1px solid ${th.vars.palette.divider}` })}>
+                <Segmented size="sm" label={t('processes.dfdParts')} value={part} onChange={(p) => goTo(p, null)}
+                  options={Array.from({ length: parts.count }, (_, p) => ({ value: p, label: t('processes.dfdPart', { n: p + 1 }) }))} />
+                <Typography sx={{ fontSize: 12.5, color: 'text.secondary' }}>{t('processes.dfdPartsHelp')}</Typography>
+              </Box>)}
             {view === 'diagram' ? (
-              <DrawContext.Provider value={canDraw}>
+              <DrawContext.Provider value={canDraw}><PartContext.Provider value={goTo}>
                 <ModelCanvas kind="dfd" bare nodes={nodes} edges={edges} nodeTypes={NODE_TYPES} edgeTypes={EDGE_TYPES} height="max(520px, calc(100vh - 330px))"
                   controlsPosition="bottom-right"
                   draggable={canEdit} onNodesChange={handleNodesChange} onNodeClick={onNodeClick} onPaneClick={onPaneClick}
                   onNodeDoubleClick={onNodeDoubleClick} ariaLabel={title} connectable={canDraw}
                   onConnectEnd={canDraw ? draw.onConnectEnd : undefined} onEdgeClick={canDraw ? draw.onEdgeClick : undefined}>
                   <FlowPoint into={flowPoint} />
-                  <ReadableFit scope={nodeId} />
+                  <ReadableFit scope={drawn} selRef={selRef} />
                 </ModelCanvas>
-              </DrawContext.Provider>
+              </PartContext.Provider></DrawContext.Provider>
             ) : <Box sx={{ p: 1 }}><DfdTable g={g} /></Box>}
           </Card>
-          <Inspector g={g} sel={sel} onSelect={setSel} projectId={projectId} canEdit={canEdit} canDraw={canDraw} />
+          <Inspector g={g} sel={sel} onSelect={pick} projectId={projectId} canEdit={canEdit} canDraw={canDraw}
+            inParts={parts.count > 1} />
         </DiagramGrid>
       )}
       <ConfirmDialog open={confirmReset} title={t('processes.resetLayoutTitle')} body={t('processes.resetLayoutBody')}

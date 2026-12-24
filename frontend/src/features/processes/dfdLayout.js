@@ -4,6 +4,10 @@
 // process stands above it, what it makes stands below it, so a column is one box wide and every box is inside the
 // lane of the process it deals with. Lines run only where no box stands: beside a column, or in the free strip at
 // the foot of a row. Every box is as tall as its text.
+//
+// A diagram longer than MAX_COLS columns is drawn in parts (HR-6), cut between two ranks. Each trigger, store and party
+// stands in one part, its home; a part whose steps use one that stands elsewhere shows a connector in its place, with
+// the same letter. Parts, homes and letters are worked out from the graph each time; nothing about them is stored.
 import { MarkerType } from '@xyflow/react';
 
 export const BOX_W = 210;
@@ -13,6 +17,8 @@ const GAP_X = 92;
 const COL_W = BOX_W + GAP_X;
 const FIRST_X = LABEL_W + 56;
 const LANE_PAD = 24;
+const MAX_COLS = 3;                     // the columns that fit beside the details panel in a 1440 px window, at reading size
+const CHIP_H = 26;                      // a row of part chips in a box
 const STACK_GAP = 36;                   // between boxes of one column; more where a line carries a label
 const LINE_H = 19;
 const LABEL_LINE = 14;
@@ -34,7 +40,7 @@ export const drawnStores = (g) => {
   return g.stores.filter((s) => used.has(s.data_entity_id));
 };
 
-const PARTS = /[\u3000-\u9fff\uf900-\ufaff\uff00-\uffef]|[^\s\u3000-\u9fff\uf900-\ufaff\uff00-\uffef]+\s*|\s+/g;
+const WORDS = /[\u3000-\u9fff\uf900-\ufaff\uff00-\uffef]|[^\s\u3000-\u9fff\uf900-\ufaff\uff00-\uffef]+\s*|\s+/g;
 let ctx = null;
 /** `text` broken into lines no wider than `width`, as the browser breaks it: at spaces, and between Japanese characters. */
 function wrapText(text, width, { size, weight, family }) {
@@ -43,7 +49,7 @@ function wrapText(text, width, { size, weight, family }) {
   const fits = (s) => ctx.measureText(s).width <= width;
   const lines = [];
   let line = '';
-  for (const part of String(text ?? '').match(PARTS) ?? []) {
+  for (const part of String(text ?? '').match(WORDS) ?? []) {
     if (fits((line + part).trimEnd())) { line += part; continue; }
     if (line.trim()) lines.push(line.trimEnd());
     line = '';
@@ -56,6 +62,42 @@ function wrapText(text, width, { size, weight, family }) {
   return lines;
 }
 
+const byRank = (g) => [...g.processes].sort((a, b) => a.rank - b.rank || a.hier_code.localeCompare(b.hier_code));
+
+/** Of the steps that use an object, the one it stands beside: the first that writes a store, else the first that uses it. */
+function homeStep(steps, uses) {
+  const writes = uses.filter((f) => f.kind === 'STORE' && f.direction === 'O');
+  const ids = new Set((writes.length ? writes : uses).map((f) => f.bfc_node_id));
+  return steps.find((p) => ids.has(p.bfc_node_id));
+}
+
+const letter = (i) => (i < 26 ? '' : letter(Math.floor(i / 26) - 1)) + String.fromCharCode(65 + (i % 26));
+
+/**
+ * The parts of a diagram: `count`, `from(part)` its first rank, `partOf` every box's own part (steps too), and `links`,
+ * for each object used in more than one part, its letter and the parts that show a connector to it.
+ */
+export function splitParts(g) {
+  const steps = byRank(g);
+  const ranks = steps.length ? steps[steps.length - 1].rank + 1 : 1;
+  const count = Math.ceil(ranks / MAX_COLS);
+  const from = (part) => Math.round((part * ranks) / count);
+  const partOfRank = (rank) => { let p = 0; while (p + 1 < count && rank >= from(p + 1)) p += 1; return p; };
+  const stepPart = new Map(steps.map((p) => [p.bfc_node_id, partOfRank(p.rank)]));
+  const partOf = new Map(steps.map((p) => [stepNode(p.bfc_node_id), stepPart.get(p.bfc_node_id)]));
+  const uses = new Map();
+  for (const f of g.flows) uses.set(farNode(f), [...(uses.get(farNode(f)) ?? []), f]);
+  const shared = [];
+  for (const [id, fs] of uses) {
+    const home = stepPart.get(homeStep(steps, fs).bfc_node_id);
+    partOf.set(id, home);
+    const others = [...new Set(fs.map((f) => stepPart.get(f.bfc_node_id)))].filter((p) => p !== home).sort((a, b) => a - b);
+    if (others.length) shared.push({ id, home, others });
+  }
+  shared.sort((a, b) => a.home - b.home || a.others[0] - b.others[0]);
+  return { count, from, partOf, links: new Map(shared.map((s, i) => [s.id, { letter: letter(i), home: s.home, others: s.others }])) };
+}
+
 /** The size of each box, from its text; measured a little narrower than it is drawn, so an estimate never cuts a line. */
 function sizeOf(type, data, family) {
   const lines = (text, w, size, weight) => Math.max(1, wrapText(text, w - 6, { size, weight, family }).length);
@@ -64,9 +106,11 @@ function sizeOf(type, data, family) {
     return { w: BOX_W, h: 43 + lines(data.node.node_name, BOX_W - 23, 15, 700) * LINE_H
       + (systems ? lines(systems, BOX_W - 23, 11.5, 400) * 16 : 0) };
   }
-  if (type === 'store') return { w: BOX_W, h: 35 + lines(data.store.de_name, BOX_W - 36, 15, 600) * LINE_H };
-  if (type === 'party') return { w: BOX_W, h: 35 + lines(data.party.ext_name, BOX_W - 25, 15, 700) * LINE_H };
-  return { w: BOX_W, h: Math.max(TRIG, lines(data.trigger.trigger_name, BOX_W - TRIG - 8, 14.5, 700) * LINE_H) };
+  if (type === 'connector') return { w: BOX_W, h: 42 + lines(data.name, BOX_W - 23, 13.5, 600) * 17 };
+  const chips = data.link ? Math.ceil((data.link.others.length + 1) / (type === 'trigger' ? 2 : 3)) * CHIP_H : 0;
+  if (type === 'store') return { w: BOX_W, h: 35 + chips + lines(data.store.de_name, BOX_W - 36, 15, 600) * LINE_H };
+  if (type === 'party') return { w: BOX_W, h: 35 + chips + lines(data.party.ext_name, BOX_W - 25, 15, 700) * LINE_H };
+  return { w: BOX_W, h: Math.max(TRIG, chips + lines(data.trigger.trigger_name, BOX_W - TRIG - 8, 14.5, 700) * LINE_H) };
 }
 export const systemCodes = (node) => node.systems.map((a) => a.application_code).join(' · ');
 
@@ -82,52 +126,57 @@ function labelOf(text, family) {
 }
 
 /**
- * Graph → React Flow nodes and edges. A saved position (D-30) is kept only where the box fits inside its own lane
+ * One part of the graph (`parts` from splitParts) → React Flow nodes and edges. A saved position (D-30) is kept only where the box fits inside its own lane
  * (HR-4); any other box takes its place in the layout, and the saved row is left as it is. `laneData(lane)` gives a
  * lane's words and `gapOf` each step's gaps. Line colours come later (`styleEdges`), so selecting a box rebuilds nothing.
  */
-export function buildLayout(g, { showOrder, gapOf, laneData, family }) {
-  const steps = [...g.processes].sort((a, b) => a.rank - b.rank || a.hier_code.localeCompare(b.hier_code));
+export function buildLayout(g, { parts, part, showOrder, gapOf, laneData, family }) {
+  const steps = byRank(g).filter((p) => parts.partOf.get(stepNode(p.bfc_node_id)) === part);
+  const first = parts.from(part);
   const box = (id, type, data, object) => ({ id, type, data: { ...data, object }, size: sizeOf(type, data, family) });
-  const cells = new Map(steps.map((p) => [stepNode(p.bfc_node_id), { col: p.rank, lane: p.lane_key, above: [], below: [],
+  const cells = new Map(steps.map((p) => [stepNode(p.bfc_node_id), { col: p.rank - first, lane: p.lane_key, above: [], below: [],
     step: box(stepNode(p.bfc_node_id), 'step', { node: p, gap: gapOf.get(p.bfc_node_id) },
       { object_type: 'STEP', object_id: p.bfc_node_id }) }]));
 
-  // Each trigger, store and party gets one home: data beside the first process that writes it, else the first that
-  // reads it; a party beside the first process it deals with.
-  const flows = g.flows.map((f, i) => ({ f, id: flowId(f, i), far: farNode(f), step: stepNode(f.bfc_node_id),
-    label: f.kind === 'EXTERNAL' ? labelOf(f.label, family) : null }));
+  // Each trigger, store and party stands beside one process (homeStep); so does the connector to one of another part.
+  const flows = g.flows.map((f, i) => ({ f, id: flowId(f, i), far: farNode(f), step: stepNode(f.bfc_node_id) }))
+    .filter((x) => cells.has(x.step))
+    .map((x) => ({ ...x, label: x.f.kind === 'EXTERNAL' ? labelOf(x.f.label, family) : null }));
   const homeOf = new Map();
-  const place = (b) => {
-    const mine = flows.filter((x) => x.far === b.id);
-    const writers = b.type === 'store' ? mine.filter((x) => x.f.direction === 'O') : [];
-    const touch = new Set((writers.length ? writers : mine).map((x) => x.step));
-    const home = [...cells.keys()].find((k) => touch.has(k));
-    if (!home) return;
-    homeOf.set(b.id, home);
+  const place = (id, type, data, object, words) => {
+    const mine = flows.filter((x) => x.far === id);
+    if (!mine.length) return;
+    const link = parts.links.get(id);
+    const b = parts.partOf.get(id) === part ? box(id, type, { ...data, link }, object)
+      : { ...box(id, 'connector', { ...words, kind: type, link }), draggable: false };     // no `object`: its place is not saved
+    const home = stepNode(homeStep(steps, mine.map((x) => x.f)).bfc_node_id);
+    homeOf.set(id, home);
     const near = mine.filter((x) => x.step === home);
     // The labels of its lines to that process stand one under the other in the space between the two boxes.
     let y = 10;
     for (const x of near) if (x.label) { x.labelY = y; y += x.label.wide.h + 4; }
     b.gap = Math.max(STACK_GAP, y + 16);
     for (const x of near) x.gap = b.gap;
-    const feeds = writers.length === 0 && near.some((x) => x.f.direction === 'I');
+    const feeds = near.some((x) => x.f.direction === 'I') && !(type === 'store' && near.some((x) => x.f.direction === 'O'));
     cells.get(home)[feeds ? 'above' : 'below'].push(b);
   };
   // Placed from the process outwards: a party stands next to it, a trigger farthest above.
   for (const x of g.externals) {
-    place(box(partyNode(x.external_entity_id), 'party', { party: x }, { object_type: 'EXTERNAL', object_id: x.external_entity_id }));
+    place(partyNode(x.external_entity_id), 'party', { party: x }, { object_type: 'EXTERNAL', object_id: x.external_entity_id },
+      { name: x.ext_name, code: x.ext_number });
   }
   for (const s of drawnStores(g)) {
-    place(box(storeNode(s.data_entity_id), 'store', { store: s, crossArea: g.cross_area.includes(s.data_entity_id) },
-      { object_type: 'ENTITY', object_id: s.data_entity_id }));
+    place(storeNode(s.data_entity_id), 'store', { store: s, crossArea: g.cross_area.includes(s.data_entity_id) },
+      { object_type: 'ENTITY', object_id: s.data_entity_id }, { name: s.de_name, code: s.de_number });
   }
   for (const x of g.triggers) {
-    place(box(trigNode(x.process_trigger_id), 'trigger', { trigger: x }, { object_type: 'TRIGGER', object_id: x.process_trigger_id }));
+    place(trigNode(x.process_trigger_id), 'trigger', { trigger: x }, { object_type: 'TRIGGER', object_id: x.process_trigger_id },
+      { name: x.trigger_name });
   }
 
   // Rows: the second process of one lane and rank stands under the first.
-  const rows = new Map(g.lanes.map((l) => [l.lane_key, []]));
+  const drawnLanes = g.lanes.filter((l) => steps.some((p) => p.lane_key === l.lane_key));
+  const rows = new Map(drawnLanes.map((l) => [l.lane_key, []]));
   for (const c of cells.values()) {
     const list = rows.get(c.lane);
     let r = list.findIndex((row) => !row.cells.some((o) => o.col === c.col));
@@ -138,15 +187,16 @@ export function buildLayout(g, { showOrder, gapOf, laneData, family }) {
 
   // A line that cannot go straight to its own process or the next column runs in the strip at the foot of its row.
   const cellOf = (id) => cells.get(id) ?? cells.get(homeOf.get(id));
-  const edges = flows.filter((x) => homeOf.has(x.far)).map((x) => {
+  const edges = flows.map((x) => {
     const into = x.f.direction === 'I';
     return { id: x.id, source: into ? x.far : x.step, target: into ? x.step : x.far,
       data: { flow: x.f, label: x.label, labelY: x.labelY, gapH: x.gap, home: homeOf.get(x.far) === x.step,
         stepEnd: into ? 'target' : 'source' } };
   });
   if (showOrder) {
-    // The derived order (D-38), dashed: never stored, drawn on request, never removable (DR13-P3).
-    g.order.forEach((o, i) => edges.push({ id: `o${i}`, source: stepNode(o.from_bfc_node_id), target: stepNode(o.to_bfc_node_id),
+    // The derived order (D-38), dashed: never stored, drawn on request, never removable (DR13-P3). Only between steps of
+    // one part: from part to part the connectors carry the data the order comes from.
+    g.order.forEach((o, i) => cells.has(stepNode(o.from_bfc_node_id)) && cells.has(stepNode(o.to_bfc_node_id)) && edges.push({ id: `o${i}`, source: stepNode(o.from_bfc_node_id), target: stepNode(o.to_bfc_node_id),
       data: { order: true }, selectable: false, focusable: false }));
   }
   const sources = [];
@@ -166,10 +216,10 @@ export function buildLayout(g, { showOrder, gapOf, laneData, family }) {
   const nodes = [];
   const lanes = [];
   const laneOf = new Map();
-  const width = FIRST_X + Math.max(0, ...steps.map((p) => p.rank)) * COL_W + BOX_W + 56;
+  const width = FIRST_X + Math.max(0, ...steps.map((p) => p.rank - first)) * COL_W + BOX_W + 56;
   const stack = (list) => list.reduce((h, b) => h + b.size.h + b.gap, 0);
   let top = 0;
-  for (const lane of g.lanes) {
+  for (const lane of drawnLanes) {
     let y = top + LANE_PAD;
     for (const row of rows.get(lane.lane_key)) {
       const stepTop = y + Math.max(...row.cells.map((c) => stack(c.above)));
@@ -200,7 +250,7 @@ export function buildLayout(g, { showOrder, gapOf, laneData, family }) {
   const kept = [];
   const free = [];
   for (const n of nodes) {
-    const p = saved.get(`${n.data.object.object_type}:${n.data.object.object_id}`);
+    const p = n.data.object && saved.get(`${n.data.object.object_type}:${n.data.object.object_id}`);
     const l = band.get(laneOf.get(n.id));
     const fits = p && p.x >= LABEL_W && p.x + n.size.w <= width && p.y >= l.top && p.y + n.size.h <= l.top + l.height;
     if (fits) { n.position = { x: p.x, y: p.y }; kept.push(n); } else free.push(n);
