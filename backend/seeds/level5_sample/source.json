@@ -1,0 +1,5687 @@
+{
+ "note": "SAMPLE DATA, made up: Sample Motors Thailand.",
+ "functions": [
+  {
+   "code": "01",
+   "name": "Sales Management"
+  },
+  {
+   "code": "01.01",
+   "name": "Quotation & Order Management"
+  },
+  {
+   "code": "01.02",
+   "name": "Shipping & Billing"
+  },
+  {
+   "code": "01.03",
+   "name": "Sales Master Data"
+  },
+  {
+   "code": "02",
+   "name": "Production Management"
+  },
+  {
+   "code": "02.01",
+   "name": "Production Master Data"
+  },
+  {
+   "code": "02.02",
+   "name": "Production Planning"
+  },
+  {
+   "code": "02.03",
+   "name": "Production Execution"
+  },
+  {
+   "code": "03",
+   "name": "Procurement & Logistics"
+  },
+  {
+   "code": "03.01",
+   "name": "Material Requirements & Purchasing"
+  },
+  {
+   "code": "03.02",
+   "name": "Goods Receiving"
+  },
+  {
+   "code": "03.03",
+   "name": "Supplied Materials"
+  },
+  {
+   "code": "03.04",
+   "name": "Supplier Master Data"
+  },
+  {
+   "code": "04",
+   "name": "Inventory & Cost Management"
+  },
+  {
+   "code": "04.01",
+   "name": "Inventory Control"
+  },
+  {
+   "code": "04.02",
+   "name": "Cost Control"
+  }
+ ],
+ "units": [
+  {
+   "code": "SALES",
+   "name": "Sales Dept"
+  },
+  {
+   "code": "ORDER-CTR",
+   "name": "Order Center"
+  },
+  {
+   "code": "ACCT",
+   "name": "Accounting Dept"
+  },
+  {
+   "code": "PPC",
+   "name": "Production Planning & Control"
+  },
+  {
+   "code": "PUR",
+   "name": "Purchasing Dept"
+  },
+  {
+   "code": "WH",
+   "name": "Warehouse & Logistics"
+  },
+  {
+   "code": "MFG",
+   "name": "Manufacturing Dept"
+  },
+  {
+   "code": "QC",
+   "name": "Quality Assurance"
+  },
+  {
+   "code": "ENG",
+   "name": "Production Engineering"
+  },
+  {
+   "code": "COST",
+   "name": "Cost Accounting"
+  }
+ ],
+ "roles": [
+  {
+   "code": "SALES-MGR",
+   "name": "Sales Manager",
+   "unit": "SALES"
+  },
+  {
+   "code": "PPC-MGR",
+   "name": "PPC Manager",
+   "unit": "PPC"
+  },
+  {
+   "code": "PUR-MGR",
+   "name": "Purchasing Manager",
+   "unit": "PUR"
+  },
+  {
+   "code": "WH-MGR",
+   "name": "Warehouse Manager",
+   "unit": "WH"
+  },
+  {
+   "code": "CFO",
+   "name": "Chief Financial Officer",
+   "unit": "ACCT"
+  }
+ ],
+ "systems": [
+  {
+   "code": "ERP",
+   "name": "ERP System"
+  },
+  {
+   "code": "MES",
+   "name": "Manufacturing Execution System (MES)"
+  },
+  {
+   "code": "EDI",
+   "name": "EDI System"
+  }
+ ],
+ "entities": [
+  {
+   "de_name": "Customer",
+   "description": "Dealers and direct customers the plant sells to.",
+   "business_owner_note": "Business owner: Sales Dept"
+  },
+  {
+   "de_name": "Credit Limit",
+   "description": "Approved credit limit per customer, reviewed annually.",
+   "business_owner_note": "Business owner: Accounting Dept"
+  },
+  {
+   "de_name": "Supplier",
+   "description": "Parts and material suppliers, including subcontractors that receive supplied materials.",
+   "business_owner_note": "Business owner: Purchasing Dept"
+  },
+  {
+   "de_name": "Item",
+   "description": "Single item master for vehicles, engines, parts and materials.",
+   "business_owner_note": "Business owner: Production Engineering"
+  },
+  {
+   "de_name": "Bill of Materials",
+   "description": "Parent-child item structure (BOM), switched by engineering changes.",
+   "business_owner_note": "Business owner: Production Engineering"
+  },
+  {
+   "de_name": "Work Center",
+   "description": "Production lines and work centers: machining, welding, painting, assembly, inspection.",
+   "business_owner_note": "Business owner: Production Engineering"
+  },
+  {
+   "de_name": "Routing",
+   "description": "Operation sequence and standard times per item.",
+   "business_owner_note": "Business owner: Production Engineering"
+  },
+  {
+   "de_name": "Plant Calendar",
+   "description": "Plant working days and holidays; basis for promised dates and plans.",
+   "business_owner_note": "Business owner: Production Planning & Control"
+  },
+  {
+   "de_name": "Storage Location",
+   "description": "Warehouses, line-side stores and inspection-hold areas.",
+   "business_owner_note": "Business owner: Warehouse & Logistics"
+  },
+  {
+   "de_name": "Standard Selling Price",
+   "description": "Standard selling price per item; the basis for quotations.",
+   "business_owner_note": "Business owner: Sales Dept"
+  },
+  {
+   "de_name": "Supplier Quotation",
+   "description": "Quotation received from a supplier; evidence for the purchase price.",
+   "business_owner_note": "Business owner: Purchasing Dept"
+  },
+  {
+   "de_name": "Purchase Price",
+   "description": "Approved purchase price per supplier and item.",
+   "business_owner_note": "Business owner: Purchasing Dept"
+  },
+  {
+   "de_name": "Engineering Change",
+   "description": "Engineering change (ECN) registered at the plant from an HQ design change notice.",
+   "business_owner_note": "Business owner: Production Engineering"
+  },
+  {
+   "de_name": "Production Lot",
+   "description": "Production lots with frame and engine numbers.",
+   "business_owner_note": "Business owner: Production Planning & Control"
+  },
+  {
+   "de_name": "Engineering Change Effectivity",
+   "description": "From which production lot an engineering change applies.",
+   "business_owner_note": "Business owner: Production Planning & Control"
+  },
+  {
+   "de_name": "Quotation Request",
+   "description": "Request for quotation received from a customer by phone, fax or e-mail.",
+   "business_owner_note": "Business owner: Sales Dept"
+  },
+  {
+   "de_name": "Opportunity",
+   "description": "Sales opportunity from quotation request to order.",
+   "business_owner_note": "Business owner: Sales Dept"
+  },
+  {
+   "de_name": "Quotation",
+   "description": "Quotation to a customer (header).",
+   "business_owner_note": "Business owner: Sales Dept"
+  },
+  {
+   "de_name": "Quotation Line",
+   "description": "Quotation lines per item.",
+   "business_owner_note": "Business owner: Sales Dept"
+  },
+  {
+   "de_name": "Approval History",
+   "description": "Workflow approvals and send-backs for quotations, purchase orders and exceptional issues.",
+   "business_owner_note": "Business owner: Administration"
+  },
+  {
+   "de_name": "Quotation Submission",
+   "description": "Record of a quotation sent to the customer.",
+   "business_owner_note": "Business owner: Sales Dept"
+  },
+  {
+   "de_name": "Customer Purchase Order",
+   "description": "Customer purchase order as received and registered.",
+   "business_owner_note": "Business owner: Order Center"
+  },
+  {
+   "de_name": "Sales Order",
+   "description": "Sales order (header).",
+   "business_owner_note": "Business owner: Order Center"
+  },
+  {
+   "de_name": "Sales Order Line",
+   "description": "Sales order lines with delivery dates.",
+   "business_owner_note": "Business owner: Order Center"
+  },
+  {
+   "de_name": "Accounts Receivable Balance",
+   "description": "Receivable balance per customer, used for credit checks and dunning.",
+   "business_owner_note": "Business owner: Accounting Dept"
+  },
+  {
+   "de_name": "Credit Check",
+   "description": "Credit check result per sales order.",
+   "business_owner_note": "Business owner: Accounting Dept"
+  },
+  {
+   "de_name": "Credit Approval",
+   "description": "Accounting approval or rejection of an over-limit order.",
+   "business_owner_note": "Business owner: Accounting Dept"
+  },
+  {
+   "de_name": "Order Confirmation",
+   "description": "Order confirmation sent to the customer with the promised date.",
+   "business_owner_note": "Business owner: Order Center"
+  },
+  {
+   "de_name": "Production Request",
+   "description": "Request to the plant to produce a confirmed order.",
+   "business_owner_note": "Business owner: Order Center"
+  },
+  {
+   "de_name": "Customer Forecast",
+   "description": "Forecast (non-binding order outlook) received from a dealer.",
+   "business_owner_note": "Business owner: Order Center"
+  },
+  {
+   "de_name": "Sales Forecast",
+   "description": "Monthly sales forecast per item, built from customer forecasts.",
+   "business_owner_note": "Business owner: Order Center"
+  },
+  {
+   "de_name": "Shipping Instruction",
+   "description": "Instruction to ship a sales order.",
+   "business_owner_note": "Business owner: Order Center"
+  },
+  {
+   "de_name": "Picking Record",
+   "description": "Picking and packing result for a shipping instruction.",
+   "business_owner_note": "Business owner: Warehouse & Logistics"
+  },
+  {
+   "de_name": "Shipment",
+   "description": "Confirmed shipment handed over to the carrier.",
+   "business_owner_note": "Business owner: Warehouse & Logistics"
+  },
+  {
+   "de_name": "Sales",
+   "description": "Revenue recognised on shipment.",
+   "business_owner_note": "Business owner: Accounting Dept"
+  },
+  {
+   "de_name": "Invoice",
+   "description": "Monthly invoice to a customer.",
+   "business_owner_note": "Business owner: Accounting Dept"
+  },
+  {
+   "de_name": "Cash Receipt",
+   "description": "Customer payment matched against invoices.",
+   "business_owner_note": "Business owner: Accounting Dept"
+  },
+  {
+   "de_name": "Dunning Notice",
+   "description": "Reminder to a customer with overdue invoices.",
+   "business_owner_note": "Business owner: Accounting Dept"
+  },
+  {
+   "de_name": "Journal Entry",
+   "description": "Accounting journal entries generated by operations.",
+   "business_owner_note": "Business owner: Accounting Dept"
+  },
+  {
+   "de_name": "HQ Production Quota",
+   "description": "Monthly production quota per model allocated by HQ.",
+   "business_owner_note": "Business owner: Production Planning & Control"
+  },
+  {
+   "de_name": "Master Production Schedule",
+   "description": "Monthly production plan per item (MPS).",
+   "business_owner_note": "Business owner: Production Planning & Control"
+  },
+  {
+   "de_name": "Capacity Load",
+   "description": "Load versus capacity per work center.",
+   "business_owner_note": "Business owner: Production Planning & Control"
+  },
+  {
+   "de_name": "MPS Approval",
+   "description": "Approval or send-back of the MPS.",
+   "business_owner_note": "Business owner: Production Planning & Control"
+  },
+  {
+   "de_name": "Daily Production Plan",
+   "description": "Production plan per day and line.",
+   "business_owner_note": "Business owner: Production Planning & Control"
+  },
+  {
+   "de_name": "Assembly Sequence",
+   "description": "Confirmed assembly launch sequence.",
+   "business_owner_note": "Business owner: Production Planning & Control"
+  },
+  {
+   "de_name": "Work Order",
+   "description": "Work order issued to a work center.",
+   "business_owner_note": "Business owner: Production Planning & Control"
+  },
+  {
+   "de_name": "Frame Tag",
+   "description": "Identification tag attached to the frame (frame number, specification).",
+   "business_owner_note": "Business owner: Manufacturing Dept"
+  },
+  {
+   "de_name": "Sequenced Delivery Instruction",
+   "description": "Instruction to a supplier to deliver parts in assembly sequence.",
+   "business_owner_note": "Business owner: Purchasing Dept"
+  },
+  {
+   "de_name": "Operation Result",
+   "description": "Work result per work order and work center (good, scrap, time).",
+   "business_owner_note": "Business owner: Manufacturing Dept"
+  },
+  {
+   "de_name": "Final Inspection Record",
+   "description": "Final vehicle inspection result.",
+   "business_owner_note": "Business owner: Quality Assurance"
+  },
+  {
+   "de_name": "Nonconformance Report",
+   "description": "Nonconformance details and disposition for failed units.",
+   "business_owner_note": "Business owner: Quality Assurance"
+  },
+  {
+   "de_name": "Finished Goods Receipt",
+   "description": "Receipt of passed vehicles into the finished goods warehouse.",
+   "business_owner_note": "Business owner: Warehouse & Logistics"
+  },
+  {
+   "de_name": "Production Progress",
+   "description": "Plan versus actual per day and line.",
+   "business_owner_note": "Business owner: Production Planning & Control"
+  },
+  {
+   "de_name": "Material Requirement",
+   "description": "Net requirement per item and date from the MRP run.",
+   "business_owner_note": "Business owner: Production Planning & Control"
+  },
+  {
+   "de_name": "KD Parts Order",
+   "description": "Order to HQ for knock-down (KD) and service parts.",
+   "business_owner_note": "Business owner: Production Planning & Control"
+  },
+  {
+   "de_name": "Purchase Proposal",
+   "description": "Purchase proposal generated from MRP results.",
+   "business_owner_note": "Business owner: Purchasing Dept"
+  },
+  {
+   "de_name": "Purchase Order",
+   "description": "Purchase order to a supplier (header).",
+   "business_owner_note": "Business owner: Purchasing Dept"
+  },
+  {
+   "de_name": "Purchase Order Line",
+   "description": "Purchase order lines with due dates.",
+   "business_owner_note": "Business owner: Purchasing Dept"
+  },
+  {
+   "de_name": "Shortage List",
+   "description": "Parts that will not arrive in time for requirements.",
+   "business_owner_note": "Business owner: Production Planning & Control"
+  },
+  {
+   "de_name": "Delivery Expedite",
+   "description": "Expedite request to a supplier and the confirmed date.",
+   "business_owner_note": "Business owner: Purchasing Dept"
+  },
+  {
+   "de_name": "Expected Receipt",
+   "description": "Expected arrivals from domestic suppliers (ASN) and HQ shipments.",
+   "business_owner_note": "Business owner: Warehouse & Logistics"
+  },
+  {
+   "de_name": "Goods Receipt",
+   "description": "Unloading and quantity check of arriving parts.",
+   "business_owner_note": "Business owner: Warehouse & Logistics"
+  },
+  {
+   "de_name": "Incoming Inspection",
+   "description": "Quality inspection result of received parts.",
+   "business_owner_note": "Business owner: Quality Assurance"
+  },
+  {
+   "de_name": "Supplier Return",
+   "description": "Return of rejected parts to the supplier.",
+   "business_owner_note": "Business owner: Purchasing Dept"
+  },
+  {
+   "de_name": "Accounts Payable",
+   "description": "Payable recognised from receipts and matched supplier invoices.",
+   "business_owner_note": "Business owner: Accounting Dept"
+  },
+  {
+   "de_name": "Supply Plan",
+   "description": "Plan for materials and parts supplied to subcontractors.",
+   "business_owner_note": "Business owner: Purchasing Dept"
+  },
+  {
+   "de_name": "Supply Issue",
+   "description": "Supplied materials issued to subcontractors.",
+   "business_owner_note": "Business owner: Warehouse & Logistics"
+  },
+  {
+   "de_name": "Supply Return",
+   "description": "Processed parts or surplus returned by subcontractors.",
+   "business_owner_note": "Business owner: Warehouse & Logistics"
+  },
+  {
+   "de_name": "Supply Balance",
+   "description": "Book balance of supplied materials per subcontractor and item, versus their stock report.",
+   "business_owner_note": "Business owner: Purchasing Dept"
+  },
+  {
+   "de_name": "Inventory",
+   "description": "On-hand stock per item and storage location.",
+   "business_owner_note": "Business owner: Warehouse & Logistics"
+  },
+  {
+   "de_name": "Inventory Movement",
+   "description": "History of receipts, issues and transfers.",
+   "business_owner_note": "Business owner: Warehouse & Logistics"
+  },
+  {
+   "de_name": "Exceptional Issue",
+   "description": "Request for an exceptional issue: general issue, scrap or repair.",
+   "business_owner_note": "Business owner: Warehouse & Logistics"
+  },
+  {
+   "de_name": "Stock Count",
+   "description": "Stock count plan: locations and cut-off date.",
+   "business_owner_note": "Business owner: Warehouse & Logistics"
+  },
+  {
+   "de_name": "Stock Count Result",
+   "description": "Counted quantities and differences against the book.",
+   "business_owner_note": "Business owner: Warehouse & Logistics"
+  },
+  {
+   "de_name": "Inventory Valuation",
+   "description": "Month-end inventory value.",
+   "business_owner_note": "Business owner: Accounting Dept"
+  },
+  {
+   "de_name": "Parts Cost",
+   "description": "Parts cost including HQ transfer price, freight and duty.",
+   "business_owner_note": "Business owner: Cost Accounting"
+  },
+  {
+   "de_name": "Business Plan",
+   "description": "Annual budget per cost center.",
+   "business_owner_note": "Business owner: Cost Accounting"
+  },
+  {
+   "de_name": "Standard Cost",
+   "description": "Standard cost per item: material, labour and overhead.",
+   "business_owner_note": "Business owner: Cost Accounting"
+  },
+  {
+   "de_name": "Actual Cost",
+   "description": "Monthly actual cost per item.",
+   "business_owner_note": "Business owner: Cost Accounting"
+  },
+  {
+   "de_name": "Cost Variance",
+   "description": "Variance between standard and actual cost by type (price, usage...).",
+   "business_owner_note": "Business owner: Cost Accounting"
+  },
+  {
+   "de_name": "Cost Management Report",
+   "description": "Monthly report of plan versus actual and cost variances.",
+   "business_owner_note": "Business owner: Cost Accounting"
+  },
+  {
+   "de_name": "Management Report",
+   "description": "Approved monthly cost report submitted to HQ.",
+   "business_owner_note": "Business owner: Cost Accounting"
+  }
+ ],
+ "fields": [
+  {
+   "de_name": "Customer",
+   "field_name": "Customer Code",
+   "data_type": "STRING",
+   "length": 10,
+   "mandatory": "Y",
+   "pk_position": 1
+  },
+  {
+   "de_name": "Customer",
+   "field_name": "Customer Name",
+   "data_type": "STRING",
+   "length": 100,
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Customer",
+   "field_name": "Customer Type",
+   "data_type": "STRING",
+   "length": 10,
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Customer",
+   "field_name": "Country Code",
+   "data_type": "STRING",
+   "length": 2,
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Customer",
+   "field_name": "Payment Terms",
+   "data_type": "STRING",
+   "length": 20,
+   "mandatory": "N"
+  },
+  {
+   "de_name": "Customer",
+   "field_name": "Sales Rep",
+   "data_type": "STRING",
+   "length": 50,
+   "mandatory": "N"
+  },
+  {
+   "de_name": "Credit Limit",
+   "field_name": "Customer Code",
+   "data_type": "STRING",
+   "length": 10,
+   "mandatory": "Y",
+   "pk_position": 1,
+   "ref_de_name": "Customer",
+   "ref_field_name": "Customer Code"
+  },
+  {
+   "de_name": "Credit Limit",
+   "field_name": "Valid From",
+   "data_type": "DATE",
+   "mandatory": "Y",
+   "pk_position": 2
+  },
+  {
+   "de_name": "Credit Limit",
+   "field_name": "Credit Limit Amount",
+   "data_type": "DECIMAL",
+   "precision": 15,
+   "scale": 2,
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Credit Limit",
+   "field_name": "Review Comment",
+   "data_type": "TEXT",
+   "mandatory": "N"
+  },
+  {
+   "de_name": "Supplier",
+   "field_name": "Supplier Code",
+   "data_type": "STRING",
+   "length": 10,
+   "mandatory": "Y",
+   "pk_position": 1
+  },
+  {
+   "de_name": "Supplier",
+   "field_name": "Supplier Name",
+   "data_type": "STRING",
+   "length": 100,
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Supplier",
+   "field_name": "Country Code",
+   "data_type": "STRING",
+   "length": 2,
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Supplier",
+   "field_name": "EDI Enabled",
+   "data_type": "BOOLEAN",
+   "mandatory": "N"
+  },
+  {
+   "de_name": "Supplier",
+   "field_name": "Payment Terms",
+   "data_type": "STRING",
+   "length": 20,
+   "mandatory": "N"
+  },
+  {
+   "de_name": "Item",
+   "field_name": "Item No",
+   "data_type": "STRING",
+   "length": 18,
+   "mandatory": "Y",
+   "pk_position": 1
+  },
+  {
+   "de_name": "Item",
+   "field_name": "Item Name",
+   "data_type": "STRING",
+   "length": 100,
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Item",
+   "field_name": "Item Type",
+   "data_type": "STRING",
+   "length": 10,
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Item",
+   "field_name": "Base Unit",
+   "data_type": "STRING",
+   "length": 3,
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Item",
+   "field_name": "Procurement Type",
+   "data_type": "STRING",
+   "length": 10,
+   "mandatory": "N"
+  },
+  {
+   "de_name": "Item",
+   "field_name": "Standard Lead Time Days",
+   "data_type": "INTEGER",
+   "mandatory": "N"
+  },
+  {
+   "de_name": "Item",
+   "field_name": "Safety Stock Qty",
+   "data_type": "DECIMAL",
+   "precision": 13,
+   "scale": 3,
+   "mandatory": "N"
+  },
+  {
+   "de_name": "Bill of Materials",
+   "field_name": "Parent Item No",
+   "data_type": "STRING",
+   "length": 18,
+   "mandatory": "Y",
+   "pk_position": 1,
+   "ref_de_name": "Item",
+   "ref_field_name": "Item No"
+  },
+  {
+   "de_name": "Bill of Materials",
+   "field_name": "Child Item No",
+   "data_type": "STRING",
+   "length": 18,
+   "mandatory": "Y",
+   "pk_position": 2,
+   "ref_de_name": "Item",
+   "ref_field_name": "Item No"
+  },
+  {
+   "de_name": "Bill of Materials",
+   "field_name": "Valid From",
+   "data_type": "DATE",
+   "mandatory": "Y",
+   "pk_position": 3
+  },
+  {
+   "de_name": "Bill of Materials",
+   "field_name": "Component Qty",
+   "data_type": "DECIMAL",
+   "precision": 13,
+   "scale": 3,
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Bill of Materials",
+   "field_name": "Valid To",
+   "data_type": "DATE",
+   "mandatory": "N"
+  },
+  {
+   "de_name": "Bill of Materials",
+   "field_name": "Engineering Change No",
+   "data_type": "STRING",
+   "length": 12,
+   "mandatory": "N",
+   "ref_de_name": "Engineering Change",
+   "ref_field_name": "Engineering Change No"
+  },
+  {
+   "de_name": "Work Center",
+   "field_name": "Work Center Code",
+   "data_type": "STRING",
+   "length": 8,
+   "mandatory": "Y",
+   "pk_position": 1
+  },
+  {
+   "de_name": "Work Center",
+   "field_name": "Work Center Name",
+   "data_type": "STRING",
+   "length": 60,
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Work Center",
+   "field_name": "Operation Type",
+   "data_type": "STRING",
+   "length": 10,
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Work Center",
+   "field_name": "Daily Capacity Hours",
+   "data_type": "DECIMAL",
+   "precision": 7,
+   "scale": 2,
+   "mandatory": "N"
+  },
+  {
+   "de_name": "Routing",
+   "field_name": "Item No",
+   "data_type": "STRING",
+   "length": 18,
+   "mandatory": "Y",
+   "pk_position": 1,
+   "ref_de_name": "Item",
+   "ref_field_name": "Item No"
+  },
+  {
+   "de_name": "Routing",
+   "field_name": "Operation No",
+   "data_type": "INTEGER",
+   "mandatory": "Y",
+   "pk_position": 2
+  },
+  {
+   "de_name": "Routing",
+   "field_name": "Work Center Code",
+   "data_type": "STRING",
+   "length": 8,
+   "mandatory": "Y",
+   "ref_de_name": "Work Center",
+   "ref_field_name": "Work Center Code"
+  },
+  {
+   "de_name": "Routing",
+   "field_name": "Standard Time Min",
+   "data_type": "DECIMAL",
+   "precision": 9,
+   "scale": 2,
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Routing",
+   "field_name": "Setup Time Min",
+   "data_type": "DECIMAL",
+   "precision": 9,
+   "scale": 2,
+   "mandatory": "N"
+  },
+  {
+   "de_name": "Plant Calendar",
+   "field_name": "Plant Code",
+   "data_type": "STRING",
+   "length": 4,
+   "mandatory": "Y",
+   "pk_position": 1
+  },
+  {
+   "de_name": "Plant Calendar",
+   "field_name": "Calendar Date",
+   "data_type": "DATE",
+   "mandatory": "Y",
+   "pk_position": 2
+  },
+  {
+   "de_name": "Plant Calendar",
+   "field_name": "Is Working Day",
+   "data_type": "BOOLEAN",
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Plant Calendar",
+   "field_name": "Shift Count",
+   "data_type": "INTEGER",
+   "mandatory": "N"
+  },
+  {
+   "de_name": "Storage Location",
+   "field_name": "Storage Location Code",
+   "data_type": "STRING",
+   "length": 12,
+   "mandatory": "Y",
+   "pk_position": 1
+  },
+  {
+   "de_name": "Storage Location",
+   "field_name": "Storage Location Name",
+   "data_type": "STRING",
+   "length": 60,
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Storage Location",
+   "field_name": "Location Type",
+   "data_type": "STRING",
+   "length": 10,
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Storage Location",
+   "field_name": "Plant Code",
+   "data_type": "STRING",
+   "length": 4,
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Standard Selling Price",
+   "field_name": "Item No",
+   "data_type": "STRING",
+   "length": 18,
+   "mandatory": "Y",
+   "pk_position": 1,
+   "ref_de_name": "Item",
+   "ref_field_name": "Item No"
+  },
+  {
+   "de_name": "Standard Selling Price",
+   "field_name": "Valid From",
+   "data_type": "DATE",
+   "mandatory": "Y",
+   "pk_position": 2
+  },
+  {
+   "de_name": "Standard Selling Price",
+   "field_name": "Unit Price",
+   "data_type": "DECIMAL",
+   "precision": 15,
+   "scale": 2,
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Standard Selling Price",
+   "field_name": "Currency",
+   "data_type": "STRING",
+   "length": 3,
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Supplier Quotation",
+   "field_name": "Supplier Quotation No",
+   "data_type": "STRING",
+   "length": 12,
+   "mandatory": "Y",
+   "pk_position": 1
+  },
+  {
+   "de_name": "Supplier Quotation",
+   "field_name": "Supplier Code",
+   "data_type": "STRING",
+   "length": 10,
+   "mandatory": "Y",
+   "ref_de_name": "Supplier",
+   "ref_field_name": "Supplier Code"
+  },
+  {
+   "de_name": "Supplier Quotation",
+   "field_name": "Item No",
+   "data_type": "STRING",
+   "length": 18,
+   "mandatory": "Y",
+   "ref_de_name": "Item",
+   "ref_field_name": "Item No"
+  },
+  {
+   "de_name": "Supplier Quotation",
+   "field_name": "Quoted Unit Price",
+   "data_type": "DECIMAL",
+   "precision": 15,
+   "scale": 4,
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Supplier Quotation",
+   "field_name": "Quoted Date",
+   "data_type": "DATE",
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Supplier Quotation",
+   "field_name": "Valid Until",
+   "data_type": "DATE",
+   "mandatory": "N"
+  },
+  {
+   "de_name": "Purchase Price",
+   "field_name": "Supplier Code",
+   "data_type": "STRING",
+   "length": 10,
+   "mandatory": "Y",
+   "pk_position": 1,
+   "ref_de_name": "Supplier",
+   "ref_field_name": "Supplier Code"
+  },
+  {
+   "de_name": "Purchase Price",
+   "field_name": "Item No",
+   "data_type": "STRING",
+   "length": 18,
+   "mandatory": "Y",
+   "pk_position": 2,
+   "ref_de_name": "Item",
+   "ref_field_name": "Item No"
+  },
+  {
+   "de_name": "Purchase Price",
+   "field_name": "Valid From",
+   "data_type": "DATE",
+   "mandatory": "Y",
+   "pk_position": 3
+  },
+  {
+   "de_name": "Purchase Price",
+   "field_name": "Unit Price",
+   "data_type": "DECIMAL",
+   "precision": 15,
+   "scale": 4,
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Purchase Price",
+   "field_name": "Currency",
+   "data_type": "STRING",
+   "length": 3,
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Purchase Price",
+   "field_name": "Supplier Quotation No",
+   "data_type": "STRING",
+   "length": 12,
+   "mandatory": "N",
+   "ref_de_name": "Supplier Quotation",
+   "ref_field_name": "Supplier Quotation No"
+  },
+  {
+   "de_name": "Purchase Price",
+   "field_name": "Minimum Order Qty",
+   "data_type": "DECIMAL",
+   "precision": 13,
+   "scale": 3,
+   "mandatory": "N"
+  },
+  {
+   "de_name": "Engineering Change",
+   "field_name": "Engineering Change No",
+   "data_type": "STRING",
+   "length": 12,
+   "mandatory": "Y",
+   "pk_position": 1
+  },
+  {
+   "de_name": "Engineering Change",
+   "field_name": "HQ Notice No",
+   "data_type": "STRING",
+   "length": 20,
+   "mandatory": "N"
+  },
+  {
+   "de_name": "Engineering Change",
+   "field_name": "Target Item No",
+   "data_type": "STRING",
+   "length": 18,
+   "mandatory": "Y",
+   "ref_de_name": "Item",
+   "ref_field_name": "Item No"
+  },
+  {
+   "de_name": "Engineering Change",
+   "field_name": "Change Type",
+   "data_type": "STRING",
+   "length": 10,
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Engineering Change",
+   "field_name": "Change Reason",
+   "data_type": "TEXT",
+   "mandatory": "N"
+  },
+  {
+   "de_name": "Production Lot",
+   "field_name": "Lot No",
+   "data_type": "STRING",
+   "length": 16,
+   "mandatory": "Y",
+   "pk_position": 1
+  },
+  {
+   "de_name": "Production Lot",
+   "field_name": "Item No",
+   "data_type": "STRING",
+   "length": 18,
+   "mandatory": "Y",
+   "ref_de_name": "Item",
+   "ref_field_name": "Item No"
+  },
+  {
+   "de_name": "Production Lot",
+   "field_name": "Frame No",
+   "data_type": "STRING",
+   "length": 20,
+   "mandatory": "N"
+  },
+  {
+   "de_name": "Production Lot",
+   "field_name": "Engine No",
+   "data_type": "STRING",
+   "length": 20,
+   "mandatory": "N"
+  },
+  {
+   "de_name": "Production Lot",
+   "field_name": "Lot Qty",
+   "data_type": "INTEGER",
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Engineering Change Effectivity",
+   "field_name": "Engineering Change No",
+   "data_type": "STRING",
+   "length": 12,
+   "mandatory": "Y",
+   "pk_position": 1,
+   "ref_de_name": "Engineering Change",
+   "ref_field_name": "Engineering Change No"
+  },
+  {
+   "de_name": "Engineering Change Effectivity",
+   "field_name": "Effective Lot No",
+   "data_type": "STRING",
+   "length": 16,
+   "mandatory": "Y",
+   "ref_de_name": "Production Lot",
+   "ref_field_name": "Lot No"
+  },
+  {
+   "de_name": "Engineering Change Effectivity",
+   "field_name": "Planned Effective Date",
+   "data_type": "DATE",
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Engineering Change Effectivity",
+   "field_name": "Actual Effective Date",
+   "data_type": "DATE",
+   "mandatory": "N"
+  },
+  {
+   "de_name": "Quotation Request",
+   "field_name": "Quotation Request No",
+   "data_type": "STRING",
+   "length": 12,
+   "mandatory": "Y",
+   "pk_position": 1
+  },
+  {
+   "de_name": "Quotation Request",
+   "field_name": "Customer Code",
+   "data_type": "STRING",
+   "length": 10,
+   "mandatory": "Y",
+   "ref_de_name": "Customer",
+   "ref_field_name": "Customer Code"
+  },
+  {
+   "de_name": "Quotation Request",
+   "field_name": "Request Date",
+   "data_type": "DATE",
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Quotation Request",
+   "field_name": "Channel",
+   "data_type": "STRING",
+   "length": 10,
+   "mandatory": "N"
+  },
+  {
+   "de_name": "Quotation Request",
+   "field_name": "Request Details",
+   "data_type": "TEXT",
+   "mandatory": "N"
+  },
+  {
+   "de_name": "Opportunity",
+   "field_name": "Opportunity No",
+   "data_type": "STRING",
+   "length": 12,
+   "mandatory": "Y",
+   "pk_position": 1
+  },
+  {
+   "de_name": "Opportunity",
+   "field_name": "Customer Code",
+   "data_type": "STRING",
+   "length": 10,
+   "mandatory": "Y",
+   "ref_de_name": "Customer",
+   "ref_field_name": "Customer Code"
+  },
+  {
+   "de_name": "Opportunity",
+   "field_name": "Quotation Request No",
+   "data_type": "STRING",
+   "length": 12,
+   "mandatory": "N",
+   "ref_de_name": "Quotation Request",
+   "ref_field_name": "Quotation Request No"
+  },
+  {
+   "de_name": "Opportunity",
+   "field_name": "Opportunity Status",
+   "data_type": "STRING",
+   "length": 10,
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Opportunity",
+   "field_name": "Expected Close Date",
+   "data_type": "DATE",
+   "mandatory": "N"
+  },
+  {
+   "de_name": "Opportunity",
+   "field_name": "Expected Amount",
+   "data_type": "DECIMAL",
+   "precision": 15,
+   "scale": 2,
+   "mandatory": "N"
+  },
+  {
+   "de_name": "Quotation",
+   "field_name": "Quotation No",
+   "data_type": "STRING",
+   "length": 12,
+   "mandatory": "Y",
+   "pk_position": 1
+  },
+  {
+   "de_name": "Quotation",
+   "field_name": "Opportunity No",
+   "data_type": "STRING",
+   "length": 12,
+   "mandatory": "Y",
+   "ref_de_name": "Opportunity",
+   "ref_field_name": "Opportunity No"
+  },
+  {
+   "de_name": "Quotation",
+   "field_name": "Quotation Date",
+   "data_type": "DATE",
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Quotation",
+   "field_name": "Valid Until",
+   "data_type": "DATE",
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Quotation",
+   "field_name": "Quotation Amount",
+   "data_type": "DECIMAL",
+   "precision": 15,
+   "scale": 2,
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Quotation",
+   "field_name": "Quotation Status",
+   "data_type": "STRING",
+   "length": 10,
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Quotation Line",
+   "field_name": "Quotation No",
+   "data_type": "STRING",
+   "length": 12,
+   "mandatory": "Y",
+   "pk_position": 1,
+   "ref_de_name": "Quotation",
+   "ref_field_name": "Quotation No"
+  },
+  {
+   "de_name": "Quotation Line",
+   "field_name": "Line No",
+   "data_type": "INTEGER",
+   "mandatory": "Y",
+   "pk_position": 2
+  },
+  {
+   "de_name": "Quotation Line",
+   "field_name": "Item No",
+   "data_type": "STRING",
+   "length": 18,
+   "mandatory": "Y",
+   "ref_de_name": "Item",
+   "ref_field_name": "Item No"
+  },
+  {
+   "de_name": "Quotation Line",
+   "field_name": "Quantity",
+   "data_type": "DECIMAL",
+   "precision": 13,
+   "scale": 3,
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Quotation Line",
+   "field_name": "Quoted Unit Price",
+   "data_type": "DECIMAL",
+   "precision": 15,
+   "scale": 2,
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Quotation Line",
+   "field_name": "Discount Rate",
+   "data_type": "DECIMAL",
+   "precision": 5,
+   "scale": 2,
+   "mandatory": "N"
+  },
+  {
+   "de_name": "Approval History",
+   "field_name": "Approval ID",
+   "data_type": "UUID",
+   "mandatory": "Y",
+   "pk_position": 1
+  },
+  {
+   "de_name": "Approval History",
+   "field_name": "Object Type",
+   "data_type": "STRING",
+   "length": 10,
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Approval History",
+   "field_name": "Object No",
+   "data_type": "STRING",
+   "length": 16,
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Approval History",
+   "field_name": "Approver Role",
+   "data_type": "STRING",
+   "length": 30,
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Approval History",
+   "field_name": "Decision",
+   "data_type": "STRING",
+   "length": 10,
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Approval History",
+   "field_name": "Decided At",
+   "data_type": "DATETIME",
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Approval History",
+   "field_name": "Comment",
+   "data_type": "TEXT",
+   "mandatory": "N"
+  },
+  {
+   "de_name": "Quotation Submission",
+   "field_name": "Submission No",
+   "data_type": "STRING",
+   "length": 12,
+   "mandatory": "Y",
+   "pk_position": 1
+  },
+  {
+   "de_name": "Quotation Submission",
+   "field_name": "Quotation No",
+   "data_type": "STRING",
+   "length": 12,
+   "mandatory": "Y",
+   "ref_de_name": "Quotation",
+   "ref_field_name": "Quotation No"
+  },
+  {
+   "de_name": "Quotation Submission",
+   "field_name": "Submitted At",
+   "data_type": "DATETIME",
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Quotation Submission",
+   "field_name": "Submission Method",
+   "data_type": "STRING",
+   "length": 10,
+   "mandatory": "N"
+  },
+  {
+   "de_name": "Quotation Submission",
+   "field_name": "Response Due Date",
+   "data_type": "DATE",
+   "mandatory": "N"
+  },
+  {
+   "de_name": "Customer Purchase Order",
+   "field_name": "Customer PO No",
+   "data_type": "STRING",
+   "length": 20,
+   "mandatory": "Y",
+   "pk_position": 1
+  },
+  {
+   "de_name": "Customer Purchase Order",
+   "field_name": "Customer Code",
+   "data_type": "STRING",
+   "length": 10,
+   "mandatory": "Y",
+   "ref_de_name": "Customer",
+   "ref_field_name": "Customer Code"
+  },
+  {
+   "de_name": "Customer Purchase Order",
+   "field_name": "PO Date",
+   "data_type": "DATE",
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Customer Purchase Order",
+   "field_name": "Requested Delivery Date",
+   "data_type": "DATE",
+   "mandatory": "N"
+  },
+  {
+   "de_name": "Sales Order",
+   "field_name": "Sales Order No",
+   "data_type": "STRING",
+   "length": 12,
+   "mandatory": "Y",
+   "pk_position": 1
+  },
+  {
+   "de_name": "Sales Order",
+   "field_name": "Customer Code",
+   "data_type": "STRING",
+   "length": 10,
+   "mandatory": "Y",
+   "ref_de_name": "Customer",
+   "ref_field_name": "Customer Code"
+  },
+  {
+   "de_name": "Sales Order",
+   "field_name": "Customer PO No",
+   "data_type": "STRING",
+   "length": 20,
+   "mandatory": "N",
+   "ref_de_name": "Customer Purchase Order",
+   "ref_field_name": "Customer PO No"
+  },
+  {
+   "de_name": "Sales Order",
+   "field_name": "Quotation No",
+   "data_type": "STRING",
+   "length": 12,
+   "mandatory": "N",
+   "ref_de_name": "Quotation",
+   "ref_field_name": "Quotation No"
+  },
+  {
+   "de_name": "Sales Order",
+   "field_name": "Order Date",
+   "data_type": "DATE",
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Sales Order",
+   "field_name": "Order Status",
+   "data_type": "STRING",
+   "length": 10,
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Sales Order",
+   "field_name": "Order Amount",
+   "data_type": "DECIMAL",
+   "precision": 15,
+   "scale": 2,
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Sales Order Line",
+   "field_name": "Sales Order No",
+   "data_type": "STRING",
+   "length": 12,
+   "mandatory": "Y",
+   "pk_position": 1,
+   "ref_de_name": "Sales Order",
+   "ref_field_name": "Sales Order No"
+  },
+  {
+   "de_name": "Sales Order Line",
+   "field_name": "Line No",
+   "data_type": "INTEGER",
+   "mandatory": "Y",
+   "pk_position": 2
+  },
+  {
+   "de_name": "Sales Order Line",
+   "field_name": "Item No",
+   "data_type": "STRING",
+   "length": 18,
+   "mandatory": "Y",
+   "ref_de_name": "Item",
+   "ref_field_name": "Item No"
+  },
+  {
+   "de_name": "Sales Order Line",
+   "field_name": "Order Qty",
+   "data_type": "DECIMAL",
+   "precision": 13,
+   "scale": 3,
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Sales Order Line",
+   "field_name": "Selling Price",
+   "data_type": "DECIMAL",
+   "precision": 15,
+   "scale": 2,
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Sales Order Line",
+   "field_name": "Delivery Date",
+   "data_type": "DATE",
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Accounts Receivable Balance",
+   "field_name": "Customer Code",
+   "data_type": "STRING",
+   "length": 10,
+   "mandatory": "Y",
+   "pk_position": 1,
+   "ref_de_name": "Customer",
+   "ref_field_name": "Customer Code"
+  },
+  {
+   "de_name": "Accounts Receivable Balance",
+   "field_name": "Balance Date",
+   "data_type": "DATE",
+   "mandatory": "Y",
+   "pk_position": 2
+  },
+  {
+   "de_name": "Accounts Receivable Balance",
+   "field_name": "Balance Amount",
+   "data_type": "DECIMAL",
+   "precision": 15,
+   "scale": 2,
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Accounts Receivable Balance",
+   "field_name": "Overdue Amount",
+   "data_type": "DECIMAL",
+   "precision": 15,
+   "scale": 2,
+   "mandatory": "N"
+  },
+  {
+   "de_name": "Credit Check",
+   "field_name": "Credit Check ID",
+   "data_type": "UUID",
+   "mandatory": "Y",
+   "pk_position": 1
+  },
+  {
+   "de_name": "Credit Check",
+   "field_name": "Sales Order No",
+   "data_type": "STRING",
+   "length": 12,
+   "mandatory": "Y",
+   "ref_de_name": "Sales Order",
+   "ref_field_name": "Sales Order No"
+  },
+  {
+   "de_name": "Credit Check",
+   "field_name": "Result",
+   "data_type": "STRING",
+   "length": 10,
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Credit Check",
+   "field_name": "Exposure Amount",
+   "data_type": "DECIMAL",
+   "precision": 15,
+   "scale": 2,
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Credit Check",
+   "field_name": "Checked At",
+   "data_type": "DATETIME",
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Credit Approval",
+   "field_name": "Credit Approval No",
+   "data_type": "STRING",
+   "length": 12,
+   "mandatory": "Y",
+   "pk_position": 1
+  },
+  {
+   "de_name": "Credit Approval",
+   "field_name": "Credit Check ID",
+   "data_type": "UUID",
+   "mandatory": "Y",
+   "ref_de_name": "Credit Check",
+   "ref_field_name": "Credit Check ID"
+  },
+  {
+   "de_name": "Credit Approval",
+   "field_name": "Approval Result",
+   "data_type": "STRING",
+   "length": 10,
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Credit Approval",
+   "field_name": "Approval Date",
+   "data_type": "DATE",
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Credit Approval",
+   "field_name": "Conditions",
+   "data_type": "TEXT",
+   "mandatory": "N"
+  },
+  {
+   "de_name": "Order Confirmation",
+   "field_name": "Order Confirmation No",
+   "data_type": "STRING",
+   "length": 12,
+   "mandatory": "Y",
+   "pk_position": 1
+  },
+  {
+   "de_name": "Order Confirmation",
+   "field_name": "Sales Order No",
+   "data_type": "STRING",
+   "length": 12,
+   "mandatory": "Y",
+   "ref_de_name": "Sales Order",
+   "ref_field_name": "Sales Order No"
+  },
+  {
+   "de_name": "Order Confirmation",
+   "field_name": "Promised Date",
+   "data_type": "DATE",
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Order Confirmation",
+   "field_name": "Sent Date",
+   "data_type": "DATE",
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Production Request",
+   "field_name": "Production Request No",
+   "data_type": "STRING",
+   "length": 12,
+   "mandatory": "Y",
+   "pk_position": 1
+  },
+  {
+   "de_name": "Production Request",
+   "field_name": "Sales Order No",
+   "data_type": "STRING",
+   "length": 12,
+   "mandatory": "Y",
+   "ref_de_name": "Sales Order",
+   "ref_field_name": "Sales Order No"
+  },
+  {
+   "de_name": "Production Request",
+   "field_name": "Item No",
+   "data_type": "STRING",
+   "length": 18,
+   "mandatory": "Y",
+   "ref_de_name": "Item",
+   "ref_field_name": "Item No"
+  },
+  {
+   "de_name": "Production Request",
+   "field_name": "Requested Qty",
+   "data_type": "DECIMAL",
+   "precision": 13,
+   "scale": 3,
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Production Request",
+   "field_name": "Requested Completion Date",
+   "data_type": "DATE",
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Customer Forecast",
+   "field_name": "Customer Forecast No",
+   "data_type": "STRING",
+   "length": 12,
+   "mandatory": "Y",
+   "pk_position": 1
+  },
+  {
+   "de_name": "Customer Forecast",
+   "field_name": "Customer Code",
+   "data_type": "STRING",
+   "length": 10,
+   "mandatory": "Y",
+   "ref_de_name": "Customer",
+   "ref_field_name": "Customer Code"
+  },
+  {
+   "de_name": "Customer Forecast",
+   "field_name": "Target Month",
+   "data_type": "STRING",
+   "length": 6,
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Customer Forecast",
+   "field_name": "Received Date",
+   "data_type": "DATE",
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Sales Forecast",
+   "field_name": "Target Month",
+   "data_type": "STRING",
+   "length": 6,
+   "mandatory": "Y",
+   "pk_position": 1
+  },
+  {
+   "de_name": "Sales Forecast",
+   "field_name": "Item No",
+   "data_type": "STRING",
+   "length": 18,
+   "mandatory": "Y",
+   "pk_position": 2,
+   "ref_de_name": "Item",
+   "ref_field_name": "Item No"
+  },
+  {
+   "de_name": "Sales Forecast",
+   "field_name": "Forecast Qty",
+   "data_type": "DECIMAL",
+   "precision": 13,
+   "scale": 3,
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Sales Forecast",
+   "field_name": "Confidence",
+   "data_type": "STRING",
+   "length": 1,
+   "mandatory": "N"
+  },
+  {
+   "de_name": "Shipping Instruction",
+   "field_name": "Shipping Instruction No",
+   "data_type": "STRING",
+   "length": 12,
+   "mandatory": "Y",
+   "pk_position": 1
+  },
+  {
+   "de_name": "Shipping Instruction",
+   "field_name": "Sales Order No",
+   "data_type": "STRING",
+   "length": 12,
+   "mandatory": "Y",
+   "ref_de_name": "Sales Order",
+   "ref_field_name": "Sales Order No"
+  },
+  {
+   "de_name": "Shipping Instruction",
+   "field_name": "Planned Ship Date",
+   "data_type": "DATE",
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Shipping Instruction",
+   "field_name": "Carrier Name",
+   "data_type": "STRING",
+   "length": 60,
+   "mandatory": "N"
+  },
+  {
+   "de_name": "Picking Record",
+   "field_name": "Picking No",
+   "data_type": "STRING",
+   "length": 12,
+   "mandatory": "Y",
+   "pk_position": 1
+  },
+  {
+   "de_name": "Picking Record",
+   "field_name": "Shipping Instruction No",
+   "data_type": "STRING",
+   "length": 12,
+   "mandatory": "Y",
+   "ref_de_name": "Shipping Instruction",
+   "ref_field_name": "Shipping Instruction No"
+  },
+  {
+   "de_name": "Picking Record",
+   "field_name": "Storage Location Code",
+   "data_type": "STRING",
+   "length": 12,
+   "mandatory": "Y",
+   "ref_de_name": "Storage Location",
+   "ref_field_name": "Storage Location Code"
+  },
+  {
+   "de_name": "Picking Record",
+   "field_name": "Picked Qty",
+   "data_type": "DECIMAL",
+   "precision": 13,
+   "scale": 3,
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Picking Record",
+   "field_name": "Package Count",
+   "data_type": "INTEGER",
+   "mandatory": "N"
+  },
+  {
+   "de_name": "Shipment",
+   "field_name": "Shipment No",
+   "data_type": "STRING",
+   "length": 12,
+   "mandatory": "Y",
+   "pk_position": 1
+  },
+  {
+   "de_name": "Shipment",
+   "field_name": "Shipping Instruction No",
+   "data_type": "STRING",
+   "length": 12,
+   "mandatory": "Y",
+   "ref_de_name": "Shipping Instruction",
+   "ref_field_name": "Shipping Instruction No"
+  },
+  {
+   "de_name": "Shipment",
+   "field_name": "Ship Date",
+   "data_type": "DATE",
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Shipment",
+   "field_name": "Waybill No",
+   "data_type": "STRING",
+   "length": 30,
+   "mandatory": "N"
+  },
+  {
+   "de_name": "Sales",
+   "field_name": "Sales No",
+   "data_type": "STRING",
+   "length": 12,
+   "mandatory": "Y",
+   "pk_position": 1
+  },
+  {
+   "de_name": "Sales",
+   "field_name": "Shipment No",
+   "data_type": "STRING",
+   "length": 12,
+   "mandatory": "Y",
+   "ref_de_name": "Shipment",
+   "ref_field_name": "Shipment No"
+  },
+  {
+   "de_name": "Sales",
+   "field_name": "Sales Order No",
+   "data_type": "STRING",
+   "length": 12,
+   "mandatory": "Y",
+   "ref_de_name": "Sales Order",
+   "ref_field_name": "Sales Order No"
+  },
+  {
+   "de_name": "Sales",
+   "field_name": "Sales Date",
+   "data_type": "DATE",
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Sales",
+   "field_name": "Sales Amount",
+   "data_type": "DECIMAL",
+   "precision": 15,
+   "scale": 2,
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Sales",
+   "field_name": "Tax Amount",
+   "data_type": "DECIMAL",
+   "precision": 15,
+   "scale": 2,
+   "mandatory": "N"
+  },
+  {
+   "de_name": "Invoice",
+   "field_name": "Invoice No",
+   "data_type": "STRING",
+   "length": 12,
+   "mandatory": "Y",
+   "pk_position": 1
+  },
+  {
+   "de_name": "Invoice",
+   "field_name": "Customer Code",
+   "data_type": "STRING",
+   "length": 10,
+   "mandatory": "Y",
+   "ref_de_name": "Customer",
+   "ref_field_name": "Customer Code"
+  },
+  {
+   "de_name": "Invoice",
+   "field_name": "Closing Date",
+   "data_type": "DATE",
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Invoice",
+   "field_name": "Invoice Amount",
+   "data_type": "DECIMAL",
+   "precision": 15,
+   "scale": 2,
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Invoice",
+   "field_name": "Due Date",
+   "data_type": "DATE",
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Cash Receipt",
+   "field_name": "Cash Receipt No",
+   "data_type": "STRING",
+   "length": 12,
+   "mandatory": "Y",
+   "pk_position": 1
+  },
+  {
+   "de_name": "Cash Receipt",
+   "field_name": "Bank Reference",
+   "data_type": "STRING",
+   "length": 30,
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Cash Receipt",
+   "field_name": "Invoice No",
+   "data_type": "STRING",
+   "length": 12,
+   "mandatory": "N",
+   "ref_de_name": "Invoice",
+   "ref_field_name": "Invoice No"
+  },
+  {
+   "de_name": "Cash Receipt",
+   "field_name": "Applied Amount",
+   "data_type": "DECIMAL",
+   "precision": 15,
+   "scale": 2,
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Cash Receipt",
+   "field_name": "Applied Date",
+   "data_type": "DATE",
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Dunning Notice",
+   "field_name": "Dunning No",
+   "data_type": "STRING",
+   "length": 12,
+   "mandatory": "Y",
+   "pk_position": 1
+  },
+  {
+   "de_name": "Dunning Notice",
+   "field_name": "Customer Code",
+   "data_type": "STRING",
+   "length": 10,
+   "mandatory": "Y",
+   "ref_de_name": "Customer",
+   "ref_field_name": "Customer Code"
+  },
+  {
+   "de_name": "Dunning Notice",
+   "field_name": "Dunning Date",
+   "data_type": "DATE",
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Dunning Notice",
+   "field_name": "Overdue Amount",
+   "data_type": "DECIMAL",
+   "precision": 15,
+   "scale": 2,
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Journal Entry",
+   "field_name": "Journal No",
+   "data_type": "STRING",
+   "length": 14,
+   "mandatory": "Y",
+   "pk_position": 1
+  },
+  {
+   "de_name": "Journal Entry",
+   "field_name": "Posting Date",
+   "data_type": "DATE",
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Journal Entry",
+   "field_name": "Account Code",
+   "data_type": "STRING",
+   "length": 10,
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Journal Entry",
+   "field_name": "Amount",
+   "data_type": "DECIMAL",
+   "precision": 15,
+   "scale": 2,
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Journal Entry",
+   "field_name": "Source Type",
+   "data_type": "STRING",
+   "length": 10,
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "HQ Production Quota",
+   "field_name": "Target Month",
+   "data_type": "STRING",
+   "length": 6,
+   "mandatory": "Y",
+   "pk_position": 1
+  },
+  {
+   "de_name": "HQ Production Quota",
+   "field_name": "Model Code",
+   "data_type": "STRING",
+   "length": 18,
+   "mandatory": "Y",
+   "pk_position": 2
+  },
+  {
+   "de_name": "HQ Production Quota",
+   "field_name": "Quota Qty",
+   "data_type": "INTEGER",
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Master Production Schedule",
+   "field_name": "Target Month",
+   "data_type": "STRING",
+   "length": 6,
+   "mandatory": "Y",
+   "pk_position": 1
+  },
+  {
+   "de_name": "Master Production Schedule",
+   "field_name": "Item No",
+   "data_type": "STRING",
+   "length": 18,
+   "mandatory": "Y",
+   "pk_position": 2,
+   "ref_de_name": "Item",
+   "ref_field_name": "Item No"
+  },
+  {
+   "de_name": "Master Production Schedule",
+   "field_name": "Planned Qty",
+   "data_type": "DECIMAL",
+   "precision": 13,
+   "scale": 3,
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Master Production Schedule",
+   "field_name": "Version No",
+   "data_type": "INTEGER",
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Capacity Load",
+   "field_name": "Target Month",
+   "data_type": "STRING",
+   "length": 6,
+   "mandatory": "Y",
+   "pk_position": 1
+  },
+  {
+   "de_name": "Capacity Load",
+   "field_name": "Work Center Code",
+   "data_type": "STRING",
+   "length": 8,
+   "mandatory": "Y",
+   "pk_position": 2,
+   "ref_de_name": "Work Center",
+   "ref_field_name": "Work Center Code"
+  },
+  {
+   "de_name": "Capacity Load",
+   "field_name": "Load Hours",
+   "data_type": "DECIMAL",
+   "precision": 9,
+   "scale": 2,
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Capacity Load",
+   "field_name": "Capacity Hours",
+   "data_type": "DECIMAL",
+   "precision": 9,
+   "scale": 2,
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "MPS Approval",
+   "field_name": "MPS Approval No",
+   "data_type": "STRING",
+   "length": 12,
+   "mandatory": "Y",
+   "pk_position": 1
+  },
+  {
+   "de_name": "MPS Approval",
+   "field_name": "Target Month",
+   "data_type": "STRING",
+   "length": 6,
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "MPS Approval",
+   "field_name": "Version No",
+   "data_type": "INTEGER",
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "MPS Approval",
+   "field_name": "Decision",
+   "data_type": "STRING",
+   "length": 10,
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "MPS Approval",
+   "field_name": "Comment",
+   "data_type": "TEXT",
+   "mandatory": "N"
+  },
+  {
+   "de_name": "Daily Production Plan",
+   "field_name": "Plan Date",
+   "data_type": "DATE",
+   "mandatory": "Y",
+   "pk_position": 1
+  },
+  {
+   "de_name": "Daily Production Plan",
+   "field_name": "Work Center Code",
+   "data_type": "STRING",
+   "length": 8,
+   "mandatory": "Y",
+   "pk_position": 2,
+   "ref_de_name": "Work Center",
+   "ref_field_name": "Work Center Code"
+  },
+  {
+   "de_name": "Daily Production Plan",
+   "field_name": "Sequence No",
+   "data_type": "INTEGER",
+   "mandatory": "Y",
+   "pk_position": 3
+  },
+  {
+   "de_name": "Daily Production Plan",
+   "field_name": "Item No",
+   "data_type": "STRING",
+   "length": 18,
+   "mandatory": "Y",
+   "ref_de_name": "Item",
+   "ref_field_name": "Item No"
+  },
+  {
+   "de_name": "Daily Production Plan",
+   "field_name": "Lot No",
+   "data_type": "STRING",
+   "length": 16,
+   "mandatory": "N",
+   "ref_de_name": "Production Lot",
+   "ref_field_name": "Lot No"
+  },
+  {
+   "de_name": "Daily Production Plan",
+   "field_name": "Planned Qty",
+   "data_type": "INTEGER",
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Assembly Sequence",
+   "field_name": "Assembly Sequence No",
+   "data_type": "STRING",
+   "length": 14,
+   "mandatory": "Y",
+   "pk_position": 1
+  },
+  {
+   "de_name": "Assembly Sequence",
+   "field_name": "Plan Date",
+   "data_type": "DATE",
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Assembly Sequence",
+   "field_name": "Launch Order",
+   "data_type": "INTEGER",
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Assembly Sequence",
+   "field_name": "Lot No",
+   "data_type": "STRING",
+   "length": 16,
+   "mandatory": "Y",
+   "ref_de_name": "Production Lot",
+   "ref_field_name": "Lot No"
+  },
+  {
+   "de_name": "Work Order",
+   "field_name": "Work Order No",
+   "data_type": "STRING",
+   "length": 12,
+   "mandatory": "Y",
+   "pk_position": 1
+  },
+  {
+   "de_name": "Work Order",
+   "field_name": "Lot No",
+   "data_type": "STRING",
+   "length": 16,
+   "mandatory": "Y",
+   "ref_de_name": "Production Lot",
+   "ref_field_name": "Lot No"
+  },
+  {
+   "de_name": "Work Order",
+   "field_name": "Work Center Code",
+   "data_type": "STRING",
+   "length": 8,
+   "mandatory": "Y",
+   "ref_de_name": "Work Center",
+   "ref_field_name": "Work Center Code"
+  },
+  {
+   "de_name": "Work Order",
+   "field_name": "Order Qty",
+   "data_type": "INTEGER",
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Work Order",
+   "field_name": "Planned Start",
+   "data_type": "DATETIME",
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Frame Tag",
+   "field_name": "Tag No",
+   "data_type": "STRING",
+   "length": 16,
+   "mandatory": "Y",
+   "pk_position": 1
+  },
+  {
+   "de_name": "Frame Tag",
+   "field_name": "Lot No",
+   "data_type": "STRING",
+   "length": 16,
+   "mandatory": "Y",
+   "ref_de_name": "Production Lot",
+   "ref_field_name": "Lot No"
+  },
+  {
+   "de_name": "Frame Tag",
+   "field_name": "Frame No",
+   "data_type": "STRING",
+   "length": 20,
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Frame Tag",
+   "field_name": "Issued At",
+   "data_type": "DATETIME",
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Sequenced Delivery Instruction",
+   "field_name": "Instruction No",
+   "data_type": "STRING",
+   "length": 14,
+   "mandatory": "Y",
+   "pk_position": 1
+  },
+  {
+   "de_name": "Sequenced Delivery Instruction",
+   "field_name": "Supplier Code",
+   "data_type": "STRING",
+   "length": 10,
+   "mandatory": "Y",
+   "ref_de_name": "Supplier",
+   "ref_field_name": "Supplier Code"
+  },
+  {
+   "de_name": "Sequenced Delivery Instruction",
+   "field_name": "Item No",
+   "data_type": "STRING",
+   "length": 18,
+   "mandatory": "Y",
+   "ref_de_name": "Item",
+   "ref_field_name": "Item No"
+  },
+  {
+   "de_name": "Sequenced Delivery Instruction",
+   "field_name": "Delivery Date Time",
+   "data_type": "DATETIME",
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Sequenced Delivery Instruction",
+   "field_name": "Delivery Sequence",
+   "data_type": "INTEGER",
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Sequenced Delivery Instruction",
+   "field_name": "Quantity",
+   "data_type": "DECIMAL",
+   "precision": 13,
+   "scale": 3,
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Operation Result",
+   "field_name": "Operation Result ID",
+   "data_type": "UUID",
+   "mandatory": "Y",
+   "pk_position": 1
+  },
+  {
+   "de_name": "Operation Result",
+   "field_name": "Work Order No",
+   "data_type": "STRING",
+   "length": 12,
+   "mandatory": "Y",
+   "ref_de_name": "Work Order",
+   "ref_field_name": "Work Order No"
+  },
+  {
+   "de_name": "Operation Result",
+   "field_name": "Work Center Code",
+   "data_type": "STRING",
+   "length": 8,
+   "mandatory": "Y",
+   "ref_de_name": "Work Center",
+   "ref_field_name": "Work Center Code"
+  },
+  {
+   "de_name": "Operation Result",
+   "field_name": "Good Qty",
+   "data_type": "INTEGER",
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Operation Result",
+   "field_name": "Scrap Qty",
+   "data_type": "INTEGER",
+   "mandatory": "N"
+  },
+  {
+   "de_name": "Operation Result",
+   "field_name": "Started At",
+   "data_type": "DATETIME",
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Operation Result",
+   "field_name": "Finished At",
+   "data_type": "DATETIME",
+   "mandatory": "N"
+  },
+  {
+   "de_name": "Final Inspection Record",
+   "field_name": "Inspection No",
+   "data_type": "STRING",
+   "length": 12,
+   "mandatory": "Y",
+   "pk_position": 1
+  },
+  {
+   "de_name": "Final Inspection Record",
+   "field_name": "Lot No",
+   "data_type": "STRING",
+   "length": 16,
+   "mandatory": "Y",
+   "ref_de_name": "Production Lot",
+   "ref_field_name": "Lot No"
+  },
+  {
+   "de_name": "Final Inspection Record",
+   "field_name": "Inspected At",
+   "data_type": "DATETIME",
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Final Inspection Record",
+   "field_name": "Result",
+   "data_type": "STRING",
+   "length": 10,
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Final Inspection Record",
+   "field_name": "Inspector",
+   "data_type": "STRING",
+   "length": 50,
+   "mandatory": "N"
+  },
+  {
+   "de_name": "Nonconformance Report",
+   "field_name": "NCR No",
+   "data_type": "STRING",
+   "length": 12,
+   "mandatory": "Y",
+   "pk_position": 1
+  },
+  {
+   "de_name": "Nonconformance Report",
+   "field_name": "Inspection No",
+   "data_type": "STRING",
+   "length": 12,
+   "mandatory": "Y",
+   "ref_de_name": "Final Inspection Record",
+   "ref_field_name": "Inspection No"
+  },
+  {
+   "de_name": "Nonconformance Report",
+   "field_name": "Defect Description",
+   "data_type": "TEXT",
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Nonconformance Report",
+   "field_name": "Disposition",
+   "data_type": "STRING",
+   "length": 10,
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Finished Goods Receipt",
+   "field_name": "FG Receipt No",
+   "data_type": "STRING",
+   "length": 12,
+   "mandatory": "Y",
+   "pk_position": 1
+  },
+  {
+   "de_name": "Finished Goods Receipt",
+   "field_name": "Lot No",
+   "data_type": "STRING",
+   "length": 16,
+   "mandatory": "Y",
+   "ref_de_name": "Production Lot",
+   "ref_field_name": "Lot No"
+  },
+  {
+   "de_name": "Finished Goods Receipt",
+   "field_name": "Storage Location Code",
+   "data_type": "STRING",
+   "length": 12,
+   "mandatory": "Y",
+   "ref_de_name": "Storage Location",
+   "ref_field_name": "Storage Location Code"
+  },
+  {
+   "de_name": "Finished Goods Receipt",
+   "field_name": "Received At",
+   "data_type": "DATETIME",
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Finished Goods Receipt",
+   "field_name": "Received Qty",
+   "data_type": "INTEGER",
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Production Progress",
+   "field_name": "Aggregated At",
+   "data_type": "DATETIME",
+   "mandatory": "Y",
+   "pk_position": 1
+  },
+  {
+   "de_name": "Production Progress",
+   "field_name": "Work Center Code",
+   "data_type": "STRING",
+   "length": 8,
+   "mandatory": "Y",
+   "pk_position": 2,
+   "ref_de_name": "Work Center",
+   "ref_field_name": "Work Center Code"
+  },
+  {
+   "de_name": "Production Progress",
+   "field_name": "Planned Qty",
+   "data_type": "INTEGER",
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Production Progress",
+   "field_name": "Actual Qty",
+   "data_type": "INTEGER",
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Production Progress",
+   "field_name": "Achievement Rate",
+   "data_type": "DECIMAL",
+   "precision": 5,
+   "scale": 2,
+   "mandatory": "N"
+  },
+  {
+   "de_name": "Material Requirement",
+   "field_name": "MRP Run ID",
+   "data_type": "UUID",
+   "mandatory": "Y",
+   "pk_position": 1
+  },
+  {
+   "de_name": "Material Requirement",
+   "field_name": "Item No",
+   "data_type": "STRING",
+   "length": 18,
+   "mandatory": "Y",
+   "pk_position": 2,
+   "ref_de_name": "Item",
+   "ref_field_name": "Item No"
+  },
+  {
+   "de_name": "Material Requirement",
+   "field_name": "Required Date",
+   "data_type": "DATE",
+   "mandatory": "Y",
+   "pk_position": 3
+  },
+  {
+   "de_name": "Material Requirement",
+   "field_name": "Net Requirement Qty",
+   "data_type": "DECIMAL",
+   "precision": 13,
+   "scale": 3,
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "KD Parts Order",
+   "field_name": "KD Order No",
+   "data_type": "STRING",
+   "length": 12,
+   "mandatory": "Y",
+   "pk_position": 1
+  },
+  {
+   "de_name": "KD Parts Order",
+   "field_name": "Item No",
+   "data_type": "STRING",
+   "length": 18,
+   "mandatory": "Y",
+   "ref_de_name": "Item",
+   "ref_field_name": "Item No"
+  },
+  {
+   "de_name": "KD Parts Order",
+   "field_name": "Order Qty",
+   "data_type": "DECIMAL",
+   "precision": 13,
+   "scale": 3,
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "KD Parts Order",
+   "field_name": "Requested Shipment Month",
+   "data_type": "STRING",
+   "length": 6,
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Purchase Proposal",
+   "field_name": "Proposal No",
+   "data_type": "STRING",
+   "length": 12,
+   "mandatory": "Y",
+   "pk_position": 1
+  },
+  {
+   "de_name": "Purchase Proposal",
+   "field_name": "Supplier Code",
+   "data_type": "STRING",
+   "length": 10,
+   "mandatory": "Y",
+   "ref_de_name": "Supplier",
+   "ref_field_name": "Supplier Code"
+  },
+  {
+   "de_name": "Purchase Proposal",
+   "field_name": "Item No",
+   "data_type": "STRING",
+   "length": 18,
+   "mandatory": "Y",
+   "ref_de_name": "Item",
+   "ref_field_name": "Item No"
+  },
+  {
+   "de_name": "Purchase Proposal",
+   "field_name": "Proposed Qty",
+   "data_type": "DECIMAL",
+   "precision": 13,
+   "scale": 3,
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Purchase Proposal",
+   "field_name": "Required Date",
+   "data_type": "DATE",
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Purchase Order",
+   "field_name": "PO No",
+   "data_type": "STRING",
+   "length": 12,
+   "mandatory": "Y",
+   "pk_position": 1
+  },
+  {
+   "de_name": "Purchase Order",
+   "field_name": "Supplier Code",
+   "data_type": "STRING",
+   "length": 10,
+   "mandatory": "Y",
+   "ref_de_name": "Supplier",
+   "ref_field_name": "Supplier Code"
+  },
+  {
+   "de_name": "Purchase Order",
+   "field_name": "PO Date",
+   "data_type": "DATE",
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Purchase Order",
+   "field_name": "PO Type",
+   "data_type": "STRING",
+   "length": 10,
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Purchase Order",
+   "field_name": "PO Status",
+   "data_type": "STRING",
+   "length": 10,
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Purchase Order Line",
+   "field_name": "PO No",
+   "data_type": "STRING",
+   "length": 12,
+   "mandatory": "Y",
+   "pk_position": 1,
+   "ref_de_name": "Purchase Order",
+   "ref_field_name": "PO No"
+  },
+  {
+   "de_name": "Purchase Order Line",
+   "field_name": "Line No",
+   "data_type": "INTEGER",
+   "mandatory": "Y",
+   "pk_position": 2
+  },
+  {
+   "de_name": "Purchase Order Line",
+   "field_name": "Item No",
+   "data_type": "STRING",
+   "length": 18,
+   "mandatory": "Y",
+   "ref_de_name": "Item",
+   "ref_field_name": "Item No"
+  },
+  {
+   "de_name": "Purchase Order Line",
+   "field_name": "Order Qty",
+   "data_type": "DECIMAL",
+   "precision": 13,
+   "scale": 3,
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Purchase Order Line",
+   "field_name": "Due Date",
+   "data_type": "DATE",
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Purchase Order Line",
+   "field_name": "Unit Price",
+   "data_type": "DECIMAL",
+   "precision": 15,
+   "scale": 4,
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Shortage List",
+   "field_name": "Shortage ID",
+   "data_type": "UUID",
+   "mandatory": "Y",
+   "pk_position": 1
+  },
+  {
+   "de_name": "Shortage List",
+   "field_name": "Item No",
+   "data_type": "STRING",
+   "length": 18,
+   "mandatory": "Y",
+   "ref_de_name": "Item",
+   "ref_field_name": "Item No"
+  },
+  {
+   "de_name": "Shortage List",
+   "field_name": "Required Date",
+   "data_type": "DATE",
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Shortage List",
+   "field_name": "Shortage Qty",
+   "data_type": "DECIMAL",
+   "precision": 13,
+   "scale": 3,
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Shortage List",
+   "field_name": "Affected Lot No",
+   "data_type": "STRING",
+   "length": 16,
+   "mandatory": "N",
+   "ref_de_name": "Production Lot",
+   "ref_field_name": "Lot No"
+  },
+  {
+   "de_name": "Delivery Expedite",
+   "field_name": "Expedite No",
+   "data_type": "STRING",
+   "length": 12,
+   "mandatory": "Y",
+   "pk_position": 1
+  },
+  {
+   "de_name": "Delivery Expedite",
+   "field_name": "Shortage ID",
+   "data_type": "UUID",
+   "mandatory": "Y",
+   "ref_de_name": "Shortage List",
+   "ref_field_name": "Shortage ID"
+  },
+  {
+   "de_name": "Delivery Expedite",
+   "field_name": "Supplier Code",
+   "data_type": "STRING",
+   "length": 10,
+   "mandatory": "Y",
+   "ref_de_name": "Supplier",
+   "ref_field_name": "Supplier Code"
+  },
+  {
+   "de_name": "Delivery Expedite",
+   "field_name": "Expedite Date",
+   "data_type": "DATE",
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Delivery Expedite",
+   "field_name": "Confirmed Date",
+   "data_type": "DATE",
+   "mandatory": "N"
+  },
+  {
+   "de_name": "Expected Receipt",
+   "field_name": "Expected Receipt No",
+   "data_type": "STRING",
+   "length": 12,
+   "mandatory": "Y",
+   "pk_position": 1
+  },
+  {
+   "de_name": "Expected Receipt",
+   "field_name": "PO No",
+   "data_type": "STRING",
+   "length": 12,
+   "mandatory": "N",
+   "ref_de_name": "Purchase Order",
+   "ref_field_name": "PO No"
+  },
+  {
+   "de_name": "Expected Receipt",
+   "field_name": "KD Order No",
+   "data_type": "STRING",
+   "length": 12,
+   "mandatory": "N",
+   "ref_de_name": "KD Parts Order",
+   "ref_field_name": "KD Order No"
+  },
+  {
+   "de_name": "Expected Receipt",
+   "field_name": "Supplier ASN No",
+   "data_type": "STRING",
+   "length": 20,
+   "mandatory": "N"
+  },
+  {
+   "de_name": "Expected Receipt",
+   "field_name": "Expected Arrival Date",
+   "data_type": "DATE",
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Expected Receipt",
+   "field_name": "Source Type",
+   "data_type": "STRING",
+   "length": 10,
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Goods Receipt",
+   "field_name": "Goods Receipt No",
+   "data_type": "STRING",
+   "length": 12,
+   "mandatory": "Y",
+   "pk_position": 1
+  },
+  {
+   "de_name": "Goods Receipt",
+   "field_name": "Expected Receipt No",
+   "data_type": "STRING",
+   "length": 12,
+   "mandatory": "Y",
+   "ref_de_name": "Expected Receipt",
+   "ref_field_name": "Expected Receipt No"
+  },
+  {
+   "de_name": "Goods Receipt",
+   "field_name": "PO No",
+   "data_type": "STRING",
+   "length": 12,
+   "mandatory": "N",
+   "ref_de_name": "Purchase Order Line",
+   "ref_field_name": "PO No",
+   "fk_group": "G1"
+  },
+  {
+   "de_name": "Goods Receipt",
+   "field_name": "PO Line No",
+   "data_type": "INTEGER",
+   "mandatory": "N",
+   "ref_de_name": "Purchase Order Line",
+   "ref_field_name": "Line No",
+   "fk_group": "G1"
+  },
+  {
+   "de_name": "Goods Receipt",
+   "field_name": "Receipt Date",
+   "data_type": "DATE",
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Goods Receipt",
+   "field_name": "Received Qty",
+   "data_type": "DECIMAL",
+   "precision": 13,
+   "scale": 3,
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Incoming Inspection",
+   "field_name": "Incoming Inspection No",
+   "data_type": "STRING",
+   "length": 12,
+   "mandatory": "Y",
+   "pk_position": 1
+  },
+  {
+   "de_name": "Incoming Inspection",
+   "field_name": "Goods Receipt No",
+   "data_type": "STRING",
+   "length": 12,
+   "mandatory": "Y",
+   "ref_de_name": "Goods Receipt",
+   "ref_field_name": "Goods Receipt No"
+  },
+  {
+   "de_name": "Incoming Inspection",
+   "field_name": "Accepted Qty",
+   "data_type": "DECIMAL",
+   "precision": 13,
+   "scale": 3,
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Incoming Inspection",
+   "field_name": "Rejected Qty",
+   "data_type": "DECIMAL",
+   "precision": 13,
+   "scale": 3,
+   "mandatory": "N"
+  },
+  {
+   "de_name": "Incoming Inspection",
+   "field_name": "Result",
+   "data_type": "STRING",
+   "length": 10,
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Supplier Return",
+   "field_name": "Return No",
+   "data_type": "STRING",
+   "length": 12,
+   "mandatory": "Y",
+   "pk_position": 1
+  },
+  {
+   "de_name": "Supplier Return",
+   "field_name": "Incoming Inspection No",
+   "data_type": "STRING",
+   "length": 12,
+   "mandatory": "Y",
+   "ref_de_name": "Incoming Inspection",
+   "ref_field_name": "Incoming Inspection No"
+  },
+  {
+   "de_name": "Supplier Return",
+   "field_name": "Supplier Code",
+   "data_type": "STRING",
+   "length": 10,
+   "mandatory": "Y",
+   "ref_de_name": "Supplier",
+   "ref_field_name": "Supplier Code"
+  },
+  {
+   "de_name": "Supplier Return",
+   "field_name": "Return Qty",
+   "data_type": "DECIMAL",
+   "precision": 13,
+   "scale": 3,
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Supplier Return",
+   "field_name": "Return Reason",
+   "data_type": "TEXT",
+   "mandatory": "N"
+  },
+  {
+   "de_name": "Accounts Payable",
+   "field_name": "AP No",
+   "data_type": "STRING",
+   "length": 12,
+   "mandatory": "Y",
+   "pk_position": 1
+  },
+  {
+   "de_name": "Accounts Payable",
+   "field_name": "Supplier Code",
+   "data_type": "STRING",
+   "length": 10,
+   "mandatory": "Y",
+   "ref_de_name": "Supplier",
+   "ref_field_name": "Supplier Code"
+  },
+  {
+   "de_name": "Accounts Payable",
+   "field_name": "Goods Receipt No",
+   "data_type": "STRING",
+   "length": 12,
+   "mandatory": "Y",
+   "ref_de_name": "Goods Receipt",
+   "ref_field_name": "Goods Receipt No"
+  },
+  {
+   "de_name": "Accounts Payable",
+   "field_name": "Supplier Invoice No",
+   "data_type": "STRING",
+   "length": 20,
+   "mandatory": "N"
+  },
+  {
+   "de_name": "Accounts Payable",
+   "field_name": "AP Amount",
+   "data_type": "DECIMAL",
+   "precision": 15,
+   "scale": 2,
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Accounts Payable",
+   "field_name": "Posting Date",
+   "data_type": "DATE",
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Supply Plan",
+   "field_name": "Supply Plan No",
+   "data_type": "STRING",
+   "length": 12,
+   "mandatory": "Y",
+   "pk_position": 1
+  },
+  {
+   "de_name": "Supply Plan",
+   "field_name": "Supplier Code",
+   "data_type": "STRING",
+   "length": 10,
+   "mandatory": "Y",
+   "ref_de_name": "Supplier",
+   "ref_field_name": "Supplier Code"
+  },
+  {
+   "de_name": "Supply Plan",
+   "field_name": "Item No",
+   "data_type": "STRING",
+   "length": 18,
+   "mandatory": "Y",
+   "ref_de_name": "Item",
+   "ref_field_name": "Item No"
+  },
+  {
+   "de_name": "Supply Plan",
+   "field_name": "Planned Supply Date",
+   "data_type": "DATE",
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Supply Plan",
+   "field_name": "Supply Qty",
+   "data_type": "DECIMAL",
+   "precision": 13,
+   "scale": 3,
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Supply Issue",
+   "field_name": "Supply Issue No",
+   "data_type": "STRING",
+   "length": 12,
+   "mandatory": "Y",
+   "pk_position": 1
+  },
+  {
+   "de_name": "Supply Issue",
+   "field_name": "Supply Plan No",
+   "data_type": "STRING",
+   "length": 12,
+   "mandatory": "Y",
+   "ref_de_name": "Supply Plan",
+   "ref_field_name": "Supply Plan No"
+  },
+  {
+   "de_name": "Supply Issue",
+   "field_name": "Issue Date",
+   "data_type": "DATE",
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Supply Issue",
+   "field_name": "Issued Qty",
+   "data_type": "DECIMAL",
+   "precision": 13,
+   "scale": 3,
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Supply Return",
+   "field_name": "Supply Return No",
+   "data_type": "STRING",
+   "length": 12,
+   "mandatory": "Y",
+   "pk_position": 1
+  },
+  {
+   "de_name": "Supply Return",
+   "field_name": "Supplier Code",
+   "data_type": "STRING",
+   "length": 10,
+   "mandatory": "Y",
+   "ref_de_name": "Supplier",
+   "ref_field_name": "Supplier Code"
+  },
+  {
+   "de_name": "Supply Return",
+   "field_name": "Item No",
+   "data_type": "STRING",
+   "length": 18,
+   "mandatory": "Y",
+   "ref_de_name": "Item",
+   "ref_field_name": "Item No"
+  },
+  {
+   "de_name": "Supply Return",
+   "field_name": "Returned Qty",
+   "data_type": "DECIMAL",
+   "precision": 13,
+   "scale": 3,
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Supply Return",
+   "field_name": "Return Type",
+   "data_type": "STRING",
+   "length": 10,
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Supply Balance",
+   "field_name": "Supplier Code",
+   "data_type": "STRING",
+   "length": 10,
+   "mandatory": "Y",
+   "pk_position": 1,
+   "ref_de_name": "Supplier",
+   "ref_field_name": "Supplier Code"
+  },
+  {
+   "de_name": "Supply Balance",
+   "field_name": "Item No",
+   "data_type": "STRING",
+   "length": 18,
+   "mandatory": "Y",
+   "pk_position": 2,
+   "ref_de_name": "Item",
+   "ref_field_name": "Item No"
+  },
+  {
+   "de_name": "Supply Balance",
+   "field_name": "Balance Month",
+   "data_type": "STRING",
+   "length": 6,
+   "mandatory": "Y",
+   "pk_position": 3
+  },
+  {
+   "de_name": "Supply Balance",
+   "field_name": "Book Balance Qty",
+   "data_type": "DECIMAL",
+   "precision": 13,
+   "scale": 3,
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Supply Balance",
+   "field_name": "Reported Qty",
+   "data_type": "DECIMAL",
+   "precision": 13,
+   "scale": 3,
+   "mandatory": "N"
+  },
+  {
+   "de_name": "Supply Balance",
+   "field_name": "Difference Qty",
+   "data_type": "DECIMAL",
+   "precision": 13,
+   "scale": 3,
+   "mandatory": "N"
+  },
+  {
+   "de_name": "Inventory",
+   "field_name": "Item No",
+   "data_type": "STRING",
+   "length": 18,
+   "mandatory": "Y",
+   "pk_position": 1,
+   "ref_de_name": "Item",
+   "ref_field_name": "Item No"
+  },
+  {
+   "de_name": "Inventory",
+   "field_name": "Storage Location Code",
+   "data_type": "STRING",
+   "length": 12,
+   "mandatory": "Y",
+   "pk_position": 2,
+   "ref_de_name": "Storage Location",
+   "ref_field_name": "Storage Location Code"
+  },
+  {
+   "de_name": "Inventory",
+   "field_name": "On Hand Qty",
+   "data_type": "DECIMAL",
+   "precision": 13,
+   "scale": 3,
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Inventory",
+   "field_name": "Allocated Qty",
+   "data_type": "DECIMAL",
+   "precision": 13,
+   "scale": 3,
+   "mandatory": "N"
+  },
+  {
+   "de_name": "Inventory Movement",
+   "field_name": "Movement No",
+   "data_type": "STRING",
+   "length": 14,
+   "mandatory": "Y",
+   "pk_position": 1
+  },
+  {
+   "de_name": "Inventory Movement",
+   "field_name": "Item No",
+   "data_type": "STRING",
+   "length": 18,
+   "mandatory": "Y",
+   "ref_de_name": "Item",
+   "ref_field_name": "Item No"
+  },
+  {
+   "de_name": "Inventory Movement",
+   "field_name": "From Location Code",
+   "data_type": "STRING",
+   "length": 12,
+   "mandatory": "N",
+   "ref_de_name": "Storage Location",
+   "ref_field_name": "Storage Location Code"
+  },
+  {
+   "de_name": "Inventory Movement",
+   "field_name": "To Location Code",
+   "data_type": "STRING",
+   "length": 12,
+   "mandatory": "N",
+   "ref_de_name": "Storage Location",
+   "ref_field_name": "Storage Location Code"
+  },
+  {
+   "de_name": "Inventory Movement",
+   "field_name": "Movement Qty",
+   "data_type": "DECIMAL",
+   "precision": 13,
+   "scale": 3,
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Inventory Movement",
+   "field_name": "Movement Type",
+   "data_type": "STRING",
+   "length": 10,
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Inventory Movement",
+   "field_name": "Moved At",
+   "data_type": "DATETIME",
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Exceptional Issue",
+   "field_name": "Exceptional Issue No",
+   "data_type": "STRING",
+   "length": 12,
+   "mandatory": "Y",
+   "pk_position": 1
+  },
+  {
+   "de_name": "Exceptional Issue",
+   "field_name": "Item No",
+   "data_type": "STRING",
+   "length": 18,
+   "mandatory": "Y",
+   "ref_de_name": "Item",
+   "ref_field_name": "Item No"
+  },
+  {
+   "de_name": "Exceptional Issue",
+   "field_name": "Quantity",
+   "data_type": "DECIMAL",
+   "precision": 13,
+   "scale": 3,
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Exceptional Issue",
+   "field_name": "Reason Type",
+   "data_type": "STRING",
+   "length": 10,
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Exceptional Issue",
+   "field_name": "Requesting Dept",
+   "data_type": "STRING",
+   "length": 30,
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Stock Count",
+   "field_name": "Stock Count No",
+   "data_type": "STRING",
+   "length": 12,
+   "mandatory": "Y",
+   "pk_position": 1
+  },
+  {
+   "de_name": "Stock Count",
+   "field_name": "Storage Location Code",
+   "data_type": "STRING",
+   "length": 12,
+   "mandatory": "Y",
+   "ref_de_name": "Storage Location",
+   "ref_field_name": "Storage Location Code"
+  },
+  {
+   "de_name": "Stock Count",
+   "field_name": "Cut-off Date",
+   "data_type": "DATE",
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Stock Count",
+   "field_name": "Count Type",
+   "data_type": "STRING",
+   "length": 10,
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Stock Count Result",
+   "field_name": "Stock Count No",
+   "data_type": "STRING",
+   "length": 12,
+   "mandatory": "Y",
+   "pk_position": 1,
+   "ref_de_name": "Stock Count",
+   "ref_field_name": "Stock Count No"
+  },
+  {
+   "de_name": "Stock Count Result",
+   "field_name": "Item No",
+   "data_type": "STRING",
+   "length": 18,
+   "mandatory": "Y",
+   "pk_position": 2,
+   "ref_de_name": "Item",
+   "ref_field_name": "Item No"
+  },
+  {
+   "de_name": "Stock Count Result",
+   "field_name": "Counted Qty",
+   "data_type": "DECIMAL",
+   "precision": 13,
+   "scale": 3,
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Stock Count Result",
+   "field_name": "Book Qty",
+   "data_type": "DECIMAL",
+   "precision": 13,
+   "scale": 3,
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Stock Count Result",
+   "field_name": "Difference Qty",
+   "data_type": "DECIMAL",
+   "precision": 13,
+   "scale": 3,
+   "mandatory": "N"
+  },
+  {
+   "de_name": "Inventory Valuation",
+   "field_name": "Valuation Month",
+   "data_type": "STRING",
+   "length": 6,
+   "mandatory": "Y",
+   "pk_position": 1
+  },
+  {
+   "de_name": "Inventory Valuation",
+   "field_name": "Item No",
+   "data_type": "STRING",
+   "length": 18,
+   "mandatory": "Y",
+   "pk_position": 2,
+   "ref_de_name": "Item",
+   "ref_field_name": "Item No"
+  },
+  {
+   "de_name": "Inventory Valuation",
+   "field_name": "Quantity",
+   "data_type": "DECIMAL",
+   "precision": 13,
+   "scale": 3,
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Inventory Valuation",
+   "field_name": "Unit Cost",
+   "data_type": "DECIMAL",
+   "precision": 15,
+   "scale": 4,
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Inventory Valuation",
+   "field_name": "Inventory Value",
+   "data_type": "DECIMAL",
+   "precision": 15,
+   "scale": 2,
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Parts Cost",
+   "field_name": "Item No",
+   "data_type": "STRING",
+   "length": 18,
+   "mandatory": "Y",
+   "pk_position": 1,
+   "ref_de_name": "Item",
+   "ref_field_name": "Item No"
+  },
+  {
+   "de_name": "Parts Cost",
+   "field_name": "Valid From",
+   "data_type": "DATE",
+   "mandatory": "Y",
+   "pk_position": 2
+  },
+  {
+   "de_name": "Parts Cost",
+   "field_name": "HQ Transfer Price",
+   "data_type": "DECIMAL",
+   "precision": 15,
+   "scale": 4,
+   "mandatory": "N"
+  },
+  {
+   "de_name": "Parts Cost",
+   "field_name": "Parts Cost Amount",
+   "data_type": "DECIMAL",
+   "precision": 15,
+   "scale": 4,
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Parts Cost",
+   "field_name": "Landed Cost Rate",
+   "data_type": "DECIMAL",
+   "precision": 5,
+   "scale": 2,
+   "mandatory": "N"
+  },
+  {
+   "de_name": "Business Plan",
+   "field_name": "Fiscal Year",
+   "data_type": "STRING",
+   "length": 4,
+   "mandatory": "Y",
+   "pk_position": 1
+  },
+  {
+   "de_name": "Business Plan",
+   "field_name": "Cost Center",
+   "data_type": "STRING",
+   "length": 10,
+   "mandatory": "Y",
+   "pk_position": 2
+  },
+  {
+   "de_name": "Business Plan",
+   "field_name": "Budget Amount",
+   "data_type": "DECIMAL",
+   "precision": 15,
+   "scale": 2,
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Business Plan",
+   "field_name": "Planned Units",
+   "data_type": "INTEGER",
+   "mandatory": "N"
+  },
+  {
+   "de_name": "Business Plan",
+   "field_name": "HQ Cost Reduction Target Rate",
+   "data_type": "DECIMAL",
+   "precision": 5,
+   "scale": 2,
+   "mandatory": "N"
+  },
+  {
+   "de_name": "Standard Cost",
+   "field_name": "Item No",
+   "data_type": "STRING",
+   "length": 18,
+   "mandatory": "Y",
+   "pk_position": 1,
+   "ref_de_name": "Item",
+   "ref_field_name": "Item No"
+  },
+  {
+   "de_name": "Standard Cost",
+   "field_name": "Fiscal Year",
+   "data_type": "STRING",
+   "length": 4,
+   "mandatory": "Y",
+   "pk_position": 2
+  },
+  {
+   "de_name": "Standard Cost",
+   "field_name": "Standard Material Cost",
+   "data_type": "DECIMAL",
+   "precision": 15,
+   "scale": 4,
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Standard Cost",
+   "field_name": "Standard Labour Cost",
+   "data_type": "DECIMAL",
+   "precision": 15,
+   "scale": 4,
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Standard Cost",
+   "field_name": "Standard Overhead",
+   "data_type": "DECIMAL",
+   "precision": 15,
+   "scale": 4,
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Actual Cost",
+   "field_name": "Target Month",
+   "data_type": "STRING",
+   "length": 6,
+   "mandatory": "Y",
+   "pk_position": 1
+  },
+  {
+   "de_name": "Actual Cost",
+   "field_name": "Item No",
+   "data_type": "STRING",
+   "length": 18,
+   "mandatory": "Y",
+   "pk_position": 2,
+   "ref_de_name": "Item",
+   "ref_field_name": "Item No"
+  },
+  {
+   "de_name": "Actual Cost",
+   "field_name": "Actual Material Cost",
+   "data_type": "DECIMAL",
+   "precision": 15,
+   "scale": 4,
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Actual Cost",
+   "field_name": "Actual Labour Cost",
+   "data_type": "DECIMAL",
+   "precision": 15,
+   "scale": 4,
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Actual Cost",
+   "field_name": "Actual Overhead",
+   "data_type": "DECIMAL",
+   "precision": 15,
+   "scale": 4,
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Cost Variance",
+   "field_name": "Target Month",
+   "data_type": "STRING",
+   "length": 6,
+   "mandatory": "Y",
+   "pk_position": 1
+  },
+  {
+   "de_name": "Cost Variance",
+   "field_name": "Item No",
+   "data_type": "STRING",
+   "length": 18,
+   "mandatory": "Y",
+   "pk_position": 2,
+   "ref_de_name": "Item",
+   "ref_field_name": "Item No"
+  },
+  {
+   "de_name": "Cost Variance",
+   "field_name": "Variance Type",
+   "data_type": "STRING",
+   "length": 10,
+   "mandatory": "Y",
+   "pk_position": 3
+  },
+  {
+   "de_name": "Cost Variance",
+   "field_name": "Variance Amount",
+   "data_type": "DECIMAL",
+   "precision": 15,
+   "scale": 2,
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Cost Variance",
+   "field_name": "Cause Comment",
+   "data_type": "TEXT",
+   "mandatory": "N"
+  },
+  {
+   "de_name": "Cost Management Report",
+   "field_name": "Report No",
+   "data_type": "STRING",
+   "length": 12,
+   "mandatory": "Y",
+   "pk_position": 1
+  },
+  {
+   "de_name": "Cost Management Report",
+   "field_name": "Target Month",
+   "data_type": "STRING",
+   "length": 6,
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Cost Management Report",
+   "field_name": "Plan vs Actual Difference",
+   "data_type": "DECIMAL",
+   "precision": 15,
+   "scale": 2,
+   "mandatory": "N"
+  },
+  {
+   "de_name": "Cost Management Report",
+   "field_name": "Main Causes",
+   "data_type": "TEXT",
+   "mandatory": "N"
+  },
+  {
+   "de_name": "Management Report",
+   "field_name": "Management Report No",
+   "data_type": "STRING",
+   "length": 12,
+   "mandatory": "Y",
+   "pk_position": 1
+  },
+  {
+   "de_name": "Management Report",
+   "field_name": "Report No",
+   "data_type": "STRING",
+   "length": 12,
+   "mandatory": "Y",
+   "ref_de_name": "Cost Management Report",
+   "ref_field_name": "Report No"
+  },
+  {
+   "de_name": "Management Report",
+   "field_name": "Approval Date",
+   "data_type": "DATE",
+   "mandatory": "Y"
+  },
+  {
+   "de_name": "Management Report",
+   "field_name": "Submitted Date",
+   "data_type": "DATE",
+   "mandatory": "N"
+  }
+ ],
+ "flows": [
+  {
+   "parent": "01.01",
+   "external_entities": [
+    {
+     "key": "X1",
+     "ext_number": null,
+     "name": "Customer (Dealer)",
+     "kind": null
+    }
+   ],
+   "steps": [
+    {
+     "key": "S1",
+     "name": "Receive Quotation Request",
+     "description": "Receive a customer's request for quotation and open an opportunity.",
+     "performer": {
+      "kind": "ORG_UNIT",
+      "code": "SALES"
+     },
+     "triggers": [
+      {
+       "name": "Customer requests a quotation",
+       "kind": "EVENT"
+      }
+     ],
+     "inputs": [],
+     "outputs": [
+      "Quotation Request",
+      "Opportunity"
+     ],
+     "external_flows": [
+      {
+       "external": "X1",
+       "direction": "I",
+       "data_entity": null
+      }
+     ]
+    },
+    {
+     "key": "S2",
+     "name": "Create Quotation",
+     "description": "Prepare the quotation from standard selling prices. A sent-back quotation is revised and resubmitted.",
+     "performer": {
+      "kind": "ORG_UNIT",
+      "code": "SALES"
+     },
+     "inputs": [
+      "Quotation Request",
+      "Opportunity",
+      "Item",
+      "Standard Selling Price",
+      "Approval History"
+     ],
+     "outputs": [
+      "Quotation",
+      "Quotation Line"
+     ]
+    },
+    {
+     "key": "S3",
+     "name": "Approve Quotation",
+     "description": "Approve price and terms in the quotation workflow; send back unjustified discounts.",
+     "performer": {
+      "kind": "ORG_ROLE",
+      "code": "SALES-MGR"
+     },
+     "inputs": [
+      "Quotation",
+      "Quotation Line"
+     ],
+     "outputs": [
+      "Approval History"
+     ]
+    },
+    {
+     "key": "S4",
+     "name": "Submit Quotation",
+     "description": "Send the approved quotation to the customer and track the response date.",
+     "performer": {
+      "kind": "ORG_UNIT",
+      "code": "SALES"
+     },
+     "inputs": [
+      "Quotation",
+      "Approval History"
+     ],
+     "outputs": [],
+     "external_flows": [
+      {
+       "external": "X1",
+       "direction": "O",
+       "data_entity": "Quotation Submission"
+      }
+     ]
+    },
+    {
+     "key": "S5",
+     "name": "Register Sales Order",
+     "description": "Register the customer's purchase order and match it to the submitted quotation, regardless of producing plant.",
+     "performer": {
+      "kind": "ORG_UNIT",
+      "code": "ORDER-CTR"
+     },
+     "triggers": [
+      {
+       "name": "Customer purchase order received",
+       "kind": "EVENT"
+      }
+     ],
+     "inputs": [
+      "Quotation Submission",
+      "Customer"
+     ],
+     "outputs": [
+      "Customer Purchase Order",
+      "Sales Order",
+      "Sales Order Line"
+     ],
+     "external_flows": [
+      {
+       "external": "X1",
+       "direction": "I",
+       "data_entity": null
+      }
+     ]
+    },
+    {
+     "key": "S6",
+     "name": "Check Credit",
+     "description": "Check the order against the credit limit, receivable balance and dunning history.",
+     "performer": {
+      "kind": "AI",
+      "label": "Credit Scoring Agent"
+     },
+     "inputs": [
+      "Sales Order",
+      "Credit Limit",
+      "Accounts Receivable Balance",
+      "Dunning Notice"
+     ],
+     "outputs": [
+      "Credit Check"
+     ]
+    },
+    {
+     "key": "S7",
+     "name": "Approve Credit Exception",
+     "description": "Approve with conditions, or reject, an order that exceeds the credit limit.",
+     "performer": {
+      "kind": "ORG_UNIT",
+      "code": "ACCT"
+     },
+     "inputs": [
+      "Credit Check"
+     ],
+     "outputs": [
+      "Credit Approval"
+     ]
+    },
+    {
+     "key": "S8",
+     "name": "Confirm Order and Request Production",
+     "description": "Confirm credit-cleared orders, promise a date from the plant calendar and request production.",
+     "performer": {
+      "kind": "ORG_UNIT",
+      "code": "ORDER-CTR"
+     },
+     "inputs": [
+      "Credit Check",
+      "Credit Approval",
+      "Customer Purchase Order",
+      "Sales Order Line",
+      "Plant Calendar"
+     ],
+     "outputs": [
+      "Production Request"
+     ],
+     "external_flows": [
+      {
+       "external": "X1",
+       "direction": "O",
+       "data_entity": "Order Confirmation"
+      }
+     ]
+    },
+    {
+     "key": "S9",
+     "name": "Receive Customer Forecast",
+     "description": "Register the dealer's monthly forecast.",
+     "performer": {
+      "kind": "ORG_UNIT",
+      "code": "ORDER-CTR"
+     },
+     "triggers": [
+      {
+       "name": "Dealer forecast received",
+       "kind": "EVENT"
+      }
+     ],
+     "inputs": [],
+     "outputs": [
+      "Customer Forecast"
+     ],
+     "external_flows": [
+      {
+       "external": "X1",
+       "direction": "I",
+       "data_entity": null
+      }
+     ]
+    },
+    {
+     "key": "S10",
+     "name": "Register Sales Forecast",
+     "description": "Convert customer forecasts into a monthly sales forecast per item.",
+     "performer": {
+      "kind": "ORG_UNIT",
+      "code": "ORDER-CTR"
+     },
+     "inputs": [
+      "Customer Forecast",
+      "Item"
+     ],
+     "outputs": [
+      "Sales Forecast"
+     ]
+    }
+   ]
+  },
+  {
+   "parent": "01.02",
+   "external_entities": [
+    {
+     "key": "X1",
+     "ext_number": null,
+     "name": "Carrier",
+     "kind": null
+    },
+    {
+     "key": "X2",
+     "ext_number": null,
+     "name": "Customer (Dealer)",
+     "kind": null
+    },
+    {
+     "key": "X3",
+     "ext_number": null,
+     "name": "Bank",
+     "kind": null
+    }
+   ],
+   "steps": [
+    {
+     "key": "S1",
+     "name": "Create Shipping Instructions",
+     "description": "Allocate finished vehicles to confirmed orders at the daily cut-off and create shipping instructions.",
+     "performer": {
+      "kind": "ORG_UNIT",
+      "code": "ORDER-CTR"
+     },
+     "triggers": [
+      {
+       "name": "Daily 15:00 shipping cut-off",
+       "kind": "TIME"
+      }
+     ],
+     "inputs": [
+      "Sales Order Line",
+      "Order Confirmation",
+      "Finished Goods Receipt",
+      "Inventory"
+     ],
+     "outputs": [
+      "Shipping Instruction"
+     ]
+    },
+    {
+     "key": "S2",
+     "name": "Pick and Pack",
+     "description": "Pick and pack vehicles according to the shipping instruction.",
+     "performer": {
+      "kind": "ORG_UNIT",
+      "code": "WH"
+     },
+     "inputs": [
+      "Shipping Instruction",
+      "Storage Location"
+     ],
+     "outputs": [
+      "Picking Record"
+     ]
+    },
+    {
+     "key": "S3",
+     "name": "Confirm Shipment",
+     "description": "Hand over to the carrier, confirm the shipment and reduce stock.",
+     "performer": {
+      "kind": "ORG_UNIT",
+      "code": "WH"
+     },
+     "inputs": [
+      "Picking Record"
+     ],
+     "outputs": [
+      "Inventory Movement"
+     ],
+     "external_flows": [
+      {
+       "external": "X1",
+       "direction": "O",
+       "data_entity": "Shipment"
+      }
+     ]
+    },
+    {
+     "key": "S4",
+     "name": "Record Sales",
+     "description": "Recognise revenue and post the journal from the confirmed shipment.",
+     "performer": {
+      "kind": "APPLICATION",
+      "code": "ERP"
+     },
+     "inputs": [
+      "Shipment",
+      "Sales Order"
+     ],
+     "outputs": [
+      "Sales",
+      "Journal Entry"
+     ]
+    },
+    {
+     "key": "S5",
+     "name": "Issue Invoices",
+     "description": "Summarise monthly sales per customer and issue invoices.",
+     "performer": {
+      "kind": "ORG_UNIT",
+      "code": "ACCT"
+     },
+     "triggers": [
+      {
+       "name": "Month-end closing",
+       "kind": "TIME"
+      }
+     ],
+     "inputs": [
+      "Sales",
+      "Customer"
+     ],
+     "outputs": [],
+     "external_flows": [
+      {
+       "external": "X2",
+       "direction": "O",
+       "data_entity": "Invoice"
+      }
+     ]
+    },
+    {
+     "key": "S6",
+     "name": "Apply Cash",
+     "description": "Match bank receipts to invoices and update receivable balances.",
+     "performer": {
+      "kind": "ORG_UNIT",
+      "code": "ACCT"
+     },
+     "triggers": [
+      {
+       "name": "Bank payment advice received",
+       "kind": "EVENT"
+      }
+     ],
+     "inputs": [
+      "Invoice"
+     ],
+     "outputs": [
+      "Cash Receipt",
+      "Accounts Receivable Balance"
+     ],
+     "external_flows": [
+      {
+       "external": "X3",
+       "direction": "I",
+       "data_entity": null
+      }
+     ]
+    },
+    {
+     "key": "S7",
+     "name": "Send Dunning Notices",
+     "description": "Remind customers whose invoices are overdue, after checking recent payments.",
+     "performer": {
+      "kind": "ORG_UNIT",
+      "code": "ACCT"
+     },
+     "triggers": [
+      {
+       "name": "Every Monday",
+       "kind": "TIME"
+      }
+     ],
+     "inputs": [
+      "Accounts Receivable Balance",
+      "Invoice",
+      "Cash Receipt"
+     ],
+     "outputs": [],
+     "external_flows": [
+      {
+       "external": "X2",
+       "direction": "O",
+       "data_entity": "Dunning Notice"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "parent": "01.03",
+   "external_entities": [
+    {
+     "key": "X1",
+     "ext_number": null,
+     "name": "Customer (Dealer)",
+     "kind": null
+    }
+   ],
+   "steps": [
+    {
+     "key": "S1",
+     "name": "Register Customer",
+     "description": "Register a newly appointed dealer or direct customer.",
+     "performer": {
+      "kind": "ORG_UNIT",
+      "code": "SALES"
+     },
+     "triggers": [
+      {
+       "name": "New dealer appointed",
+       "kind": "EVENT"
+      }
+     ],
+     "inputs": [],
+     "outputs": [
+      "Customer"
+     ],
+     "external_flows": [
+      {
+       "external": "X1",
+       "direction": "I",
+       "data_entity": null
+      }
+     ]
+    },
+    {
+     "key": "S2",
+     "name": "Set Credit Limit",
+     "description": "Set or review each customer's credit limit from payment history.",
+     "performer": {
+      "kind": "ORG_UNIT",
+      "code": "ACCT"
+     },
+     "triggers": [
+      {
+       "name": "Annual credit review",
+       "kind": "TIME"
+      }
+     ],
+     "inputs": [
+      "Customer",
+      "Accounts Receivable Balance"
+     ],
+     "outputs": [
+      "Credit Limit"
+     ]
+    },
+    {
+     "key": "S3",
+     "name": "Set Standard Selling Prices",
+     "description": "Set standard selling prices per item for quotations.",
+     "performer": {
+      "kind": "ORG_UNIT",
+      "code": "SALES"
+     },
+     "triggers": [
+      {
+       "name": "Semi-annual price review",
+       "kind": "TIME"
+      }
+     ],
+     "inputs": [
+      "Item"
+     ],
+     "outputs": [
+      "Standard Selling Price"
+     ]
+    }
+   ]
+  },
+  {
+   "parent": "02.01",
+   "external_entities": [
+    {
+     "key": "X1",
+     "ext_number": null,
+     "name": "Headquarters (Japan)",
+     "kind": null
+    }
+   ],
+   "steps": [
+    {
+     "key": "S1",
+     "name": "Receive Engineering Change",
+     "description": "Register an HQ design change notice as a plant engineering change.",
+     "performer": {
+      "kind": "ORG_UNIT",
+      "code": "ENG"
+     },
+     "triggers": [
+      {
+       "name": "HQ design change notice received",
+       "kind": "EVENT"
+      }
+     ],
+     "inputs": [],
+     "outputs": [
+      "Engineering Change"
+     ],
+     "external_flows": [
+      {
+       "external": "X1",
+       "direction": "I",
+       "data_entity": null
+      }
+     ]
+    },
+    {
+     "key": "S2",
+     "name": "Register Item",
+     "description": "Register new and changed items.",
+     "performer": {
+      "kind": "ORG_UNIT",
+      "code": "ENG"
+     },
+     "inputs": [
+      "Engineering Change"
+     ],
+     "outputs": [
+      "Item"
+     ]
+    },
+    {
+     "key": "S3",
+     "name": "Register Bill of Materials",
+     "description": "Register or revise the BOM according to the engineering change.",
+     "performer": {
+      "kind": "ORG_UNIT",
+      "code": "ENG"
+     },
+     "inputs": [
+      "Engineering Change",
+      "Item"
+     ],
+     "outputs": [
+      "Bill of Materials"
+     ]
+    },
+    {
+     "key": "S4",
+     "name": "Register Work Center",
+     "description": "Register lines and work centers with their capacity.",
+     "performer": {
+      "kind": "ORG_UNIT",
+      "code": "ENG"
+     },
+     "triggers": [
+      {
+       "name": "Line layout changed",
+       "kind": "EVENT"
+      }
+     ],
+     "inputs": [],
+     "outputs": [
+      "Work Center"
+     ]
+    },
+    {
+     "key": "S5",
+     "name": "Register Routing",
+     "description": "Register operation sequence and standard times per item.",
+     "performer": {
+      "kind": "ORG_UNIT",
+      "code": "ENG"
+     },
+     "inputs": [
+      "Item",
+      "Work Center"
+     ],
+     "outputs": [
+      "Routing"
+     ]
+    },
+    {
+     "key": "S6",
+     "name": "Maintain Plant Calendar",
+     "description": "Set working days, holidays and shifts for the year.",
+     "performer": {
+      "kind": "ORG_UNIT",
+      "code": "PPC"
+     },
+     "triggers": [
+      {
+       "name": "Fiscal year start",
+       "kind": "TIME"
+      }
+     ],
+     "inputs": [],
+     "outputs": [
+      "Plant Calendar"
+     ]
+    },
+    {
+     "key": "S7",
+     "name": "Assign Production Lots",
+     "description": "Assign production lots and frame / engine numbers at the start of the month.",
+     "performer": {
+      "kind": "ORG_UNIT",
+      "code": "PPC"
+     },
+     "triggers": [
+      {
+       "name": "First working day of the month",
+       "kind": "TIME"
+      }
+     ],
+     "inputs": [
+      "Item",
+      "Plant Calendar"
+     ],
+     "outputs": [
+      "Production Lot"
+     ]
+    },
+    {
+     "key": "S8",
+     "name": "Manage Change Effectivity",
+     "description": "Decide from which lot an engineering change applies and record the actual effectivity.",
+     "performer": {
+      "kind": "ORG_UNIT",
+      "code": "PPC"
+     },
+     "inputs": [
+      "Engineering Change",
+      "Bill of Materials",
+      "Production Lot"
+     ],
+     "outputs": [
+      "Engineering Change Effectivity"
+     ]
+    }
+   ]
+  },
+  {
+   "parent": "02.02",
+   "external_entities": [
+    {
+     "key": "X1",
+     "ext_number": null,
+     "name": "Headquarters (Japan)",
+     "kind": null
+    },
+    {
+     "key": "X2",
+     "ext_number": null,
+     "name": "Supplier",
+     "kind": null
+    }
+   ],
+   "steps": [
+    {
+     "key": "S1",
+     "name": "Receive HQ Production Quota",
+     "description": "Register the monthly production quota allocated by HQ.",
+     "performer": {
+      "kind": "ORG_UNIT",
+      "code": "PPC"
+     },
+     "triggers": [
+      {
+       "name": "Monthly on the 15th",
+       "kind": "TIME"
+      }
+     ],
+     "inputs": [],
+     "outputs": [
+      "HQ Production Quota"
+     ],
+     "external_flows": [
+      {
+       "external": "X1",
+       "direction": "I",
+       "data_entity": null
+      }
+     ]
+    },
+    {
+     "key": "S2",
+     "name": "Plan Master Production Schedule",
+     "description": "Plan the monthly MPS from forecasts, production requests and the HQ quota; re-plan when sent back.",
+     "performer": {
+      "kind": "ORG_UNIT",
+      "code": "PPC"
+     },
+     "inputs": [
+      "Sales Forecast",
+      "Production Request",
+      "HQ Production Quota",
+      "Inventory",
+      "MPS Approval"
+     ],
+     "outputs": [
+      "Master Production Schedule"
+     ]
+    },
+    {
+     "key": "S3",
+     "name": "Check Capacity",
+     "description": "Load the plan on work centers and compare with capacity.",
+     "performer": {
+      "kind": "ORG_UNIT",
+      "code": "PPC"
+     },
+     "inputs": [
+      "Master Production Schedule",
+      "Work Center",
+      "Plant Calendar"
+     ],
+     "outputs": [
+      "Capacity Load"
+     ]
+    },
+    {
+     "key": "S4",
+     "name": "Approve Master Production Schedule",
+     "description": "Approve the plan or send it back when load and capacity do not balance.",
+     "performer": {
+      "kind": "ORG_ROLE",
+      "code": "PPC-MGR"
+     },
+     "inputs": [
+      "Master Production Schedule",
+      "Capacity Load"
+     ],
+     "outputs": [
+      "MPS Approval"
+     ]
+    },
+    {
+     "key": "S5",
+     "name": "Create Daily Production Plan",
+     "description": "Break the approved plan down by day and line, assign lots and carry over yesterday's backlog.",
+     "performer": {
+      "kind": "ORG_UNIT",
+      "code": "PPC"
+     },
+     "triggers": [
+      {
+       "name": "Daily 10:00",
+       "kind": "TIME"
+      }
+     ],
+     "inputs": [
+      "MPS Approval",
+      "Master Production Schedule",
+      "Production Lot",
+      "Production Progress"
+     ],
+     "outputs": [
+      "Daily Production Plan"
+     ]
+    },
+    {
+     "key": "S6",
+     "name": "Fix Assembly Sequence",
+     "description": "Fix the assembly launch sequence from the daily plan.",
+     "performer": {
+      "kind": "ORG_UNIT",
+      "code": "PPC"
+     },
+     "inputs": [
+      "Daily Production Plan"
+     ],
+     "outputs": [
+      "Assembly Sequence"
+     ]
+    },
+    {
+     "key": "S7",
+     "name": "Issue Work Orders",
+     "description": "Issue work orders per work center from the sequence, routing and change effectivity.",
+     "performer": {
+      "kind": "APPLICATION",
+      "code": "MES"
+     },
+     "inputs": [
+      "Assembly Sequence",
+      "Routing",
+      "Engineering Change Effectivity"
+     ],
+     "outputs": [
+      "Work Order"
+     ]
+    },
+    {
+     "key": "S8",
+     "name": "Issue Frame Tags",
+     "description": "Print frame identification tags for each work order.",
+     "performer": {
+      "kind": "ORG_UNIT",
+      "code": "MFG"
+     },
+     "inputs": [
+      "Work Order",
+      "Production Lot"
+     ],
+     "outputs": [
+      "Frame Tag"
+     ]
+    },
+    {
+     "key": "S9",
+     "name": "Send Sequenced Delivery Instructions",
+     "description": "Send suppliers delivery instructions in assembly sequence.",
+     "performer": {
+      "kind": "APPLICATION",
+      "code": "EDI"
+     },
+     "inputs": [
+      "Assembly Sequence",
+      "Purchase Price"
+     ],
+     "outputs": [],
+     "external_flows": [
+      {
+       "external": "X2",
+       "direction": "O",
+       "data_entity": "Sequenced Delivery Instruction"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "parent": "02.03",
+   "external_entities": [
+    {
+     "key": "X1",
+     "ext_number": null,
+     "name": "Headquarters (Japan)",
+     "kind": null
+    }
+   ],
+   "steps": [
+    {
+     "key": "S1",
+     "name": "Supply Parts to Line",
+     "description": "Move parts to the line side for each work order.",
+     "performer": {
+      "kind": "ORG_UNIT",
+      "code": "WH"
+     },
+     "triggers": [
+      {
+       "name": "Work order released",
+       "kind": "EVENT"
+      }
+     ],
+     "inputs": [
+      "Work Order",
+      "Inventory"
+     ],
+     "outputs": [
+      "Inventory Movement"
+     ]
+    },
+    {
+     "key": "S2",
+     "name": "Machining and Pipe Bending",
+     "description": "Perform machining operations and record good and scrap quantities.",
+     "performer": {
+      "kind": "ORG_UNIT",
+      "code": "MFG"
+     },
+     "inputs": [
+      "Work Order",
+      "Inventory Movement"
+     ],
+     "outputs": [
+      "Operation Result"
+     ]
+    },
+    {
+     "key": "S3",
+     "name": "Frame Welding and Painting",
+     "description": "Perform welding and painting and record results.",
+     "performer": {
+      "kind": "ORG_UNIT",
+      "code": "MFG"
+     },
+     "inputs": [
+      "Work Order",
+      "Inventory Movement"
+     ],
+     "outputs": [
+      "Operation Result"
+     ]
+    },
+    {
+     "key": "S4",
+     "name": "Engine and Vehicle Assembly",
+     "description": "Run the engine and frame assembly lines and record results.",
+     "performer": {
+      "kind": "ORG_UNIT",
+      "code": "MFG"
+     },
+     "inputs": [
+      "Work Order",
+      "Frame Tag",
+      "Inventory Movement"
+     ],
+     "outputs": [
+      "Operation Result"
+     ]
+    },
+    {
+     "key": "S5",
+     "name": "Final Inspection",
+     "description": "Inspect completed vehicles and judge pass or fail.",
+     "performer": {
+      "kind": "ORG_UNIT",
+      "code": "QC"
+     },
+     "inputs": [
+      "Operation Result",
+      "Production Lot"
+     ],
+     "outputs": [
+      "Final Inspection Record"
+     ]
+    },
+    {
+     "key": "S6",
+     "name": "Disposition Nonconformance",
+     "description": "Record the defect of a failed unit and decide rework or scrap.",
+     "performer": {
+      "kind": "ORG_UNIT",
+      "code": "QC"
+     },
+     "inputs": [
+      "Final Inspection Record"
+     ],
+     "outputs": [
+      "Nonconformance Report"
+     ]
+    },
+    {
+     "key": "S7",
+     "name": "Rework",
+     "description": "Rework the unit as instructed and send it back to final inspection.",
+     "performer": {
+      "kind": "ORG_UNIT",
+      "code": "MFG"
+     },
+     "inputs": [
+      "Nonconformance Report"
+     ],
+     "outputs": [
+      "Operation Result"
+     ]
+    },
+    {
+     "key": "S8",
+     "name": "Put Away Finished Goods",
+     "description": "Receive passed vehicles into the finished goods warehouse.",
+     "performer": {
+      "kind": "ORG_UNIT",
+      "code": "WH"
+     },
+     "inputs": [
+      "Final Inspection Record",
+      "Storage Location"
+     ],
+     "outputs": [
+      "Finished Goods Receipt"
+     ]
+    },
+    {
+     "key": "S9",
+     "name": "Aggregate Production Progress",
+     "description": "Compare results with the daily plan and report progress to HQ.",
+     "performer": {
+      "kind": "APPLICATION",
+      "code": "MES"
+     },
+     "triggers": [
+      {
+       "name": "Hourly",
+       "kind": "TIME"
+      }
+     ],
+     "inputs": [
+      "Operation Result",
+      "Daily Production Plan"
+     ],
+     "outputs": [],
+     "external_flows": [
+      {
+       "external": "X1",
+       "direction": "O",
+       "data_entity": "Production Progress"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "parent": "03.01",
+   "external_entities": [
+    {
+     "key": "X1",
+     "ext_number": null,
+     "name": "Headquarters (Japan)",
+     "kind": null
+    },
+    {
+     "key": "X2",
+     "ext_number": null,
+     "name": "Supplier",
+     "kind": null
+    }
+   ],
+   "steps": [
+    {
+     "key": "S1",
+     "name": "Run MRP",
+     "description": "Explode the MPS through the BOM and net against stock.",
+     "performer": {
+      "kind": "APPLICATION",
+      "code": "ERP"
+     },
+     "triggers": [
+      {
+       "name": "Nightly 22:00",
+       "kind": "TIME"
+      }
+     ],
+     "inputs": [
+      "Master Production Schedule",
+      "Bill of Materials",
+      "Inventory"
+     ],
+     "outputs": [
+      "Material Requirement"
+     ]
+    },
+    {
+     "key": "S2",
+     "name": "Place KD Parts Orders",
+     "description": "Total KD and service-part requirements and order them from HQ.",
+     "performer": {
+      "kind": "ORG_UNIT",
+      "code": "PPC"
+     },
+     "inputs": [
+      "Material Requirement",
+      "Item"
+     ],
+     "outputs": [],
+     "external_flows": [
+      {
+       "external": "X1",
+       "direction": "O",
+       "data_entity": "KD Parts Order"
+      }
+     ]
+    },
+    {
+     "key": "S3",
+     "name": "Create Purchase Proposals",
+     "description": "Create purchase proposals per supplier for domestically sourced parts.",
+     "performer": {
+      "kind": "APPLICATION",
+      "code": "ERP"
+     },
+     "inputs": [
+      "Material Requirement",
+      "Purchase Price",
+      "Supplier"
+     ],
+     "outputs": [
+      "Purchase Proposal"
+     ]
+    },
+    {
+     "key": "S4",
+     "name": "Approve Purchase Proposals",
+     "description": "Check quantities, prices and dates and approve.",
+     "performer": {
+      "kind": "ORG_ROLE",
+      "code": "PUR-MGR"
+     },
+     "inputs": [
+      "Purchase Proposal"
+     ],
+     "outputs": [
+      "Approval History"
+     ]
+    },
+    {
+     "key": "S5",
+     "name": "Release Purchase Orders",
+     "description": "Release approved proposals as purchase orders and send them to suppliers.",
+     "performer": {
+      "kind": "ORG_UNIT",
+      "code": "PUR"
+     },
+     "inputs": [
+      "Purchase Proposal",
+      "Approval History"
+     ],
+     "outputs": [
+      "Purchase Order Line"
+     ],
+     "external_flows": [
+      {
+       "external": "X2",
+       "direction": "O",
+       "data_entity": "Purchase Order"
+      }
+     ]
+    },
+    {
+     "key": "S6",
+     "name": "Place Spot Orders",
+     "description": "Order parts outside MRP (prototypes, repairs).",
+     "performer": {
+      "kind": "ORG_UNIT",
+      "code": "PUR"
+     },
+     "triggers": [
+      {
+       "name": "Spot request from manufacturing",
+       "kind": "EVENT"
+      }
+     ],
+     "inputs": [
+      "Item",
+      "Purchase Price"
+     ],
+     "outputs": [
+      "Purchase Order",
+      "Purchase Order Line"
+     ]
+    },
+    {
+     "key": "S7",
+     "name": "Manage Shortages",
+     "description": "Find parts that will not arrive in time from requirements, open orders, expected receipts and stock.",
+     "performer": {
+      "kind": "ORG_UNIT",
+      "code": "PPC"
+     },
+     "triggers": [
+      {
+       "name": "Daily 09:00",
+       "kind": "TIME"
+      }
+     ],
+     "inputs": [
+      "Material Requirement",
+      "Purchase Order Line",
+      "Expected Receipt",
+      "Inventory"
+     ],
+     "outputs": [
+      "Shortage List"
+     ]
+    },
+    {
+     "key": "S8",
+     "name": "Expedite Deliveries",
+     "description": "Ask suppliers to expedite short parts and record the confirmed date.",
+     "performer": {
+      "kind": "ORG_UNIT",
+      "code": "PUR"
+     },
+     "inputs": [
+      "Shortage List"
+     ],
+     "outputs": [],
+     "external_flows": [
+      {
+       "external": "X2",
+       "direction": "O",
+       "data_entity": "Delivery Expedite"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "parent": "03.02",
+   "external_entities": [
+    {
+     "key": "X1",
+     "ext_number": null,
+     "name": "Supplier",
+     "kind": null
+    },
+    {
+     "key": "X2",
+     "ext_number": null,
+     "name": "Headquarters (Japan)",
+     "kind": null
+    },
+    {
+     "key": "X3",
+     "ext_number": null,
+     "name": "Bank",
+     "kind": null
+    }
+   ],
+   "steps": [
+    {
+     "key": "S1",
+     "name": "Register Expected Receipts",
+     "description": "Turn supplier ASNs into expected receipts, checked against orders, sequenced instructions and expedites.",
+     "performer": {
+      "kind": "APPLICATION",
+      "code": "EDI"
+     },
+     "triggers": [
+      {
+       "name": "Supplier ASN received",
+       "kind": "EVENT"
+      }
+     ],
+     "inputs": [
+      "Purchase Order",
+      "Purchase Order Line",
+      "Sequenced Delivery Instruction",
+      "Delivery Expedite"
+     ],
+     "outputs": [
+      "Expected Receipt"
+     ],
+     "external_flows": [
+      {
+       "external": "X1",
+       "direction": "I",
+       "data_entity": null
+      }
+     ]
+    },
+    {
+     "key": "S2",
+     "name": "Register KD Arrivals",
+     "description": "Match the HQ shipping notice to KD orders and create expected receipts.",
+     "performer": {
+      "kind": "ORG_UNIT",
+      "code": "WH"
+     },
+     "triggers": [
+      {
+       "name": "HQ shipping notice received",
+       "kind": "EVENT"
+      }
+     ],
+     "inputs": [
+      "KD Parts Order"
+     ],
+     "outputs": [
+      "Expected Receipt"
+     ],
+     "external_flows": [
+      {
+       "external": "X2",
+       "direction": "I",
+       "data_entity": null
+      }
+     ]
+    },
+    {
+     "key": "S3",
+     "name": "Receive and Count",
+     "description": "Check arriving parts against expected receipts and count them.",
+     "performer": {
+      "kind": "ORG_UNIT",
+      "code": "WH"
+     },
+     "inputs": [
+      "Expected Receipt"
+     ],
+     "outputs": [
+      "Goods Receipt"
+     ]
+    },
+    {
+     "key": "S4",
+     "name": "Inspect Incoming Parts",
+     "description": "Inspect received parts and judge pass or fail.",
+     "performer": {
+      "kind": "ORG_UNIT",
+      "code": "QC"
+     },
+     "inputs": [
+      "Goods Receipt",
+      "Item"
+     ],
+     "outputs": [
+      "Incoming Inspection"
+     ]
+    },
+    {
+     "key": "S5",
+     "name": "Return Rejected Parts",
+     "description": "Return rejected parts to the supplier.",
+     "performer": {
+      "kind": "ORG_UNIT",
+      "code": "PUR"
+     },
+     "inputs": [
+      "Incoming Inspection"
+     ],
+     "outputs": [],
+     "external_flows": [
+      {
+       "external": "X1",
+       "direction": "O",
+       "data_entity": "Supplier Return"
+      }
+     ]
+    },
+    {
+     "key": "S6",
+     "name": "Accept and Put Away",
+     "description": "Accept passed parts and put them away.",
+     "performer": {
+      "kind": "ORG_UNIT",
+      "code": "WH"
+     },
+     "inputs": [
+      "Incoming Inspection",
+      "Storage Location"
+     ],
+     "outputs": [
+      "Inventory",
+      "Inventory Movement"
+     ]
+    },
+    {
+     "key": "S7",
+     "name": "Post Purchases",
+     "description": "Match receipts and returns with the supplier invoice and post payables.",
+     "performer": {
+      "kind": "ORG_UNIT",
+      "code": "ACCT"
+     },
+     "triggers": [
+      {
+       "name": "Month-end closing",
+       "kind": "TIME"
+      }
+     ],
+     "inputs": [
+      "Goods Receipt",
+      "Incoming Inspection",
+      "Supplier Return",
+      "Purchase Price"
+     ],
+     "outputs": [
+      "Accounts Payable",
+      "Journal Entry"
+     ],
+     "external_flows": [
+      {
+       "external": "X1",
+       "direction": "I",
+       "data_entity": null
+      }
+     ]
+    },
+    {
+     "key": "S8",
+     "name": "Pay Suppliers",
+     "description": "Pay due payables and post the payment journal.",
+     "performer": {
+      "kind": "ORG_UNIT",
+      "code": "ACCT"
+     },
+     "triggers": [
+      {
+       "name": "Month-end payment run",
+       "kind": "TIME"
+      }
+     ],
+     "inputs": [
+      "Accounts Payable"
+     ],
+     "outputs": [
+      "Journal Entry"
+     ],
+     "external_flows": [
+      {
+       "external": "X3",
+       "direction": "O",
+       "data_entity": null
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "parent": "03.03",
+   "external_entities": [
+    {
+     "key": "X1",
+     "ext_number": null,
+     "name": "Supplier",
+     "kind": null
+    }
+   ],
+   "steps": [
+    {
+     "key": "S1",
+     "name": "Create Supply Plan",
+     "description": "Plan materials to supply to subcontractors from requirements and the BOM.",
+     "performer": {
+      "kind": "ORG_UNIT",
+      "code": "PUR"
+     },
+     "triggers": [
+      {
+       "name": "Every Monday",
+       "kind": "TIME"
+      }
+     ],
+     "inputs": [
+      "Material Requirement",
+      "Bill of Materials"
+     ],
+     "outputs": [
+      "Supply Plan"
+     ]
+    },
+    {
+     "key": "S2",
+     "name": "Issue Supplied Materials",
+     "description": "Issue materials and parts to subcontractors as planned.",
+     "performer": {
+      "kind": "ORG_UNIT",
+      "code": "WH"
+     },
+     "inputs": [
+      "Supply Plan",
+      "Inventory"
+     ],
+     "outputs": [
+      "Inventory Movement"
+     ],
+     "external_flows": [
+      {
+       "external": "X1",
+       "direction": "O",
+       "data_entity": "Supply Issue"
+      }
+     ]
+    },
+    {
+     "key": "S3",
+     "name": "Receive Subcontractor Returns",
+     "description": "Receive processed parts and surplus returned by subcontractors.",
+     "performer": {
+      "kind": "ORG_UNIT",
+      "code": "WH"
+     },
+     "triggers": [
+      {
+       "name": "Subcontractor return arrived",
+       "kind": "EVENT"
+      }
+     ],
+     "inputs": [
+      "Supply Issue"
+     ],
+     "outputs": [
+      "Supply Return"
+     ],
+     "external_flows": [
+      {
+       "external": "X1",
+       "direction": "I",
+       "data_entity": null
+      }
+     ]
+    },
+    {
+     "key": "S4",
+     "name": "Reconcile Supply Balances",
+     "description": "Reconcile book balances with the subcontractor's stock report.",
+     "performer": {
+      "kind": "ORG_UNIT",
+      "code": "PUR"
+     },
+     "triggers": [
+      {
+       "name": "Month-end closing",
+       "kind": "TIME"
+      }
+     ],
+     "inputs": [
+      "Supply Issue",
+      "Supply Return"
+     ],
+     "outputs": [
+      "Supply Balance"
+     ],
+     "external_flows": [
+      {
+       "external": "X1",
+       "direction": "I",
+       "data_entity": null
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "parent": "03.04",
+   "external_entities": [
+    {
+     "key": "X1",
+     "ext_number": null,
+     "name": "Supplier",
+     "kind": null
+    }
+   ],
+   "steps": [
+    {
+     "key": "S1",
+     "name": "Register Supplier",
+     "description": "Register a new supplier or subcontractor.",
+     "performer": {
+      "kind": "ORG_UNIT",
+      "code": "PUR"
+     },
+     "triggers": [
+      {
+       "name": "New supplier onboarded",
+       "kind": "EVENT"
+      }
+     ],
+     "inputs": [],
+     "outputs": [
+      "Supplier"
+     ],
+     "external_flows": [
+      {
+       "external": "X1",
+       "direction": "I",
+       "data_entity": null
+      }
+     ]
+    },
+    {
+     "key": "S2",
+     "name": "Obtain Supplier Quotations",
+     "description": "Request and record supplier quotations for items.",
+     "performer": {
+      "kind": "ORG_UNIT",
+      "code": "PUR"
+     },
+     "triggers": [
+      {
+       "name": "Price review requested",
+       "kind": "EVENT"
+      }
+     ],
+     "inputs": [
+      "Supplier",
+      "Item"
+     ],
+     "outputs": [
+      "Supplier Quotation"
+     ],
+     "external_flows": [
+      {
+       "external": "X1",
+       "direction": "I",
+       "data_entity": null
+      }
+     ]
+    },
+    {
+     "key": "S3",
+     "name": "Approve Purchase Prices",
+     "description": "Evaluate quotations and approve purchase prices.",
+     "performer": {
+      "kind": "ORG_ROLE",
+      "code": "PUR-MGR"
+     },
+     "inputs": [
+      "Supplier Quotation"
+     ],
+     "outputs": [
+      "Purchase Price"
+     ]
+    }
+   ]
+  },
+  {
+   "parent": "04.01",
+   "external_entities": [
+    {
+     "key": "X1",
+     "ext_number": null,
+     "name": "Headquarters (Japan)",
+     "kind": null
+    }
+   ],
+   "steps": [
+    {
+     "key": "S1",
+     "name": "Maintain Storage Locations",
+     "description": "Register and change storage locations.",
+     "performer": {
+      "kind": "ORG_UNIT",
+      "code": "WH"
+     },
+     "triggers": [
+      {
+       "name": "Warehouse layout changed",
+       "kind": "EVENT"
+      }
+     ],
+     "inputs": [],
+     "outputs": [
+      "Storage Location"
+     ]
+    },
+    {
+     "key": "S2",
+     "name": "Request Exceptional Issue",
+     "description": "Request a general issue, scrap or repair issue.",
+     "performer": {
+      "kind": "ORG_UNIT",
+      "code": "MFG"
+     },
+     "triggers": [
+      {
+       "name": "Scrap, repair or general issue needed",
+       "kind": "EVENT"
+      }
+     ],
+     "inputs": [
+      "Inventory"
+     ],
+     "outputs": [
+      "Exceptional Issue"
+     ]
+    },
+    {
+     "key": "S3",
+     "name": "Approve Exceptional Issue",
+     "description": "Check reason and quantity and approve.",
+     "performer": {
+      "kind": "ORG_ROLE",
+      "code": "WH-MGR"
+     },
+     "inputs": [
+      "Exceptional Issue"
+     ],
+     "outputs": [
+      "Approval History"
+     ]
+    },
+    {
+     "key": "S4",
+     "name": "Process Exceptional Issue",
+     "description": "Issue the approved quantity and reduce stock.",
+     "performer": {
+      "kind": "ORG_UNIT",
+      "code": "WH"
+     },
+     "inputs": [
+      "Exceptional Issue",
+      "Approval History"
+     ],
+     "outputs": [
+      "Inventory Movement"
+     ]
+    },
+    {
+     "key": "S5",
+     "name": "Plan Stock Count",
+     "description": "Select locations and the cut-off date for the count.",
+     "performer": {
+      "kind": "ORG_UNIT",
+      "code": "WH"
+     },
+     "triggers": [
+      {
+       "name": "Quarter-end",
+       "kind": "TIME"
+      }
+     ],
+     "inputs": [
+      "Storage Location",
+      "Inventory"
+     ],
+     "outputs": [
+      "Stock Count"
+     ]
+    },
+    {
+     "key": "S6",
+     "name": "Count Stock",
+     "description": "Count physical stock and record differences.",
+     "performer": {
+      "kind": "ORG_UNIT",
+      "code": "WH"
+     },
+     "inputs": [
+      "Stock Count"
+     ],
+     "outputs": [
+      "Stock Count Result"
+     ]
+    },
+    {
+     "key": "S7",
+     "name": "Approve Count Differences",
+     "description": "Approve differences and post stock and journal adjustments.",
+     "performer": {
+      "kind": "ORG_UNIT",
+      "code": "ACCT"
+     },
+     "inputs": [
+      "Stock Count Result"
+     ],
+     "outputs": [
+      "Inventory Movement",
+      "Journal Entry"
+     ]
+    },
+    {
+     "key": "S8",
+     "name": "Value Inventory",
+     "description": "Value month-end stock, including materials held by subcontractors, and report to HQ.",
+     "performer": {
+      "kind": "ORG_UNIT",
+      "code": "ACCT"
+     },
+     "triggers": [
+      {
+       "name": "Month-end closing",
+       "kind": "TIME"
+      }
+     ],
+     "inputs": [
+      "Inventory",
+      "Inventory Movement",
+      "Standard Cost",
+      "Supply Balance"
+     ],
+     "outputs": [],
+     "external_flows": [
+      {
+       "external": "X1",
+       "direction": "O",
+       "data_entity": "Inventory Valuation"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "parent": "04.02",
+   "external_entities": [
+    {
+     "key": "X1",
+     "ext_number": null,
+     "name": "Headquarters (Japan)",
+     "kind": null
+    }
+   ],
+   "steps": [
+    {
+     "key": "S1",
+     "name": "Update Parts Cost",
+     "description": "Apply HQ transfer price changes and update landed parts cost.",
+     "performer": {
+      "kind": "ORG_UNIT",
+      "code": "COST"
+     },
+     "triggers": [
+      {
+       "name": "HQ price change notice received",
+       "kind": "EVENT"
+      }
+     ],
+     "inputs": [
+      "KD Parts Order"
+     ],
+     "outputs": [
+      "Parts Cost"
+     ],
+     "external_flows": [
+      {
+       "external": "X1",
+       "direction": "I",
+       "data_entity": null
+      }
+     ]
+    },
+    {
+     "key": "S2",
+     "name": "Set Business Plan",
+     "description": "Set the annual budget per cost center from HQ policy and last year's management report.",
+     "performer": {
+      "kind": "ORG_UNIT",
+      "code": "COST"
+     },
+     "triggers": [
+      {
+       "name": "Annual budgeting",
+       "kind": "TIME"
+      }
+     ],
+     "inputs": [
+      "Management Report"
+     ],
+     "outputs": [
+      "Business Plan"
+     ],
+     "external_flows": [
+      {
+       "external": "X1",
+       "direction": "I",
+       "data_entity": null
+      }
+     ]
+    },
+    {
+     "key": "S3",
+     "name": "Set Standard Costs",
+     "description": "Set standard cost per item from BOM, routing, parts cost and the plan.",
+     "performer": {
+      "kind": "ORG_UNIT",
+      "code": "COST"
+     },
+     "triggers": [
+      {
+       "name": "Fiscal year start",
+       "kind": "TIME"
+      }
+     ],
+     "inputs": [
+      "Bill of Materials",
+      "Routing",
+      "Parts Cost",
+      "Business Plan"
+     ],
+     "outputs": [
+      "Standard Cost"
+     ]
+    },
+    {
+     "key": "S4",
+     "name": "Aggregate Actual Costs",
+     "description": "Aggregate monthly actual cost from operation results, movements and journals.",
+     "performer": {
+      "kind": "APPLICATION",
+      "code": "ERP"
+     },
+     "triggers": [
+      {
+       "name": "Month-end closing",
+       "kind": "TIME"
+      }
+     ],
+     "inputs": [
+      "Operation Result",
+      "Inventory Movement",
+      "Journal Entry"
+     ],
+     "outputs": [
+      "Actual Cost"
+     ]
+    },
+    {
+     "key": "S5",
+     "name": "Analyse Cost Variances",
+     "description": "Split standard-to-actual variances by cause and draft cause comments.",
+     "performer": {
+      "kind": "AI",
+      "label": "Cost Variance Agent"
+     },
+     "inputs": [
+      "Standard Cost",
+      "Actual Cost"
+     ],
+     "outputs": [
+      "Cost Variance"
+     ]
+    },
+    {
+     "key": "S6",
+     "name": "Analyse Plan vs Actual",
+     "description": "Compare plan, actuals, variances and inventory value and write the cost report.",
+     "performer": {
+      "kind": "ORG_UNIT",
+      "code": "COST"
+     },
+     "inputs": [
+      "Business Plan",
+      "Actual Cost",
+      "Cost Variance",
+      "Inventory Valuation"
+     ],
+     "outputs": [
+      "Cost Management Report"
+     ]
+    },
+    {
+     "key": "S7",
+     "name": "Approve Cost Report",
+     "description": "Approve the cost report and submit it to HQ as the management report.",
+     "performer": {
+      "kind": "ORG_ROLE",
+      "code": "CFO"
+     },
+     "inputs": [
+      "Cost Management Report"
+     ],
+     "outputs": [],
+     "external_flows": [
+      {
+       "external": "X1",
+       "direction": "O",
+       "data_entity": "Management Report"
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}
