@@ -6,7 +6,7 @@ import LockOutlined from '@mui/icons-material/LockOutlined';
 import { errorText } from '../../api/client';
 import { bfcApi } from '../../api/scope';
 import { keys, links } from '../../app/links';
-import { Card, Code, KV, LevelBadge, Tag } from '../../components/kit';
+import { Card, Code, HierCode, KV, LevelBadge, Tag } from '../../components/kit';
 import { Page } from '../../components/Page';
 import { t } from '../../i18n/t';
 import { useBrEditor } from './BrEditor';
@@ -28,7 +28,7 @@ export default function RequirementPage() {
   const crudMark = (nodeId) => {
     const row = (treeQ.data ?? []).find((n) => n.bfc_node_id === nodeId);
     const dfd = row?.dfd_light ? { missing: row.dfd_missing ?? [], rule: ruleFor('TO_BE') ?? [] } : null;
-    return dfd ? <>{['DATA_IN', 'DATA_OUT'].map((e) => <DfdMark key={e} dfd={dfd} element={e} />)}</> : null;
+    return dfd ? <>{['DATA_IN', 'DATA_OUT'].map((e) => <DfdMark key={e} dfd={dfd} element={e} named />)}</> : null;
   };
   const ed = useBrEditor({ projectId, brId, onNotice: setNotice, crudMark });
   const br = ed.br;
@@ -56,7 +56,7 @@ export default function RequirementPage() {
       <LevelBadge level={node.level_no} label={t('processes.levelN', { n: node.level_no })} />
       <Link component={RouterLink} to={links.node(projectId, node.bfc_node_id, node.bfc_set_code)} underline="hover"
         title={t('requirements.backToNode')}>
-        <Code tone="purple">{node.hier_code}</Code></Link>
+        <HierCode>{node.hier_code}</HierCode></Link>
       {path.length > 0 && (
         <Typography noWrap sx={{ fontSize: 13, color: 'text.secondary', minWidth: 0 }}>{path.join(' › ')}</Typography>)}
     </Box>

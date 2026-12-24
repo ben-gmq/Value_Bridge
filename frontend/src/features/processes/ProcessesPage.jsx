@@ -22,7 +22,7 @@ import { useComponents } from '../../app/useComponents';
 import { ListImportActions } from '../../components/ImportWizard';
 import { LeaveDialog } from '../../components/LeaveDialog';
 import { Page } from '../../components/Page';
-import { Card, Code, InfoTip, LevelBadge, Segmented, Tag } from '../../components/kit';
+import { Card, HierCode, InfoTip, LevelBadge, Segmented, Tag } from '../../components/kit';
 import { MONO } from '../../theme/theme';
 import { t } from '../../i18n/t';
 import { FIRST_PROCESS_LEVEL, ShowRetired, blankToNull } from './chartKit';
@@ -118,8 +118,8 @@ function NodeLabel({ node }) {
     <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', minWidth: 0, minHeight: 28 }}>
       <Box component="span" sx={{ flex: 'none', display: 'inline-flex' }}>
         <LevelBadge level={node.level_no} label={t('processes.levelN', { n: node.level_no })} /></Box>
-      <Code tone={selected ? 'purple' : 'muted'} sx={{ fontSize: 12.5, flex: 'none' }}>{node.hier_code}</Code>
-      <TruncName name={node.node_name} sx={{ flex: '0 1 auto', flexShrink: 1, minWidth: '10ch', fontSize: 13.5, fontWeight: node.level_no <= 2 || selected ? 700 : 500,
+      <HierCode sx={{ flex: 'none' }}>{node.hier_code}</HierCode>
+      <TruncName name={node.node_name} sx={{ flex: '0 1 auto', flexShrink: 1, minWidth: '7ch', fontSize: 13.5, fontWeight: node.level_no <= 2 || selected ? 700 : 500,
         color: node.is_active ? 'text.primary' : 'text.disabled' }} />
       {!node.is_active && <Tag tone="neutral" size="lg" sx={{ height: 22, flex: 'none' }}>{t('processes.retiredChip')}</Tag>}
       {flowable && (
@@ -255,7 +255,7 @@ export default function ProcessesPage() {
   }, [rows, shown]);
   const selected = selectedId ? rowById.get(selectedId) ?? null : null;
   // UF-1: the right side is a table of the level below a function; a process — or a function's own details — slides
-  // over it. `in` remembers the table a process was opened from (0 = the top), so closing returns to that table.
+  // over the whole of it (L5-1). `in` remembers the table a process was opened from (0 = the top), so closing returns to that table.
   const panelOpen = Boolean(selected && (selected.is_process || params.get('panel') === '1'));
   const parentRow = selected ? rowById.get(String(selected.parent_bfc_node_id)) ?? null : null;
   const openedIn = params.get('in');
@@ -334,11 +334,6 @@ export default function ProcessesPage() {
     .find((r) => r.is_process && r.is_active) : null;
   const canAddChild = Boolean(selected?.is_active && !selected.is_process);
 
-  const hierarchyAction = (
-    <Stack direction="row" spacing={0.5} aria-hidden>
-      {[1, 2, 3, 4, 5].map((l) => <LevelBadge key={l} level={l} label={t('processes.levelN', { n: l })} />)}
-    </Stack>
-  );
   // Each column scrolls on its own and stays in view while the page scrolls (D-63).
   const column = wide ? { position: 'sticky', top: 12, height: 'calc(100dvh - 24px)', minHeight: 420 } : {};
   const showTree = wide || !selected;
@@ -360,7 +355,7 @@ export default function ProcessesPage() {
     <Box ref={panelBoxRef} tabIndex={-1} role="region" aria-label={`${selected.hier_code} ${selected.node_name}`}
       onKeyDown={(e) => { if (e.key === 'Escape' && !e.defaultPrevented) closePanel(); }}
       sx={{ outline: 'none', display: 'flex', flexDirection: 'column', minWidth: 0,
-        ...(wide ? { position: 'absolute', top: 0, right: 0, bottom: 0, width: 'min(100%, 900px)', zIndex: 2 } : {}) }}>
+        ...(wide ? { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, zIndex: 2 } : {}) }}>
       <NodePanel key={selected.bfc_node_id} projectId={projectId} nodeId={selected.bfc_node_id} wide={wide}
         path={path} br={br} dfd={{ light: selected.dfd_light, missing: selected.dfd_missing ?? [], advised: selected.dfd_advised ?? [], rule: ruleFor(bfcSet) ?? [] }}
         hasChildren={hasChildren} processesBelow={processCounts.get(selected.bfc_node_id)?.processes ?? 0}
@@ -394,7 +389,7 @@ export default function ProcessesPage() {
       <Box sx={{ display: 'grid', gap: 2, alignItems: 'start',
         gridTemplateColumns: wide ? 'clamp(340px, 32%, 440px) minmax(0,1fr)' : 'minmax(0,1fr)' }}>
         {showTree && (
-          <Card title={t('processes.hierarchy')} action={hierarchyAction} sx={column}
+          <Card title={t('processes.hierarchy')} sx={column}
             bodySx={{ gap: 1.25, px: 1.5, minHeight: 0, ...(wide ? { overflow: 'hidden' } : {}) }}>
             <Box sx={{ px: 1, display: 'flex', flexDirection: 'column', gap: 1, flex: 'none' }}>
               {/* 10e (VB-005 UAT 10d-2): search and the edit actions share one line, the filters the next — nothing wraps at 1440 */}
@@ -475,8 +470,6 @@ export default function ProcessesPage() {
                   emptyText={filtering ? t('processes.noMatch') : null}
                   onOpen={openFromTable} onDetails={openDetails} sx={wide ? { maxHeight: '100%' } : undefined} />
               </Box>)}
-            {wide && panelOpen && (
-              <Box aria-hidden onClick={closePanel} sx={{ position: 'absolute', inset: 0, zIndex: 1, bgcolor: 'background.default', opacity: 0.6 }} />)}
             {panel && (wide ? <Slide in appear direction="left" timeout={200}>{panel}</Slide> : panel)}
           </Box>
         )}

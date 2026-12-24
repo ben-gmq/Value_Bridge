@@ -6,7 +6,7 @@ import ViewColumnOutlined from '@mui/icons-material/ViewColumnOutlined';
 import { errorText } from '../../api/client';
 import { appApi, dfdApi, orgApi } from '../../api/scope';
 import { keys } from '../../app/links';
-import { Card, Code, LevelBadge, Segmented, Tag } from '../../components/kit';
+import { Card, Code, HierCode, LevelBadge, Segmented, Tag } from '../../components/kit';
 import { MONO } from '../../theme/theme';
 import { t } from '../../i18n/t';
 import { DfdLight } from './DfdLight';
@@ -131,7 +131,7 @@ export function FunctionTable({ projectId, rows, scope, selectedId, mode, onMode
   };
 
   return (
-    <Card title={scope ? <><Code tone="muted" sx={{ mr: 1 }}>{scope.hier_code}</Code>{scope.node_name}</> : t('processes.table.top')}
+    <Card title={scope ? <><HierCode sx={{ mr: 1 }}>{scope.hier_code}</HierCode>{scope.node_name}</> : t('processes.table.top')}
       sx={sx} bodySx={{ px: 0, pb: 0, gap: 0, minHeight: 0, overflow: 'auto' }}
       action={(
         <Box sx={{ display: 'flex', gap: 1, alignItems: 'center', flexWrap: 'wrap' }}>
@@ -164,13 +164,13 @@ export function FunctionTable({ projectId, rows, scope, selectedId, mode, onMode
                 <TableRow key={r.bfc_node_id} hover selected={String(r.bfc_node_id) === String(selectedId)}
                   onClick={() => onOpen(r.bfc_node_id)} sx={{ cursor: 'pointer' }}>
                   <TableCell sx={{ minWidth: 200 }}>
-                    <Box sx={{ display: 'flex', gap: 1, alignItems: 'baseline' }}>
+                    <Box sx={{ display: 'flex', gap: 1, alignItems: 'flex-start' }}>
                       <LevelBadge level={r.level_no} label={t('processes.levelN', { n: r.level_no })} />
                       <Box sx={{ minWidth: 0 }}>
                         <Link component="button" type="button" underline="hover" color="inherit"
                           onClick={(e) => { e.stopPropagation(); onOpen(r.bfc_node_id); }}
                           sx={{ font: 'inherit', fontWeight: 600, textAlign: 'left', color: r.is_active ? 'text.primary' : 'text.disabled' }}>
-                          <Code tone="muted" sx={{ fontSize: 12.5, mr: 1 }}>{r.hier_code}</Code>{r.node_name}</Link>
+                          <HierCode sx={{ mr: 1 }}>{r.hier_code}</HierCode>{r.node_name}</Link>
                         {parent && <Typography sx={{ fontSize: 12.5, color: 'text.secondary' }}>{parent.node_name}</Typography>}
                       </Box>
                       {!r.is_active && <Tag tone="neutral">{t('processes.retiredChip')}</Tag>}

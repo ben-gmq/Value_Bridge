@@ -83,6 +83,7 @@ Nothing here is in the spec yet.
   (`CR_STATUS` behaviours, `CR_IMPACT_TYPE`), criteria 64–66 and 66a–66c, and §12.1 (change requests built).
 - **2026-12-22** — SB-2 folded into §4 `export_dfd` and `export_erd`: exports are recorded and go only into
   approved tools.
+- **2026-12-24** — L5-1…L5-4 folded into §4.1a, §4.3, the DFD criteria and §14.3: the process panel and the tree.
 - **2026-12-23** — DF-1 folded into §4.1a, §7.2a and criterion 162: a trigger stands in for input data in the DFD rule.
 - **2026-12-23** — UF-3 and UF-4 folded into §2, §4.1–§4.13, §5 (`BR_APPLICATION`, the FR's system), §6 (hash spec 8,
   constraint table), §7.5, §7.9, §7.11, §7.12, §8 (`BR_SYSTEM_FIT`), §9, criteria 87, 105, 106, 133–134b, 156, A-27 and the screen
@@ -883,6 +884,20 @@ count; asked whether the rule should let them count, for every project: 「は�
 | # | Decision | Supersedes / answers |
 |---|---|---|
 | DF-1 | **In the DFD rule, a live trigger meets `DATA_IN` as a data input does.** The element stays in the recommended set. A process with neither still blocks the freeze, also when only an inbound outside party starts it. Every project; no migration; baselines already frozen are unchanged | D-70 (the meaning of `DATA_IN` only) |
+
+### Ben's feedback, 2026-12-24 — the level-5 screens (L5-1…L5-4)
+
+Ben looked at the level-5 sample in his demo. Via Ren: *"First the width of level 5 details is wierd. we should cover all
+the detail on the right hand side. Now it looks overlap with the Level 4 detail. next the Input Process Output hieght is
+not aligned. Input/Output is Process or Data Entity? It says DFD which is confusing. Now the Business Function number on
+left is level. But I think Process Number should be more highlighted compared to level of the process."*
+
+| # | Decision | Supersedes / answers |
+|---|---|---|
+| L5-1 | **The process panel covers the whole right-hand side**; no strip of the table stays visible. **Built 2026-12-24** | UF-1 (the visible strip) |
+| L5-2 | **Input, Process description and Output are three boxes of one height,** each heading above its box. **Built 2026-12-24** | — |
+| L5-3 | **Plain words for what they are:** "Input data" and "Output data", each data entity with its DE- number. The mark reads "Required" instead of "DFD". The mark for being joined to another process sat beside Output's own, so Output showed "DFD" twice; it stands on "Linked processes" now. The wording is Lilly's. **Built 2026-12-24** | D-69 (the word on the mark; the rule behind it is unchanged) |
+| L5-4 | **The process number leads, the level badge is a quiet outline,** wherever the two stand together. The row of level badges at the head of the tree was the key to their colours and is gone with them. **Built 2026-12-24** | D-51 (the filled badge of the mockups) |
 
 ### Ben's ruling, 2026-12-23 — business functions from Excel (BU-1…BU-3)
 

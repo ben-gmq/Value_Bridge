@@ -13,7 +13,7 @@ import { useComponents } from '../../app/useComponents';
 import { isHidden } from '../../app/launchScope';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { ConflictDialog } from '../../components/ConflictDialog';
-import { Card, Code, InfoTip, LevelBadge, Segmented, Status, Tag } from '../../components/kit';
+import { Card, Code, HierCode, InfoTip, LevelBadge, Segmented, Status, Tag } from '../../components/kit';
 import { fmtDate } from '../baselines/baselineKit';
 import { t } from '../../i18n/t';
 import { FIRST_PROCESS_LEVEL, blankToNull, useEditForm, useFormSave } from './chartKit';
@@ -42,7 +42,7 @@ const restoreFirstList = (err) => {
 /** A panel field: a static 13/600 label above the box (no floating label in the panel, D-63). */
 function Field({ id, label, info, children }) {
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.75, minWidth: 0 }}>
+    <Box sx={{ display: 'flex', flexDirection: 'column', flex: '1 1 auto', gap: 0.75, minWidth: 0 }}>
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.25, minHeight: 22 }}>
         <Box component="label" htmlFor={id} sx={{ fontSize: 13, fontWeight: 600, color: 'text.secondary' }}>{label}</Box>
         {info && <InfoTip title={info} />}
@@ -52,7 +52,9 @@ function Field({ id, label, info, children }) {
   );
 }
 
-const textBox = (size) => ({ '& .MuiInputBase-input': { fontSize: size, lineHeight: 1.5 } });
+// The box fills its column, so it ends level with the Input and Output boxes beside it (L5-2).
+const textBox = (size) => ({ flex: '1 1 auto', '& .MuiInputBase-root': { flex: '1 1 auto', alignItems: 'flex-start' },
+  '& .MuiInputBase-input': { fontSize: size, lineHeight: 1.5 } });
 
 /**
  * D-57: what a box that is not a process is, in plain words, and the way on — make this box a process (only where the
@@ -259,8 +261,8 @@ export function NodePanel({ projectId, nodeId, path, br, dfd, hasChildren, proce
   const facts = useSectionFacts({ projectId, br: showBr ? brEd.br : null, nodeId, brSystemsOn, frsOn,
     partiesOn: false, systemsOn: Boolean(node?.is_process) && systemsOn });
 
-  if (nodeQ.error) return <Card><Alert severity="error">{errorText(nodeQ.error)}</Alert></Card>;
-  if (!ready) return <Card><Typography sx={{ color: 'text.secondary' }}>{t('processes.loading')}</Typography></Card>;
+  if (nodeQ.error) return <Card sx={wide ? { height: '100%' } : undefined}><Alert severity="error">{errorText(nodeQ.error)}</Alert></Card>;
+  if (!ready) return <Card sx={wide ? { height: '100%' } : undefined}><Typography sx={{ color: 'text.secondary' }}>{t('processes.loading')}</Typography></Card>;
 
   const restoreWithDependents = node.is_process && plainFor !== nodeId;
   const note = !live && restoreNote?.nodeId === nodeId ? restoreNote : null;
@@ -296,7 +298,7 @@ export function NodePanel({ projectId, nodeId, path, br, dfd, hasChildren, proce
       borderBottom: `1px solid ${th.vars.palette.divider}`, px: 2.5, pt: 2, pb: 1.5, display: 'flex', flexDirection: 'column', gap: 0.75 })}>
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0 }}>
         <LevelBadge level={node.level_no} label={t('processes.levelN', { n: node.level_no })} />
-        <Code tone="muted" sx={{ fontSize: 12.5 }}>{node.hier_code}</Code>
+        <HierCode>{node.hier_code}</HierCode>
         <Typography noWrap title={path.join(' › ')} sx={(th) => ({ fontSize: 12.5, color: th.vars.palette.brand.muted, minWidth: 0 })}>
           {path.length ? path.join(' › ') : t('processes.panel.topLevel')}</Typography>
         {!live && <Tag tone="neutral" size="lg" sx={{ flex: 'none' }}>{t('processes.retiredChip')}</Tag>}

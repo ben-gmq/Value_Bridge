@@ -225,7 +225,7 @@ an element: `STARTED` covers it (Q-14), and it stands in for `DATA_IN` (DF-1).
 **The readiness light** (D-68, Q-13) on every process of a chart whose DFD component is on: **red** — a rule
 element is missing, so the process **blocks the freeze**; **yellow** — the rule is met but a recommended element
 is missing; **green** — complete. Always colour **plus** icon **plus** text ("Ready", "Partly", "Not ready"),
-never colour alone (D-50). The fields the rule needs carry a "DFD" mark (D-69), drawn from the rule's element
+never colour alone (D-50). The fields the rule needs carry a "Required" mark (D-69, L5-3), drawn from the rule's element
 list, so the marks change when the rule changes.
 
 | Function | Entity | Use | Business logic → output data |
@@ -270,7 +270,7 @@ list, so the marks change when the rule changes.
 The BR is part of the business function chart: it is read and edited from its process's panel, and
 the BR page remains as a deep link (from FRs, systems and the diff) under Business functions (D-53).
 A to-be process and its BR are 1:1, so the process's **readiness light** (D-68, §4.1a) is the BR's; the fields
-the chart's DFD rule needs carry the "DFD" mark with the note "Needed to complete the DFD" — on the BR page,
+the chart's DFD rule needs carry a mark with the note "Needed to complete the data flow diagram (DFD)" — on the BR page,
 the CRUD grid header (DATA_OUT, and DATA_IN when the rule holds it) (D-69).
 
 | Function | Entity | Use | Business logic → output data |
@@ -7260,7 +7260,7 @@ Each is observable by someone who did not build it.
      can still be linked.
 157. **(D-68, 13a A4)** For every process of a project of at least 50 processes, the light is not
      "Ready" exactly when `process-completeness` lists it as missing a rule element — one source, no
-     disagreement. With the chart's DFD component off, no light and no DFD mark shows.
+     disagreement. With the chart's DFD component off, no light and no "Required" mark shows.
 158. **(D-68, D-50)** Every light carries text and an icon and reads correctly in greyscale; the DFD
      index's ready / partly / not-ready counts sum to each diagram's process count.
 159. **(D-69, 13a A10)** A process whose only start is an inbound external party shows the *Started
@@ -7866,20 +7866,21 @@ route in `api/scope.js`. Screens link to each other only through these.
 - **The function chart is a tree and a table** (UF-1). The tree stays on the left. The right side is
   a table of what sits **directly below** the chosen function; a switch turns it to every process
   below. A function row shows how many processes sit below it and how many are not ready; a process
-  row shows Input, Output, Next process (who reads what it writes, from the DFD data) and Performed
-  by, each column hideable, remembered in that browser. Choosing a process slides its panel in over
-  the table from the right; closing it (✕, Esc, or the strip of table still visible) returns to the
-  same table. A function's own details — its description, "make this a process", retire — open the
-  same way from **Function details**. Below 1100 px tree, table and panel show one at a time.
+  row shows Input data, Output data, Next process (who reads what it writes, from the DFD data) and Performed
+  by, each column hideable, remembered in that browser. Choosing a process slides its panel in from
+  the right over the whole table (L5-1); closing it (✕ or Esc) returns to the same table. Wherever a
+  number stands beside its level badge, the number leads and the badge is a quiet outline (L5-4).
+  A function's own details — its description, "make this a process", retire — open the same way from
+  **Function details**. Below 1100 px tree, table and panel show one at a time.
 - **Business requirements are part of the function chart** (D-53): there is no BR list; a BR is
   read and edited in its process's panel, and the BR page stays as a deep link
   (`/p/:id/requirements/:brId`) crumbed under Business functions.
 - **The process panel is ranked** (D-63, D-66, UF-1): the header holds the process name, its path,
-  Draft/Confirmed, BR number and the **readiness light** (D-68). First comes **Input | Process
-  description | Output**: the description is the requirement text itself, never a second one (PS-10);
-  Input and Output name the data entities and open their editor; **Open DFD** sits beside the
+  Draft/Confirmed, BR number and the **readiness light** (D-68). First comes **Input data | Process
+  description | Output data**, three boxes of one height (L5-2): the description is the requirement text itself, never a second one (PS-10);
+  Input data and Output data name data entities by DE- number and name, never processes, and open their editor; **Open DFD** sits beside the
   heading. Then *How it runs* — tiles for performer, trigger and outside parties, each opening its
-  editor, and the processes before and after; then **Systems** and **Function requirements** as two
+  editor, and the **Linked processes** before and after; then **Systems** and **Function requirements** as two
   sections of their own, each with its count and a one-line summary — Systems when APPLICATION is on (UF-3),
   Function requirements when FUNCTION_REQUIREMENT is on, each independently (D-52) — open the
   first time, then remembered per person; then supporting systems of an as-is process, and the
@@ -7902,13 +7903,13 @@ route in `api/scope.js`. Screens link to each other only through these.
   lists the editable time / event triggers (with the DFD) and, read-only beside them, the process's
   other starts — its input data entities and inbound flows from outside parties — each labelled by
   kind; "Nothing starts this process" only when all three are empty.
-- **The readiness light and the DFD marks** (D-68, D-69): on every process row of the function
+- **The readiness light and the "Required" marks** (D-68, D-69, L5-3): on every process row of the function
   chart (always visible) and in the panel header — colour **plus** icon **plus** text ("Ready",
   "Partly", "Not ready"), never colour alone; the tooltip lists the missing elements, and a red one
   says it blocks the freeze. A "Not ready only" chart filter (every process not Ready, red and yellow). Each field the chart's DFD rule needs
-  carries a small "DFD" mark with the note "Needed to complete the DFD" — one on *Started by*
-  ("Any one of: a trigger, a data input, or an inbound external party"), one on the out half of
-  the *Data* tile, one on its in half only when the rule holds DATA_IN — met shown by a tick,
+  carries a small "Required" mark with the note "Needed to complete the data flow diagram (DFD)" — one on *Started by*
+  ("Any one of: a trigger, a data input, or an inbound external party"), one on *Output
+  data*, one on *Input data* only when the rule holds DATA_IN (an empty box a trigger stands in for says so instead, DF-1), one on *Linked processes* when it holds ORDER — met shown by a tick,
   missing by the amber dot. Met / missing comes only from the server's `dfd_missing` codes, never
   from whether a tile looks empty. Light colours come from `STATUS_COLOR_MAP` tokens.
 - **The project's DFD rule** (D-70) is a project settings screen: per chart, the elements with

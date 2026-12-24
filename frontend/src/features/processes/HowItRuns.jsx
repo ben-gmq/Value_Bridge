@@ -70,19 +70,21 @@ function useDataFact(nodeId, br) {
   return { inN: count('I'), outN: count('O'), dfdOnly, loading: stepQ.isLoading || (Boolean(br) && brQ.isLoading), brRows: brQ.data };
 }
 
-/** One name a line — the Input and Output tiles beside the description (UF-1). */
-const nameLines = (a) => a.map((n) => <Box key={n} component="span" sx={{ display: 'block' }}>{n}</Box>);
+/** One data entity a line, its DE- number first: the Input and Output data boxes (UF-1, L5-3). */
+const entityLines = (a) => a.map((e) => (
+  <Box key={e.id} component="span" sx={{ display: 'block', '& + &': { mt: 0.75 } }}>
+    {e.number && <Code tone="teal" sx={{ fontSize: 12.5, display: 'block' }}>{e.number}</Code>}{e.name}</Box>));
 
 /** At most three names, then "+n" — a tile shows what is linked before anyone opens it (Ben 2026-11-17). */
 const nameList = (a) => (a.length <= 3 ? a.join(', ') : `${a.slice(0, 3).join(', ')} +${a.length - 3}`);
 
-/** The step's input and output data by name, apart (PS-8: input / output is the one record, D-24). */
+/** The step's input and output data entities, apart (PS-8: input / output is the one record, D-24). */
 function useIoNames(projectId, nodeId) {
   const stepQ = useQuery({ queryKey: stepKey(nodeId, 'data'), queryFn: () => bfcApi.stepData(nodeId) });
   const { byId } = useEntities(projectId);
-  const names = (d) => [...new Set((stepQ.data ?? []).filter((r) => r.direction === d)
-    .map((r) => byId.get(r.data_entity_id)?.de_name ?? `#${r.data_entity_id}`))];
-  return { ins: names('I'), outs: names('O'), loading: stepQ.isLoading };
+  const side = (d) => [...new Set((stepQ.data ?? []).filter((r) => r.direction === d).map((r) => r.data_entity_id))]
+    .map((id) => ({ id, number: byId.get(id)?.de_number, name: byId.get(id)?.de_name ?? `#${id}` }));
+  return { ins: side('I'), outs: side('O'), loading: stepQ.isLoading };
 }
 
 /** The outside parties this step exchanges data with, by name — the same rows the parties editor lists. */
@@ -198,6 +200,8 @@ export function HowItRuns({ projectId, node, br, brEditable, editable, dfdOn, df
   const neighbours = useNeighbours(projectId, node, dfdOn);
   const factsEditable = hasBr ? brEditable : editable;
   const dataEmpty = !data.loading && data.inN + data.outN + data.dfdOnly === 0;
+  // DF-1: the server counts the input as met by a trigger; say so instead of a tick above an empty box (L5-3)
+  const triggerInstead = Boolean(dfd?.rule?.includes('DATA_IN')) && !dfd.missing.includes('DATA_IN') && !io.loading && io.ins.length === 0;
   const emptyText = t(factsEditable ? 'processes.run.notSetSet' : 'processes.run.notSet');
 
   const tiles = [
@@ -220,21 +224,22 @@ export function HowItRuns({ projectId, node, br, brEditable, editable, dfdOn, df
             list={() => bfcApi.roles(nodeId)} link={(body) => bfcApi.linkRole(nodeId, body)}
             unlink={(id, rv) => bfcApi.unlinkRole(nodeId, id, rv)} linkId="bfc_node_org_role_id" single={SINGLE} /> },
     // D-69 / D-70: the marks follow the chart's rule — DATA_IN on the tile's "in" half, DATA_OUT on its "out" half,
-    // ORDER (joined to another process through its data) after them; an element off the rule has no mark (B7)
+    // ORDER (joined to another process through its data) on "Linked processes" below (L5-3); an element off the rule
+    // has no mark (B7)
     // Ben 2026-11-17: input and output apart, by name, before any click; both open the same input / output editor
     !crudOn && (asIs || hasBr) && { key: 'dataIn', ipo: true, label: t('processes.run.dataInTitle'),
-      mark: <DfdMark dfd={dfd} element="DATA_IN" />, value: nameLines(io.ins), empty: !io.loading && io.ins.length === 0,
+      mark: triggerInstead ? null : <DfdMark dfd={dfd} element="DATA_IN" />, entities: io.ins,
+      emptyText: triggerInstead ? t('processes.run.triggerInstead') : undefined, empty: !io.loading && io.ins.length === 0,
       editor: <StepData projectId={projectId} node={node} disabled={!editable} /> },
     !crudOn && (asIs || hasBr) && { key: 'dataOut', ipo: true, label: t('processes.run.dataOutTitle'),
-      mark: <><DfdMark dfd={dfd} element="DATA_OUT" /><DfdMark dfd={dfd} element="ORDER" /></>,
-      value: nameLines(io.outs), empty: !io.loading && io.outs.length === 0,
+      mark: <DfdMark dfd={dfd} element="DATA_OUT" />, entities: io.outs, empty: !io.loading && io.outs.length === 0,
       editor: <StepData projectId={projectId} node={node} disabled={!editable} /> },
     // Ben 2026-11-17: outside parties sit with the other facts, not in a section at the bottom
     dfdOn && { key: 'parties', label: t('processes.sec.parties'), value: nameList(parties.names),
       empty: !parties.loading && parties.names.length === 0,
       editor: <StepFlows projectId={projectId} node={node} disabled={!editable} bare /> },
     crudOn && (asIs || hasBr) && { key: 'data', label: t('processes.run.data'),
-      mark: dataEmpty ? <>{['DATA_IN', 'DATA_OUT', 'ORDER'].map((e) => <DfdMark key={e} dfd={dfd} element={e} />)}</> : null,
+      mark: dataEmpty ? <>{['DATA_IN', 'DATA_OUT', 'ORDER'].map((e) => <DfdMark key={e} dfd={dfd} element={e} named />)}</> : null,
       value: <>{t('processes.run.dataIn', { n: data.inN })} <DfdMark dfd={dfd} element="DATA_IN" />
         {' · '}{t('processes.run.dataOut', { n: data.outN })} <DfdMark dfd={dfd} element="DATA_OUT" />
         {' '}<DfdMark dfd={dfd} element="ORDER" /></>,
@@ -258,9 +263,19 @@ export function HowItRuns({ projectId, node, br, brEditable, editable, dfdOn, df
 
   const tile = (x) => (
     <FactTile key={x.key} label={x.mark ? <>{x.label}{x.mark}</> : x.label} value={x.value} empty={x.empty} emptyText={x.emptyText ?? emptyText}
-      note={drafts[x.key] && open !== x.key ? t('processes.run.draft') : x.note} lines={x.ipo ? 12 : undefined}
+      note={drafts[x.key] && open !== x.key ? t('processes.run.draft') : x.note}
       selected={open === x.key} controls={mounted.has(x.key) ? editorId(x.key) : undefined} onClick={() => toggle(x.key)} />
   );
+  // L5-2: the heading stands above the box, as the description's does, so the three boxes start and end level.
+  const ioBox = (x) => { const none = x.emptyText ?? emptyText; return (
+    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.75, minWidth: 0 }}>
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, minHeight: 22, fontSize: 13, fontWeight: 600, color: 'text.secondary',
+        whiteSpace: 'nowrap' }}>{x.label}{x.mark}</Box>
+      <FactTile ariaLabel={`${x.label}: ${x.empty ? none : x.entities.map((e) => e.name).join(', ')}`} value={entityLines(x.entities)}
+        empty={x.empty} emptyText={none} lines={36} selected={open === x.key} controls={mounted.has(x.key) ? editorId(x.key) : undefined}
+        onClick={() => toggle(x.key)} sx={{ flex: '1 1 auto', outlineOffset: '-1px' }} />
+    </Box>
+  ); };
   const editors = (list) => list.filter((x) => mounted.has(x.key)).map((x) => (
     <Box key={x.key} id={editorId(x.key)} role="region" aria-label={x.label} hidden={current?.key !== x.key}
       sx={(th) => ({ display: current?.key === x.key ? 'flex' : 'none', flexDirection: 'column', gap: 1.5, p: 2,
@@ -280,7 +295,7 @@ export function HowItRuns({ projectId, node, br, brEditable, editable, dfdOn, df
     <>
     <Box component="section" aria-labelledby={`ipo-title-${nodeId}`} sx={{ display: 'flex', flexDirection: 'column', gap: 1.25 }}>
       {/* The DFD draws itself from these facts (D-31); the button opens the diagram of the box this process sits in */}
-      <GroupHeader id={`ipo-title-${nodeId}`}
+      <GroupHeader id={`ipo-title-${nodeId}`} info={t('processes.ipo.info')}
         action={dfdOn && node.parent_bfc_node_id != null && (
           <Button size="small" variant="outlined" startIcon={<AccountTreeOutlined />} component={RouterLink}
             to={links.dfd(projectId, node.parent_bfc_node_id)}>{t('processes.run.openDfd')}</Button>)}>
@@ -288,10 +303,10 @@ export function HowItRuns({ projectId, node, br, brEditable, editable, dfdOn, df
       </GroupHeader>
       <Box sx={{ containerType: 'inline-size' }}>
         <Box sx={{ display: 'grid', gap: 1.5, gridTemplateColumns: 'minmax(0,1fr)', alignItems: 'stretch',
-          ...(input && output ? { '@container (min-width: 600px)': { gridTemplateColumns: 'minmax(0,1fr) minmax(0,2fr) minmax(0,1fr)' } } : {}) }}>
-          {input && tile(input)}
+          ...(input && output ? { '@container (min-width: 680px)': { gridTemplateColumns: 'minmax(0,1fr) minmax(0,2fr) minmax(0,1fr)' } } : {}) }}>
+          {input && ioBox(input)}
           <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>{description}</Box>
-          {output && tile(output)}
+          {output && ioBox(output)}
         </Box>
       </Box>
       {editors(tiles.filter((x) => x.ipo))}
@@ -314,7 +329,9 @@ export function HowItRuns({ projectId, node, br, brEditable, editable, dfdOn, df
         </Box>
       </Box>
       {neighbours && (
-        <Box sx={{ containerType: 'inline-size' }}>
+        <Box sx={{ containerType: 'inline-size', pt: 0.5 }}>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, minHeight: 28, fontSize: 13, fontWeight: 600, color: 'text.secondary' }}>
+            {t('processes.run.linked')}<DfdMark dfd={dfd} element="ORDER" /></Box>
           <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: 'minmax(0,1fr)', pt: 0.5,
             '@container (min-width: 420px)': { gridTemplateColumns: 'repeat(2, minmax(0,1fr))' } }}>
             <NeighbourList projectId={projectId} title={t('processes.run.before')} items={neighbours.before}

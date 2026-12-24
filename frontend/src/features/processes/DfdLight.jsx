@@ -9,7 +9,7 @@ import { keys } from '../../app/links';
 import { Tag } from '../../components/kit';
 import { t } from '../../i18n/t';
 
-// D-68 / D-69 / D-70: the DFD readiness light and the "DFD" marks. Both read only what the server says — the tree
+// D-68 / D-69 / D-70: the DFD readiness light and the "Required" marks. Both read only what the server says — the tree
 // row's dfd_light, dfd_missing (rule elements missing) and dfd_advised (recommended elements missing) codes
 // (services/process_flow.readiness) and the chart's rule — never whether a tile looks empty (DR13-D1). Q-13: red =
 // a rule element is missing and the process blocks the freeze; yellow = the rule is met but a recommended element
@@ -86,11 +86,12 @@ export function LightCounts({ counts }) {
 }
 
 /**
- * D-69: a small "DFD" mark on a field the chart's rule needs — a tick when the server says the element is met, the
+ * D-69, L5-3: a small "Required" mark on a field the chart's DFD rule needs — a tick when the server says the element is met, the
  * amber dot (10d's "not set" dot) when it is missing. `dfd` is { missing, rule } (the tree row's codes and the
  * chart's rule), or null when the rule does not apply to this chart. An element outside the rule has no mark (B7).
+ * `named` says which element instead of "Required", where several marks share one heading.
  */
-export function DfdMark({ dfd, element }) {
+export function DfdMark({ dfd, element, named = false }) {
   if (!dfd || !(dfd.rule ?? []).includes(element)) return null;
   const met = !dfd.missing.includes(element);
   const tip = `${t('processes.dfdMark.note')} — ${t(`processes.dfdMark.element.${element}`)}. ${t(met ? 'processes.dfdMark.met' : 'processes.dfdMark.missing')}`;
@@ -99,7 +100,7 @@ export function DfdMark({ dfd, element }) {
       <Box component="span" role="img" aria-label={tip} sx={(th) => ({ display: 'inline-flex', alignItems: 'center', gap: 0.4, flex: 'none',
         height: 20, px: 0.75, borderRadius: 999, border: `1px solid ${th.vars.palette.divider}`, fontSize: 12.5, fontWeight: 700,
         letterSpacing: 0.3, color: th.vars.palette.brand.muted, verticalAlign: 'middle' })}>
-        {t('processes.dfdMark.label')}
+        {t(named ? `processes.dfdMark.name.${element}` : 'processes.dfdMark.label')}
         {met ? <CheckRounded aria-hidden sx={(th) => ({ fontSize: 14, color: th.vars.palette.status.ok })} />
           : <Box component="span" aria-hidden sx={(th) => ({ width: 6, height: 6, borderRadius: '50%', bgcolor: th.vars.palette.status.caution })} />}
       </Box>

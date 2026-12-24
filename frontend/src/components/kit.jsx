@@ -67,10 +67,11 @@ export function InfoTip({ title, sx }) {
  * One fact at a glance that opens its editor (10d "How it runs" tiles): a 12.5/600 label, the value
  * at 14/600, an optional muted note. Empty → muted `emptyText` and a small amber dot on the label;
  * no alert box. `selected` marks the tile whose editor is open below; `lines` is how much of the value shows.
+ * A tile whose heading stands above it has no `label`; `ariaLabel` names it instead.
  */
-export function FactTile({ label, value, note, empty, emptyText, onClick, selected, controls, lines = 2, sx }) {
+export function FactTile({ label, ariaLabel, value, note, empty, emptyText, onClick, selected, controls, lines = 2, sx }) {
   return (
-    <ButtonBase onClick={onClick} aria-expanded={selected} aria-controls={controls} focusRipple
+    <ButtonBase onClick={onClick} aria-label={ariaLabel} aria-expanded={selected} aria-controls={controls} focusRipple
       sx={(th) => ({ display: 'flex', flexDirection: 'column', alignItems: 'stretch', justifyContent: 'flex-start', textAlign: 'left', gap: 0.5,
         minWidth: 0, minHeight: 76, px: 1.75, py: 1.5, borderRadius: R.field, font: 'inherit', color: 'inherit',
         bgcolor: selected ? th.vars.palette.brand.purpleTint : th.vars.palette.background.subtle,
@@ -78,12 +79,12 @@ export function FactTile({ label, value, note, empty, emptyText, onClick, select
         transition: 'background-color 120ms ease-out',
         '&:hover': { bgcolor: selected ? th.vars.palette.brand.purpleTint : th.vars.palette.brand.selected },
         '&.Mui-focusVisible': { outline: `2px solid ${th.vars.palette.brand.ftcViolet}`, outlineOffset: 1 }, ...sx })}>
-      <Box component="span" sx={(th) => ({ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 0.75, fontSize: 12.5, fontWeight: 600,
+      {label && <Box component="span" sx={(th) => ({ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 0.75, fontSize: 12.5, fontWeight: 600,
         color: th.vars.palette.brand.muted })}>
         {label}
         {empty && <Box component="span" aria-hidden sx={(th) => ({ width: 6, height: 6, borderRadius: '50%',
           bgcolor: th.vars.palette.status.caution, flex: 'none' })} />}
-      </Box>
+      </Box>}
       {empty ? (
         <Box component="span" sx={{ fontSize: 14, color: 'text.secondary' }}>{emptyText}</Box>
       ) : (
@@ -103,6 +104,11 @@ export function Code({ children, tone = 'navy', sx }) {
       color: { purple: th.vars.palette.brand.purpleText, teal: th.vars.palette.brand.tealText, muted: th.vars.palette.brand.muted,
         navy: th.vars.palette.brand.link }[tone], ...sx })}>{children}</Box>
   );
+}
+
+/** The number of a function or process beside its level badge: the thing people look for, so it leads (L5-4). */
+export function HierCode({ children, sx }) {
+  return <Code tone="purple" sx={{ fontWeight: 600, ...sx }}>{children}</Code>;
 }
 
 /** The tone of an object code by its prefix — one place, so every screen colours codes alike. */
@@ -141,16 +147,13 @@ export function Tag({ children, tone = 'purple', sx, icon, size = 'md' }) {
   );
 }
 
-/** Level 1–5 of the business function chart, stepped in the FTC purple scale; 4–5 filled. */
+/** Level 1–5 of the business function chart: a quiet outline, so the number beside it (HierCode) leads (L5-4). */
 export function LevelBadge({ level, label }) {
   const lv = Math.min(Math.max(Number(level) || 1, 1), 5);
   return (
-    <Box component="span" aria-label={label ?? `Level ${lv}`} sx={(th) => {
-      const c = th.vars.palette.brand[`level${lv}`];
-      return { display: 'inline-grid', placeItems: 'center', width: 22, height: 22, borderRadius: '8px', flexShrink: 0, fontSize: 12.5,
-        fontWeight: 700, fontFamily: MONO, bgcolor: lv >= 4 ? c : 'transparent', color: lv >= 4 ? th.vars.palette.brand.ftc : c,
-        border: `1.5px solid ${c}` };
-    }}>{lv}</Box>
+    <Box component="span" role="img" aria-label={label ?? `Level ${lv}`} sx={(th) => ({ display: 'inline-grid', placeItems: 'center',
+      width: 20, height: 20, borderRadius: '6px', flexShrink: 0, fontSize: 12, fontWeight: 400, fontFamily: MONO,
+      color: th.vars.palette.brand.muted, border: `1px solid ${th.vars.palette.divider}` })}>{lv}</Box>
   );
 }
 
