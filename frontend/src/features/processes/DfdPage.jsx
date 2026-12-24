@@ -499,10 +499,11 @@ export function DfdView({ projectId, nodeId, frame, chartLabel = t('processes.ba
   const palette = theme.vars.palette;
   const family = theme.typography.fontFamily;
   const [settled, setSettled] = useState(0);
-  // A long diagram is drawn in parts (HR-6). A change of the data may leave fewer parts than the one looked at.
+  // A long diagram is drawn in parts (HR-6). The part shown is the one that holds the step last gone to or drawn on: a
+  // change of the data can move the steps to other parts, and the page follows them.
   const parts = useMemo(() => (g ? splitParts(g) : null), [g]);
-  const [askedPart, setPart] = useState(0);
-  const part = Math.min(askedPart, (parts?.count ?? 1) - 1);
+  const [atStep, setAtStep] = useState(null);
+  const part = parts?.partOf.get(atStep) ?? 0;
   const [drawn, setDrawn] = useState('');
   useEffect(() => {
     if (!g) return undefined;
@@ -524,12 +525,12 @@ export function DfdView({ projectId, nodeId, frame, chartLabel = t('processes.ba
 
   // A new node (another scope) starts with nothing selected. The inspector's selection owns the
   // ring, whether a click, the inspector or a pane click set it.
-  useEffect(() => { setSel(null); setPart(0); }, [nodeId]);
-  const goTo = useCallback((to, id) => { setPart(to); setSel(id); }, []);
+  useEffect(() => { setSel(null); setAtStep(null); }, [nodeId]);
+  const goTo = useCallback((to, id) => { setAtStep(parts.stepIn(to)); setSel(id); }, [parts]);
   /** Select a box from the panel: one that is not in this part, not even as a connector, is shown in its own. */
   const pick = (id) => {
-    if (id && !nodesRef.current.some((n) => n.id === id) && parts.partOf.has(id)) setPart(parts.partOf.get(id));
-    setSel(id);
+    if (id && !nodesRef.current.some((n) => n.id === id) && parts.partOf.has(id)) goTo(parts.partOf.get(id), id);
+    else setSel(id);
   };
   useEffect(() => {
     setNodes((ns) => ns.map((n) => (Boolean(n.selected) === (n.id === sel) ? n : { ...n, selected: n.id === sel })));
@@ -549,10 +550,11 @@ export function DfdView({ projectId, nodeId, frame, chartLabel = t('processes.ba
   // D-65 (13d): drawing — an editor, on the diagram view, on a chart whose DFD component is on (§7.4).
   const canDraw = Boolean(g) && canEdit && view === 'diagram'
     && comps.isOn(g.scope.bfc_set_code === 'AS_IS' ? 'AS_IS' : 'TO_BE_DFD');
+  const showStep = useCallback((id) => { setAtStep(id); setSel(id); }, []);
   const getNodes = useCallback(() => nodesRef.current, []);
   const flowPoint = useRef(null);
   const toFlow = useCallback(() => flowPoint.current, []);
-  const draw = useDfdDraw({ projectId, g, canDraw, getNodes, toFlow, layout });
+  const draw = useDfdDraw({ projectId, g, canDraw, getNodes, toFlow, layout, onDrawn: showStep });
   const { clearNotice } = draw;
   useEffect(() => { clearNotice(); }, [nodeId, clearNotice]);
 

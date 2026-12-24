@@ -74,7 +74,8 @@ function homeStep(steps, uses) {
 const letter = (i) => (i < 26 ? '' : letter(Math.floor(i / 26) - 1)) + String.fromCharCode(65 + (i % 26));
 
 /**
- * The parts of a diagram: `count`, `from(part)` its first rank, `partOf` every box's own part (steps too), and `links`,
+ * The parts of a diagram: `count`, `from(part)` its first rank, `stepIn(part)` its first step, `partOf` every box's own
+ * part (steps too), and `links`,
  * for each object used in more than one part, its letter and the parts that show a connector to it.
  */
 export function splitParts(g) {
@@ -95,7 +96,8 @@ export function splitParts(g) {
     if (others.length) shared.push({ id, home, others });
   }
   shared.sort((a, b) => a.home - b.home || a.others[0] - b.others[0]);
-  return { count, from, partOf, links: new Map(shared.map((s, i) => [s.id, { letter: letter(i), home: s.home, others: s.others }])) };
+  const stepIn = (part) => stepNode(steps.find((p) => stepPart.get(p.bfc_node_id) === part)?.bfc_node_id);
+  return { count, from, stepIn, partOf, links: new Map(shared.map((s, i) => [s.id, { letter: letter(i), home: s.home, others: s.others }])) };
 }
 
 /** The size of each box, from its text; measured a little narrower than it is drawn, so an estimate never cuts a line. */

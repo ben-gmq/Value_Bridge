@@ -50,15 +50,17 @@ function boxAt(nodes, p) {
 
 /**
  * The drawing behaviour of one DFD. `canDraw` is false for a viewer, a chart whose DFD is off, or a
- * read-only view; then nothing here runs. `layout` is the page's one position saver (useLayoutSave).
+ * read-only view; then nothing here runs. `layout` is the page's one position saver (useLayoutSave). `onDrawn` hears the
+ * box id of the step a line was drawn to or removed from.
  */
-export function useDfdDraw({ projectId, g, canDraw, getNodes, toFlow, layout }) {
+export function useDfdDraw({ projectId, g, canDraw, getNodes, toFlow, layout, onDrawn }) {
   const qc = useQueryClient();
   const [draft, setDraft] = useState(null);        // an open dialog: hand-off, empty drop or party form
   const [removing, setRemoving] = useState(null);  // a flow chosen for removal
   const [notice, setNotice] = useState(null);      // { severity, text, step? }
 
   const refresh = useCallback((stepIds = [], deId = null) => {
+    if (stepIds.length) onDrawn(`s${stepIds[0]}`);
     qc.invalidateQueries({ queryKey: keys.flows(projectId) });     // every DFD graph and the gaps
     qc.invalidateQueries({ queryKey: keys.tree(projectId) });      // DR13-D2: the light
     for (const id of stepIds) qc.invalidateQueries({ queryKey: keys.node(id) });
@@ -66,7 +68,7 @@ export function useDfdDraw({ projectId, g, canDraw, getNodes, toFlow, layout }) 
       qc.invalidateQueries({ queryKey: keys.entities(projectId) });
       qc.invalidateQueries({ queryKey: keys.entity(deId) });
     }
-  }, [qc, projectId]);
+  }, [qc, projectId, onDrawn]);
 
   const fail = useCallback((err) => setNotice({ severity: 'error', text: errorText(err, t('common.saveFailed')) }), []);
   const already = useCallback(() => setNotice({ severity: 'info', text: t('processes.draw.already') }), []);
