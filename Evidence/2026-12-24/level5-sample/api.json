@@ -1,0 +1,789 @@
+{
+ "api": "http://localhost:8121",
+ "runs_per_read": 7,
+ "projects": {
+  "SMT3": {
+   "project_id": 3,
+   "load_seconds": {
+    "organisation and systems": 0.26,
+    "data model": 1.78,
+    "function chart": 0.15,
+    "process flows": 2.59,
+    "requirement texts": 0.25,
+    "requirement systems": 1.53,
+    "function requirements": 1.66,
+    "interfaces": 0.11
+   },
+   "reads": {
+    "Project dashboard": {
+     "first_ms": 109,
+     "median_ms": 65,
+     "max_ms": 109,
+     "kb": 1
+    },
+    "Function chart": {
+     "first_ms": 17,
+     "median_ms": 16,
+     "max_ms": 18,
+     "kb": 53
+    },
+    "Requirements list": {
+     "first_ms": 6,
+     "median_ms": 5,
+     "max_ms": 6,
+     "kb": 29
+    },
+    "Function requirements list": {
+     "first_ms": 8,
+     "median_ms": 8,
+     "max_ms": 8,
+     "kb": 39
+    },
+    "Data list": {
+     "first_ms": 6,
+     "median_ms": 6,
+     "max_ms": 7,
+     "kb": 21
+    },
+    "Data diagram, whole project": {
+     "first_ms": 20,
+     "median_ms": 15,
+     "max_ms": 20,
+     "kb": 158
+    },
+    "One flow diagram": {
+     "first_ms": 49,
+     "median_ms": 37,
+     "max_ms": 49,
+     "kb": 18
+    },
+    "Flow diagram of all Production Management": {
+     "first_ms": 44,
+     "median_ms": 44,
+     "max_ms": 156,
+     "kb": 36
+    },
+    "Process completeness": {
+     "first_ms": 42,
+     "median_ms": 35,
+     "max_ms": 42,
+     "kb": 5
+    },
+    "Traceability report": {
+     "first_ms": 23,
+     "median_ms": 18,
+     "max_ms": 33,
+     "kb": 43
+    },
+    "Coverage report": {
+     "first_ms": 34,
+     "median_ms": 24,
+     "max_ms": 96,
+     "kb": 1
+    },
+    "Interface list": {
+     "first_ms": 9,
+     "median_ms": 9,
+     "max_ms": 10,
+     "kb": 2
+    },
+    "Control panel": {
+     "first_ms": 102,
+     "median_ms": 82,
+     "max_ms": 102,
+     "kb": 7
+    },
+    "Volume summary": {
+     "first_ms": 9,
+     "median_ms": 7,
+     "max_ms": 9,
+     "kb": 32
+    },
+    "Organisation impact": {
+     "first_ms": 18,
+     "median_ms": 19,
+     "max_ms": 22,
+     "kb": 0
+    },
+    "Master data report": {
+     "first_ms": 23,
+     "median_ms": 21,
+     "max_ms": 23,
+     "kb": 3
+    },
+    "Baseline check before a freeze": {
+     "first_ms": 231,
+     "median_ms": 149,
+     "max_ms": 273,
+     "kb": 1
+    },
+    "Excel: functions": {
+     "first_ms": 15,
+     "median_ms": 15,
+     "max_ms": 15,
+     "kb": 16
+    },
+    "Excel: requirements": {
+     "first_ms": 17,
+     "median_ms": 17,
+     "max_ms": 18,
+     "kb": 14
+    },
+    "Excel: function requirements": {
+     "first_ms": 36,
+     "median_ms": 29,
+     "max_ms": 36,
+     "kb": 19
+    },
+    "Freeze a baseline (once)": {
+     "first_ms": 352
+    },
+    "Open a baseline": {
+     "first_ms": 120,
+     "median_ms": 89,
+     "max_ms": 120,
+     "kb": 1
+    },
+    "Compare a baseline with live": {
+     "first_ms": 179,
+     "median_ms": 176,
+     "max_ms": 180,
+     "kb": 4
+    }
+   },
+   "checks": {
+    "loading it again changes nothing": {
+     "held": true,
+     "detail": null
+    },
+    "84 processes, all at level 3": {
+     "held": true,
+     "detail": [
+      4,
+      12,
+      84,
+      0,
+      0
+     ]
+    },
+    "dashboard levels equal the chart": {
+     "held": true,
+     "detail": [
+      [
+       1,
+       3,
+       20,
+       0,
+       0
+      ],
+      [
+       1,
+       3,
+       26,
+       0,
+       0
+      ],
+      [
+       1,
+       4,
+       23,
+       0,
+       0
+      ],
+      [
+       1,
+       2,
+       15,
+       0,
+       0
+      ]
+     ]
+    },
+    "one requirement per process, each with text": {
+     "held": true,
+     "detail": 84
+    },
+    "dashboard totals equal the lists": {
+     "held": true,
+     "detail": {
+      "processes": 84,
+      "brs": 84,
+      "frs": 87,
+      "confirmed": 56,
+      "with_fr": 84,
+      "with_system": 84
+     }
+    },
+    "function requirements: one per process and the interfaces": {
+     "held": true,
+     "detail": 87
+    },
+    "traceability lists every function requirement and requirement": {
+     "held": true,
+     "detail": 87
+    },
+    "numbers are unique": {
+     "held": true,
+     "detail": null
+    },
+    "data entities and fields equal the sample": {
+     "held": true,
+     "detail": [
+      82,
+      409
+     ]
+    },
+    "every flow equals the sample file": {
+     "held": true,
+     "detail": 12
+    },
+    "every process light is ready": {
+     "held": true,
+     "detail": []
+    },
+    "nothing refuses a freeze": {
+     "held": true,
+     "detail": {}
+    },
+    "no warning before a freeze": {
+     "held": true,
+     "detail": {}
+    },
+    "the baseline is intact": {
+     "held": true,
+     "detail": null
+    },
+    "the baseline holds every live row": {
+     "held": true,
+     "detail": {}
+    },
+    "comparing it with live shows no change": {
+     "held": true,
+     "detail": {}
+    }
+   }
+  },
+  "SMT84": {
+   "project_id": 4,
+   "load_seconds": {
+    "organisation and systems": 0.22,
+    "data model": 1.91,
+    "function chart": 0.54,
+    "process flows": 4.89,
+    "requirement texts": 0.22,
+    "requirement systems": 1.31,
+    "function requirements": 1.44,
+    "interfaces": 0.09
+   },
+   "reads": {
+    "Project dashboard": {
+     "first_ms": 63,
+     "median_ms": 63,
+     "max_ms": 72,
+     "kb": 1
+    },
+    "Function chart": {
+     "first_ms": 16,
+     "median_ms": 16,
+     "max_ms": 17,
+     "kb": 111
+    },
+    "Requirements list": {
+     "first_ms": 6,
+     "median_ms": 5,
+     "max_ms": 6,
+     "kb": 29
+    },
+    "Function requirements list": {
+     "first_ms": 7,
+     "median_ms": 8,
+     "max_ms": 8,
+     "kb": 39
+    },
+    "Data list": {
+     "first_ms": 7,
+     "median_ms": 5,
+     "max_ms": 7,
+     "kb": 22
+    },
+    "Data diagram, whole project": {
+     "first_ms": 16,
+     "median_ms": 14,
+     "max_ms": 16,
+     "kb": 158
+    },
+    "One flow diagram": {
+     "first_ms": 30,
+     "median_ms": 31,
+     "max_ms": 37,
+     "kb": 2
+    },
+    "Flow diagram of all Production Management": {
+     "first_ms": 35,
+     "median_ms": 35,
+     "max_ms": 36,
+     "kb": 37
+    },
+    "Process completeness": {
+     "first_ms": 40,
+     "median_ms": 36,
+     "max_ms": 40,
+     "kb": 5
+    },
+    "Traceability report": {
+     "first_ms": 18,
+     "median_ms": 18,
+     "max_ms": 18,
+     "kb": 44
+    },
+    "Coverage report": {
+     "first_ms": 20,
+     "median_ms": 21,
+     "max_ms": 22,
+     "kb": 1
+    },
+    "Interface list": {
+     "first_ms": 8,
+     "median_ms": 7,
+     "max_ms": 8,
+     "kb": 2
+    },
+    "Control panel": {
+     "first_ms": 76,
+     "median_ms": 76,
+     "max_ms": 99,
+     "kb": 7
+    },
+    "Volume summary": {
+     "first_ms": 7,
+     "median_ms": 6,
+     "max_ms": 7,
+     "kb": 34
+    },
+    "Organisation impact": {
+     "first_ms": 18,
+     "median_ms": 18,
+     "max_ms": 20,
+     "kb": 0
+    },
+    "Master data report": {
+     "first_ms": 19,
+     "median_ms": 19,
+     "max_ms": 19,
+     "kb": 3
+    },
+    "Baseline check before a freeze": {
+     "first_ms": 236,
+     "median_ms": 126,
+     "max_ms": 236,
+     "kb": 1
+    },
+    "Excel: functions": {
+     "first_ms": 27,
+     "median_ms": 21,
+     "max_ms": 27,
+     "kb": 25
+    },
+    "Excel: requirements": {
+     "first_ms": 16,
+     "median_ms": 16,
+     "max_ms": 18,
+     "kb": 14
+    },
+    "Excel: function requirements": {
+     "first_ms": 27,
+     "median_ms": 28,
+     "max_ms": 29,
+     "kb": 19
+    },
+    "Freeze a baseline (once)": {
+     "first_ms": 242
+    },
+    "Open a baseline": {
+     "first_ms": 78,
+     "median_ms": 77,
+     "max_ms": 80,
+     "kb": 1
+    },
+    "Compare a baseline with live": {
+     "first_ms": 134,
+     "median_ms": 134,
+     "max_ms": 398,
+     "kb": 4
+    }
+   },
+   "checks": {
+    "loading it again changes nothing": {
+     "held": true,
+     "detail": null
+    },
+    "84 processes, all at level 5": {
+     "held": true,
+     "detail": [
+      4,
+      12,
+      37,
+      84,
+      84
+     ]
+    },
+    "dashboard levels equal the chart": {
+     "held": true,
+     "detail": [
+      [
+       1,
+       3,
+       9,
+       20,
+       20
+      ],
+      [
+       1,
+       3,
+       11,
+       26,
+       26
+      ],
+      [
+       1,
+       4,
+       10,
+       23,
+       23
+      ],
+      [
+       1,
+       2,
+       7,
+       15,
+       15
+      ]
+     ]
+    },
+    "one requirement per process, each with text": {
+     "held": true,
+     "detail": 84
+    },
+    "dashboard totals equal the lists": {
+     "held": true,
+     "detail": {
+      "processes": 84,
+      "brs": 84,
+      "frs": 87,
+      "confirmed": 56,
+      "with_fr": 84,
+      "with_system": 84
+     }
+    },
+    "function requirements: one per process and the interfaces": {
+     "held": true,
+     "detail": 87
+    },
+    "traceability lists every function requirement and requirement": {
+     "held": true,
+     "detail": 87
+    },
+    "numbers are unique": {
+     "held": true,
+     "detail": null
+    },
+    "data entities and fields equal the sample": {
+     "held": true,
+     "detail": [
+      82,
+      409
+     ]
+    },
+    "every flow equals the sample file": {
+     "held": true,
+     "detail": 84
+    },
+    "every process light is ready": {
+     "held": true,
+     "detail": []
+    },
+    "nothing refuses a freeze": {
+     "held": true,
+     "detail": {}
+    },
+    "no warning before a freeze": {
+     "held": true,
+     "detail": {}
+    },
+    "the baseline is intact": {
+     "held": true,
+     "detail": null
+    },
+    "the baseline holds every live row": {
+     "held": true,
+     "detail": {}
+    },
+    "comparing it with live shows no change": {
+     "held": true,
+     "detail": {}
+    }
+   }
+  },
+  "SMT5": {
+   "project_id": 5,
+   "load_seconds": {
+    "organisation and systems": 0.19,
+    "data model": 2.08,
+    "function chart": 0.42,
+    "process flows": 6.76,
+    "requirement texts": 0.49,
+    "requirement systems": 4.13,
+    "function requirements": 3.86,
+    "interfaces": 0.1
+   },
+   "reads": {
+    "Project dashboard": {
+     "first_ms": 81,
+     "median_ms": 76,
+     "max_ms": 81,
+     "kb": 1
+    },
+    "Function chart": {
+     "first_ms": 22,
+     "median_ms": 21,
+     "max_ms": 22,
+     "kb": 222
+    },
+    "Requirements list": {
+     "first_ms": 7,
+     "median_ms": 7,
+     "max_ms": 7,
+     "kb": 90
+    },
+    "Function requirements list": {
+     "first_ms": 9,
+     "median_ms": 10,
+     "max_ms": 11,
+     "kb": 116
+    },
+    "Data list": {
+     "first_ms": 6,
+     "median_ms": 6,
+     "max_ms": 8,
+     "kb": 45
+    },
+    "Data diagram, whole project": {
+     "first_ms": 18,
+     "median_ms": 18,
+     "max_ms": 20,
+     "kb": 243
+    },
+    "One flow diagram": {
+     "first_ms": 33,
+     "median_ms": 33,
+     "max_ms": 37,
+     "kb": 4
+    },
+    "Flow diagram of all Production Management": {
+     "first_ms": 55,
+     "median_ms": 50,
+     "max_ms": 178,
+     "kb": 89
+    },
+    "Process completeness": {
+     "first_ms": 71,
+     "median_ms": 71,
+     "max_ms": 159,
+     "kb": 13
+    },
+    "Traceability report": {
+     "first_ms": 28,
+     "median_ms": 27,
+     "max_ms": 29,
+     "kb": 131
+    },
+    "Coverage report": {
+     "first_ms": 34,
+     "median_ms": 34,
+     "max_ms": 34,
+     "kb": 1
+    },
+    "Interface list": {
+     "first_ms": 10,
+     "median_ms": 9,
+     "max_ms": 14,
+     "kb": 2
+    },
+    "Control panel": {
+     "first_ms": 128,
+     "median_ms": 120,
+     "max_ms": 128,
+     "kb": 7
+    },
+    "Volume summary": {
+     "first_ms": 10,
+     "median_ms": 8,
+     "max_ms": 10,
+     "kb": 95
+    },
+    "Organisation impact": {
+     "first_ms": 25,
+     "median_ms": 28,
+     "max_ms": 126,
+     "kb": 0
+    },
+    "Master data report": {
+     "first_ms": 30,
+     "median_ms": 31,
+     "max_ms": 42,
+     "kb": 3
+    },
+    "Baseline check before a freeze": {
+     "first_ms": 162,
+     "median_ms": 133,
+     "max_ms": 162,
+     "kb": 1
+    },
+    "Excel: functions": {
+     "first_ms": 30,
+     "median_ms": 30,
+     "max_ms": 33,
+     "kb": 41
+    },
+    "Excel: requirements": {
+     "first_ms": 37,
+     "median_ms": 37,
+     "max_ms": 40,
+     "kb": 30
+    },
+    "Excel: function requirements": {
+     "first_ms": 241,
+     "median_ms": 46,
+     "max_ms": 241,
+     "kb": 45
+    },
+    "Freeze a baseline (once)": {
+     "first_ms": 302
+    },
+    "Open a baseline": {
+     "first_ms": 83,
+     "median_ms": 79,
+     "max_ms": 92,
+     "kb": 1
+    },
+    "Compare a baseline with live": {
+     "first_ms": 146,
+     "median_ms": 146,
+     "max_ms": 150,
+     "kb": 4
+    }
+   },
+   "checks": {
+    "loading it again changes nothing": {
+     "held": true,
+     "detail": null
+    },
+    "252 processes, all at level 5": {
+     "held": true,
+     "detail": [
+      4,
+      12,
+      37,
+      84,
+      252
+     ]
+    },
+    "dashboard levels equal the chart": {
+     "held": true,
+     "detail": [
+      [
+       1,
+       3,
+       9,
+       20,
+       60
+      ],
+      [
+       1,
+       3,
+       11,
+       26,
+       78
+      ],
+      [
+       1,
+       4,
+       10,
+       23,
+       69
+      ],
+      [
+       1,
+       2,
+       7,
+       15,
+       45
+      ]
+     ]
+    },
+    "one requirement per process, each with text": {
+     "held": true,
+     "detail": 252
+    },
+    "dashboard totals equal the lists": {
+     "held": true,
+     "detail": {
+      "processes": 252,
+      "brs": 252,
+      "frs": 255,
+      "confirmed": 168,
+      "with_fr": 252,
+      "with_system": 252
+     }
+    },
+    "function requirements: one per process and the interfaces": {
+     "held": true,
+     "detail": 255
+    },
+    "traceability lists every function requirement and requirement": {
+     "held": true,
+     "detail": 255
+    },
+    "numbers are unique": {
+     "held": true,
+     "detail": null
+    },
+    "data entities and fields equal the sample": {
+     "held": true,
+     "detail": [
+      166,
+      661
+     ]
+    },
+    "every flow equals the sample file": {
+     "held": true,
+     "detail": 84
+    },
+    "every process light is ready": {
+     "held": true,
+     "detail": []
+    },
+    "nothing refuses a freeze": {
+     "held": true,
+     "detail": {}
+    },
+    "no warning before a freeze": {
+     "held": true,
+     "detail": {}
+    },
+    "the baseline is intact": {
+     "held": true,
+     "detail": null
+    },
+    "the baseline holds every live row": {
+     "held": true,
+     "detail": {}
+    },
+    "comparing it with live shows no change": {
+     "held": true,
+     "detail": {}
+    }
+   }
+  }
+ }
+}
