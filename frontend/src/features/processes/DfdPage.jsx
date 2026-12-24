@@ -1,11 +1,13 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Link as RouterLink, useNavigate, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Handle, MarkerType, Position, useNodesInitialized, useNodesState, useReactFlow, useStore } from '@xyflow/react';
+import { Handle, Position, useNodesInitialized, useNodesState, useReactFlow, useStore } from '@xyflow/react';
 import { Alert, Box, Button, Divider, FormControlLabel, IconButton, Switch, Table, TableBody, TableCell, TableHead, TableRow,
   Tooltip, Typography } from '@mui/material';
 import { useTheme } from '@mui/material/styles';
+import BoltRounded from '@mui/icons-material/BoltRounded';
 import CloseRounded from '@mui/icons-material/CloseRounded';
+import ScheduleRounded from '@mui/icons-material/ScheduleRounded';
 import { errorText } from '../../api/client';
 import { dfdApi, layoutApi } from '../../api/scope';
 import { keys, links } from '../../app/links';
@@ -14,7 +16,7 @@ import { useComponents } from '../../app/useComponents';
 import { CanvasHeader, DiagramGrid, LegendSwatch, NodeFlag, nodeFrame, nodeHeader } from '../../canvas/CanvasChrome';
 import { edgeLook } from '../../canvas/edges';
 import { ModelCanvas } from '../../canvas/ModelCanvas';
-import { LOW_ZOOM, pushClear } from '../../canvas/layout';
+import { LOW_ZOOM } from '../../canvas/layout';
 import { useLayoutSave } from '../../canvas/useLayoutSave';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { CopyMermaidButton } from '../../components/CopyMermaidButton';
@@ -22,30 +24,18 @@ import { Card, Code, ListRow, SectionLabel, Segmented, Status, Tag } from '../..
 import { Page } from '../../components/Page';
 import { t } from '../../i18n/t';
 import { DrawNotice, useDfdDraw } from './DfdDraw';
+import { DfdEdge } from './DfdEdge';
+import { LABEL_W, TRIG, buildLayout, drawnStores, farNode, flowId, markClear, partyNode, stepNode, storeNode, styleEdges,
+  systemCodes, trigNode } from './dfdLayout';
 import { FlowFileButton } from './FlowFileDialog';
 import { isHidden } from '../../app/launchScope';
 
 // The DFD of one parent node — the one process diagram (D-38, D-46, D-47, D-49; slice7_schema §9.8).
-// Lanes are performers; a process sits in its lane at the column of its derived rank (order comes
-// from the data: B follows A when B reads what A writes). Stores, parties and triggers sit in a band
-// under the lanes. An editor may draw a connection (D-65, slice 13d — DfdDraw.jsx), which writes the
-// same row the step panel writes; every other fact of a step is edited on the step.
+// Lanes are performers; a process sits in its lane at the column of its derived rank (order comes from the data: B
+// follows A when B reads what A writes). What starts or feeds a process stands above it, what it makes below it, all
+// inside its lane (HR-4; dfdLayout.js). An editor may draw a connection (D-65, slice 13d — DfdDraw.jsx), which writes
+// the same row the step panel writes; every other fact of a step is edited on the step.
 // D-51: laid out as mockup 02 — the canvas card with counts and legend, and an inspector at the right.
-const STEP = { w: 210, h: 84 };
-const STORE = { w: 184, h: 52 };
-const PARTY = { w: 156, h: 64 };
-const TRIG = 56;
-const LABEL_W = 170;
-const LANE_PAD = 22;
-const ROW_H = STEP.h + 28;
-// Mockup 02: data stands BETWEEN the process columns, beside the steps that use it, so the diagram reads
-// left to right and stays wide rather than tall. One unit = a data slot, then a process column.
-const SLOT = STORE.w;
-const GAP_X = 56;
-const UNIT = SLOT + GAP_X + STEP.w + GAP_X;
-const slotX = (k) => LABEL_W + 24 + k * UNIT;
-const stepX = (rank) => slotX(rank) + SLOT + GAP_X;
-const SLOT_GAP_Y = 20;
 // Open at a zoom where box text reads as in mockup 02: a diagram too wide for that opens at its left edge
 // and pans, rather than shrinking to fit.
 const READABLE = 0.75;
@@ -57,7 +47,7 @@ function ReadableFit({ scope }) {
   const ready = useNodesInitialized();
   useEffect(() => {
     if (!ready) return;
-    Promise.resolve(rf.fitView({ padding: 0.06, maxZoom: 1 })).then(() => {
+    Promise.resolve(rf.fitView({ padding: 0.02, maxZoom: 1 })).then(() => {
       if (rf.getViewport().zoom >= READABLE) return;
       const all = rf.getNodes();             // lanes included: their names (who performs) stay in view
       const left = Math.min(...all.map((n) => n.position.x));
@@ -68,10 +58,6 @@ function ReadableFit({ scope }) {
   return null;
 }
 const DIAGRAM = 'DFD';
-const stepNode = (id) => `s${id}`;
-const storeNode = (id) => `d${id}`;
-const partyNode = (id) => `x${id}`;
-const trigNode = (id) => `t${id}`;
 
 const useLowZoom = () => useStore((s) => s.transform[2] < LOW_ZOOM);
 
@@ -98,7 +84,7 @@ function StepBox({ data, selected }) {
   const low = useLowZoom();
   const gap = gapText(data.gap);
   return (
-    <Box sx={(th) => ({ ...nodeFrame(th, 'purple', { selected, warn: Boolean(data.gap) }), width: STEP.w, height: STEP.h,
+    <Box sx={(th) => ({ ...nodeFrame(th, 'purple', { selected, warn: Boolean(data.gap) }), width: data.size.w, minHeight: data.size.h,
       display: 'flex', flexDirection: 'column' })}>
       <Ends />
       <Box sx={(th) => ({ ...nodeHeader(th, 'purple', { selected }), height: 26, flexShrink: 0, px: 1.25, display: 'flex',
@@ -110,33 +96,34 @@ function StepBox({ data, selected }) {
           </Tooltip>
         ) : data.node.br_number && <Code tone="muted" sx={{ fontSize: 11.5 }}>{data.node.br_number}</Code>}
       </Box>
-      <Box sx={{ px: 1.25, py: 0.5, minHeight: 0, overflow: 'hidden', visibility: low ? 'hidden' : 'visible' }}>
-        <Typography sx={{ fontSize: 13.5, fontWeight: 700, lineHeight: 1.25, overflow: 'hidden',
-          display: '-webkit-box', WebkitLineClamp: data.node.systems.length ? 1 : 2, WebkitBoxOrient: 'vertical' }}>
-          {data.node.node_name}</Typography>
+      <Box sx={{ px: 1.25, py: 0.75, visibility: low ? 'hidden' : 'visible' }}>
+        <Typography sx={{ fontSize: 15, fontWeight: 700, lineHeight: 1.25, overflowWrap: 'anywhere' }}>{data.node.node_name}</Typography>
         {data.node.systems.length > 0 && (
-          <Typography noWrap sx={(th) => ({ fontSize: 11.5, color: th.vars.palette.brand.muted })}>
-            {data.node.systems.map((a) => a.application_code).join(' · ')}</Typography>)}
+          <Typography sx={(th) => ({ fontSize: 11.5, lineHeight: 1.35, color: th.vars.palette.brand.muted })}>{systemCodes(data.node)}</Typography>)}
       </Box>
     </Box>
   );
 }
 
+/** A trigger: the start circle (a clock and a double ring for a time) and its whole name beside it. */
 function TriggerDot({ data, selected }) {
   const low = useLowZoom();
-  return (
-    <Tooltip title={data.trigger.schedule_note ? `${data.trigger.trigger_name} — ${data.trigger.schedule_note}` : data.trigger.trigger_name}>
-      <Box aria-label={t('processes.dfdTrigger')} sx={(th) => ({ width: TRIG, height: TRIG, borderRadius: '50%',
-        border: data.trigger.trigger_kind === 'TIME' ? 4 : 2, borderStyle: data.trigger.trigger_kind === 'TIME' ? 'double' : 'solid',
-        borderColor: selected ? th.vars.palette.brand.ftcViolet : th.vars.palette.text.secondary,
-        boxShadow: selected ? `0 0 0 4px ${th.vars.palette.brand.purpleTint}` : 'none',
-        bgcolor: th.vars.palette.background.paper, display: 'flex', alignItems: 'center', justifyContent: 'center', p: 0.5 })}>
-        <Ends startOnly />
-        <Typography sx={{ fontSize: 9.5, fontWeight: 700, textAlign: 'center', lineHeight: 1.1, overflow: 'hidden',
-          visibility: low ? 'hidden' : 'visible', maxHeight: TRIG - 12 }}>{data.trigger.trigger_name}</Typography>
+  const time = data.trigger.trigger_kind === 'TIME';
+  const Icon = time ? ScheduleRounded : BoltRounded;
+  const box = (
+    <Box aria-label={t('processes.dfdTrigger')} sx={{ position: 'relative', width: data.size.w, minHeight: data.size.h, display: 'flex',
+      alignItems: 'flex-end', gap: 1 }}>
+      <Ends startOnly />
+      <Box sx={(th) => ({ width: TRIG, height: TRIG, flexShrink: 0, borderRadius: '50%', border: time ? 4 : 2,
+        borderStyle: time ? 'double' : 'solid', borderColor: selected ? th.vars.palette.brand.ftcViolet : th.vars.palette.text.secondary,
+        boxShadow: selected ? `0 0 0 4px ${th.vars.palette.brand.purpleTint}` : 'none', bgcolor: th.vars.palette.background.paper,
+        color: th.vars.palette.text.secondary, display: 'flex', alignItems: 'center', justifyContent: 'center' })}>
+        <Icon sx={{ fontSize: 20 }} />
       </Box>
-    </Tooltip>
-  );
+      <Typography sx={{ fontSize: 14.5, fontWeight: 700, lineHeight: 1.3, minWidth: 0, alignSelf: 'center', overflowWrap: 'anywhere',
+        visibility: low ? 'hidden' : 'visible' }}>{data.trigger.trigger_name}</Typography>
+    </Box>);
+  return data.trigger.schedule_note ? <Tooltip title={data.trigger.schedule_note}>{box}</Tooltip> : box;
 }
 
 function LaneBand({ data }) {
@@ -161,7 +148,7 @@ function StoreBox({ data, selected }) {
   return (
     <Box aria-label={t('processes.dfdStore')} sx={(th) => {
       const c = selected ? th.vars.palette.brand.ftcViolet : th.vars.palette.brand.teal;
-      return { position: 'relative', width: STORE.w, height: STORE.h, display: 'flex', alignItems: 'stretch',
+      return { position: 'relative', width: data.size.w, minHeight: data.size.h, display: 'flex', alignItems: 'stretch',
         bgcolor: th.vars.palette.background.paper, backgroundImage: `linear-gradient(${th.vars.palette.brand.tealTint}, ${th.vars.palette.brand.tealTint})`,
         borderTop: `1.5px solid ${c}`, borderBottom: `1.5px solid ${c}`, borderLeft: `1.5px solid ${c}`,
         boxShadow: selected ? `0 0 0 4px ${th.vars.palette.brand.purpleTint}` : 'none' };
@@ -170,7 +157,7 @@ function StoreBox({ data, selected }) {
       <Box aria-hidden sx={(th) => ({ width: 14, flexShrink: 0, borderRight: `1.5px solid ${th.vars.palette.brand.teal}` })} />
       <Box sx={{ px: 1.25, minWidth: 0, display: 'flex', flexDirection: 'column', justifyContent: 'center',
         visibility: low ? 'hidden' : 'visible' }}>
-        <Typography noWrap sx={{ fontSize: 13.5, fontWeight: 600, lineHeight: 1.25 }}>{data.store.de_name}</Typography>
+        <Typography sx={{ fontSize: 15, fontWeight: 600, lineHeight: 1.25, overflowWrap: 'anywhere' }}>{data.store.de_name}</Typography>
         <Code tone="teal" sx={{ fontSize: 11.5 }}>{data.store.de_number}</Code>
       </Box>
       {data.crossArea && (
@@ -184,16 +171,15 @@ function PartyBox({ data, selected }) {
   const low = useLowZoom();
   return (
     <Box aria-label={t('processes.dfdParty')} sx={(th) => ({ ...nodeFrame(th, 'navy', { selected, radius: 6 }), borderWidth: 2.5,
-      width: PARTY.w, height: PARTY.h, px: 1.25, py: 0.75, bgcolor: th.vars.palette.background.subtle })}>
+      width: data.size.w, minHeight: data.size.h, px: 1.25, py: 0.75, bgcolor: th.vars.palette.background.subtle })}>
       <Ends />
-      <Box sx={{ visibility: low ? 'hidden' : 'visible', height: '100%', overflow: 'hidden' }}>
+      <Box sx={{ visibility: low ? 'hidden' : 'visible' }}>
         <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 0.75 }}>
           <Typography sx={(th) => ({ fontSize: 10, fontWeight: 700, letterSpacing: '0.08em', color: th.vars.palette.brand.muted,
-            textTransform: 'uppercase' })}>{t('processes.dfdParty')}</Typography>
+            textTransform: 'uppercase', whiteSpace: 'nowrap', flexGrow: 1 })}>{t('processes.dfdParty')}</Typography>
           <Code tone="navy" sx={{ fontSize: 11 }}>{data.party.ext_number}</Code>
         </Box>
-        <Typography sx={{ fontSize: 13.5, fontWeight: 700, lineHeight: 1.2, overflow: 'hidden',
-          display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' }}>{data.party.ext_name}</Typography>
+        <Typography sx={{ fontSize: 15, fontWeight: 700, lineHeight: 1.25, overflowWrap: 'anywhere' }}>{data.party.ext_name}</Typography>
       </Box>
     </Box>
   );
@@ -207,11 +193,7 @@ function FlowPoint({ into }) {
 }
 
 const NODE_TYPES = { step: StepBox, store: StoreBox, party: PartyBox, trigger: TriggerDot, lane: LaneBand };
-
-/** The far end of a flow: its store, its party or its trigger. */
-const farNode = (f) => ({ STORE: storeNode(f.data_entity_id), EXTERNAL: partyNode(f.external_entity_id),
-  TRIGGER: trigNode(f.process_trigger_id) }[f.kind]);
-const flowId = (f, i) => `f${i}-${f.kind}-${f.bfc_node_id}-${f.direction}`;
+const EDGE_TYPES = { dfd: DfdEdge };
 
 const laneTitle = (lane) => (lane.kind === 'UNASSIGNED' ? t('processes.laneUnassigned')
   : lane.name ?? lane.code);
@@ -226,117 +208,6 @@ function gapsOf(g) {
     for (const r of g.completeness[k] ?? []) out.set(r.bfc_node_id, [...(out.get(r.bfc_node_id) ?? []), k]);
   }
   return out;
-}
-
-/** Graph → React Flow nodes and edges. Lanes are bands; a process stands at (its lane, its rank).
- * Stores, parties and triggers stand in the data slots between the process columns (mockup 02): just
- * after the first step that writes them, else just before the first step that reads them, level with
- * the steps they touch. Saved positions win (D-30); every other box is pushed clear of them (§14.6).
- * Edge colour is applied later, by the page, so selecting a box restyles lines without rebuilding. */
-function buildLayout(g, showOrder) {
-  const gap = gapsOf(g);
-  const nodes = [];
-  let top = 0;
-  const bands = [];
-  const placed = new Map();                    // step id → { rank, cy }
-  for (const lane of g.lanes) {
-    const mine = g.processes.filter((p) => p.lane_key === lane.lane_key).sort((a, b) => a.rank - b.rank || a.hier_code.localeCompare(b.hier_code));
-    const rowsAt = new Map();
-    let rowsUsed = 1;
-    for (const p of mine) {
-      const r = rowsAt.get(p.rank) ?? 0;
-      rowsAt.set(p.rank, r + 1);
-      rowsUsed = Math.max(rowsUsed, r + 1);
-      const y = top + LANE_PAD + r * ROW_H;
-      placed.set(p.bfc_node_id, { rank: p.rank, cy: y + STEP.h / 2 });
-      nodes.push({ id: stepNode(p.bfc_node_id), type: 'step', data: { node: p, gap: gap.get(p.bfc_node_id),
-        object: { object_type: 'STEP', object_id: p.bfc_node_id } }, size: STEP,
-        position: { x: stepX(p.rank), y } });
-    }
-    const height = rowsUsed * ROW_H + LANE_PAD * 2 - (ROW_H - STEP.h);
-    bands.push({ lane, top, height });
-    top += height;
-  }
-  // Each far end's slot and wanted height, from the steps it touches.
-  const ends = new Map();
-  for (const f of g.flows) {
-    const k = farNode(f);
-    const s = placed.get(f.bfc_node_id);
-    if (!s) continue;
-    const e = ends.get(k) ?? { writers: [], readers: [], ys: [] };
-    (f.direction === 'O' ? e.writers : e.readers).push(s.rank);
-    e.ys.push(s.cy);
-    ends.set(k, e);
-  }
-  const want = (k) => {
-    const e = ends.get(k);
-    if (!e) return { slot: 0, cy: top + 40 };
-    const slot = e.writers.length ? Math.min(...e.writers) + 1 : Math.min(...e.readers);
-    return { slot, cy: e.ys.reduce((a, b) => a + b, 0) / e.ys.length };
-  };
-  const data = [
-    ...g.triggers.map((x) => ({ id: trigNode(x.process_trigger_id), type: 'trigger', data: { trigger: x }, size: { w: TRIG, h: TRIG },
-      object: { object_type: 'TRIGGER', object_id: x.process_trigger_id } })),
-    ...g.externals.map((x) => ({ id: partyNode(x.external_entity_id), type: 'party', data: { party: x }, size: PARTY,
-      object: { object_type: 'EXTERNAL', object_id: x.external_entity_id } })),
-    ...g.stores.map((s) => ({ id: storeNode(s.data_entity_id), type: 'store', data: { store: s, crossArea: g.cross_area.includes(s.data_entity_id) },
-      size: STORE, object: { object_type: 'ENTITY', object_id: s.data_entity_id } })),
-  ].map((d) => ({ ...d, ...want(d.id) }));
-  // Stack each slot top to bottom in wanted order: a box keeps its height unless the one above is in the way.
-  const bySlot = new Map();
-  for (const d of data) bySlot.set(d.slot, [...(bySlot.get(d.slot) ?? []), d]);
-  for (const [slot, list] of bySlot) {
-    let bottom = -Infinity;
-    for (const d of list.sort((a, b) => a.cy - b.cy)) {
-      const y = Math.max(Math.round(d.cy - d.size.h / 2), bottom + SLOT_GAP_Y, 0);
-      bottom = y + d.size.h;
-      nodes.push({ id: d.id, type: d.type, data: { ...d.data, object: d.object }, size: d.size,
-        position: { x: slotX(slot) + (SLOT - d.size.w) / 2, y } });
-    }
-  }
-  const saved = new Map(g.layout.map((p) => [`${p.object_type}:${p.object_id}`, p]));
-  const clear = pushClear(nodes.map((n) => {
-    const p = saved.get(`${n.data.object.object_type}:${n.data.object.object_id}`);
-    return { id: n.id, ...(p ? { x: p.x, y: p.y } : n.position), w: n.size.w, h: n.size.h, pinned: Boolean(p) };
-  }), { axis: 'x' });
-  let maxX = 0;
-  for (const n of nodes) { n.position = clear.get(n.id); maxX = Math.max(maxX, n.position.x + n.size.w); delete n.size; }
-  const lanes = bands.map(({ lane, top: y, height }, i) => ({
-    id: `lane-${lane.lane_key}`, type: 'lane', position: { x: 0, y }, draggable: false, selectable: false,
-    connectable: false, focusable: false, zIndex: -1,
-    data: { kind: t(`processes.performer.kind.${lane.kind}`), title: laneTitle(lane), subtitle: lane.unit_name,
-      width: maxX + 80, height, shade: i % 2 === 1 } }));
-
-  const edges = g.flows.map((f, i) => {
-    const into = f.direction === 'I';
-    return {
-      // Ben 2026-11-17: elbow connectors (straight runs, right-angle turns), like a slide's connector — not curves
-      id: flowId(f, i), type: 'labelled', data: { flow: f }, interactionWidth: 16,
-      source: into ? farNode(f) : stepNode(f.bfc_node_id), sourceHandle: 's-R',
-      target: into ? stepNode(f.bfc_node_id) : farNode(f), targetHandle: 't-L',
-      label: f.kind === 'TRIGGER' ? undefined : f.label ?? undefined,
-    };
-  });
-  if (showOrder) {
-    // The derived order (D-38), dashed: never stored, drawn on request.
-    g.order.forEach((o, i) => edges.push({ id: `o${i}`, type: 'labelled', source: stepNode(o.from_bfc_node_id), sourceHandle: 's-R',
-      target: stepNode(o.to_bfc_node_id), targetHandle: 't-L', interactionWidth: 8, data: { order: true },
-      selectable: false, focusable: false }));          // DR13-P3: derived, never removable
-  }
-  return { nodes: [...lanes, ...nodes], edges };
-}
-
-/** Lines in the mockup's look; those touching the selected box in violet. */
-function styleEdges(edges, palette, sel) {
-  return edges.map((e) => {
-    if (e.data?.order) {
-      return { ...e, markerEnd: { type: MarkerType.ArrowClosed, color: palette.primary.main },
-        style: { stroke: palette.primary.main, strokeWidth: 1.25, strokeDasharray: '6 4', opacity: 0.8 } };
-    }
-    const hot = sel != null && (e.source === sel || e.target === sel);
-    const { markerColor, ...look } = edgeLook(palette, hot);
-    return { ...e, ...look, markerEnd: { type: MarkerType.ArrowClosed, color: markerColor } };
-  });
 }
 
 /** One row per flow (criterion 9): from, to, data, kind. */
@@ -552,10 +423,14 @@ export function DfdView({ projectId, nodeId, frame, chartLabel = t('processes.ba
   const selRef = useRef(sel);
   selRef.current = sel;
   const palette = theme.vars.palette;
+  const family = theme.typography.fontFamily;
+  const [settled, setSettled] = useState(0);
   useEffect(() => {
     if (!g) return undefined;
     let live = true;
-    Promise.resolve().then(() => buildLayout(g, showOrder))
+    // Boxes are sized from their text, so the page's font has to be there first.
+    document.fonts.ready.then(() => buildLayout(g, { showOrder, gapOf: gapsOf(g), family,
+      laneData: (lane) => ({ kind: t(`processes.performer.kind.${lane.kind}`), title: laneTitle(lane), subtitle: lane.unit_name }) }))
       .then((r) => {
         if (!live) return;
         setNodes(r.nodes.map((n) => (n.id === selRef.current ? { ...n, selected: true } : n)));
@@ -564,8 +439,8 @@ export function DfdView({ projectId, nodeId, frame, chartLabel = t('processes.ba
       })
       .catch((err) => { if (live) setLayoutError(err.message); });
     return () => { live = false; };
-  }, [g, setNodes, showOrder]);
-  const edges = useMemo(() => styleEdges(baseEdges, palette, sel), [baseEdges, palette, sel]);
+  }, [g, setNodes, showOrder, family]);
+  const edges = useMemo(() => styleEdges(baseEdges, palette, sel, edgeLook), [baseEdges, palette, sel]);
 
   // A new node (another scope) starts with nothing selected. The inspector's selection owns the
   // ring, whether a click, the inspector or a pane click set it.
@@ -598,7 +473,10 @@ export function DfdView({ projectId, nodeId, frame, chartLabel = t('processes.ba
   const handleNodesChange = useCallback((changes) => {
     onNodesChange(changes);
     layout.onChanges(changes);
+    if (changes.some((c) => c.type === 'position' && !c.dragging)) setSettled((n) => n + 1);
   }, [onNodesChange, layout]);
+  // A box that has come to rest may open or block another line's straight way.
+  useEffect(() => { if (settled) setBaseEdges((es) => markClear(es, nodesRef.current)); }, [settled]);
 
   const reset = useMutation({
     mutationFn: () => layoutApi.reset(projectId, DIAGRAM, nodeId),
@@ -616,7 +494,7 @@ export function DfdView({ projectId, nodeId, frame, chartLabel = t('processes.ba
   }, [navigate, projectId]);
 
   const title = g ? t('processes.dfdHeading', { name: g.scope.node_name }) : t('processes.dfdTitle');
-  const counts = g && t('processes.dfdCounts', { steps: g.processes.length, stores: g.stores.length,
+  const counts = g && t('processes.dfdCounts', { steps: g.processes.length, stores: drawnStores(g).length,
     parties: g.externals.length, triggers: g.triggers.length, flows: g.flows.length });
   const eyebrow = g && (
     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
@@ -668,7 +546,7 @@ export function DfdView({ projectId, nodeId, frame, chartLabel = t('processes.ba
             </CanvasHeader>
             {view === 'diagram' ? (
               <DrawContext.Provider value={canDraw}>
-                <ModelCanvas kind="dfd" bare nodes={nodes} edges={edges} nodeTypes={NODE_TYPES} height="max(520px, calc(100vh - 330px))"
+                <ModelCanvas kind="dfd" bare nodes={nodes} edges={edges} nodeTypes={NODE_TYPES} edgeTypes={EDGE_TYPES} height="max(520px, calc(100vh - 330px))"
                   controlsPosition="bottom-right"
                   draggable={canEdit} onNodesChange={handleNodesChange} onNodeClick={onNodeClick} onPaneClick={onPaneClick}
                   onNodeDoubleClick={onNodeDoubleClick} ariaLabel={title} connectable={canDraw}
