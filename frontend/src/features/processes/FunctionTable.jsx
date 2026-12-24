@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { Fragment, useMemo, useState } from 'react';
 import { useQueries, useQuery } from '@tanstack/react-query';
 import { Alert, Box, Button, Checkbox, Link, ListItemText, Menu, MenuItem, Table, TableBody, TableCell, TableHead, TableRow,
   Typography } from '@mui/material';
@@ -64,6 +64,7 @@ export function useChartIo(projectId, rows, enabled) {
 }
 
 const COLUMNS = ['input', 'output', 'next', 'performer'];
+const COL_MIN = { input: 110, output: 110, next: 135, performer: 115 };      // px, padding included
 const STORE_KEY = 'vb.chartTable.hidden';      // this browser only: which columns the person took away
 
 function readHidden() {
@@ -114,6 +115,10 @@ export function FunctionTable({ projectId, rows, scope, selectedId, mode, onMode
   const anyFunction = list.some((r) => !r.is_process);
   const offered = COLUMNS.filter((c) => dfdOn || c === 'performer');      // data comes from the chart's DFD component
   const cols = anyProcess ? offered.filter((c) => !hidden.has(c)) : [];
+  // L5-5: where the columns do not fit (a wide tree, a small window) they stand under the name as labelled lines, so
+  // the table never scrolls sideways.
+  const roomFor = 200 + (anyFunction ? 110 : 0) + cols.reduce((n, c) => n + COL_MIN[c], 0) + (dfdOn ? (anyFunction ? 130 : 70) : 0);
+  const asLines = `@container (max-width: ${roomFor - 1}px)`;
   const cell = (r, c) => {
     if (!r.is_process) return null;
     const e = io.get(r.bfc_node_id);
@@ -125,7 +130,7 @@ export function FunctionTable({ projectId, rows, scope, selectedId, mode, onMode
       <Link key={n.bfc_node_id} component="button" type="button" underline="hover" color="inherit"
         onClick={(ev) => { ev.stopPropagation(); onOpen(n.bfc_node_id); }}
         sx={{ display: 'block', textAlign: 'left', font: 'inherit' }}>
-        <Code tone="muted" sx={{ fontSize: 12, mr: 0.75 }}>{n.hier_code}</Code>{n.node_name}</Link>))}
+        <Code tone="muted" sx={{ fontSize: 12, mr: 0.25 }}>{n.hier_code}</Code>{' '}{n.node_name}</Link>))}
       {e.next.length > NEXT_SHOWN && <Box component="span" sx={{ color: 'text.secondary' }}>{t('processes.run.more', { n: e.next.length - NEXT_SHOWN })}</Box>}</>
       : <Lines items={[]} />;
   };
@@ -146,14 +151,15 @@ export function FunctionTable({ projectId, rows, scope, selectedId, mode, onMode
         <Typography sx={{ px: 2.5, pb: 2.5, color: 'text.secondary' }}>{emptyText ?? t(mode === 'all' ? 'processes.table.noProcess'
           : scope ? 'processes.table.nothingBelow' : 'processes.empty')}</Typography>
       ) : (
-        <Table size="small" stickyHeader aria-label={scope ? `${scope.hier_code} ${scope.node_name}` : t('processes.table.top')}
+        <Box sx={{ containerType: 'inline-size', flex: 'none' }}><Table size="small" stickyHeader aria-label={scope ? `${scope.hier_code} ${scope.node_name}` : t('processes.table.top')}
           sx={(th) => ({ '& th': { fontSize: 12.5, fontWeight: 600, color: th.vars.palette.brand.muted, whiteSpace: 'nowrap',
-            bgcolor: th.vars.palette.background.paper }, '& td': { fontSize: 13.5, verticalAlign: 'top', py: 1.25 },
+            bgcolor: th.vars.palette.background.paper }, '& td': { fontSize: 13.5, verticalAlign: 'top', py: 1.25, overflowWrap: 'anywhere' },
+            '& .vb-lines': { display: 'none' }, [asLines]: { '& .vb-col': { display: 'none' }, '& .vb-lines': { display: 'grid' } },
             '& tr > :first-of-type': { pl: 2.5 }, '& tr > :last-of-type': { pr: 2.5 } })}>
           <TableHead><TableRow>
             <TableCell>{t('processes.table.name')}</TableCell>
             {anyFunction && <TableCell align="right">{t('processes.table.processes')}</TableCell>}
-            {cols.map((c) => <TableCell key={c}>{t(`processes.table.col.${c}`)}</TableCell>)}
+            {cols.map((c) => <TableCell key={c} className="vb-col">{t(`processes.table.col.${c}`)}</TableCell>)}
             {dfdOn && <TableCell>{t('processes.table.dfd')}</TableCell>}
           </TableRow></TableHead>
           <TableBody>
@@ -170,14 +176,22 @@ export function FunctionTable({ projectId, rows, scope, selectedId, mode, onMode
                         <Link component="button" type="button" underline="hover" color="inherit"
                           onClick={(e) => { e.stopPropagation(); onOpen(r.bfc_node_id); }}
                           sx={{ font: 'inherit', fontWeight: 600, textAlign: 'left', color: r.is_active ? 'text.primary' : 'text.disabled' }}>
-                          <HierCode sx={{ mr: 1 }}>{r.hier_code}</HierCode>{r.node_name}</Link>
+                          <HierCode sx={{ mr: 0.5 }}>{r.hier_code}</HierCode>{' '}{r.node_name}</Link>
                         {parent && <Typography sx={{ fontSize: 12.5, color: 'text.secondary' }}>{parent.node_name}</Typography>}
+                        {r.is_process && cols.length > 0 && (
+                          <Box className="vb-lines" sx={{ gridTemplateColumns: 'max-content minmax(0,1fr)', columnGap: 1.5, rowGap: 0.5, mt: 0.75 }}>
+                            {cols.map((c) => (
+                              <Fragment key={c}>
+                                <Box component="span" sx={(th) => ({ fontSize: 12.5, color: th.vars.palette.brand.muted })}>{t(`processes.table.col.${c}`)}</Box>
+                                <Box sx={{ minWidth: 0 }}>{cell(r, c)}</Box>
+                              </Fragment>))}
+                          </Box>)}
                       </Box>
                       {!r.is_active && <Tag tone="neutral">{t('processes.retiredChip')}</Tag>}
                     </Box>
                   </TableCell>
                   {anyFunction && <TableCell align="right" sx={{ fontFamily: MONO }}>{r.is_process ? '' : n.processes}</TableCell>}
-                  {cols.map((c) => <TableCell key={c} sx={{ minWidth: c === 'next' ? 130 : 100 }}>{cell(r, c)}</TableCell>)}
+                  {cols.map((c) => <TableCell key={c} className="vb-col" sx={{ minWidth: COL_MIN[c] }}>{cell(r, c)}</TableCell>)}
                   {dfdOn && (
                     <TableCell sx={{ whiteSpace: 'nowrap' }}>
                       {r.is_process
@@ -188,7 +202,7 @@ export function FunctionTable({ projectId, rows, scope, selectedId, mode, onMode
               );
             })}
           </TableBody>
-        </Table>)}
+        </Table></Box>)}
       <Menu anchorEl={menuAt} open={Boolean(menuAt)} onClose={() => setMenuAt(null)}>
         {offered.map((c) => (
           <MenuItem key={c} dense role="menuitemcheckbox" aria-checked={!hidden.has(c)} onClick={() => toggle(c)}>

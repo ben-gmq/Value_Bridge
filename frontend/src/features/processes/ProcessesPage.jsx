@@ -30,6 +30,7 @@ import { FunctionTable, useChartIo } from './FunctionTable';
 import { NodePanel } from './NodePanel';
 import { CopyChartButton } from './StepDfd';
 import { DfdLight, useDfdRule } from './DfdLight';
+import { TreeHandle, useTreeWidth } from './TreeWidth';
 
 // Business function chart (§7.2, mockup 01). The tree arrives flat, ordered by hier_code; it is
 // built here from parent_bfc_node_id. Codes, levels and positions are derived by the server.
@@ -97,18 +98,6 @@ function countProcesses(rows) {
   return out;
 }
 
-// A name that ellipsises in a narrow column and shows in full on hover — only when it is actually cut.
-function TruncName({ name, sx }) {
-  const ref = useRef(null);
-  const [cut, setCut] = useState(false);
-  return (
-    <Tooltip title={cut ? name : ''} placement="top-start" enterDelay={400}>
-      <Box component="span" ref={ref} onMouseEnter={() => setCut(ref.current ? ref.current.scrollWidth > ref.current.clientWidth : false)}
-        sx={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0, ...sx }}>{name}</Box>
-    </Tooltip>
-  );
-}
-
 function NodeLabel({ node }) {
   const { projectId } = useParams();
   const [params] = useSearchParams();
@@ -118,9 +107,10 @@ function NodeLabel({ node }) {
     <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', minWidth: 0, minHeight: 28 }}>
       <Box component="span" sx={{ flex: 'none', display: 'inline-flex' }}>
         <LevelBadge level={node.level_no} label={t('processes.levelN', { n: node.level_no })} /></Box>
-      <HierCode sx={{ flex: 'none' }}>{node.hier_code}</HierCode>
-      <TruncName name={node.node_name} sx={{ flex: '0 1 auto', flexShrink: 1, minWidth: '7ch', fontSize: 13.5, fontWeight: node.level_no <= 2 || selected ? 700 : 500,
-        color: node.is_active ? 'text.primary' : 'text.disabled' }} />
+      {/* L5-5: number and name are one text, so a name that does not fit goes on in a second line instead of being cut */}
+      <Box component="span" sx={{ flex: '1 1 0', minWidth: 0, whiteSpace: 'normal', overflowWrap: 'anywhere', lineHeight: 1.4, py: 0.25,
+        fontSize: 13.5, fontWeight: node.level_no <= 2 || selected ? 700 : 500, color: node.is_active ? 'text.primary' : 'text.disabled' }}>
+        <HierCode sx={{ mr: 0.25 }}>{node.hier_code}</HierCode>{' '}{node.node_name}</Box>
       {!node.is_active && <Tag tone="neutral" size="lg" sx={{ height: 22, flex: 'none' }}>{t('processes.retiredChip')}</Tag>}
       {flowable && (
         <Tooltip title={t('processes.openFlow')}>
@@ -130,7 +120,6 @@ function NodeLabel({ node }) {
             <FlowIcon sx={{ fontSize: 17 }} /></IconButton>
         </Tooltip>
       )}
-      <Box sx={{ flexGrow: 1 }} />
       {/* D-68: always visible on a process row (not hover-only like the BR chip); icon-only so the name keeps the width (10e) */}
       {node.is_process && node.dfd_light && <Box component="span" sx={{ flex: 'none', display: 'inline-flex' }}>
         <DfdLight light={node.dfd_light} missing={node.dfd_missing} advised={node.dfd_advised ?? []} size="icon" /></Box>}
@@ -148,10 +137,10 @@ const treeSx = (th) => ({
   '& .MuiTreeItem-content[data-selected], & .MuiTreeItem-content[data-selected]:hover, & .MuiTreeItem-content[data-selected][data-focused]': {
     bgcolor: th.vars.palette.brand.purpleTint, outline: `1px solid ${th.vars.palette.brand.ftcViolet}` },
   '& .MuiTreeItem-iconContainer': { color: th.vars.palette.brand.muted },
-  // D-63: the BR chip and the flow icon show on hover, focus or selection only, so names get the width
-  '& .vb-row-extra': { display: 'none' },
+  // D-63: the flow icon shows on hover, focus or selection only; its place is kept, so a wrapped name stays still under the mouse
+  '& .vb-row-extra': { visibility: 'hidden' },
   '& .MuiTreeItem-content:hover .vb-row-extra, & .MuiTreeItem-content:focus-within .vb-row-extra, & .MuiTreeItem-content[data-focused] .vb-row-extra, & .MuiTreeItem-content[data-selected] .vb-row-extra':
-    { display: 'inline-flex' },
+    { visibility: 'visible' },
   '& .MuiTreeItem-groupTransition': { display: 'flex', flexDirection: 'column', gap: '2px' },
 });
 
@@ -227,6 +216,7 @@ export default function ProcessesPage() {
   });
   const [leaveSaving, setLeaveSaving] = useState(false);
   const treeBoxRef = useRef(null);
+  const { gridProps, handleProps } = useTreeWidth(wide);   // L5-5
 
   // Every way off the open panel goes through here: unsaved text or a half-filled tile form asks first.
   // A name still being typed in a tile editor saves when its field loses focus (SP-1), and every in-page way off
@@ -386,8 +376,7 @@ export default function ProcessesPage() {
         {canEdit && <Button variant="contained" startIcon={<AddRounded />}
           onClick={() => { setError(''); setAdding({ parent: null }); }}>{t('processes.addTop')}</Button>}
       </>}>
-      <Box sx={{ display: 'grid', gap: 2, alignItems: 'start',
-        gridTemplateColumns: wide ? 'clamp(340px, 32%, 440px) minmax(0,1fr)' : 'minmax(0,1fr)' }}>
+      <Box {...gridProps}>
         {showTree && (
           <Card title={t('processes.hierarchy')} sx={column}
             bodySx={{ gap: 1.25, px: 1.5, minHeight: 0, ...(wide ? { overflow: 'hidden' } : {}) }}>
@@ -454,6 +443,7 @@ export default function ProcessesPage() {
             </Box>
           </Card>
         )}
+        {wide && <TreeHandle {...handleProps} sx={column} />}
         {showRight && (
           <Box sx={{ ...column, display: 'flex', flexDirection: 'column', gap: 1, minWidth: 0, ...(wide ? { overflow: 'hidden' } : {}) }}>
             {!wide && (

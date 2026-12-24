@@ -7872,6 +7872,11 @@ route in `api/scope.js`. Screens link to each other only through these.
   number stands beside its level badge, the number leads and the badge is a quiet outline (L5-4).
   A function's own details — its description, "make this a process", retire — open the same way from
   **Function details**. Below 1100 px tree, table and panel show one at a time.
+- **The person sets the tree's width** (L5-5) by the handle between tree and right side: drag, or arrow keys, Home
+  and End; double-click or Enter gives the standard width. The tree is at least 280 px and leaves the right side at
+  least 520 px (just over 1100 px the standard width still stands, leaving a little less); a smaller window narrows it and the choice comes back
+  with the room. One width for every project, remembered in that browser. Names wrap, never cut off; where the
+  table's columns do not fit they stand under the process name as labelled lines. Nothing scrolls sideways.
 - **Business requirements are part of the function chart** (D-53): there is no BR list; a BR is
   read and edited in its process's panel, and the BR page stays as a deep link
   (`/p/:id/requirements/:brId`) crumbed under Business functions.

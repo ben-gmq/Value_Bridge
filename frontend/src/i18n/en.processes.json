@@ -3,6 +3,8 @@
   "processes.building": "This screen is being built in Slice 1.",
   "processes.subtitle": "Five levels, coded automatically · each process step owns exactly one business requirement",
   "processes.hierarchy": "Hierarchy",
+  "processes.treeWidth.label": "Width of the hierarchy",
+  "processes.treeWidth.help": "Drag to change the width. Double-click for the standard width.",
   "processes.showRetired": "Show retired",
   "processes.filter": "Filter by code or name",
   "processes.addTop": "Add level-1 function",
