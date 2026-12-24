@@ -41,6 +41,7 @@
   "conflict.title": "Updated by another user",
   "conflict.body": "Someone saved this record after you opened it. Reload to see their version; what you typed is kept below so you can apply it again.",
   "conflict.reload": "Reload and reapply",
+  "common.bullets": "Bullets",
   "common.cancel": "Cancel",
   "common.save": "Save",
   "common.create": "Create",

@@ -8,6 +8,7 @@ import { useCodes } from '../../app/useCodes';
 import { useCanEdit } from '../../app/useCanEdit';
 import { useComponents } from '../../app/useComponents';
 import { isHidden } from '../../app/launchScope';
+import { useBullets } from '../../components/bullets';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { ConflictDialog } from '../../components/ConflictDialog';
 import { Status, Tag } from '../../components/kit';
@@ -33,6 +34,19 @@ const pickBr = (b) => ({ br_statement: b.br_statement ?? '', status_code: b.stat
 
 // The two-column splits follow the editor's own width (a container), not the window's.
 const WIDE = '@container (min-width: 700px)';
+
+/** The requirement text on its own page: the same bullets as in the process panel (HR-3). */
+function StatementBox({ value, disabled, onChange }) {
+  const bullets = useBullets(disabled);
+  return (
+    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
+      <TextField fullWidth multiline id="br-br_statement" label={t('requirements.statement')} disabled={disabled} value={value}
+        inputRef={bullets.ref} onKeyDown={bullets.onKeyDown} onChange={(e) => onChange(e.target.value)}
+        slotProps={{ htmlInput: { maxLength: 8000 } }} />
+      {bullets.button && <Box sx={{ alignSelf: 'flex-end' }}>{bullets.button}</Box>}
+    </Box>
+  );
+}
 
 /**
  * One business requirement, read and edited (mockup 03). D-53: the same editor serves the BR page and
@@ -131,10 +145,6 @@ export function useBrEditor({ projectId, brId, onNotice, embedded = false, crudM
   const statusOptions = statuses(br.status_code).filter((c) => settable(c.code)).map((c) => ({ value: c.code, label: c.label }));
   const labels = { br_statement: t('requirements.statement'), status_code: t('requirements.status') };
   const unsaved = Object.fromEntries(form.changed.map((k) => [labels[k], k === 'status_code' ? getLabel(v[k]) : v[k]]));
-  const text = (name, label, rows = 1) => (
-    <TextField fullWidth multiline minRows={rows} id={`br-${name}`} label={label} disabled={!editable} value={v[name]}
-      onChange={(e) => form.set(name, e.target.value)} slotProps={{ htmlInput: { maxLength: 8000 } }} />
-  );
 
   const actions = (
     <>
@@ -166,7 +176,8 @@ export function useBrEditor({ projectId, brId, onNotice, embedded = false, crudM
     <>
       <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: 'minmax(0,1fr)',
         [WIDE]: { gridTemplateColumns: 'minmax(0,3fr) minmax(0,1fr)' } }}>
-        <Box sx={{ gridColumn: '1 / -1' }}>{text('br_statement', t('requirements.statement'))}</Box>
+        <Box sx={{ gridColumn: '1 / -1' }}>
+          <StatementBox value={v.br_statement} disabled={!editable} onChange={(s) => form.set('br_statement', s)} /></Box>
         {statusSettable && editable ? (
           <SimpleSelect id="br-status" label={t('requirements.status')} value={v.status_code}
             onChange={(s) => form.set('status_code', s)} options={statusOptions} />

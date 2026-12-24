@@ -83,6 +83,7 @@ Nothing here is in the spec yet.
   (`CR_STATUS` behaviours, `CR_IMPACT_TYPE`), criteria 64–66 and 66a–66c, and §12.1 (change requests built).
 - **2026-12-22** — SB-2 folded into §4 `export_dfd` and `export_erd`: exports are recorded and go only into
   approved tools.
+- **2026-12-24** — HR-1…HR-3 folded into §14.3: the process panel's row of facts and its description.
 - **2026-12-24** — L5-5 folded into §14.3: the function tree's width.
 - **2026-12-24** — L5-1…L5-4 folded into §4.1a, §4.3, the DFD criteria and §14.3: the process panel and the tree.
 - **2026-12-23** — DF-1 folded into §4.1a, §7.2a and criterion 162: a trigger stands in for input data in the DFD rule.
@@ -900,6 +901,20 @@ left is level. But I think Process Number should be more highlighted compared to
 | L5-3 | **Plain words for what they are:** "Input data" and "Output data", each data entity with its DE- number. The mark reads "Required" instead of "DFD". The mark for being joined to another process sat beside Output's own, so Output showed "DFD" twice; it stands on "Linked processes" now. The wording is Lilly's. **Built 2026-12-24** | D-69 (the word on the mark; the rule behind it is unchanged) |
 | L5-4 | **The process number leads, the level badge is a quiet outline,** wherever the two stand together. The row of level badges at the head of the tree was the key to their colours and is gone with them. **Built 2026-12-24** | D-51 (the filled badge of the mockups) |
 | L5-5 | *"I want flexible width adjustment of the Business Function panel. Make it dynamic not scroll bar."* **The person sets the function tree's width by a handle;** long names wrap onto a second line (approved via Ren over cutting them off), the right side adapts, nothing scrolls sideways, the width is remembered in that browser. **Built 2026-12-24** | D-63 (the fixed tree width, cut names) |
+
+### Ben's feedback, 2026-12-24 — the process panel's facts and the DFD (HR-1…HR-6)
+
+Via Ren: *"checking the "How It Runs" section: I want you to delete the word "how it stands" (unprofessional). The sequence
+should be "trigger". External party and then performed by we should have this in one row and shorten the length of each
+element. Process description should be kind of expanded when I open it, and I need to be able to also add bullet points as
+well. There could be more than three lines inside a process description, so that should be able to adapt."* HR-4 to HR-6
+quote their own part.
+
+| # | Decision | Supersedes / answers |
+|---|---|---|
+| HR-1 | **The heading "How it runs" is gone**; nothing replaces it. "How it stands" is on no screen, so it is read as that heading (via Ren; Ben checks it). **Built 2026-12-24** | D-63 (the heading) |
+| HR-2 | **Trigger, external parties, performed by: one row, in that order, as short tiles.** They stand under each other only below 380 px. **Built 2026-12-24** | D-63, the order of 2026-11-17 |
+| HR-3 | **The process description opens at six lines, grows with its text and takes bullets.** A bullet is ordinary text ("• "), so nothing is converted and no migration is needed. **Built 2026-12-24** | — |
 
 ### Ben's ruling, 2026-12-23 — business functions from Excel (BU-1…BU-3)
 

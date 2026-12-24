@@ -11,6 +11,7 @@ import { keys, links } from '../../app/links';
 import { useCanEdit } from '../../app/useCanEdit';
 import { useComponents } from '../../app/useComponents';
 import { isHidden } from '../../app/launchScope';
+import { useBullets } from '../../components/bullets';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { ConflictDialog } from '../../components/ConflictDialog';
 import { Card, Code, HierCode, InfoTip, LevelBadge, Segmented, Status, Tag } from '../../components/kit';
@@ -39,22 +40,26 @@ const restoreFirstList = (err) => {
   return detail.slice(detail.indexOf(':') + 1).split(';').map((s) => s.trim()).filter(Boolean);
 };
 
-/** A panel field: a static 13/600 label above the box (no floating label in the panel, D-63). */
-function Field({ id, label, info, children }) {
+/** A panel text: a static 13/600 label above the box (no floating label in the panel, D-63), bullets at its right (HR-3).
+ * The box opens at `rows` lines, grows with its text and never scrolls inside; it fills its column, so it ends level
+ * with the Input and Output boxes beside it (L5-2). */
+function TextBox({ id, label, info, value, onChange, rows, size = 14, maxLength, placeholder, readOnly }) {
+  const bullets = useBullets(readOnly);
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', flex: '1 1 auto', gap: 0.75, minWidth: 0 }}>
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.25, minHeight: 22 }}>
         <Box component="label" htmlFor={id} sx={{ fontSize: 13, fontWeight: 600, color: 'text.secondary' }}>{label}</Box>
         {info && <InfoTip title={info} />}
+        {bullets.button && <Box sx={{ ml: 'auto', height: 22, display: 'flex' }}>{bullets.button}</Box>}
       </Box>
-      {children}
+      <TextField fullWidth multiline minRows={rows} id={id} value={value} placeholder={readOnly ? undefined : placeholder}
+        inputRef={bullets.ref} onKeyDown={bullets.onKeyDown} onChange={(e) => onChange(e.target.value)}
+        sx={{ flex: '1 1 auto', '& .MuiInputBase-root': { flex: '1 1 auto', alignItems: 'flex-start' },
+          '& .MuiInputBase-input': { fontSize: size, lineHeight: 1.5 } }}
+        slotProps={{ htmlInput: { maxLength }, input: { readOnly } }} />
     </Box>
   );
 }
-
-// The box fills its column, so it ends level with the Input and Output boxes beside it (L5-2).
-const textBox = (size) => ({ flex: '1 1 auto', '& .MuiInputBase-root': { flex: '1 1 auto', alignItems: 'flex-start' },
-  '& .MuiInputBase-input': { fontSize: size, lineHeight: 1.5 } });
 
 /**
  * D-57: what a box that is not a process is, in plain words, and the way on — make this box a process (only where the
@@ -80,7 +85,7 @@ function FunctionGuide({ name, level, below, canSwitch, canEdit, busy, onMakePro
 
 /**
  * One function of the chart, ranked (D-63): the sticky header names it; input, description and output lead (UF-1);
- * "How it runs" shows performer, trigger and the other facts as tiles; the rest sits in collapsed sections. Text fields
+ * trigger, external parties and performer follow as tiles in one row (HR-2); the rest sits in collapsed sections. Text fields
  * (the name, the requirement, purpose) wait for one Save; everything else saves as it is changed.
  * `guardRef` lets the chart ask before a switch would drop unsaved text (DR 10d-1); `onClose` goes back to the table.
  */
@@ -341,18 +346,8 @@ export function NodePanel({ projectId, nodeId, path, br, dfd, hasChildren, proce
 
   // ── primary ───────────────────────────────────────────────────────────────────────────────
   const nodeText = (name, label, rows, info) => (
-    <Field id={`node-${name}`} label={label} info={info}>
-      <TextField fullWidth multiline minRows={rows} id={`node-${name}`} value={v[name]} sx={textBox(14)}
-        onChange={(e) => form.set(name, e.target.value)}
-        slotProps={{ htmlInput: { maxLength: 4000 }, input: { readOnly: !editable } }} />
-    </Field>
-  );
-  const brText = (name, label, rows, size, placeholder) => (
-    <Field id={`br-${name}`} label={label}>
-      <TextField fullWidth multiline minRows={rows} id={`br-${name}`} value={brEd.values[name]} sx={textBox(size)}
-        placeholder={brEd.editable ? placeholder : undefined} onChange={(e) => brEd.set(name, e.target.value)}
-        slotProps={{ htmlInput: { maxLength: 8000 }, input: { readOnly: !brEd.editable } }} />
-    </Field>
+    <TextBox key={`${nodeId}-${name}`} id={`node-${name}`} label={label} info={info} rows={rows} value={v[name]} maxLength={4000}
+      readOnly={!editable} onChange={(s) => form.set(name, s)} />
   );
   const describe = (
     <>
@@ -366,7 +361,9 @@ export function NodePanel({ projectId, nodeId, path, br, dfd, hasChildren, proce
   } else if (showBr) {
     primary = (
       <>
-        {brText('br_statement', t('processes.panel.statement'), 2, 16, t('processes.panel.statementPlaceholder'))}
+        <TextBox key={br.br_id} id="br-br_statement" label={t('processes.panel.statement')} rows={6} size={16} maxLength={8000}
+          placeholder={t('processes.panel.statementPlaceholder')} readOnly={!brEd.editable}
+          value={brEd.values.br_statement} onChange={(s) => brEd.set('br_statement', s)} />
         {!isHidden('BR_LINES') && brEd.lines}
       </>
     );
@@ -443,7 +440,7 @@ export function NodePanel({ projectId, nodeId, path, br, dfd, hasChildren, proce
                 <BrFlows projectId={projectId} br={brEd.br} disabled={!brEd.editable} frOn={frsOn} bare />
               </PanelSection>
             )}
-            {/* Outside parties are a "How it runs" tile now (Ben 2026-11-17), beside performer, trigger and data */}
+            {/* Outside parties are a tile above (Ben 2026-11-17), between trigger and performer (HR-2) */}
             {/* D-67 (13c): volume and FTE, on either chart; no component of its own (Q-10) */}
             {live && volEd.data && !isHidden('VOLUME') && (
               <PanelSection id="volume" sections={sections} title={t('processes.volume.title')}

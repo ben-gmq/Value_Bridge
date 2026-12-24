@@ -7884,8 +7884,9 @@ route in `api/scope.js`. Screens link to each other only through these.
   Draft/Confirmed, BR number and the **readiness light** (D-68). First comes **Input data | Process
   description | Output data**, three boxes of one height (L5-2): the description is the requirement text itself, never a second one (PS-10);
   Input data and Output data name data entities by DE- number and name, never processes, and open their editor; **Open DFD** sits beside the
-  heading. Then *How it runs* — tiles for performer, trigger and outside parties, each opening its
-  editor, and the **Linked processes** before and after; then **Systems** and **Function requirements** as two
+  heading. The description opens at six lines, grows with its text and never scrolls inside; its **Bullets** button and
+  Enter write bullets as plain text ("• ", HR-3). Then, under no heading (HR-1), three short tiles in one row — **trigger,
+  external parties, performed by**, in that order (HR-2) — each opening its editor right below, and the **Linked processes** before and after; then **Systems** and **Function requirements** as two
   sections of their own, each with its count and a one-line summary — Systems when APPLICATION is on (UF-3),
   Function requirements when FUNCTION_REQUIREMENT is on, each independently (D-52) — open the
   first time, then remembered per person; then supporting systems of an as-is process, and the

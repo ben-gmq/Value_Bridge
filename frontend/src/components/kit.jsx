@@ -64,7 +64,7 @@ export function InfoTip({ title, sx }) {
 }
 
 /**
- * One fact at a glance that opens its editor (10d "How it runs" tiles): a 12.5/600 label, the value
+ * One fact at a glance that opens its editor (the process panel's tiles): a 12.5/600 label, the value
  * at 14/600, an optional muted note. Empty → muted `emptyText` and a small amber dot on the label;
  * no alert box. `selected` marks the tile whose editor is open below; `lines` is how much of the value shows.
  * A tile whose heading stands above it has no `label`; `ariaLabel` names it instead.
