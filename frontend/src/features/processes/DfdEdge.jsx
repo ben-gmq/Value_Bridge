@@ -8,8 +8,9 @@ export function DfdEdge({ id, source, target, data, style, markerEnd, interactio
   const a = useInternalNode(source);
   const b = useInternalNode(target);
   const low = useStore((s) => s.transform[2] < LOW_ZOOM);
+  const dots = useStore((s) => s.nodesConnectable);
   if (!a || !b) return null;
-  const { points, label } = routeLine(a, b, data);
+  const { points, label } = routeLine(a, b, data, dots ? 7 : 0);
   return (
     <>
       <BaseEdge id={id} path={roundedPath(points)} style={style} markerEnd={markerEnd} interactionWidth={interactionWidth} />

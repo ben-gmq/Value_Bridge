@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Link as RouterLink, useNavigate, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Handle, Position, useNodesInitialized, useNodesState, useReactFlow, useStore } from '@xyflow/react';
+import { Handle, Position, useNodesInitialized, useNodesState, useReactFlow, useStore, useStoreApi } from '@xyflow/react';
 import { Alert, Box, Button, Divider, FormControlLabel, IconButton, Switch, Table, TableBody, TableCell, TableHead, TableRow,
   Tooltip, Typography } from '@mui/material';
 import { useTheme } from '@mui/material/styles';
@@ -40,21 +40,27 @@ import { isHidden } from '../../app/launchScope';
 // and pans, rather than shrinking to fit.
 const READABLE = 0.75;
 
-/** Inside the canvas: once the boxes are measured, fit the diagram — or, if fitting would shrink it below
- * READABLE, show it from its top-left corner at READABLE. Runs per diagram, never after a drag. */
+const EDGE_ROOM = 12;
+
+/** Inside the canvas: once the boxes are measured, fit the diagram — or, where fitting would shrink it below
+ * READABLE, show it at READABLE from its top-left corner. Runs per diagram, never after a drag. It sets the view
+ * itself, a frame later than React Flow's own first fit, which would otherwise win. */
 function ReadableFit({ scope }) {
   const rf = useReactFlow();
+  const store = useStoreApi();
   const ready = useNodesInitialized();
   useEffect(() => {
-    if (!ready) return;
-    Promise.resolve(rf.fitView({ padding: 0.02, maxZoom: 1 })).then(() => {
-      if (rf.getViewport().zoom >= READABLE) return;
-      const all = rf.getNodes();             // lanes included: their names (who performs) stay in view
-      const left = Math.min(...all.map((n) => n.position.x));
-      const top = Math.min(...all.map((n) => n.position.y));
-      rf.setViewport({ x: 24 - left * READABLE, y: 24 - top * READABLE, zoom: READABLE });
+    if (!ready) return undefined;
+    const frame = requestAnimationFrame(() => {
+      const { width, height } = store.getState();
+      const all = rf.getNodesBounds(rf.getNodes());      // lanes included: their names (who performs) stay in view
+      const fit = Math.min((width - EDGE_ROOM * 2) / all.width, (height - EDGE_ROOM * 2) / all.height, 1);
+      const zoom = Math.max(fit, READABLE);
+      const start = (room, from, size) => Math.max(EDGE_ROOM, (room - size * zoom) / 2) - from * zoom;
+      rf.setViewport({ x: start(width, all.x, all.width), y: start(height, all.y, all.height), zoom });
     });
-  }, [ready, scope, rf]);
+    return () => cancelAnimationFrame(frame);
+  }, [ready, scope, rf, store]);
   return null;
 }
 const DIAGRAM = 'DFD';

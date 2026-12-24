@@ -163,7 +163,7 @@
   "processes.kindDfd": "Data flow",
   "processes.dfdTitle": "Data flow",
   "processes.dfdPageTitle": "Data flow · {name}",
-  "processes.dfdPageHelp": "The one process diagram (D-38): each lane is who performs the steps in it, and the steps run left to right in the order their data gives — a step comes after the step whose output it reads. Stores, outside parties and triggers sit below.",
+  "processes.dfdPageHelp": "The one process diagram (D-38): each lane is who performs the steps in it, and the steps run left to right in the order their data gives — a step comes after the step whose output it reads. What starts or feeds a step stands above it, what it makes below it.",
   "processes.dfdCanvasHelp": "Drag a box to place it; the position is saved. Click a step to open it in the chart, where its data is edited.",
   "processes.dfdCanvasHelpReadOnly": "Click a step to open it in the chart. Your role on the project does not allow moving boxes.",
   "processes.dfdNoSteps": "There are no process steps under this node yet.",

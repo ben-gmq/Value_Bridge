@@ -252,8 +252,9 @@ export function markClear(edges, nodes) {
   });
 }
 
-/** The corners of one line between two boxes as they stand now, and where its label goes. */
-export function routeLine(source, target, data) {
+/** The corners of one line between two boxes as they stand now, and where its label goes. `room`: how far before a box's
+ * left side the line stops, so its arrow is not under the dot an editor draws from. */
+export function routeLine(source, target, data, room = 0) {
   const a = rectOf(source);
   const b = rectOf(target);
   const { label, track } = data;
@@ -273,12 +274,12 @@ export function routeLine(source, target, data) {
     if (data.home && b.y > a.b) {                                   // down past another box: round the left side
       const x = Math.min(a.x, b.x) - 18;
       const outY = at(a, a.type === 'step' ? 0.8 : 0.5);
-      return { points: [[a.x, outY], [x, outY], [x, inY], [b.x, inY]],
+      return { points: [[a.x, outY], [x, outY], [x, inY], [b.x - room, inY]],
         label: label && { ...label.wide, x: x - 8 + label.wide.w / 2, y: slotY } };
     }
     if (data.home && a.y > b.b) {                                   // back up: round the right side
       const x = Math.max(a.r, b.r) + 18;
-      return { points: [[a.r, at(a, 0.3)], [x, at(a, 0.3)], [x, at(b, 0.75)], [b.r, at(b, 0.75)]],
+      return { points: [[a.r, at(a, 0.3)], [x, at(a, 0.3)], [x, at(b, 0.75)], [b.r + 2, at(b, 0.75)]],
         label: label && { ...label.wide, x: x + 8 - label.wide.w / 2, y: slotY } };
     }
   }
@@ -286,14 +287,14 @@ export function routeLine(source, target, data) {
   const gap = b.x - a.r;
   if (gap >= 40 && gap < GAP_X * 1.6) {                             // the next column
     const x = Math.max(a.r + 12, b.x - 30 - track);
-    return { points: [[a.r, outY], [x, outY], [x, inY], [b.x, inY]], label: label && { ...label.slim, x, y: (outY + inY) / 2 } };
+    return { points: [[a.r, outY], [x, outY], [x, inY], [b.x - room, inY]], label: label && { ...label.slim, x, y: (outY + inY) / 2 } };
   }
   const x1 = a.r + 30 + track;                                      // farther, or back: along the free strip
   const x2 = b.x - 30 - track;
   const y = data.stripY ?? Math.max(a.b, b.b) + 20;
   const [lo, hi] = [Math.min(x1, x2), Math.max(x1, x2)];
   const spot = [step.cx, step.cx - COL_W, step.cx + COL_W].find((x) => x > lo + 40 && x < hi - 40) ?? (lo + hi) / 2;
-  return { points: [[a.r, outY], [x1, outY], [x1, y], [x2, y], [x2, inY], [b.x, inY]], label: label && { ...label.wide, x: spot, y } };
+  return { points: [[a.r, outY], [x1, outY], [x1, y], [x2, y], [x2, inY], [b.x - room, inY]], label: label && { ...label.wide, x: spot, y } };
 }
 
 /** Corners → an SVG path with rounded turns. */
