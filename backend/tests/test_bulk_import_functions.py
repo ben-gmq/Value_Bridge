@@ -14,6 +14,7 @@ from services import bulk, step_retire, xlsx
 from tests.test_bulk_import import batch, codes_of
 from tests.test_risk_api import risk
 from tests.test_scope_api import API, _org_role, ed, entity, node, tree  # noqa: F401 — ed is a fixture
+from tests.test_step_decision import put
 from tests.test_step_retire import _br, br_data, full, retire_br  # noqa: F401 — full is a fixture
 
 URL = API + "/projects/{p}/bulk/{what}"
@@ -312,6 +313,25 @@ def test_anything_else_still_using_the_process_blocks_the_delete_and_is_named(cl
     x["01.01.01"]["delete"] = "Y"
     row = by_key(staged(client, ed, x.values()))["01.01.01"]
     assert codes_of(row) == ["STILL_USED"] and raised["risk_number"] in row["errors"][0]["message"]
+
+
+def test_a_process_a_case_leads_to_is_neither_deleted_nor_unmarked_by_the_file(client, ed, db):
+    """CS-1: the refusal names the case and the process that decides. Once the condition is gone, the file may."""
+    area = node(client, ed, "Orders", node(client, ed, "Sales")["bfc_node_id"])["bfc_node_id"]
+    s1, s2, s3 = (node(client, ed, n, area, is_process=True) for n in ("Check credit", "Create order", "Reject request"))
+    retire_br(client, ed, s2["bfc_node_id"])                        # only the case is left to hold it
+    put(client, ed, s1, "Credit OK?", ("Yes", s2), ("No", s3))
+    for change, code in (({"delete": "Y"}, "STILL_USED"), ({"is_process": "N"}, "PROCESS_IN_USE")):
+        x = exported(client, ed)
+        x["01.01.02"].update(change)
+        row = by_key(staged(client, ed, x.values()))["01.01.02"]
+        assert codes_of(row) == [code]
+        assert "'Yes' of 01.01.01 Check credit" in row["errors"][0]["message"]
+    put(client, ed, s1, None)
+    x = exported(client, ed)
+    x["01.01.02"]["delete"] = "Y"
+    apply(client, ed, staged(client, ed, x.values()))
+    assert not db.get(BfcNode, s2["bfc_node_id"]).is_active
 
 
 def test_nothing_is_added_under_a_deleted_parent_and_other_edits_are_ignored_aloud(client, ed):

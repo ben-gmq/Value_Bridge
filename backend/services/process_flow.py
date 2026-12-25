@@ -443,6 +443,35 @@ def _boundary(db: Session, node: BfcNode, ids: set[int], de_ids: set[int]) -> di
     return out
 
 
+def onward(ids: list[int], order: list[dict], led: list[dict]) -> list[dict]:
+    """The case arrows that put a process to the right of the one that decides. One that leads back ("Wrong address" →
+    Plan delivery) is left out, or `rank` would stand the whole loop in one column. Arrows that follow the chart are
+    taken first, so in a loop made of cases alone the one going back up the chart is the one left out."""
+    at = {i: n for n, i in enumerate(ids)}
+    succ: dict[int, set[int]] = {i: set() for i in ids}
+    for o in order:
+        succ[o["from_bfc_node_id"]].add(o["to_bfc_node_id"])
+
+    def reaches(a: int, b: int) -> bool:
+        seen, todo = {a}, [a]
+        while todo:
+            v = todo.pop()
+            if v == b:
+                return True
+            new = succ[v] - seen
+            seen |= new
+            todo.extend(new)
+        return False
+
+    kept = []
+    for c in sorted(led, key=lambda c: at[c["to_bfc_node_id"]] < at[c["from_bfc_node_id"]]):
+        a, b = c["from_bfc_node_id"], c["to_bfc_node_id"]
+        if not reaches(b, a):
+            succ[a].add(b)
+            kept.append(c)
+    return kept
+
+
 def generate_dfd(db: Session, node: BfcNode) -> dict:
     """§9.8: for a live non-process node of either chart, its process descendants in that chart,
     their performer lanes, stores, external parties, triggers, the flows between them, the derived
@@ -484,7 +513,7 @@ def generate_dfd(db: Session, node: BfcNode) -> dict:
     inside = set(ids)
     led = [{"from_bfc_node_id": d["bfc_node_id"], "to_bfc_node_id": c["next_node"]["bfc_node_id"]}
            for d in decisions for c in d["cases"] if c["next_node"] and c["next_node"]["bfc_node_id"] in inside]
-    ranks = rank(ids, order + led) if order else {i: n for n, i in enumerate(ids)}
+    ranks = rank(ids, order + onward(ids, order, led)) if order else {i: n for n, i in enumerate(ids)}
     gaps = missing_io(db, node.project_id, [node.bfc_set_code], ids)
     performers = {s.bfc_node_id for s in steps if s.performer_kind}
 

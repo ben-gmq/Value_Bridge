@@ -20,6 +20,7 @@ from services import render
 from tests.test_dfd_api import ext_flow, io, party, performer, starts, trigger
 from tests.test_erd_api import field, fk, pk
 from tests.test_scope_api import API, ed, entity, node  # noqa: F401 — ed is a fixture
+from tests.test_step_decision import put
 
 BANNED = ("click", "call", "href", "%%{init", "style", "classDef", "linkStyle", "class")
 HOSTILE = [
@@ -46,6 +47,10 @@ SHAPES = {
         r"    outside -\.-> d\d+",
         r"    d\d+ -\.-> outside",
         r"    s\d+ -\.-> s\d+",                  # the derived order, only with order=true
+        rf"    q\d+\{{{L}\}}",                   # a question, a diamond (CS-1)
+        r"    s\d+ --> q\d+",
+        rf"    q\d+ -->\|{L}\| (s\d+|n\d+\(\({L}\)\)|n\d+\[{L}\])",
+        rf"    n\d+\[{L}\] -->\|{L}\| s\d+",
     ],
     "erd": [
         r"erDiagram",
@@ -201,6 +206,12 @@ def hostile(client, ed):
     for i, name in enumerate(HOSTILE):
         field(client, ed, keyed, name)
         fk(client, ed, des[i], name, keyed)                        # the FK name is the edge label (sara L6)
+    # Hostile questions and case labels (CS-1): to a drawn process, to one outside, and ending there.
+    outside = node(client, ed, "Returns", l1["bfc_node_id"])
+    away = node(client, ed, HOSTILE[1], outside["bfc_node_id"], is_process=True)
+    for i, st in enumerate(steps):
+        put(client, ed, st, HOSTILE[i], *zip(HOSTILE, (steps[i - 1], away, None, None, None)))
+    put(client, ed, away, HOSTILE[0], (HOSTILE[0], steps[0]), (HOSTILE[1], None))                 # an arriving case
     # A hostile reader in another branch: a boundary stub (sara L6).
     other = node(client, ed, "Fulfilment", l1["bfc_node_id"])
     far = node(client, ed, HOSTILE[0], other["bfc_node_id"], is_process=True)
@@ -222,6 +233,9 @@ def test_hostile_names_export_as_inert_quoted_labels(client, ed, hostile, kind, 
         assert len(lanes) == len(HOSTILE)
         assert '    subgraph l' in lanes[0] and "x#quot;#93; --#gt; Y#91;click" in "".join(lanes)
         assert "#96;click#96;" in "".join(ln for ln in text.splitlines() if re.match(r"    t\d+\(\(", ln))
+        cases = [ln for ln in text.splitlines() if re.match(r"    q\d+ -->\|", ln)]
+        assert len(cases) == len(HOSTILE) ** 2 and any("x#quot;#93; --#gt; Y#91;click" in ln for ln in cases)
+        assert any(re.match(r"    n\d+\[.*-->\|.*Y#91;click", ln) for ln in text.splitlines())
 
 
 def test_a_300_character_name_is_capped_at_200_before_escaping():

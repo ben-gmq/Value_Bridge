@@ -130,6 +130,19 @@ def test_a_case_starts_a_process_and_puts_it_in_order_but_is_not_data_to_read(cl
     assert "Check credit" in names(after["missing_input"])                       # deciding does not start it
 
 
+def test_a_case_that_leads_back_does_not_pull_the_loop_into_one_column(client, ed, credit):
+    """Receive → Check → Create by data; a case of Create goes back to Receive. Reject is reached by a case alone, and its
+    own case leads back to Check."""
+    s = credit
+    first, second = entity(client, ed, "Request"), entity(client, ed, "Result")
+    for step, de, way in ((s["s1"], first, "O"), (s["s2"], first, "I"), (s["s2"], second, "O"), (s["ok"], second, "I")):
+        io(client, ed, step, de, way)
+    put(client, ed, s["ok"], "Correct?", ("Wrong", s["s1"]), ("Refused", s["no"]))
+    put(client, ed, s["no"], "Try again?", ("Yes", s["s2"]), ("No", None))
+    ranks = {p["node_name"]: p["rank"] for p in graph(client, ed, s["parent"])["processes"]}
+    assert ranks == {"Receive order": 0, "Check credit": 1, "Create order": 2, "Reject request": 3}
+
+
 # ---- retire, restore, demote, copy -----------------------------------------------------------------------------------
 
 def test_a_case_retires_with_its_process_and_holds_the_one_it_leads_to(client, ed, db, credit):
