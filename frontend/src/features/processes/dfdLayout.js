@@ -8,11 +8,17 @@
 // A diagram longer than MAX_COLS columns is drawn in parts (HR-6), cut between two ranks. Each trigger, store and party
 // stands in one part, its home; a part whose steps use one that stands elsewhere shows a connector in its place, with
 // the same letter. Parts, homes and letters are worked out from the graph each time; nothing about them is stored.
+//
+// A condition (CS-1) is a diamond right under the process that decides, with its question beside it. One line leaves it
+// for each next process, with the answers that lead there. A next process in another part or diagram stands under the
+// diamond as a connector naming it, and so does "Ends here"; the process it leads to shows a connector naming the one
+// that decides. These boxes move with their process and save no place of their own.
 import { MarkerType } from '@xyflow/react';
 
 export const BOX_W = 210;
 export const LABEL_W = 140;
 export const TRIG = 40;                 // the start circle; its name stands beside it
+export const MARK = 44;                 // the diamond; its question stands beside it
 const GAP_X = 92;
 const COL_W = BOX_W + GAP_X;
 const FIRST_X = LABEL_W + 56;
@@ -29,6 +35,7 @@ export const stepNode = (id) => `s${id}`;
 export const storeNode = (id) => `d${id}`;
 export const partyNode = (id) => `x${id}`;
 export const trigNode = (id) => `t${id}`;
+export const decisionNode = (id) => `q${id}`;
 /** The far end of a flow: its store, its party or its trigger. */
 export const farNode = (f) => ({ STORE: storeNode(f.data_entity_id), EXTERNAL: partyNode(f.external_entity_id),
   TRIGGER: trigNode(f.process_trigger_id) }[f.kind]);
@@ -109,6 +116,8 @@ function sizeOf(type, data, family) {
       + (systems ? lines(systems, BOX_W - 23, 11.5, 400) * 16 : 0) };
   }
   if (type === 'connector') return { w: BOX_W, h: 42 + lines(data.name, BOX_W - 23, 13.5, 600) * 17 };
+  if (type === 'decision') return { w: BOX_W, h: Math.max(MARK, lines(data.question, BOX_W - MARK - 8, 13.5, 600) * 17) };
+  if (type === 'caseEnd') return { w: BOX_W, h: data.to ? 42 + lines(data.to.node_name, BOX_W - 23, 13.5, 600) * 17 : 26 };
   const chips = data.link ? Math.ceil((data.link.others.length + 1) / (type === 'trigger' ? 2 : 3)) * CHIP_H : 0;
   if (type === 'store') return { w: BOX_W, h: 35 + chips + lines(data.store.de_name, BOX_W - 36, 15, 600) * LINE_H };
   if (type === 'party') return { w: BOX_W, h: 35 + chips + lines(data.party.ext_name, BOX_W - 25, 15, 700) * LINE_H };
@@ -121,10 +130,21 @@ function labelOf(text, family) {
   if (!text?.trim()) return null;
   const font = { ...LABEL_TEXT, family };
   const make = (width) => {
-    const lines = wrapText(text, width, font);
+    const lines = text.split('\n').flatMap((l) => wrapText(l, width, font));
     return { lines, w: Math.max(...lines.map((l) => ctx.measureText(l).width)) + 16, h: lines.length * LABEL_LINE + 8 };
   };
   return { wide: make(BOX_W - 30), slim: make(74) };
+}
+
+/** The cases that lead to one place, together: [{ to, answers }], `to` null for "Ends here". */
+function byTarget(cases) {
+  const out = new Map();
+  for (const c of cases) {
+    const id = c.next_node?.bfc_node_id ?? null;
+    if (!out.has(id)) out.set(id, { to: c.next_node, answers: [] });
+    out.get(id).answers.push(c.case_label);
+  }
+  return [...out.values()];
 }
 
 /**
@@ -162,6 +182,51 @@ export function buildLayout(g, { parts, part, showOrder, gapOf, laneData, family
     const feeds = near.some((x) => x.f.direction === 'I') && !(type === 'store' && near.some((x) => x.f.direction === 'O'));
     cells.get(home)[feeds ? 'above' : 'below'].push(b);
   };
+  // Conditions first, so they stand next to their process: the diamond and its ends below, what leads in from a process
+  // that is not in this part above.
+  const caseEdges = [];
+  const attach = (step, side, id, type, data, label) => {
+    const b = { ...box(id, type, { ...data, follows: step }), draggable: false, gap: label ? Math.max(STACK_GAP, label.wide.h + 26) : 24 };
+    homeOf.set(id, step);
+    cells.get(step)[side].push(b);
+    return b.gap;
+  };
+  const caseEdge = (source, target, data) => caseEdges.push({ id: `c-${source}-${target}`, source, target, selectable: false, focusable: false,
+    data: { ...data, isCase: true } });
+  const answers = (list) => labelOf(list.join('\n'), family);
+  const elsewhere = (ref) => ({ to: ref, part: parts.partOf.get(stepNode(ref.bfc_node_id)) });      // no part: another diagram
+  const entering = new Map();
+  const enter = (from, to, answer) => {
+    const key = `a${from.bfc_node_id}-${to}`;
+    if (!entering.has(key)) entering.set(key, { from, to: stepNode(to), list: [] });
+    entering.get(key).list.push(answer);
+  };
+  const stepOf = new Map(g.processes.map((p) => [p.bfc_node_id, p]));
+  for (const d of g.decisions) {
+    const step = stepNode(d.bfc_node_id);
+    if (!cells.has(step)) {
+      for (const c of d.cases) if (c.next_node && cells.has(stepNode(c.next_node.bfc_node_id))) enter(stepOf.get(d.bfc_node_id), c.next_node.bfc_node_id, c.case_label);
+      continue;
+    }
+    const q = decisionNode(d.bfc_node_id);
+    attach(step, 'below', q, 'decision', { question: d.question });
+    caseEdge(step, q, { route: 'ask', owner: step });
+    let first = true;
+    for (const { to, answers: list } of byTarget(d.cases)) {
+      const label = answers(list);
+      if (to && cells.has(stepNode(to.bfc_node_id))) { caseEdge(q, stepNode(to.bfc_node_id), { route: 'go', label, owner: step }); continue; }
+      const id = `e${d.bfc_node_id}-${to?.bfc_node_id ?? 'end'}`;
+      const gapH = attach(step, 'below', id, 'caseEnd', to ? elsewhere(to) : { to: null }, label);
+      caseEdge(q, id, { route: first ? 'down' : 'side', label, gapH, stepEnd: 'source', home: true, owner: step });
+      first = false;
+    }
+  }
+  for (const a of g.arrivals) if (cells.has(stepNode(a.to_bfc_node_id))) enter(a.from_node, a.to_bfc_node_id, a.case_label);
+  for (const [id, { from, to, list }] of entering) {
+    const label = answers(list);
+    const gapH = attach(to, 'above', id, 'caseEnd', { ...elsewhere(from), arriving: true }, label);
+    caseEdge(id, to, { route: 'come', label, gapH, stepEnd: 'target', home: true, owner: to });
+  }
   // Placed from the process outwards: a party stands next to it, a trigger farthest above.
   for (const x of g.externals) {
     place(partyNode(x.external_entity_id), 'party', { party: x }, { object_type: 'EXTERNAL', object_id: x.external_entity_id },
@@ -201,6 +266,7 @@ export function buildLayout(g, { parts, part, showOrder, gapOf, laneData, family
     g.order.forEach((o, i) => cells.has(stepNode(o.from_bfc_node_id)) && cells.has(stepNode(o.to_bfc_node_id)) && edges.push({ id: `o${i}`, source: stepNode(o.from_bfc_node_id), target: stepNode(o.to_bfc_node_id),
       data: { order: true }, selectable: false, focusable: false }));
   }
+  edges.push(...caseEdges);
   const sources = [];
   const strips = new Map();
   for (const e of edges) {
@@ -208,7 +274,7 @@ export function buildLayout(g, { parts, part, showOrder, gapOf, laneData, family
     const key = e.data.order ? `o${e.source}` : e.source;
     if (!sources.includes(key)) sources.push(key);
     e.data.track = (sources.indexOf(key) % 3) * 7;
-    if (e.data.home || cellOf(e.target).col === from.col + 1) continue;
+    if (e.data.home || e.data.route === 'ask' || cellOf(e.target).col === from.col + 1) continue;
     const strip = e.data.label ? e.id : key;
     if (!from.row.strips.has(strip)) from.row.strips.set(strip, { h: e.data.label ? e.data.label.wide.h + 6 : TRACK });
     strips.set(e.id, from.row.strips.get(strip));
@@ -251,11 +317,23 @@ export function buildLayout(g, { parts, part, showOrder, gapOf, laneData, family
   const band = new Map(lanes.map((l) => [l.lane.lane_key, l]));
   const kept = [];
   const free = [];
+  const moved = new Map();                                       // how far a process stands from its place in the layout
   for (const n of nodes) {
     const p = n.data.object && saved.get(`${n.data.object.object_type}:${n.data.object.object_id}`);
     const l = band.get(laneOf.get(n.id));
     const fits = p && p.x >= LABEL_W && p.x + n.size.w <= width && p.y >= l.top && p.y + n.size.h <= l.top + l.height;
-    if (fits) { n.position = { x: p.x, y: p.y }; kept.push(n); } else free.push(n);
+    if (fits) {
+      moved.set(n.id, { x: p.x - n.position.x, y: p.y - n.position.y });
+      n.position = { x: p.x, y: p.y }; kept.push(n);
+    } else free.push(n);
+  }
+  for (const n of free) {
+    const by = moved.get(n.data.follows);
+    const l = by && band.get(laneOf.get(n.id));
+    if (by) {
+      n.position = { x: Math.max(LABEL_W, n.position.x + by.x),
+        y: Math.min(Math.max(l.top, n.position.y + by.y), l.top + l.height - n.size.h) };
+    }
   }
   if (kept.length) {
     const hits = (a, b) => a.position.x < b.position.x + b.size.w + 16 && b.position.x < a.position.x + a.size.w + 16
@@ -286,7 +364,9 @@ function rectOf(n) {
   const w = n.measured?.width ?? n.data.size.w;
   const h = n.measured?.height ?? n.data.size.h;
   const { x, y } = n.internals?.positionAbsolute ?? n.position;
-  return { x, y, w, h, r: x + w, b: y + h, cx: x + w / 2, type: n.type };
+  // `mx`: the middle of the mark at the box's right, the diamond or the end circle, whose size is `m`
+  const m = n.type === 'decision' ? MARK : n.type === 'caseEnd' && !n.data.to ? 26 : 0;
+  return { x, y, w, h, r: x + w, b: y + h, cx: x + w / 2, type: n.type, m, mx: x + w - MARK / 2 };
 }
 const sameColumn = (a, b) => Math.abs(a.cx - b.cx) < BOX_W / 2;
 
@@ -304,6 +384,26 @@ export function markClear(edges, nodes) {
   });
 }
 
+/** The lines of a condition that keep to their column: process → diamond, and diamond → what stands under it. */
+function routeCase(a, b, data, slotY) {
+  const { label, route } = data;
+  if (route === 'ask') {
+    const x = Math.min(Math.max(b.mx, a.x + 12), a.r - 12);
+    const y = Math.max(a.b, b.y - 12);
+    return b.y >= a.b ? { points: [[x, a.b], [x, y], [b.mx, y], [b.mx, b.y]] }
+      : { points: [[a.r, a.y + a.h / 2], [Math.max(a.r, b.r) + 12, a.y + a.h / 2], [Math.max(a.r, b.r) + 12, b.y + MARK / 2], [b.r, b.y + MARK / 2]] };
+  }
+  const foot = a.y + MARK;
+  if (route === 'down' && Math.abs(a.mx - b.mx) < 1 && b.y > foot) {
+    return { points: [[a.mx, foot], [a.mx, b.y]], label: label && { ...label.wide, x: Math.min(a.mx, a.r + 18 - label.wide.w / 2), y: slotY } };
+  }
+  const x = Math.max(a.r, b.r) + 12;
+  const inX = b.m ? b.mx + b.m / 2 : b.r;
+  const inY = b.y + (b.m || b.h) / 2;
+  return { points: [[a.r, a.y + MARK / 2], [x, a.y + MARK / 2], [x, inY], [inX, inY]],
+    label: label && { ...label.wide, x: x + 6 - label.wide.w / 2, y: slotY } };
+}
+
 /** The corners of one line between two boxes as they stand now, and where its label goes. `room`: how far before a box's
  * left side the line stops, so its arrow is not under the dot an editor draws from. */
 export function routeLine(source, target, data, room = 0) {
@@ -311,11 +411,12 @@ export function routeLine(source, target, data, room = 0) {
   const b = rectOf(target);
   const { label, track } = data;
   const at = (r, part) => r.y + r.h * part;
-  const inY = at(b, 0.5);
+  const inY = at(b, data.route === 'go' ? 0.2 : 0.5);          // a case comes in above the data
   // The labels between a process and a box that belongs to it stand in the space on the box's near side.
   const [step, far] = data.stepEnd === 'source' ? [a, b] : [b, a];
   const slotY = label && (far.y < step.y ? far.b : far.y - (data.gapH ?? 0)) + (data.labelY ?? 10) + label.wide.h / 2;
-  if (sameColumn(a, b)) {
+  if (['ask', 'down', 'side'].includes(data.route)) return routeCase(a, b, data, slotY);
+  if (sameColumn(a, b) && data.route !== 'go') {
     if (b.y > a.b && data.clear) {                                  // straight down
       const x = a.type === 'trigger' ? a.x + TRIG / 2 : a.cx;
       const tx = x > b.x + 12 && x < b.r - 12 ? x : b.cx;
@@ -335,7 +436,7 @@ export function routeLine(source, target, data, room = 0) {
         label: label && { ...label.wide, x: x + 8 - label.wide.w / 2, y: slotY } };
     }
   }
-  const outY = at(a, 0.5);
+  const outY = a.type === 'decision' ? a.y + MARK / 2 : at(a, 0.5);
   const gap = b.x - a.r;
   if (gap >= 40 && gap < GAP_X * 1.6) {                             // the next column
     const x = Math.max(a.r + 12, b.x - 30 - track);
@@ -372,8 +473,13 @@ export function styleEdges(edges, palette, sel, edgeLook) {
       return { ...e, markerEnd: { type: MarkerType.ArrowClosed, color: palette.primary.main },
         style: { stroke: palette.primary.main, strokeWidth: 1.25, strokeDasharray: '6 4', opacity: 0.8 } };
     }
-    const hot = sel != null && (e.source === sel || e.target === sel);
+    const hot = sel != null && (e.source === sel || e.target === sel || e.data.owner === sel);
     const { markerColor, ...look } = edgeLook(palette, hot);
+    if (e.data.isCase && !hot) {                                    // the way on, apart from the data lines
+      return { ...e, ...look, zIndex: 0, style: { stroke: palette.brand.level4, strokeWidth: 2 },
+        labelStyle: { ...look.labelStyle, fill: palette.text.primary, fontWeight: 600 }, labelBgStyle: { ...look.labelBgStyle, stroke: palette.brand.level4 },
+        markerEnd: { type: MarkerType.ArrowClosed, color: palette.brand.level4 } };
+    }
     return { ...e, ...look, zIndex: hot ? 1 : 0, markerEnd: { type: MarkerType.ArrowClosed, color: markerColor } };
   });
 }

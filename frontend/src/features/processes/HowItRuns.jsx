@@ -15,6 +15,7 @@ import { OtherStarts, StepData, StepDataNotOnBr, StepFlows, stepKey, useEntities
 import { BrRaci } from '../requirements/BrRaci';
 import { CrudGrid, brDataKey } from '../requirements/CrudGrid';
 import { DfdMark } from './DfdLight';
+import { AfterStep } from './AfterStep';
 import { isHidden } from '../../app/launchScope';
 
 const SINGLE = ['ACCOUNTABLE'];      // services/raci.py SINGLE — the one Accountable, named by behaviour (law 5)
@@ -100,9 +101,10 @@ function usePartyNames(projectId, nodeId, enabled) {
  * The processes before and after this one, read from the data they share (Ben 2026-11-17): a process that writes
  * what this one reads comes before it; one that reads what this one writes comes after. Read from the parent box's
  * DFD — its own flows, plus its boundary stubs for writers and readers elsewhere in the chart — so it agrees with the
- * diagram. Nothing is stored: it changes only when the input / output data changes.
+ * diagram. Nothing is stored: it changes only when the input / output data changes. The cases of a condition
+ * (`decision`, CS-1) join them, each with its answer.
  */
-function useNeighbours(projectId, node, enabled) {
+function useNeighbours(projectId, node, enabled, decision) {
   const parentId = node.parent_bfc_node_id;
   const q = useQuery({ queryKey: keys.dfdGraph(projectId, parentId), queryFn: () => dfdApi.graph(parentId),
     enabled: enabled && parentId != null });
@@ -119,10 +121,11 @@ function useNeighbours(projectId, node, enabled) {
     const deName = new Map(g.stores.map((s) => [s.data_entity_id, s.de_name]));
     const before = new Map();
     const after = new Map();
-    const add = (m, ref, de) => {
+    const add = (m, ref, de, when) => {
       if (!ref || ref.bfc_node_id === me) return;
-      const e = m.get(ref.bfc_node_id) ?? { ref, des: new Set() };
-      e.des.add(de);
+      const e = m.get(ref.bfc_node_id) ?? { ref, des: new Set(), when: [] };
+      if (de != null) e.des.add(de);
+      if (when) e.when.push(when);
       m.set(ref.bfc_node_id, e);
     };
     for (const f of store) {
@@ -131,10 +134,12 @@ function useNeighbours(projectId, node, enabled) {
     }
     for (const b of g.boundary?.in ?? []) if (ins.has(b.data_entity_id)) add(before, b, b.data_entity_id);
     for (const b of g.boundary?.out ?? []) if (outs.has(b.data_entity_id)) add(after, b, b.data_entity_id);
-    const list = (m) => [...m.values()].map((e) => ({ ...e.ref, via: [...e.des].map((d) => deName.get(d) ?? `#${d}`).join(', ') }))
+    for (const c of decision?.comes_from ?? []) add(before, c.from_node, null, { answer: c.case_label, question: c.question });
+    for (const c of decision?.cases ?? []) add(after, c.next_node, null, { answer: c.case_label, question: decision.question });
+    const list = (m) => [...m.values()].map((e) => ({ ...e.ref, when: e.when, via: [...e.des].map((d) => deName.get(d) ?? `#${d}`).join(', ') }))
       .sort((a, b) => a.hier_code.localeCompare(b.hier_code, undefined, { numeric: true }));
     return { before: list(before), after: list(after) };
-  }, [q.data, me]);
+  }, [q.data, me, decision]);
 }
 
 function NeighbourList({ projectId, title, items, empty }) {
@@ -150,7 +155,9 @@ function NeighbourList({ projectId, title, items, empty }) {
               <Code sx={{ fontSize: 12 }}>{p.hier_code}</Code>
               <Box component="span" sx={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.node_name}</Box>
             </Link>
-            <Typography sx={{ fontSize: 12, color: 'text.secondary' }}>{t('processes.run.via', { names: p.via })}</Typography>
+            {p.when.map((w, i) => (
+              <Typography key={i} sx={{ fontSize: 12, color: 'text.secondary', overflowWrap: 'anywhere' }}>{t('processes.run.when', w)}</Typography>))}
+            {p.via && <Typography sx={{ fontSize: 12, color: 'text.secondary' }}>{t('processes.run.via', { names: p.via })}</Typography>}
           </Box>))}
     </Box>
   );
@@ -174,7 +181,7 @@ function useTriggerFact(projectId, nodeId, enabled) {
  * requirement's — and its data is the CRUD grid; an as-is process keeps the step's roles and data.
  * UF-1: above it, Input | `description` | Output lead the panel, with the diagram one click from their heading.
  */
-export function HowItRuns({ projectId, node, br, brEditable, editable, dfdOn, dfd, onDraftChange, description }) {
+export function HowItRuns({ projectId, node, br, brEditable, editable, dfdOn, dfd, after, onDraftChange, description }) {
   const asIs = node.bfc_set_code === 'AS_IS';
   const nodeId = node.bfc_node_id;
   const hasBr = !asIs && Boolean(br);
@@ -198,7 +205,7 @@ export function HowItRuns({ projectId, node, br, brEditable, editable, dfdOn, df
   const data = useDataFact(nodeId, crudOn && hasBr ? br : null);
   const io = useIoNames(projectId, nodeId);
   const parties = usePartyNames(projectId, nodeId, dfdOn);
-  const neighbours = useNeighbours(projectId, node, dfdOn);
+  const neighbours = useNeighbours(projectId, node, dfdOn, after.data);
   const factsEditable = hasBr ? brEditable : editable;
   const dataEmpty = !data.loading && data.inN + data.outN + data.dfdOnly === 0;
   // DF-1: the server counts the input as met by a trigger; say so instead of a tick above an empty box (L5-3)
@@ -338,6 +345,7 @@ export function HowItRuns({ projectId, node, br, brEditable, editable, dfdOn, df
       </Box>
       {/* The open tile's editor stands right under its row, before the linked processes */}
       {editors(facts)}
+      {dfdOn && node.is_active && <AfterStep projectId={projectId} node={node} ed={after} editable={editable} />}
       {neighbours && (
         <Box sx={{ containerType: 'inline-size', pt: 0.5 }}>
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, minHeight: 28, fontSize: 13, fontWeight: 600, color: 'text.secondary' }}>

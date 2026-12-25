@@ -63,6 +63,7 @@ export function LegendSwatch({ shape, label }) {
       store: { ...base, borderColor: p.brand.teal, borderRightWidth: 0, bgcolor: p.brand.tealTint },
       party: { ...base, borderColor: p.primary.main, borderWidth: '2.5px' },
       trigger: { ...base, width: 12, borderColor: p.text.secondary, borderRadius: '50%' },
+      decision: { ...base, width: 11, height: 11, mx: '3px', borderColor: p.brand.level4, bgcolor: p.brand.purpleTint, transform: 'rotate(45deg)' },
       ghost: { ...base, borderColor: p.brand.lineStrong, borderStyle: 'dashed', borderRadius: '4px' },
       line: { ...base, height: 0, borderWidth: 0, borderTop: `1.5px solid ${p.brand.muted}` },
       dashed: { ...base, height: 0, borderWidth: 0, borderTop: `1.5px dashed ${p.brand.muted}` },

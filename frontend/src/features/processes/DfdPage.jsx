@@ -26,7 +26,7 @@ import { Page } from '../../components/Page';
 import { t } from '../../i18n/t';
 import { DrawNotice, useDfdDraw } from './DfdDraw';
 import { DfdEdge } from './DfdEdge';
-import { LABEL_W, TRIG, buildLayout, drawnStores, farNode, flowId, markClear, partyNode, splitParts, stepNode, storeNode,
+import { LABEL_W, MARK, TRIG, buildLayout, drawnStores, farNode, flowId, markClear, partyNode, splitParts, stepNode, storeNode,
   styleEdges, systemCodes, trigNode } from './dfdLayout';
 import { FlowFileButton } from './FlowFileDialog';
 import { isHidden } from '../../app/launchScope';
@@ -75,16 +75,18 @@ const DIAGRAM = 'DFD';
 const useLowZoom = () => useStore((s) => s.transform[2] < LOW_ZOOM);
 
 // Connectors show only while the user may draw (D-65): an editor, on a chart whose DFD is on. Otherwise
-// they stay mounted, hidden, so edges attach. A trigger only starts a line (it starts a step).
+// they stay mounted, hidden, so edges attach. A trigger only starts a line (it starts a step); a condition's boxes (`fixed`)
+// take none: it is written on the process.
 const HIDDEN = { opacity: 0, pointerEvents: 'none' };
 const DrawContext = createContext(false);
-function Ends({ startOnly = false }) {
+function Ends({ startOnly = false, fixed = false }) {
   const draw = useContext(DrawContext);
-  const inOk = draw && !startOnly;
+  const inOk = draw && !startOnly && !fixed;
+  const outOk = draw && !fixed;
   return (
     <>
       <Handle type="target" position={Position.Left} id="t-L" isConnectable={inOk} style={inOk ? undefined : HIDDEN} />
-      <Handle type="source" position={Position.Right} id="s-R" isConnectable={draw} style={draw ? undefined : HIDDEN} />
+      <Handle type="source" position={Position.Right} id="s-R" isConnectable={outOk} style={outOk ? undefined : HIDDEN} />
     </>
   );
 }
@@ -101,12 +103,14 @@ function LinkLetter({ children, tone }) {
   );
 }
 
+const chipSx = (th) => ({ height: 20, pl: 0.75, borderRadius: '10px', fontSize: 11.5, fontWeight: 600, color: th.vars.palette.brand.link,
+  bgcolor: th.vars.palette.brand.navyTint, whiteSpace: 'nowrap', '&:hover, &:focus-visible': { textDecoration: 'underline' } });
+
 function PartChip({ part, node, name }) {
   const goTo = useContext(PartContext);
   return (
-    <ButtonBase className="nodrag" aria-label={t('processes.dfdGoToPart', { n: part + 1, name })} onClick={() => goTo(part, node)}
-      sx={(th) => ({ height: 20, pl: 0.75, borderRadius: '10px', fontSize: 11.5, fontWeight: 600, color: th.vars.palette.brand.link,
-        bgcolor: th.vars.palette.brand.navyTint, whiteSpace: 'nowrap', '&:hover, &:focus-visible': { textDecoration: 'underline' } })}>
+    <ButtonBase className="nodrag" aria-label={t('processes.dfdGoToPart', { n: part + 1, name })} onClick={(e) => { e.stopPropagation(); goTo(part, node); }}
+      sx={chipSx}>
       {t('processes.dfdPart', { n: part + 1 })}<ChevronRightRounded sx={{ fontSize: 15 }} />
     </ButtonBase>
   );
@@ -140,6 +144,61 @@ function ConnectorBox({ id, data, selected }) {
           <PartChip part={data.link.home} node={id} name={data.name} />
         </Box>
         <Typography sx={{ fontSize: 13.5, fontWeight: 600, lineHeight: '17px', overflowWrap: 'anywhere' }}>{data.name}</Typography>
+      </Box>
+    </Box>
+  );
+}
+
+/** The question a process ends with (CS-1): the whole question, and the diamond its cases leave from. */
+function DecisionBox({ data, selected }) {
+  const low = useLowZoom();
+  return (
+    <Box aria-label={t('processes.dfdDecision')} sx={{ position: 'relative', width: data.size.w, minHeight: data.size.h, display: 'flex',
+      alignItems: 'flex-start', gap: 1 }}>
+      <Ends fixed />
+      <Typography sx={{ flex: '1 1 0', minWidth: 0, minHeight: MARK, display: 'flex', alignItems: 'center', justifyContent: 'flex-end', textAlign: 'right',
+        fontSize: 13.5, fontWeight: 600, lineHeight: '17px', overflowWrap: 'anywhere', visibility: low ? 'hidden' : 'visible' }}>{data.question}</Typography>
+      <Box aria-hidden sx={{ width: MARK, height: MARK, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+        <Box sx={(th) => ({ width: MARK / Math.SQRT2, height: MARK / Math.SQRT2, transform: 'rotate(45deg)', borderRadius: '3px',
+          border: `2px solid ${selected ? th.vars.palette.brand.ftcViolet : th.vars.palette.brand.level4}`, bgcolor: th.vars.palette.background.paper,
+          backgroundImage: `linear-gradient(${th.vars.palette.brand.purpleTint}, ${th.vars.palette.brand.purpleTint})`, display: 'flex',
+          alignItems: 'center', justifyContent: 'center' })}>
+          <Box component="span" sx={(th) => ({ transform: 'rotate(-45deg)', fontSize: 16, fontWeight: 700, color: th.vars.palette.brand.purpleText })}>?</Box>
+        </Box>
+      </Box>
+    </Box>
+  );
+}
+
+/** Where a case leaves this drawing or comes into it: "Ends here", or the process of another part or diagram, by name. */
+function CaseEndBox({ data }) {
+  const low = useLowZoom();
+  const { projectId } = useParams();
+  const { to, part } = data;
+  if (!to) {
+    return (
+      <Box sx={{ position: 'relative', width: data.size.w, height: data.size.h, display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 1 }}>
+        <Ends fixed />
+        <Typography sx={{ fontSize: 13.5, fontWeight: 600, visibility: low ? 'hidden' : 'visible' }}>{t('processes.after.endsHere')}</Typography>
+        <Box aria-hidden sx={(th) => ({ width: 26, height: 26, mr: `${(MARK - 26) / 2}px`, borderRadius: '50%', border: `2px solid ${th.vars.palette.brand.level4}`,
+          bgcolor: th.vars.palette.background.paper, display: 'flex', alignItems: 'center', justifyContent: 'center',
+          '&::after': { content: '""', width: 14, height: 14, borderRadius: '50%', bgcolor: th.vars.palette.brand.level4 } })} />
+      </Box>
+    );
+  }
+  return (
+    <Box aria-label={t(data.arriving ? 'processes.dfdComesFrom' : 'processes.dfdLeadsTo')} sx={(th) => ({ ...nodeFrame(th, 'purple', { dashed: true, radius: 14 }),
+      width: data.size.w, minHeight: data.size.h, px: 1.25, py: 0.75 })}>
+      <Ends fixed />
+      <Box sx={{ visibility: low ? 'hidden' : 'visible' }}>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, mb: 0.5 }}>
+          <Code tone="purple" sx={{ fontSize: 11.5, flexGrow: 1 }}>{to.hier_code}</Code>
+          {part != null ? <PartChip part={part} node={stepNode(to.bfc_node_id)} name={to.node_name} /> : (
+            <ButtonBase className="nodrag" component={RouterLink} to={links.node(projectId, to.bfc_node_id, to.bfc_set_code)}
+              aria-label={t('processes.dfdOpenOther', { name: to.node_name })} onClick={(e) => e.stopPropagation()} sx={chipSx}>
+              {t('processes.dfdOtherDiagram')}<ChevronRightRounded sx={{ fontSize: 15 }} /></ButtonBase>)}
+        </Box>
+        <Typography sx={{ fontSize: 13.5, fontWeight: 600, lineHeight: '17px', overflowWrap: 'anywhere' }}>{to.node_name}</Typography>
       </Box>
     </Box>
   );
@@ -265,7 +324,8 @@ function FlowPoint({ into }) {
   return null;
 }
 
-const NODE_TYPES = { step: StepBox, store: StoreBox, party: PartyBox, trigger: TriggerDot, connector: ConnectorBox, lane: LaneBand };
+const NODE_TYPES = { step: StepBox, store: StoreBox, party: PartyBox, trigger: TriggerDot, connector: ConnectorBox, decision: DecisionBox, caseEnd: CaseEndBox,
+  lane: LaneBand };
 const EDGE_TYPES = { dfd: DfdEdge };
 
 const laneTitle = (lane) => (lane.kind === 'UNASSIGNED' ? t('processes.laneUnassigned')
@@ -283,7 +343,7 @@ function gapsOf(g) {
   return out;
 }
 
-/** One row per flow (criterion 9): from, to, data, kind. */
+/** One row per flow (criterion 9): from, to, data, kind; then one per case of a condition. */
 function DfdTable({ g }) {
   const step = new Map(g.processes.map((n) => [stepNode(n.bfc_node_id), `${n.hier_code} ${n.node_name}`]));
   const store = new Map(g.stores.map((s) => [storeNode(s.data_entity_id), `${s.de_number} ${s.de_name}`]));
@@ -311,6 +371,13 @@ function DfdTable({ g }) {
               </TableRow>
             );
           })}
+          {g.decisions.flatMap((d) => d.cases.map((c) => (
+            <TableRow key={`c${c.bfc_node_case_id}`}>
+              <TableCell>{name(stepNode(d.bfc_node_id))}</TableCell>
+              <TableCell>{c.next_node ? `${c.next_node.hier_code} ${c.next_node.node_name}` : t('processes.after.endsHere')}</TableCell>
+              <TableCell>{`${d.question} ${c.case_label}`}</TableCell><TableCell>{t('processes.dfdKind.CASE')}</TableCell>
+              <TableCell>{laneOf.get(stepNode(d.bfc_node_id)) ?? ''}</TableCell>
+            </TableRow>)))}
         </TableBody>
       </Table>
     </Box>
@@ -325,6 +392,33 @@ function FlowRow({ code, tone, name, direction, onClick }) {
       <Typography sx={{ fontSize: 13.5, flexGrow: 1, minWidth: 0, wordBreak: 'break-word' }}>{name}</Typography>
       <Tag tone={direction === 'I' ? 'navy' : 'purple'} sx={{ height: 22 }}>{t(`processes.dfdDir.${direction}`)}</Tag>
     </ListRow>
+  );
+}
+
+/** What a condition says about a step: where it comes from and, after it, the question and where each answer leads. */
+function StepCases({ g, step, onSelect, projectId }) {
+  const navigate = useNavigate();
+  const drawn = new Map(g.processes.map((p) => [p.bfc_node_id, p]));
+  const own = g.decisions.find((d) => d.bfc_node_id === step.bfc_node_id);
+  const came = [...g.arrivals.filter((a) => a.to_bfc_node_id === step.bfc_node_id).map((a) => ({ ref: a.from_node, answer: a.case_label })),
+    ...g.decisions.flatMap((d) => d.cases.filter((c) => c.next_node?.bfc_node_id === step.bfc_node_id)
+      .map((c) => ({ ref: drawn.get(d.bfc_node_id), answer: c.case_label })))];
+  const row = (key, ref, answer) => (
+    <ListRow key={key} sx={{ py: 1 }} onClick={!ref ? undefined : () => (drawn.has(ref.bfc_node_id) ? onSelect(stepNode(ref.bfc_node_id))
+      : navigate(links.node(projectId, ref.bfc_node_id, ref.bfc_set_code)))}>
+      <Tag tone="purple" sx={{ height: 'auto', minHeight: 22, py: 0.25, whiteSpace: 'normal', overflowWrap: 'anywhere' }}>{answer}</Tag>
+      <Typography sx={{ fontSize: 13.5, flexGrow: 1, minWidth: 0, wordBreak: 'break-word' }}>{ref ? `${ref.hier_code} ${ref.node_name}` : t('processes.after.endsHere')}</Typography>
+    </ListRow>);
+  const list = (rows) => <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>{rows}</Box>;
+  return (
+    <>
+      {came.length > 0 && <><SectionLabel>{t('processes.dfdComesFrom')}</SectionLabel>{list(came.map((c, i) => row(`f${i}`, c.ref, c.answer)))}</>}
+      {own && (<>
+        <SectionLabel>{t('processes.after.title')}</SectionLabel>
+        <Typography sx={{ fontSize: 14, fontWeight: 600, wordBreak: 'break-word' }}>{own.question}</Typography>
+        {list(own.cases.map((c) => row(c.bfc_node_case_id, c.next_node, c.case_label)))}
+      </>)}
+    </>
   );
 }
 
@@ -374,6 +468,7 @@ function Inspector({ g, sel, onSelect, projectId, canEdit, canDraw, inParts }) {
             return <FlowRow key={`${flowId(f, i)}`} {...e} direction={f.direction} onClick={() => onSelect(farNode(f))} />;
           })}
         </Box>
+        <StepCases g={g} step={step} onSelect={onSelect} projectId={projectId} />
         <SectionLabel>{t('processes.dfdLane')}</SectionLabel>
         <Box sx={{ display: 'flex', gap: 1, alignItems: 'center', flexWrap: 'wrap' }}>
           <Tag tone="neutral">{t(`processes.performer.kind.${lane?.kind ?? 'UNASSIGNED'}`)}</Tag>
@@ -560,9 +655,17 @@ export function DfdView({ projectId, nodeId, frame, chartLabel = t('processes.ba
 
   const handleNodesChange = useCallback((changes) => {
     onNodesChange(changes);
+    // A condition's boxes go where their process goes.
+    for (const c of changes) {
+      const was = c.type === 'position' && c.position && nodesRef.current.find((n) => n.id === c.id)?.position;
+      const by = was && { x: c.position.x - was.x, y: c.position.y - was.y };
+      if (by && (by.x || by.y)) {
+        setNodes((ns) => ns.map((n) => (n.data.follows === c.id ? { ...n, position: { x: n.position.x + by.x, y: n.position.y + by.y } } : n)));
+      }
+    }
     layout.onChanges(changes);
     if (changes.some((c) => c.type === 'position' && !c.dragging)) setSettled((n) => n + 1);
-  }, [onNodesChange, layout]);
+  }, [onNodesChange, setNodes, layout]);
   // A box that has come to rest may open or block another line's straight way.
   useEffect(() => { if (settled) setBaseEdges((es) => markClear(es, nodesRef.current)); }, [settled]);
 
@@ -575,7 +678,7 @@ export function DfdView({ projectId, nodeId, frame, chartLabel = t('processes.ba
 
   // A click shows the box in the inspector; a double-click on a step opens it in the chart, where
   // its data in and out is edited (spec 3a: no editing here). The inspector has the same link.
-  const onNodeClick = useCallback((_, n) => setSel(n.type === 'lane' ? null : n.id), []);
+  const onNodeClick = useCallback((_, n) => setSel(n.type === 'lane' ? null : n.data.follows ?? n.id), []);
   const onPaneClick = useCallback(() => setSel(null), []);
   const onNodeDoubleClick = useCallback((_, n) => {
     if (n.type === 'step') navigate(links.node(projectId, n.data.node.bfc_node_id, n.data.node.bfc_set_code));
@@ -583,7 +686,8 @@ export function DfdView({ projectId, nodeId, frame, chartLabel = t('processes.ba
 
   const title = g ? t('processes.dfdHeading', { name: g.scope.node_name }) : t('processes.dfdTitle');
   const counts = g && t('processes.dfdCounts', { steps: g.processes.length, stores: drawnStores(g).length,
-    parties: g.externals.length, triggers: g.triggers.length, flows: g.flows.length });
+    parties: g.externals.length, triggers: g.triggers.length, flows: g.flows.length })
+    + (g.decisions.length ? ` · ${t('processes.dfdDecisions', { n: g.decisions.length })}` : '');
   const eyebrow = g && (
     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
       <Code tone="purple">{g.scope.hier_code}</Code>
@@ -619,6 +723,7 @@ export function DfdView({ projectId, nodeId, frame, chartLabel = t('processes.ba
               <LegendSwatch shape="store" label={t('processes.dfdStore')} />
               <LegendSwatch shape="party" label={t('processes.dfdParty')} />
               <LegendSwatch shape="trigger" label={t('processes.dfdTrigger')} />
+              {g.decisions.length + g.arrivals.length > 0 && <LegendSwatch shape="decision" label={t('processes.dfdDecision')} />}
               {parts.count > 1 && <LegendSwatch shape="ghost" label={t('processes.dfdConnector')} />}
               {showOrder && <LegendSwatch shape="order" label={t('processes.dfdLegendOrder')} />}
             </>)}>

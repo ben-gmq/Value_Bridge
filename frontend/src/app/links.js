@@ -153,6 +153,7 @@ export const keys = {
   flowGaps: (p) => ['process-flows', String(p), 'completeness'],                    // under flows(p)
   dfdGraph: (p, nodeId) => ['process-flows', String(p), 'dfd', String(nodeId)],     // under flows(p): step I/O edits refresh it
   triggers: (p) => ['process-triggers', String(p)],
+  stepDecision: (nodeId) => ['bfc-node', String(nodeId), 'decision'],                // under node(id): it shares its version
   stepTriggers: (nodeId) => ['bfc-node', String(nodeId), 'triggers'],                // under node(id)
   chartCounts: (p) => ['bfc-sets', String(p)],
   baselines: (p) => ['baselines', String(p)],

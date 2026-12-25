@@ -229,14 +229,15 @@ export function StepDataNotOnBr({ projectId, node, brRows }) {
 }
 
 /**
- * D-49 / DR10c-D1: what else starts a process besides its time/event triggers — its input data entities and the
- * outside parties that send it something — from the same step reads the DFD uses (VIEW-guarded, no new route).
- * The DFD light's STARTED mark counts the same three (D-69). Each start is labelled by its kind.
+ * D-49 / DR10c-D1: what else starts a process besides its time/event triggers — its input data entities, the
+ * outside parties that send it something and the conditions that lead to it (CS-4) — from the same step reads the DFD uses (VIEW-guarded, no new route).
+ * The DFD light's STARTED mark counts the same (D-69). Each start is labelled by its kind.
  */
 export function useOtherStarts(projectId, nodeId, enabled = true) {
   const dataQ = useQuery({ queryKey: stepKey(nodeId, 'data'), queryFn: () => bfcApi.stepData(nodeId), enabled });
   const flowsQ = useQuery({ queryKey: stepKey(nodeId, 'flows'), queryFn: () => bfcApi.flows(nodeId), enabled });
   const partiesQ = useQuery({ queryKey: keys.parties(projectId), queryFn: () => partyApi.list(projectId), enabled });
+  const cameQ = useQuery({ queryKey: keys.stepDecision(nodeId), queryFn: () => bfcApi.decision(nodeId), enabled });
   const entities = useEntities(projectId);
   return useMemo(() => {
     const items = [];
@@ -254,8 +255,11 @@ export function useOtherStarts(projectId, nodeId, enabled = true) {
       const p = partyById.get(f.external_entity_id);
       items.push({ key: `ext${f.external_entity_id}`, kind: 'party', label: p ? `${p.ext_number} ${p.ext_name}` : `#${f.external_entity_id}` });
     }
-    return { items, loading: dataQ.isLoading || flowsQ.isLoading, error: dataQ.error || flowsQ.error || partiesQ.error || entities.error };
-  }, [dataQ.data, dataQ.isLoading, dataQ.error, flowsQ.data, flowsQ.isLoading, flowsQ.error, partiesQ.data, partiesQ.error, entities.byId, entities.error]);
+    for (const c of cameQ.data?.comes_from ?? []) {
+      items.push({ key: `case${c.bfc_node_case_id}`, kind: 'case', label: t('processes.starts.case', { name: c.from_node.node_name, answer: c.case_label }) });
+    }
+    return { items, loading: dataQ.isLoading || flowsQ.isLoading || cameQ.isLoading, error: dataQ.error || flowsQ.error || cameQ.error || partiesQ.error || entities.error };
+  }, [dataQ.data, dataQ.isLoading, dataQ.error, cameQ.data, cameQ.isLoading, cameQ.error, flowsQ.data, flowsQ.isLoading, flowsQ.error, partiesQ.data, partiesQ.error, entities.byId, entities.error]);
 }
 
 /** The read-only line under the trigger editor: the process's other starts, or "Nothing starts this process". */

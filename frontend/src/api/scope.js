@@ -19,6 +19,9 @@ export const bfcApi = {
   triggers: (id) => d(http.get(`${V}/bfc-nodes/${id}/triggers`)),
   linkTrigger: (id, body) => d(http.post(`${V}/bfc-nodes/${id}/triggers`, body)),
   unlinkTrigger: (id, linkId, rowVersion) => del(`${V}/bfc-nodes/${id}/triggers/${linkId}`, rowVersion),
+  // CS-1: what happens after a process: { question, cases, comes_from }, saved whole.
+  decision: (id) => d(http.get(`${V}/bfc-nodes/${id}/decision`)),
+  setDecision: (id, body) => d(http.put(`${V}/bfc-nodes/${id}/decision`, body)),
   create: (projectId, body) => d(http.post(`${P(projectId)}/bfc-nodes`, body)),
   get: (id) => d(http.get(`${V}/bfc-nodes/${id}`)),
   update: (id, body) => d(http.patch(`${V}/bfc-nodes/${id}`, body)),
