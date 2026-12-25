@@ -395,7 +395,7 @@ function routeCase(a, b, data, slotY) {
   }
   const foot = a.y + MARK;
   if (route === 'down' && Math.abs(a.mx - b.mx) < 1 && b.y > foot) {
-    return { points: [[a.mx, foot], [a.mx, b.y]], label: label && { ...label.wide, x: Math.min(a.mx, a.r + 18 - label.wide.w / 2), y: slotY } };
+    return { points: [[a.mx, foot], [a.mx, b.y]], label: label && { ...label.wide, x: Math.min(a.mx, a.r + 4 - label.wide.w / 2), y: slotY } };
   }
   const x = Math.max(a.r, b.r) + 12;
   const inX = b.m ? b.mx + b.m / 2 : b.r;
