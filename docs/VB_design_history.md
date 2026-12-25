@@ -83,6 +83,7 @@ Nothing here is in the spec yet.
   (`CR_STATUS` behaviours, `CR_IMPACT_TYPE`), criteria 64–66 and 66a–66c, and §12.1 (change requests built).
 - **2026-12-22** — SB-2 folded into §4 `export_dfd` and `export_erd`: exports are recorded and go only into
   approved tools.
+- **2026-12-24** — HR-4…HR-6 folded into §4.1a, §7.14 and §14.6: the DFD's layout, its parts and connectors.
 - **2026-12-24** — HR-1…HR-3 folded into §14.3: the process panel's row of facts and its description.
 - **2026-12-24** — L5-5 folded into §14.3: the function tree's width.
 - **2026-12-24** — L5-1…L5-4 folded into §4.1a, §4.3, the DFD criteria and §14.3: the process panel and the tree.
@@ -915,6 +916,18 @@ quote their own part.
 | HR-1 | **The heading "How it runs" is gone**; nothing replaces it. "How it stands" is on no screen, so it is read as that heading (via Ren; Ben checks it). **Built 2026-12-24** | D-63 (the heading) |
 | HR-2 | **Trigger, external parties, performed by: one row, in that order, as short tiles.** They stand under each other only below 380 px. **Built 2026-12-24** | D-63, the order of 2026-11-17 |
 | HR-3 | **The process description opens at six lines, grows with its text and takes bullets.** A bullet is ordinary text ("• "), so nothing is converted and no migration is needed. **Built 2026-12-24** | — |
+
+On the DFD, in the same message: *"If you see the DFD, there are some duplicates. You see that inside the screenshot,
+"Customer requests a quotation": the text is not visible or clear enough. And you can see that the outside party customer
+dealer is not inside the swimlane as well. What I want to do is have it be more of a good balance in terms of the vertical
+and horizontal layout of the DFD, and I think we need more spacing in each of them. And if it becomes too long
+horizontally, then we should have multiple DFDs using a connector. Even on the same level"*
+
+| # | Decision | Supersedes / answers |
+|---|---|---|
+| HR-4 | **Every box stands inside the swimlane of the process it deals with, an outside party too;** what feeds a process above it, what it makes below, boxes as tall as their text, more space between them. A place set by hand is kept only where it fits the lane; no saved position is deleted (via Ren). A lane of its own for outside parties was rejected. **Built 2026-12-24** | D-30 (a saved place always wins) |
+| HR-5 | **Nothing is written twice, and every name can be read in full.** A line to a store has no label; a store whose data moves only with an outside party is not drawn as a loose box; a trigger's name stands beside its circle. **Built 2026-12-24** | D-51 (the cylinder and the text in the circle) |
+| HR-6 | **A long diagram is drawn in parts on the same page, joined by lettered connectors.** Nothing about parts is stored. At most three columns to a part (Lilly): four would need sideways scrolling at 1440 px. **The three is Ben's to confirm.** **Built 2026-12-24** | — |
 
 ### Ben's ruling, 2026-12-23 — business functions from Excel (BU-1…BU-3)
 

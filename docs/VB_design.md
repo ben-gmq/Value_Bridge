@@ -205,6 +205,13 @@ rule drops the data elements, or a diagram with no data yet), its processes are 
 `seq_no` under each parent, in `hier_code` order — drawn without arrows (D-70, Q-3 option A). `BFC_NODE_FLOW` is
 retired: SELECT-only history, no new rows, never read by any diagram or report.
 
+**The diagram stays readable at any length** (HR-4…HR-6). Every box stands inside the swimlane of the process it
+deals with, an outside party too, and is as tall as its text. A diagram longer than three columns is drawn in
+**parts**, on the same page and the same level: Part 1, Part 2 and so on, cut between two steps of the order. Each store,
+party and trigger stands in one part, its home; another part that uses it shows a **connector** with the same letter,
+which leads to the home part. Parts, homes and letters are worked out from the graph each time and never stored.
+"Copy as Mermaid" gives the whole diagram in one piece. The look is §7.14.
+
 **Each chart's DFD rule decides what makes a process complete** (D-70, S13-1). The elements are a fixed,
 code-defined list:
 
@@ -6418,8 +6425,19 @@ those records (D-65):
 
 - **Lanes are performers** (D-46): one lane per org unit, org role, application or AI performing a
   process in scope, plus an "Unassigned" lane. Supporting systems show inside the process box.
-- **Processes**, **data stores** (cylinders), **external entities** (square nodes with a heavy
-  border) and **triggers** (start symbols, D-49).
+- **Processes**, **data stores** (open-ended boxes), **external entities** (square nodes with a heavy
+  border) and **triggers** (a start circle with the full name beside it, D-49).
+- **Places** (HR-4): one column per rank; in it, what starts or feeds a process stands above it and what it makes
+  stands below, all inside that process's lane. A box used by several processes stands by the first that writes it,
+  else the first that uses it. Boxes grow with their text; no name is cut.
+- **Lines** (HR-5) run beside a column or in the free strip at the foot of a row, not through boxes. A line to a store
+  carries no label, because the store shows its own name; a line to a party carries what is exchanged. A store
+  whose data moves only with an outside party is named on that party's line and not drawn as a box.
+- **Parts** (HR-6): at most three columns to a part (`MAX_COLS` in `dfdLayout.js`), which fits beside the details
+  panel in a 1440 px window. A connector shows the letter, the name and a "Part n" button that opens the home part and
+  selects the box; the home box lists the parts that use it. A connector stands for its box when drawing and in
+  the details panel, but cannot be moved. "Show the order" draws arrows only inside a part. When a drawn
+  line moves a process to another part, the page follows it.
 - **Flows** between processes and stores, external entities and triggers, from step I/O
   (D-24), external flows (D-24a) and trigger links. **Order is derived, never stored**: B follows A
   when B reads what A writes; it drives the left-to-right layout and is drawn, dashed, only as an
@@ -6427,8 +6445,9 @@ those records (D-65):
   labelled "chart order" (D-70). Stores read or written outside the scope are boundary stubs.
 - **Readiness** (D-68): each process box carries its light — colour, icon and text — and the DFD index
   counts ready / partly / not ready per diagram.
-- **Interaction.** Processes, stores, parties and triggers can be dragged, and the position is saved
-  (D-30). **Drawn connections write the same record** (D-65): `connectable` is on for an editor on a live
+- **Interaction.** Processes, stores, parties and triggers can be dragged inside their own lane, and the position is
+  saved (D-30). A saved place is used only while the box fits inside its lane there; otherwise the layout places the box
+  and the saved row stays as it is (HR-4). **Drawn connections write the same record** (D-65): `connectable` is on for an editor on a live
   diagram (off for viewers, a baseline view, and a chart whose DFD is off). `onConnect` classifies the two
   ends and calls the matching writer through `api/scope.js` — store ↔ process: a step input or output
   (`step_io.ensure_step_io`); party ↔ process: an external flow, with a small form for the data entity or a
@@ -6438,7 +6457,7 @@ those records (D-65):
   create a new entity (Q-12). Invalid pairs (store → store, party → store, a trigger to anything but a
   process, anything across charts) are refused in the browser before any call and again by the server; an
   existing row → "Already on the diagram". A store or party that appears because of a new connection is placed
-  where it was dropped (`useLayoutSave`). Clicking a STORE, EXTERNAL or TRIGGER flow offers "Remove this
+  where it was dropped if that fits its lane (`useLayoutSave`). Clicking a STORE, EXTERNAL or TRIGGER flow offers "Remove this
   flow" (the existing unlink route; a step I/O a BR CRUD or external flow depends on stays, with a link to the
   requirement); **derived order arrows are not selectable for removal**. No keyboard delete. Drawing never
   writes BR CRUD (Q-11). Every row drawn is identical to the row the panel writes, so the diagram always stays
@@ -8021,7 +8040,9 @@ canvas spike returned **GO**, with these rules:
 - **Handle ids never change**: `{s|t}-{L|R}-{fieldId}`. A collapsed card stacks every
   key-field handle on its summary row instead of switching ids.
 - Composite FKs group on `(ref_data_entity_id, fk_group_no)` (§5.3 DATA_FIELD).
-- **Pinned cards on auto-arrange**: ELK lays out everything, pinned cards return to their
+- **The DFD has its own layout** (`features/processes/dfdLayout.js`, HR-4…HR-6): a grid of lanes and ranks, not
+  ELK. It keeps a saved place only inside the box's own lane, and draws one part at a time.
+- **Pinned cards on auto-arrange** (ERD): ELK lays out everything, pinned cards return to their
   saved positions, and overlapping unpinned cards are pushed clear. Lines touching a moved
   card fall back to smoothstep until the next arrange.
 - Edges are rebuilt on layout, drag end, collapse and selection — never on every drag frame.
