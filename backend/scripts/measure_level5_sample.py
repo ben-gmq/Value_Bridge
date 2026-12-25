@@ -1,6 +1,6 @@
 """Speed and consistency of the level-5 sample, in a TEST COPY only: it freezes a baseline in each project, for good.
     ./venv/bin/python scripts/measure_level5_sample.py --api http://localhost:8121 --login <test copy>/login.txt --out <file.json>
-In one run: loads the three projects (84 processes at level 3, 84 at level 5, 252 at level 5), loads them again to prove
+In one run: loads the three projects (84 processes at level 3, 84 at level 5, 336 at level 5), loads them again to prove
 nothing changes, times the reads behind the main screens, checks that the screens agree with each other and with
 the sample files, and freezes one baseline per project that has none. Refuses the demo's own API port."""
 import argparse
@@ -77,6 +77,17 @@ def flow_differences(api: Api, plan, by_code: dict[str, dict], entities: dict[st
     return out
 
 
+def condition_differences(api: Api, plan, steps: list[dict]) -> list[str]:
+    """Every process's condition read back and compared; one that should have none is compared too."""
+    out = []
+    for n in steps:
+        got = api.get(f"bfc-nodes/{n['bfc_node_id']}/decision")
+        have = (got["question"], [(c["case_label"], c["next_node"] and c["next_node"]["node_name"]) for c in got["cases"]])
+        if have != plan.decisions.get(n["node_name"], (None, [])):
+            out.append(f"{n['hier_code']} {n['node_name']}: {have}")
+    return out
+
+
 def checks(api: Api, code: str, pid: int, snap: dict) -> dict[str, tuple[bool, object]]:
     """Each check: did it hold, and the figure or the first differences behind it."""
     plan = make_plan(code, source())
@@ -84,7 +95,7 @@ def checks(api: Api, code: str, pid: int, snap: dict) -> dict[str, tuple[bool, o
     steps = [n for n in tree if n["is_process"]]
     by_code = {n["hier_code"]: n for n in tree}
     level = 3 if code == "SMT3" else 5
-    count = 252 if code == "SMT5" else 84
+    count = len(plan.steps())
     per_level = [sum(n["level_no"] == lv for n in tree) for lv in range(1, 6)]
     summary = api.get(f"projects/{pid}/scope-summary")
     totals, areas = summary["totals"], summary["areas"]
@@ -96,6 +107,7 @@ def checks(api: Api, code: str, pid: int, snap: dict) -> dict[str, tuple[bool, o
     stated = {k: v for k, v in gate["errors"].items() if v} | {k: v for k, v in gate["freeze_blocking"].items() if v}
     warned = {k: len(v) for k, v in gate["warnings"].items() if v}
     diffs = flow_differences(api, plan, by_code, entities)
+    other = condition_differences(api, plan, steps)
     out = {
         f"{count} processes, all at level {level}": (
             len(steps) == count and all(n["level_no"] == level for n in steps), per_level),
@@ -119,6 +131,7 @@ def checks(api: Api, code: str, pid: int, snap: dict) -> dict[str, tuple[bool, o
             len(entities) == len(plan.entities)
             and sum(e["live_field_count"] for e in snap["data-entities"]) == len(plan.fields),
             [len(entities), sum(e["live_field_count"] for e in snap["data-entities"])]),
+        "every condition equals the sample file": (not other, other[:10] or len(plan.decisions)),
         "every flow equals the sample file": (not diffs, diffs[:10] or len(plan.flows)),
         "every process light is ready": (not lights, lights[:20]),
         "nothing refuses a freeze": (not stated, {k: [len(v), v[:3]] for k, v in stated.items()}),

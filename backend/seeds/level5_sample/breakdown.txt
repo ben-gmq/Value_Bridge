@@ -1,136 +1,234 @@
 # SAMPLE DATA, made up. How the 84 level-3 processes of the plant demo become level 4, and their level-5 steps.
 # "## <level-2 code> <level-3 name>" opens a group; each line under it is "<level-4 name>: step | step | step".
-# Level-4 names are the step names in source.json, in the same order.
+# Level-4 names are the step names in source.json, in the same order. How many steps one has differs on purpose.
+# Under a level-4 line, indented, only where it is not a plain line of steps:
+#   ? <step>: <question> :: <answer> > <next step> | <answer> > END      after this step it depends (END = "Ends here")
+#   < <step>: <step>, <step>       it uses the records of these steps, not of the one before it (nothing = none)
+#   ! <step>: TIME <name>          it has a trigger of its own (TIME or EVENT)
+#   @ <code>: <step>, <step>       these steps are done by another department, role or system
+#   * <step>                       this step gives the outputs of the whole process (otherwise the last one does)
 
 ## 01.01 Quotation Preparation
-Receive Quotation Request: Log Quotation Request | Check Request Completeness | Open Sales Opportunity
-Create Quotation: Select Models and Options | Calculate Quotation Price | Issue Quotation Draft
+Receive Quotation Request: Log Quotation Request | Check Request Completeness | Ask Customer for Missing Details | Open Sales Opportunity
+  ? Check Request Completeness: Is the request complete? :: Yes > Open Sales Opportunity | No > Ask Customer for Missing Details
+  < Open Sales Opportunity: Ask Customer for Missing Details
+Create Quotation: Select Models and Options | Check Delivery Slot | Calculate Quotation Price | Apply Campaign Discount | Write Quotation Terms | Issue Quotation Draft
+  @ PPC: Check Delivery Slot
 ## 01.01 Quotation Approval & Submission
 Approve Quotation: Review Price and Terms | Check Discount Justification | Record Quotation Decision
-Submit Quotation: Prepare Quotation Package | Send Quotation to Customer | Track Quotation Response Date
+  ? Review Price and Terms: Is the discount above the limit? :: Yes > Check Discount Justification | No > Record Quotation Decision
+  < Record Quotation Decision: Check Discount Justification
+Submit Quotation: Prepare Quotation Package | Send Quotation to Customer
 ## 01.01 Order Entry & Credit
-Register Sales Order: Capture Customer Purchase Order | Match Order to Quotation | Create Sales Order Lines
-Check Credit: Collect Credit Exposure | Score Credit Risk | Publish Credit Result
-Approve Credit Exception: Review Blocked Order | Assess Exception Reason | Record Credit Exception Decision
-Confirm Order and Request Production: Check Requested Delivery Date | Send Order Confirmation | Raise Production Request
+Register Sales Order: Capture Customer Purchase Order | Match Order to Quotation | Clear Order Differences | Create Sales Order Lines | Reserve Order Number
+  ? Match Order to Quotation: Does the order match the quotation? :: Yes > Create Sales Order Lines | No > Clear Order Differences
+  < Create Sales Order Lines: Clear Order Differences
+Check Credit: Collect Credit Exposure | Check Payment History | Score Credit Risk | Ask for Extra Documents | Review Extra Documents | Reject Order on Credit | Publish Credit Result
+  ? Score Credit Risk: How high is the credit risk? :: Low > Publish Credit Result | Medium > Ask for Extra Documents | High > Review Blocked Order | Customer is blacklisted > Reject Order on Credit
+  ? Review Extra Documents: Are the documents good enough? :: Yes > Publish Credit Result | Something is missing > Ask for Extra Documents | Customer withdraws the order > END
+  @ ACCT: Check Payment History, Score Credit Risk
+Approve Credit Exception: Review Blocked Order | Record Credit Exception Decision
+Confirm Order and Request Production: Check Requested Delivery Date | Propose New Delivery Date | Send Order Confirmation | Raise Production Request
+  ? Check Requested Delivery Date: Can we keep the requested date? :: Yes > Send Order Confirmation | No > Propose New Delivery Date
+  < Send Order Confirmation: Propose New Delivery Date
+  @ PPC: Check Requested Delivery Date
 ## 01.01 Sales Forecasting
-Receive Customer Forecast: Collect Dealer Forecast File | Check Forecast Format | Store Customer Forecast
-Register Sales Forecast: Consolidate Dealer Forecasts | Adjust Forecast by Model | Publish Sales Forecast
+Receive Customer Forecast: Collect Dealer Forecast File | Store Customer Forecast
+Register Sales Forecast: Consolidate Dealer Forecasts | Compare with Last Year | Adjust Forecast by Model | Agree Forecast with Sales Manager | Publish Sales Forecast
+  @ SALES-MGR: Agree Forecast with Sales Manager
 
 ## 01.02 Shipping
-Create Shipping Instructions: Select Orders Due for Shipment | Allocate Finished Vehicles | Release Shipping Instruction
-Pick and Pack: Print Picking List | Pick Vehicles from Yard | Pack and Label Shipment
+Create Shipping Instructions: Select Orders Due for Shipment | Allocate Finished Vehicles | Plan Truck Loads | Book Carrier | Release Shipping Instruction
+  ! Book Carrier: TIME Every day at 15:00
+  < Book Carrier:
+  < Release Shipping Instruction: Plan Truck Loads, Book Carrier
+Pick and Pack: Print Picking List | Pick Vehicles from Yard | Check Vehicle Condition | Pack Accessories and Documents | Label Shipment | Hand Over to Shipping Bay
+  ? Check Vehicle Condition: Is the vehicle free of damage? :: Yes > Pack Accessories and Documents | No > Pick Vehicles from Yard
+  @ QC: Check Vehicle Condition
 Confirm Shipment: Load Carrier Truck | Verify Shipped Quantity | Post Shipment Confirmation
 ## 01.02 Billing
-Record Sales: Extract Confirmed Shipments | Calculate Sales Amount | Post Sales Journal
-Issue Invoices: Summarise Monthly Billing | Review Invoice Draft | Send Customer Invoice
+Record Sales: Post Sales Journal
+Issue Invoices: Summarise Monthly Billing | Review Invoice Draft | Correct Invoice Draft | Send Customer Invoice
+  ? Review Invoice Draft: Is the draft correct? :: Yes > Send Customer Invoice | No > Correct Invoice Draft
+  < Send Customer Invoice: Correct Invoice Draft
 ## 01.02 Collection
-Apply Cash: Import Bank Receipts | Match Receipts to Invoices | Update Receivable Balance
-Send Dunning Notices: List Overdue Invoices | Check Recent Payments | Send Reminder to Customer
+Apply Cash: Import Bank Receipts | Match Receipts to Invoices | Ask Customer about Receipt | Return Overpayment | Update Receivable Balance
+  ? Match Receipts to Invoices: Does the receipt match an invoice? :: Exactly > Update Receivable Balance | Paid too much > Return Overpayment | Paid too little > Send Reminder to Customer | No invoice found > Ask Customer about Receipt
+  < Update Receivable Balance: Ask Customer about Receipt, Return Overpayment
+Send Dunning Notices: List Overdue Invoices | Check Recent Payments | Send Reminder to Customer | Call Customer | Send Final Notice | Stop Deliveries
+  ? Check Recent Payments: Has the customer paid meanwhile? :: Yes > END | No > Send Reminder to Customer
+  ? Call Customer: What does the customer say? :: Will pay this week > END | Disputes the invoice > Review Invoice Draft | Cannot be reached > Send Final Notice
+  ! Call Customer: TIME Seven days after the reminder
+  * Send Final Notice
 
 ## 01.03 Customer Master
-Register Customer: Collect Customer Profile | Check Duplicate Customer | Activate Customer Record
+Register Customer: Collect Customer Profile | Check Duplicate Customer | Check Tax Registration | Enter Bank Details | Assign Sales Area | Activate Customer Record
+  ? Check Duplicate Customer: Is the customer already registered? :: Yes > END | No > Check Tax Registration
+  @ ACCT: Check Tax Registration, Enter Bank Details
 Set Credit Limit: Review Payment History | Propose Credit Limit | Approve Credit Limit
+  @ CFO: Approve Credit Limit
 ## 01.03 Price Master
-Set Standard Selling Prices: Gather Market Price Data | Simulate Selling Price | Publish Price List
+Set Standard Selling Prices: Gather Market Price Data | Read Standard Cost | Simulate Selling Price | Publish Price List
 
 ## 02.01 Engineering Change
-Receive Engineering Change: Log Design Change Notice | Assess Change Impact | Open Engineering Change Record
+Receive Engineering Change: Log Design Change Notice | Assess Change Impact | Ask HQ for Clarification | Estimate Change Cost | Open Engineering Change Record | Inform Departments
+  ? Assess Change Impact: What does the change affect? :: Only documents > Open Engineering Change Record | Parts or tools > Estimate Change Cost | Not clear > Ask HQ for Clarification | Not used in this plant > END
+  < Estimate Change Cost: Ask HQ for Clarification
+  < Open Engineering Change Record: Estimate Change Cost
+  @ COST: Estimate Change Cost
+  * Open Engineering Change Record
 ## 02.01 Item & Bill of Materials
-Register Item: Assign Item Code | Enter Item Attributes | Release Item Master
-Register Bill of Materials: Build Product Structure | Verify Component Quantities | Release Bill of Materials
+Register Item: Assign Item Code | Release Item Master
+Register Bill of Materials: Build Product Structure | Link Components to Items | Verify Component Quantities | Compare with Design Drawing | Set Effective Dates | Mark Service Parts | Request Bill of Materials Check | Release Bill of Materials
+  ? Compare with Design Drawing: Does it match the drawing? :: Yes > Set Effective Dates | No > Build Product Structure
 ## 02.01 Work Center & Routing
-Register Work Center: Define Line Layout | Set Work Center Capacity | Activate Work Center
-Register Routing: Define Operation Sequence | Set Standard Times | Release Routing
+Register Work Center: Define Line Layout | Activate Work Center
+Register Routing: Define Operation Sequence | Assign Work Centers | Set Standard Times | Define Tools and Jigs | Release Routing
 ## 02.01 Calendar & Lot Control
-Maintain Plant Calendar: Collect Holiday Schedule | Set Working Shifts | Publish Plant Calendar
+Maintain Plant Calendar: Publish Plant Calendar
 Assign Production Lots: Calculate Lot Size | Assign Lot Numbers | Publish Lot List
-Manage Change Effectivity: Check Remaining Old Parts | Decide Effective Lot | Notify Change Effectivity
+Manage Change Effectivity: Check Remaining Old Parts | Decide Effective Lot | Scrap Old Parts | Notify Change Effectivity
+  ? Check Remaining Old Parts: Are old parts left? :: Yes, use them up > Decide Effective Lot | Yes, but unsafe > Scrap Old Parts | No > Notify Change Effectivity
+  < Notify Change Effectivity: Decide Effective Lot, Scrap Old Parts
 
 ## 02.02 Master Scheduling
-Receive HQ Production Quota: Download HQ Quota File | Check Quota by Model | Register Production Quota
-Plan Master Production Schedule: Gather Demand and Stock | Balance Demand and Quota | Draft Master Schedule
-Check Capacity: Load Schedule to Work Centers | Compare Load with Capacity | Report Capacity Overload
-Approve Master Production Schedule: Review Schedule Draft | Resolve Capacity Conflicts | Sign Off Master Schedule
+Receive HQ Production Quota: Download HQ Quota File | Register Production Quota
+Plan Master Production Schedule: Gather Demand and Stock | Read Production Quota | Net Demand against Stock | Balance Demand and Quota | Level Monthly Volume | Assign Volume to Lines | Check Long Lead Parts | Draft Master Schedule | Compare with Last Schedule
+  * Draft Master Schedule
+  @ PUR: Check Long Lead Parts
+Check Capacity: Load Schedule to Work Centers | Compare Load with Capacity | Plan Overtime | Report Capacity Overload | Confirm Capacity Result
+  ? Compare Load with Capacity: How full are the lines? :: Within capacity > Confirm Capacity Result | Up to 10% over > Plan Overtime | More than 10% over > Report Capacity Overload
+  < Confirm Capacity Result: Plan Overtime, Report Capacity Overload
+Approve Master Production Schedule: Review Schedule Draft | Sign Off Master Schedule
+  ? Review Schedule Draft: Is the schedule approved? :: Yes > Sign Off Master Schedule | No > Balance Demand and Quota
 ## 02.02 Daily Planning
-Create Daily Production Plan: Break Down Monthly Schedule | Reflect Previous Day Progress | Release Daily Plan
+Create Daily Production Plan: Break Down Monthly Schedule | Reflect Previous Day Progress | Check Parts on Hand | Release Daily Plan
+  ! Reflect Previous Day Progress: TIME Every day at 06:00
 Fix Assembly Sequence: Group Orders by Model | Level the Assembly Line | Lock Assembly Sequence
 ## 02.02 Work Release
 Issue Work Orders: Create Work Order Batch | Attach Routing and Changes | Dispatch Work Orders
-Issue Frame Tags: Generate Frame Numbers | Print Frame Tags | Attach Frame Tags
+Issue Frame Tags: Generate Frame Numbers | Print Frame Tags
 Send Sequenced Delivery Instructions: Extract Sequenced Parts | Calculate Delivery Timing | Transmit Delivery Instruction
 
 ## 02.03 Line Supply & Fabrication
-Supply Parts to Line: Read Parts Call | Pick Line Side Parts | Deliver Parts to Line
-Machining and Pipe Bending: Set Up Machining Tools | Machine and Bend Parts | Report Machining Result
-Frame Welding and Painting: Weld Frame | Paint Frame | Report Frame Result
+Supply Parts to Line: Read Parts Call | Pick Line Side Parts | Load Supply Cart | Deliver Parts to Line | Return Empty Boxes
+  * Deliver Parts to Line
+Machining and Pipe Bending: Set Up Machining Tools | Machine First Piece | Check First Piece | Machine and Bend Parts | Deburr and Wash Parts | Report Machining Result
+  ? Check First Piece: Is the first piece within tolerance? :: Yes > Machine and Bend Parts | No > Set Up Machining Tools
+  @ QC: Check First Piece
+Frame Welding and Painting: Set Frame Parts in Jig | Spot Weld Frame | Finish Weld Frame | Inspect Weld Seams | Repair Weld Seams | Clean and Degrease Frame | Apply Primer | Paint Frame | Dry Frame | Inspect Paint Surface | Report Frame Result
+  ? Inspect Weld Seams: Are the seams good? :: Yes > Clean and Degrease Frame | Can be repaired > Repair Weld Seams | Cannot be repaired > Tag Defective Vehicle
+  < Clean and Degrease Frame: Repair Weld Seams
+  ? Inspect Paint Surface: Is the paint surface good? :: Yes > Report Frame Result | No > Paint Frame
+  @ QC: Inspect Weld Seams, Inspect Paint Surface
 ## 02.03 Assembly & Inspection
-Engine and Vehicle Assembly: Assemble Engine | Assemble Vehicle | Report Assembly Result
-Final Inspection: Prepare Inspection Sheet | Run Vehicle Test | Record Inspection Result
+Engine and Vehicle Assembly: Read Assembly Sequence | Assemble Crankcase | Fit Cylinder and Piston | Assemble Engine | Test Engine Cold | Mount Engine on Frame | Fit Front Fork | Fit Rear Suspension | Install Wiring Harness | Fit Fuel Tank | Mount Wheels and Brakes | Fit Seat and Covers | Fill Oil and Fuel | Report Assembly Result
+Final Inspection: Prepare Inspection Sheet | Check Appearance | Run Vehicle Test | Measure Exhaust Gas | Judge Inspection | Adjust Vehicle | Record Inspection Result
+  ? Judge Inspection: What is the inspection result? :: Passed > Record Inspection Result | Small fault > Adjust Vehicle | Large fault > Tag Defective Vehicle
+  ? Adjust Vehicle: Is the fault gone? :: Yes > Record Inspection Result | Test again to be sure > Run Vehicle Test | No > Tag Defective Vehicle
+  @ MFG: Adjust Vehicle
 ## 02.03 Nonconformance & Rework
-Disposition Nonconformance: Tag Defective Vehicle | Analyse Defect Cause | Decide Disposition
+Disposition Nonconformance: Tag Defective Vehicle | Analyse Defect Cause | Decide Disposition | Scrap Vehicle | Record Disposition
+  ? Decide Disposition: What happens to the vehicle? :: Rework it > Assign Rework Order | Accept as it is > Record Disposition | Scrap it > Scrap Vehicle
+  < Record Disposition: Scrap Vehicle
 Rework: Assign Rework Order | Repair Defect | Report Rework Result
+  ? Report Rework Result: Is the defect repaired? :: Yes > Run Vehicle Test | No, try again > Repair Defect | No, give up > Decide Disposition
 ## 02.03 Completion & Progress
-Put Away Finished Goods: Receive Finished Vehicle | Assign Yard Location | Post Finished Goods Receipt
-Aggregate Production Progress: Collect Line Results | Compare Plan and Result | Publish Progress to HQ
+Put Away Finished Goods: Receive Finished Vehicle | Post Finished Goods Receipt
+Aggregate Production Progress: Collect Line Results | Compare Plan and Result | Explain Delays | Publish Progress to HQ
+  ? Compare Plan and Result: Is production behind plan? :: Yes > Explain Delays | No > Publish Progress to HQ
+  < Publish Progress to HQ: Explain Delays
 
 ## 03.01 Requirements Planning
-Run MRP: Load MRP Inputs | Explode Requirements | Publish Material Requirements
+Run MRP: Load MRP Inputs | Check Master Data Errors | Explode Requirements | Net Requirements against Stock | Apply Lot Size and Lead Time | Review Exception Messages | Publish Material Requirements
+  @ PUR: Review Exception Messages
 Place KD Parts Orders: Extract KD Requirements | Check KD Lead Time | Send KD Order to HQ
 ## 03.01 Purchase Approval & Ordering
 Create Purchase Proposals: Group Requirements by Supplier | Apply Purchase Price | Create Proposal List
 Approve Purchase Proposals: Review Proposal List | Question Unusual Quantities | Approve or Return Proposal
-Release Purchase Orders: Convert Approved Proposals | Check Order Terms | Send Purchase Order
-Place Spot Orders: Receive Spot Request | Confirm Supplier Availability | Issue Spot Order
+  ? Approve or Return Proposal: Is the proposal approved? :: Yes > Convert Approved Proposals | Change the quantity > Review Proposal List | No > END
+Release Purchase Orders: Convert Approved Proposals | Check Order Terms | Send Purchase Order | Confirm Supplier Acceptance
+  ! Confirm Supplier Acceptance: EVENT Supplier answers the purchase order
+  * Send Purchase Order
+Place Spot Orders: Receive Spot Request | Ask Suppliers for Stock | Compare Spot Offers | Issue Spot Order
+  ? Compare Spot Offers: Is there an offer we can use? :: Yes > Issue Spot Order | Only at a higher price > Negotiate Final Price | No > END
 ## 03.01 Shortage Control
-Manage Shortages: Project Daily Stock | Identify Short Parts | Issue Shortage List
+Manage Shortages: Project Daily Stock | Issue Shortage List
 Expedite Deliveries: Prioritise Short Parts | Contact Supplier | Record Promised Date
+  ? Contact Supplier: Can the supplier deliver in time? :: Yes > Record Promised Date | Only a part of it > Record Promised Date | No > Receive Spot Request
 
 ## 03.02 Arrival Registration
-Register Expected Receipts: Receive Supplier ASN | Match ASN to Order | Register Expected Receipt
-Register KD Arrivals: Receive HQ Shipping Notice | Clear Customs Documents | Register Container Arrival
+Register Expected Receipts: Receive Supplier ASN | Register Expected Receipt
+Register KD Arrivals: Receive HQ Shipping Notice | Prepare Import Entry | Pay Import Duty | Clear Customs Documents | Move Container to Plant | Check Container Seal | Unload Container | Register Container Arrival
+  ? Clear Customs Documents: What does customs say? :: Released > Move Container to Plant | Documents are wrong > Prepare Import Entry | Container is inspected > Check Container Seal
+  ! Move Container to Plant: EVENT Truck arrives at the port
+  < Check Container Seal: Move Container to Plant
+  @ WH: Move Container to Plant, Check Container Seal, Unload Container
+  @ ACCT: Pay Import Duty
 ## 03.02 Receiving & Inspection
-Receive and Count: Check Delivery Note | Count Received Parts | Post Goods Receipt
-Inspect Incoming Parts: Select Inspection Sample | Measure Sample Parts | Record Incoming Inspection
+Receive and Count: Check Delivery Note | Unload Delivery | Count Received Parts | Report Count Difference | Post Goods Receipt
+  ? Count Received Parts: Is the quantity right? :: Yes > Post Goods Receipt | No > Report Count Difference
+  < Post Goods Receipt: Report Count Difference
+Inspect Incoming Parts: Select Inspection Sample | Measure Sample Parts | Check All Parts | Record Incoming Inspection
+  ? Measure Sample Parts: Is the sample good? :: Yes > Record Incoming Inspection | Not sure > Check All Parts | No > Segregate Rejected Parts
+  < Record Incoming Inspection: Check All Parts
 Return Rejected Parts: Segregate Rejected Parts | Agree Return with Supplier | Ship Supplier Return
-Accept and Put Away: Release Accepted Parts | Assign Storage Bin | Update Parts Inventory
+Accept and Put Away: Release Accepted Parts | Update Parts Inventory
 ## 03.02 Payables
-Post Purchases: Collect Supplier Invoices | Match Invoice to Receipt | Post Accounts Payable
+Post Purchases: Collect Supplier Invoices | Match Invoice to Receipt | Clear Invoice Difference | Check Tax on Invoice | Post Accounts Payable
+  ? Match Invoice to Receipt: Do invoice and receipt agree? :: Yes > Check Tax on Invoice | No > Clear Invoice Difference
+  < Check Tax on Invoice: Clear Invoice Difference
 Pay Suppliers: Select Payables Due | Approve Payment Run | Send Bank Transfer File
+  @ CFO: Approve Payment Run
 
 ## 03.03 Supply Planning & Issue
-Create Supply Plan: Extract Subcontract Demand | Calculate Supply Quantity | Release Supply Plan
+Create Supply Plan: Extract Subcontract Demand | Release Supply Plan
 Issue Supplied Materials: Pick Supplied Materials | Hand Over to Subcontractor | Post Supply Issue
 ## 03.03 Returns & Balance
 Receive Subcontractor Returns: Check Returned Parts | Count Returned Quantity | Post Supply Return
-Reconcile Supply Balances: Collect Subcontractor Stock Report | Compare Supply Balance | Settle Balance Difference
+Reconcile Supply Balances: Collect Subcontractor Stock Report | Compare Supply Balance | Ask Subcontractor to Recount | Settle Balance Difference
+  ? Compare Supply Balance: Is there a difference? :: No > END | Yes, a small one > Settle Balance Difference | Yes, a large one > Ask Subcontractor to Recount
+  < Settle Balance Difference: Ask Subcontractor to Recount
 
 ## 03.04 Supplier Registration
-Register Supplier: Collect Supplier Profile | Audit Supplier Capability | Activate Supplier Record
+Register Supplier: Collect Supplier Profile | Check Supplier Finances | Audit Supplier Capability | Request Supplier Improvement | Sign Supplier Contract | Activate Supplier Record
+  ? Audit Supplier Capability: What is the audit result? :: Passed > Sign Supplier Contract | Passed with conditions > Request Supplier Improvement | Failed > END
+  ? Request Supplier Improvement: Are the conditions met? :: Yes > Sign Supplier Contract | Not yet > Audit Supplier Capability
+  @ QC: Audit Supplier Capability
 ## 03.04 Purchase Price
 Obtain Supplier Quotations: Send Price Inquiry | Collect Supplier Quotes | Compare Supplier Quotes
-Approve Purchase Prices: Review Price Comparison | Negotiate Final Price | Register Purchase Price
+Approve Purchase Prices: Negotiate Final Price | Register Purchase Price
 
 ## 04.01 Storage Location
-Maintain Storage Locations: Survey Warehouse Layout | Define Location Codes | Activate Storage Location
+Maintain Storage Locations: Activate Storage Location
 ## 04.01 Exceptional Issue
-Request Exceptional Issue: Enter Issue Reason | Check Available Stock | Submit Issue Request
+Request Exceptional Issue: Enter Issue Reason | Submit Issue Request
 Approve Exceptional Issue: Review Issue Request | Verify Cost Impact | Record Issue Approval
-Process Exceptional Issue: Pick Approved Parts | Hand Over Issued Parts | Post Exceptional Issue
+  ? Record Issue Approval: Is the issue approved? :: Yes > Pick Approved Parts | No > END
+Process Exceptional Issue: Pick Approved Parts | Post Exceptional Issue
 ## 04.01 Stock Count
 Plan Stock Count: Select Count Areas | Assign Count Teams | Issue Count Sheets
-Count Stock: Freeze Stock Movements | Count Parts on Shelf | Enter Count Result
+Count Stock: Freeze Stock Movements | Count Parts on Shelf | Count Parts on the Line | Count Finished Vehicles | Enter Count Result | Compare with Book Stock | Recount Differences | Release Stock Movements
+  ? Compare with Book Stock: Does the count match the books? :: Yes > Release Stock Movements | No, first time > Recount Differences | No, after a recount > List Count Differences
+  < Count Parts on the Line: Freeze Stock Movements
+  < Count Finished Vehicles: Freeze Stock Movements
+  < Enter Count Result: Count Parts on Shelf, Count Parts on the Line, Count Finished Vehicles
+  < Release Stock Movements: Recount Differences
+  @ MFG: Count Parts on the Line
 Approve Count Differences: List Count Differences | Investigate Large Differences | Post Count Adjustment
 ## 04.01 Inventory Valuation
-Value Inventory: Close Inventory Period | Apply Standard Cost to Stock | Report Inventory Value to HQ
+Value Inventory: Close Inventory Period | Apply Standard Cost to Stock | Value Subcontractor Stock | Write Down Slow Stock | Report Inventory Value to HQ
 
 ## 04.02 Cost Planning
-Update Parts Cost: Receive HQ Price Change | Convert Currency | Update Parts Cost Table
-Set Business Plan: Collect Department Budgets | Consolidate Plan Figures | Publish Business Plan
+Update Parts Cost: Receive HQ Price Change | Update Parts Cost Table
+Set Business Plan: Collect Department Budgets | Consolidate Plan Figures | Challenge Budget Requests | Publish Business Plan
+  ? Challenge Budget Requests: Does the plan meet the HQ target? :: Yes > Publish Business Plan | No > Collect Department Budgets
+  @ CFO: Challenge Budget Requests
 Set Standard Costs: Roll Up Material Cost | Add Labour and Overhead | Release Standard Cost
 ## 04.02 Actual Cost & Variance
-Aggregate Actual Costs: Collect Operation Hours | Allocate Overhead Cost | Post Actual Cost
-Analyse Cost Variances: Calculate Cost Variance | Classify Variance Cause | Publish Variance List
+Aggregate Actual Costs: Collect Operation Hours | Collect Material Usage | Allocate Overhead Cost | Check Cost Completeness | Post Actual Cost
+Analyse Cost Variances: Calculate Cost Variance | Publish Variance List
 ## 04.02 Cost Reporting
 Analyse Plan vs Actual: Compare Plan with Actual | Explain Major Gaps | Draft Cost Report
-Approve Cost Report: Review Cost Report | Request Report Corrections | Submit Management Report
+Approve Cost Report: Review Cost Report | Submit Management Report
+  ? Review Cost Report: Is the report approved? :: Yes > Submit Management Report | No > Draft Cost Report

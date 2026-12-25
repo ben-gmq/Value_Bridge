@@ -1,8 +1,10 @@
-"""SAMPLE DATA, made up. Loads "Sample Motors Thailand - LEVEL 5 SAMPLE" (SMT5: 252 level-5 processes) into a local
-Value Bridge, only through its API and the same upload checks a person's file goes through:
+"""SAMPLE DATA, made up. Loads "Sample Motors Thailand - LEVEL 5 SAMPLE 2" (SMT5V: 1 to 14 level-5 processes under each
+of 84 level-4 ones, 39 of them ending in a condition) into a local Value Bridge, only through its API and the same
+upload checks a person's file goes through:
     ./venv/bin/python scripts/load_level5_sample.py --api http://localhost:8111 --login ~/.vb-demo/login.txt
 Localhost only. Each stage adds only what is missing, so an interrupted load is finished by running it again; once the
 last interface is described the project counts as complete and a run changes nothing.
+The first sample (SMT5, always 3 processes) is a project of its own: where it was loaded it stays as it is.
 
 SMT3 (84 processes at level 3) and SMT84 (the same 84, each alone under its own level-4 function) exist to compare
 speed; only scripts/measure_level5_sample.py loads them, into a test copy."""
@@ -20,13 +22,13 @@ import openpyxl
 
 SAMPLE = Path(__file__).resolve().parent.parent / "seeds" / "level5_sample"
 sys.path.insert(0, str(SAMPLE))
-from check_sample import breakdown  # noqa: E402
+from check_sample import Level4, breakdown  # noqa: E402
 
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 COMPONENTS = ["FUNCTION_REQUIREMENT", "APPLICATION", "TO_BE_DFD"]
 CLIENT = ("SMT", "Sample Motors Thailand")
 PROJECTS = {"SMT3": "Sample Motors Thailand - 84 at level 3", "SMT84": "Sample Motors Thailand - 84 at level 5",
-            "SMT5": "Sample Motors Thailand - LEVEL 5 SAMPLE"}
+            "SMT5V": "Sample Motors Thailand - LEVEL 5 SAMPLE 2"}
 FR_KINDS = (("FORM", "entry screen"), ("BATCH", "batch job"), ("REPORT", "report"))
 # (name, source, target, what it carries, the source process it belongs to)
 INTERFACES = (("Production request to MES", "ERP", "MES", "Production Request", "Confirm Order and Request Production"),
@@ -81,6 +83,7 @@ class Plan:
     entities: list[dict] = field(default_factory=list)
     fields: list[dict] = field(default_factory=list)
     last_step: dict[str, tuple[str, str]] = field(default_factory=dict)           # source process -> (parent, step)
+    decisions: dict[str, tuple[str, list]] = field(default_factory=dict)          # step -> (question, [(answer, step)])
 
     def steps(self) -> dict[tuple[str, str], dict]:
         return {(parent, s["name"]): s for parent, (_, steps) in self.flows.items() for s in steps}
@@ -90,22 +93,36 @@ def source() -> dict:
     return json.loads((SAMPLE / "source.json").read_text(encoding="utf-8"))
 
 
-def record_of(process: str) -> str:
-    return f"{process} Work Record"
+def split(step: dict, row: Level4, kinds: dict[str, str]) -> tuple[list[dict], dict[str, str]]:
+    """One source process as the steps of `row`, and the working records they pass on (name -> description). The first
+    step takes what starts the process and half its inputs, the second the other half; the publishing one gives the
+    outputs. A plain process passes one record along, any other one record per step."""
+    shared = f"{step['name']} Work Record"
+    records: dict[str, str] = {}
+    inputs, flows = step.get("inputs", []), step.get("external_flows", [])
+    first = (len(inputs) + 1) // 2 if len(row.steps) > 1 else len(inputs)
 
+    def record_of(name: str) -> str:
+        return shared if row.is_plain else f"{name} Record"
 
-def split(step: dict, names: list[str]) -> list[dict]:
-    """One source process as three: collect (what starts it, the first inputs) -> work on it -> publish its outputs."""
-    record, inputs, flows = record_of(step["name"]), step.get("inputs", []), step.get("external_flows", [])
-    first = (len(inputs) + 1) // 2
-    shares = ({"triggers": step.get("triggers", []), "inputs": inputs[:first], "outputs": [record],
-               "external_flows": [f for f in flows if f["direction"] == "I"]},
-              {"inputs": [record, *inputs[first:]], "outputs": [record]},
-              {"inputs": [record], "outputs": step.get("outputs", []),
-               "external_flows": [f for f in flows if f["direction"] == "O"]})
-    return [{"key": f"S{n}", "name": name, "description": f"SAMPLE. {name}, step {n} of 3 of \"{step['name']}\": "
-             f"{step['description']}", "performer": step["performer"], **share}
-            for n, (name, share) in enumerate(zip(names, shares), 1)]
+    used = {s for name in row.steps for s in row.reads(name)}
+    out = []
+    for n, name in enumerate(row.steps, 1):
+        ends = name == row.publishes
+        writes = list(step.get("outputs", [])) if ends else []
+        if not ends or name in used:                    # a step after the publishing one still needs something to use
+            writes.append(record_of(name))
+            records[record_of(name)] = f"SAMPLE. Working record of \"{step['name'] if row.is_plain else name}\"."
+        code = row.done_by.get(name)
+        out.append({
+            "key": f"S{n}", "name": name, "outputs": writes,
+            "description": f"SAMPLE. {name}, step {n} of {len(row.steps)} of \"{step['name']}\": {step['description']}",
+            "performer": {"kind": kinds[code], "code": code} if code else step["performer"],
+            "triggers": (step.get("triggers", []) if n == 1 else []) + ([row.triggers[name]] if name in row.triggers else []),
+            "inputs": list(dict.fromkeys([*(record_of(s) for s in row.reads(name)),
+                                          *(inputs[:first] if n == 1 else inputs[first:] if n == 2 else [])])),
+            "external_flows": [f for f in flows if (f["direction"] == "I" and n == 1) or (f["direction"] == "O" and ends)]})
+    return out, records
 
 
 def make_plan(code: str, src: dict) -> Plan:
@@ -120,7 +137,10 @@ def make_plan(code: str, src: dict) -> Plan:
     groups: dict[tuple[str, str], str] = {}
     in_area: dict[str, int] = {}
     in_group: dict[str, int] = {}
-    for (area, group, _name, names), (flow, step) in zip(breakdown(), pairs, strict=True):
+    kinds = {x["code"]: kind for part, kind in (("units", "ORG_UNIT"), ("roles", "ORG_ROLE"), ("systems", "APPLICATION"))
+             for x in src[part]}
+    for row, (flow, step) in zip(breakdown(), pairs, strict=True):
+        area, group = row.area, row.group
         if (area, group) not in groups:
             in_area[area] = in_area.get(area, 0) + 1
             groups[(area, group)] = f"{area}.{in_area[area]:02d}"
@@ -129,14 +149,14 @@ def make_plan(code: str, src: dict) -> Plan:
         in_group[parent] = in_group.get(parent, 0) + 1
         node = f"{parent}.{in_group[parent]:02d}"
         plan.nodes.append((node, step["name"]))
-        steps = [step] if code == "SMT84" else split(step, names)
+        steps, records = ([step], {}) if code == "SMT84" else split(step, row, kinds)
         used = {f["external"] for f in step.get("external_flows", [])}
         plan.flows[node] = ([e for e in flow["external_entities"] if e["key"] in used], steps)
-        plan.last_step[step["name"]] = (node, steps[-1]["name"])
-        if code == "SMT5":
-            record = record_of(step["name"])
-            plan.entities.append({"de_name": record, "description": f"SAMPLE. Working record of \"{step['name']}\", "
-                                  "passed between its three steps."})
+        plan.last_step[step["name"]] = (node, step["name"] if code == "SMT84" else row.publishes)
+        if code == "SMT5V":
+            plan.decisions.update(row.decisions)
+        for record, description in records.items():
+            plan.entities.append({"de_name": record, "description": description})
             plan.fields += [
                 {"de_name": record, "field_name": "Record Number", "data_type": "STRING", "length": 20,
                  "mandatory": "Y", "pk_position": 1},
@@ -266,6 +286,17 @@ def flows(api: Api, pid: int, plan: Plan) -> None:
                    json.dumps(doc).encode(), "application/json", f"sample-flow-{parent}.json")
 
 
+def conditions(api: Api, pid: int, plan: Plan) -> None:
+    """After every flow is in, since a case may lead into another diagram. A condition a person changed is left alone."""
+    ids = {n["node_name"]: n["bfc_node_id"] for n in api.get(f"projects/{pid}/bfc-tree") if n["is_process"]}
+    for step, (question, cases) in plan.decisions.items():
+        path = f"bfc-nodes/{ids[step]}/decision"
+        now = api.get(path)
+        if now["question"] is None:
+            api.call("PUT", path, json={"row_version": now["row_version"], "question": question, "cases": [
+                {"case_label": answer, "next_bfc_node_id": ids[to] if to else None} for answer, to in cases]})
+
+
 def brs_by_step(api: Api, pid: int) -> dict[tuple[str, str], dict]:
     """(parent code, step name) -> the step's requirement, in chart order."""
     brs = {b["bfc_node_id"]: b for b in api.get(f"projects/{pid}/business-requirements")}
@@ -331,6 +362,7 @@ def load(api: Api, code: str) -> tuple[int, dict[str, float]]:
     stage("data model", data_model, plan)
     stage("function chart", chart, plan)
     stage("process flows", flows, plan)
+    stage("conditions", conditions, plan)
     stage("requirement texts", fill_statements, plan)
     stage("requirement systems", requirement_systems, plan, apps, roles)
     stage("function requirements", functions, plan, roles)
@@ -339,12 +371,12 @@ def load(api: Api, code: str) -> tuple[int, dict[str, float]]:
 
 
 if __name__ == "__main__":
-    ap = argparse.ArgumentParser(description="Load the level-5 sample project (SMT5) into a local Value Bridge.")
+    ap = argparse.ArgumentParser(description="Load the level-5 sample project (SMT5V) into a local Value Bridge.")
     ap.add_argument("--api", required=True, help="for example http://localhost:8111")
     ap.add_argument("--login", required=True, type=Path, help="the demo's sign-in file; its password is never shown")
     args = ap.parse_args()
     api = Api(args.api, args.login)
-    pid, _ = load(api, "SMT5")
+    pid, _ = load(api, "SMT5V")
     tree = api.get(f"projects/{pid}/bfc-tree")
     print("per level:", {lv: sum(n["level_no"] == lv for n in tree) for lv in range(1, 6)},
           "processes:", sum(n["is_process"] for n in tree))
