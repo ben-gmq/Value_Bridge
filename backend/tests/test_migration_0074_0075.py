@@ -11,7 +11,7 @@ USES = ("SELECT f.proname, count(*) FROM pg_trigger t JOIN pg_class c ON c.oid =
         "JOIN pg_proc f ON f.oid = t.tgfoid WHERE NOT t.tgisinternal AND (t.tgtype & 8) <> 0 "
         "AND (c.relname LIKE 'baseline\\_%' OR c.relname = 'audit_event') AND c.relname <> 'baseline_archive' "
         "GROUP BY 1 ORDER BY 1")
-LATER_SHADOW_GUARDS = 3   # one delete guard each on baseline_benefit (0085), baseline_benefit_solution (0086), baseline_br_application (0096)
+LATER_SHADOW_GUARDS = 4   # one delete guard each on baseline_benefit (0085), baseline_benefit_solution (0086), baseline_br_application (0096), baseline_bfc_node_case (0099)
 FUNCS = ("SELECT count(*) FROM pg_proc WHERE proname IN ('fn_purge_allows', 'fn_reject_modification_purgeable', "
          "'fn_reject_modification_audit_purgeable')")
 

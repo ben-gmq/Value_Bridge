@@ -60,6 +60,8 @@ class BfcNode(AuditMixin, Base):
     transaction_unit_code_id: Mapped[int | None] = mapped_column(BigInteger)
     transaction_unit_category: Mapped[str] = mapped_column(String(40), Computed("'TRANSACTION_UNIT'", persisted=True))
     seconds_per_transaction = mapped_column(Numeric(12, 3))
+    # CS-1 (0098): the question a process ends with; NULL = always the same way on. Its answers: BfcNodeCase.
+    decision_question: Mapped[str | None] = mapped_column(String(200))
     transaction_unit_row = relationship("CodeMaster", viewonly=True, lazy="joined",
                                         primaryjoin="foreign(BfcNode.transaction_unit_code_id) == CodeMaster.code_id")
 
@@ -109,6 +111,8 @@ class BfcNode(AuditMixin, Base):
         CheckConstraint("transaction_unit_code_id IS NULL OR transactions_per_run IS NOT NULL", name="ck_bfc_volume_unit"),
         CheckConstraint("is_process OR num_nonnulls(runs_per_period, volume_period_code, transactions_per_run, "
                         "transaction_unit_code_id, seconds_per_transaction) = 0", name="ck_bfc_volume_process"),
+        CheckConstraint("decision_question IS NULL OR btrim(decision_question) <> ''", name="ck_bfc_question_not_blank"),
+        CheckConstraint("decision_question IS NULL OR is_process", name="ck_bfc_question_process"),
         ForeignKeyConstraint(["transaction_unit_code_id", "transaction_unit_category"],
                              ["code_master.code_id", "code_master.category"], name="fk_bfc_txn_unit", onupdate="NO ACTION"),
         Index("ix_bfc_txn_unit", "transaction_unit_code_id", postgresql_where=text("transaction_unit_code_id IS NOT NULL")),
@@ -404,6 +408,53 @@ class BfcNodeTrigger(AuditMixin, Base):
         Index("ix_bntr_node", "bfc_node_id", "project_id"),
         Index("ix_bntr_trigger", "process_trigger_id", "project_id"),
         Index("ix_bntr_project", "project_id"),
+    )
+
+    def owning_project_id(self) -> int:
+        return self.project_id
+
+
+def _case_end(column: str, guard: str, name: str) -> tuple:
+    return (ForeignKeyConstraint([column, "project_id", "bfc_set_code"],
+                                 ["bfc_node.bfc_node_id", "bfc_node.project_id", "bfc_node.bfc_set_code"],
+                                 name=f"fk_bncase_{name}_set", onupdate="NO ACTION"),
+            ForeignKeyConstraint([column, "project_id", guard],
+                                 ["bfc_node.bfc_node_id", "bfc_node.project_id", "bfc_node.is_process"],
+                                 name=f"fk_bncase_{name}_process", onupdate="NO ACTION"))
+
+
+class BfcNodeCase(AuditMixin, Base):
+    """One answer to the question a process ends with, and the process it leads to; NULL = the work ends here (CS-1,
+    CS-2). Both ends are in one chart. Written only by services/step_decision.py. Step-owned (step_retire.OWNED_BY_STEP)."""
+
+    __tablename__ = "bfc_node_case"
+
+    bfc_node_case_id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    project_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("project.project_id"), nullable=False)
+    bfc_node_id: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    node_is_process: Mapped[bool | None] = _live(True)
+    bfc_set_code: Mapped[str] = mapped_column(String(10), nullable=False)
+    seq_no: Mapped[int] = mapped_column(SmallInteger, nullable=False)
+    case_label: Mapped[str] = mapped_column(String(200), nullable=False)
+    next_bfc_node_id: Mapped[int | None] = mapped_column(BigInteger)
+    next_is_process: Mapped[bool | None] = _live(True)
+
+    node_row = relationship("BfcNode", viewonly=True,
+                            primaryjoin="foreign(BfcNodeCase.bfc_node_id) == BfcNode.bfc_node_id")
+    next_row = relationship("BfcNode", viewonly=True,
+                            primaryjoin="foreign(BfcNodeCase.next_bfc_node_id) == BfcNode.bfc_node_id")
+
+    __table_args__ = (
+        *_case_end("bfc_node_id", "node_is_process", "node"),
+        *_case_end("next_bfc_node_id", "next_is_process", "next"),
+        CheckConstraint("next_bfc_node_id <> bfc_node_id", name="ck_bncase_not_itself"),
+        CheckConstraint("btrim(case_label) <> ''", name="ck_bncase_label_not_blank"),
+        CheckConstraint("seq_no BETWEEN 1 AND 99", name="ck_bncase_seq"),
+        Index("uq_bncase_label_live", "bfc_node_id", func.lower(func.btrim(case_label)), unique=True,
+              postgresql_where=text("is_active")),
+        Index("ix_bncase_node", "bfc_node_id", "project_id"),
+        Index("ix_bncase_next", "next_bfc_node_id", "project_id"),
+        Index("ix_bncase_project", "project_id"),
     )
 
     def owning_project_id(self) -> int:

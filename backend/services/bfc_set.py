@@ -18,7 +18,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from models import (ApplicationBfcNode, BfcNode, BfcNodeDataEntity, BfcNodeExternalFlow, BfcNodeOrgRole,
-                    BfcNodeTrigger, BrOrgRole, BusinessRequirement)
+                    BfcNodeCase, BfcNodeTrigger, BrOrgRole, BusinessRequirement)
 from services import audit, bfc, business_requirement, components
 
 MAX_PROCESSES = 2000                                   # A-35, synchronous
@@ -27,7 +27,7 @@ NODE_FIELDS = ("level_no", "seq_no", "hier_code", "node_name", "is_process", "pu
                "performer_application_id", "performer_label",
                # D-67 [Q-23]: the to-be starts as "same as today"; the consultant lowers what the change saves
                "runs_per_period", "volume_period_code", "transactions_per_run", "transaction_unit_code_id",
-               "seconds_per_transaction")
+               "seconds_per_transaction", "decision_question")
 
 
 def _live(db: Session, project_id: int, bfc_set: str) -> list[BfcNode]:
@@ -70,14 +70,14 @@ def copy_set(db: Session, actor_id: int, project_id: int, to_set: str, from_set:
     if len(processes) > MAX_PROCESSES:
         raise HTTPException(422, f"At most {MAX_PROCESSES} process steps are copied at once")
     ids = [n.bfc_node_id for n in src]
-    io, ext, trg = (_owned(db, m, ids) for m in (BfcNodeDataEntity, BfcNodeExternalFlow, BfcNodeTrigger))
+    io, ext, trg, cas = (_owned(db, m, ids) for m in (BfcNodeDataEntity, BfcNodeExternalFlow, BfcNodeTrigger, BfcNodeCase))
     roles = _roles(db, from_set, ids)
     apps = _owned(db, ApplicationBfcNode, ids) if to_set == "AS_IS" else []
     preview = {"from": from_set, "to": to_set, "nodes": len(src), "processes": len(processes),
-               "step_data": len(io), "external_flows": len(ext), "triggers": len(trg), "step_roles": len(roles),
+               "step_data": len(io), "external_flows": len(ext), "triggers": len(trg), "cases": len(cas), "step_roles": len(roles),
                "supporting_systems": len(apps), "new_requirements": len(processes) if to_set == "TO_BE" else 0}
     versions = sorted([r.__table__.name, r.__mapper__.primary_key_from_instance(r)[0], r.row_version]
-                      for r in (*src, *io, *ext, *trg, *(r for _, r in roles), *apps))
+                      for r in (*src, *io, *ext, *trg, *cas, *(r for _, r in roles), *apps))
     h = hashlib.sha256(json.dumps({"preview": preview, "rows": versions}, sort_keys=True).encode()).hexdigest()
     if confirm_hash is None:
         return {**preview, "confirm_hash": h, "applied": False}
@@ -88,7 +88,7 @@ def copy_set(db: Session, actor_id: int, project_id: int, to_set: str, from_set:
     if _live(db, project_id, to_set):
         raise HTTPException(409, "The chart to copy into already has nodes. A copy starts an empty chart only")
     # DR7-P2 (sara 7c M1): the rows this copy makes live must belong to components that are on.
-    components.require_on(db, project_id, components.needed_for_rows([*src, *ext, *trg, *apps], to_set))
+    components.require_on(db, project_id, components.needed_for_rows([*src, *ext, *trg, *cas, *apps], to_set))
 
     id_map: dict[int, int] = {}
     new_brs: dict[int, int] = {}                      # new to-be step id → its new BR id
@@ -114,6 +114,10 @@ def copy_set(db: Session, actor_id: int, project_id: int, to_set: str, from_set:
     for r in trg:
         db.add(BfcNodeTrigger(project_id=project_id, bfc_node_id=id_map[r.bfc_node_id],
                               process_trigger_id=r.process_trigger_id, note=r.note, created_by=actor_id))
+    for r in cas:                                     # CS-1: both ends are in the copied chart
+        db.add(BfcNodeCase(project_id=project_id, bfc_node_id=id_map[r.bfc_node_id], bfc_set_code=to_set, seq_no=r.seq_no,
+                           case_label=r.case_label, created_by=actor_id,
+                           next_bfc_node_id=r.next_bfc_node_id and id_map[r.next_bfc_node_id]))
     for node_id, r in roles:                          # D-64: the RACI moves to the target chart's home
         new_node = id_map[node_id]
         if to_set == "TO_BE":

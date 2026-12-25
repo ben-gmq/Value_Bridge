@@ -345,7 +345,7 @@ def _own_label(e, row: dict) -> str:
     return " ".join(str(row[c]) for c in e.label_columns if row.get(c) not in (None, ""))
 
 
-_NAMED_IDS = {"application_id": "application", "solution_id": "solution"}    # changed ids a comparison shows by name
+_NAMED_IDS = {"application_id": "application", "solution_id": "solution", "next_bfc_node_id": "bfc_node"}    # changed ids a comparison shows by name
 
 
 class _Labeller:

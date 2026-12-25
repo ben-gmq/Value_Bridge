@@ -97,6 +97,9 @@ LABELS = {
     "solution_dependency": ("Solution dependency",
                             lambda r: f"{r.solution_row.solution_number} needs {r.prereq_row.solution_number}"),
     "bfc_node_trigger": ("Step trigger", lambda r: f"{r.trigger_row.trigger_name} ↔ {r.node_row.hier_code}"),
+    # CS-1: both ends, so a refusal to retire the next process names the one that decides
+    "bfc_node_case": ("Case", lambda r: f"'{r.case_label}' of {r.node_row.hier_code} {r.node_row.node_name} → "
+                                        + (f"{r.next_row.hier_code} {r.next_row.node_name}" if r.next_row else "ends here")),
     # Control-A (review D5): an owning role cannot retire until the rule is re-pointed; named by its analysis.
     "control_rule": ("Control rule", lambda r: r.analysis_code),
     "bfc_node_flow": ("Flow edge",

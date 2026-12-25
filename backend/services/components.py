@@ -17,7 +17,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from models import (AppUser, Base, ApplicationBfcNode, Application, AuditEvent, BfcNode, BfcNodeExternalFlow,
-                    BfcNodeTrigger, BrApplication, BrFunctionRequirement, BrSystemFlow, BrSolution, CodeMaster, FunctionRequirement, ProcessTrigger, Project,
+                    BfcNodeCase, BfcNodeTrigger, BrApplication, BrFunctionRequirement, BrSystemFlow, BrSolution, CodeMaster, FunctionRequirement, ProcessTrigger, Project,
                     ProjectComponent, ProjectTemplateComponent, Solution, Issue, IssueBr, Stakeholder, Phase,
                     Risk, SolutionDependency, SolutionPhase, Benefit, BenefitSolution, ChangeRequest)
 from services import audit
@@ -68,7 +68,8 @@ COMPONENT_ROWS = {
     # 7c: the to-be DFD's own rows — external flows and trigger links on to-be steps. The performer is the
     # function chart's (S10c-2, Ben 2026-10-14), so it neither needs nor blocks the DFD.
     "TO_BE_DFD": (_rows(BfcNodeExternalFlow, None, step_set="TO_BE"),
-                  _rows(BfcNodeTrigger, None, step_set="TO_BE")),
+                  _rows(BfcNodeTrigger, None, step_set="TO_BE"),
+                  _rows(BfcNodeCase, None, step_set="TO_BE")),           # CS-1
     # the as-is chart itself (D-47): its nodes carry everything else of it
     "AS_IS": (_rows(BfcNode, BfcNode.hier_code, BfcNode.bfc_set_code == "AS_IS"),),
     # slice14 R10: live stakeholders too, so ISSUE cannot be switched off under them (labelled by id, R7)
@@ -108,6 +109,7 @@ FREEZE_GATES: dict[str, Gate] = {
     "bfc_node_org_role": Gate(by_step_set={"AS_IS": "AS_IS"}),
     "bfc_node_external_flow": Gate(by_step_set={"AS_IS": "AS_IS", "TO_BE": "TO_BE_DFD"}),
     "bfc_node_trigger": Gate(by_step_set={"AS_IS": "AS_IS", "TO_BE": "TO_BE_DFD"}),
+    "bfc_node_case": Gate(by_step_set={"AS_IS": "AS_IS", "TO_BE": "TO_BE_DFD"}),             # CS-1
     "process_trigger": Gate(any_of=frozenset({"TO_BE_DFD", "AS_IS"})),
     "application": Gate(all_of=frozenset({"APPLICATION"})),
     "br_system_flow": Gate(all_of=frozenset({"APPLICATION"})),                            # D-61, slice11_schema §4
@@ -175,7 +177,7 @@ ROW_COMPONENTS: dict[type, tuple[str, ...]] = {
     SolutionPhase: ("PHASING", "SOLUTION"),
     SolutionDependency: ("PHASING", "SOLUTION"),
 }
-DFD_ROWS = (BfcNodeExternalFlow, BfcNodeTrigger)          # their component is their step's chart's DFD
+DFD_ROWS = (BfcNodeExternalFlow, BfcNodeTrigger, BfcNodeCase)        # their component is their step's chart's DFD
 
 
 def dfd_component(bfc_set: str) -> str:

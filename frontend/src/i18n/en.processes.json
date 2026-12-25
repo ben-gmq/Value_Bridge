@@ -227,6 +227,7 @@
   "processes.retireKind.br_data_field": "Requirement fields ({n})",
   "processes.retireKind.br_system_flow": "Data from and to systems ({n})",
   "processes.retireKind.application_bfc_node": "Systems supporting the step ({n})",
+  "processes.retireKind.bfc_node_case": "Cases ({n})",
   "processes.retireKind.bfc_node_trigger": "Step triggers ({n})",
   "processes.retireKind.other": "{table} ({n})",
   "processes.restoreWithDependents": "Restore with its requirement and flows",

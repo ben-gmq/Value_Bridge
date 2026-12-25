@@ -8,7 +8,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from models import (Application, ApplicationBfcNode, BfcNode, BfcNodeDataEntity, BfcNodeExternalFlow,
-                    BfcNodeOrgRole, BfcNodeTrigger, BusinessRequirement, ExternalEntity, OrgRole, OrgUnit)
+                    BfcNodeCase, BfcNodeOrgRole, BfcNodeTrigger, BusinessRequirement, ExternalEntity, OrgRole, OrgUnit)
 from services import audit, business_requirement, step_io
 from services import lifecycle
 from services.lifecycle import restore
@@ -202,11 +202,14 @@ def step_blockers(db: Session, node: BfcNode) -> list[str]:
         out.append(f"business requirement {br.br_number}")
     for model, what in ((BfcNodeDataEntity, "step data"), (BfcNodeOrgRole, "step roles"),
                         (BfcNodeExternalFlow, "external flows"), (ApplicationBfcNode, "as-is applications"),
-                        (BfcNodeTrigger, "triggers")):
+                        (BfcNodeTrigger, "triggers"), (BfcNodeCase, "cases")):
         n = db.scalar(select(func.count()).select_from(model).where(
             model.bfc_node_id == node.bfc_node_id, model.is_active))
         if n:
             out.append(f"{n} {what}")
+    out += [f"case '{c.case_label}' of {c.node_row.hier_code} {c.node_row.node_name}" for c in db.scalars(
+        select(BfcNodeCase).where(BfcNodeCase.next_bfc_node_id == node.bfc_node_id, BfcNodeCase.is_active)
+        .order_by(BfcNodeCase.bfc_node_case_id))]                 # CS-1: a case leads to a process only
     if node.performer_kind:                                       # D-46: a column, ck_bfc_performer_process
         out.append("the performer")
     if node.data_processing_desc:

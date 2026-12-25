@@ -5,6 +5,8 @@ outputs feeding different processes; a loop is a later process writing what an e
 The swimlane is the performer. Everything is computed within ONE chart (to-be or as-is): a process
 never reads or feeds a process of the other chart.
 
+The one stored order is a decision's cases (CS-1, services/step_decision.py): "Credit OK?" Yes -> one process, No -> another.
+
 The arrows of the old process flow (bfc_node_flow) were retired by migration 0045 and are never read.
 """
 from sqlalchemy import and_, exists, func, or_, select
@@ -12,10 +14,10 @@ from sqlalchemy.orm import Session, aliased
 
 from fastapi import HTTPException
 
-from models import (Application, ApplicationBfcNode, BfcNode, BfcNodeDataEntity,
+from models import (Application, ApplicationBfcNode, BfcNode, BfcNodeCase, BfcNodeDataEntity,
                     BfcNodeExternalFlow, BfcNodeOrgRole, BfcNodeTrigger, BrDataEntity,
                     BusinessRequirement, DataEntity, ExternalEntity, OrgRole, OrgUnit, ProcessTrigger)
-from services import br_systems, components, dfd_rule, diagram_layout
+from services import br_systems, components, dfd_rule, diagram_layout, step_decision
 
 
 def _ref(n: BfcNode) -> dict:
@@ -29,8 +31,23 @@ def _has_trigger():
     return exists().where(BfcNodeTrigger.bfc_node_id == BfcNode.bfc_node_id, BfcNodeTrigger.is_active)
 
 
+# CS-4 (proposed): what arriving from a case counts as. DATA_IN is never one of them: a process still needs data to read
+# or a trigger. Take an element out here and it stops counting.
+CASE_MEETS = frozenset({dfd_rule.STARTED, dfd_rule.ORDER})
+
+
+def _case_arrives():
+    return exists().where(BfcNodeCase.next_bfc_node_id == BfcNode.bfc_node_id, BfcNodeCase.is_active)
+
+
+def _case_leads_on():
+    return exists().where(BfcNodeCase.bfc_node_id == BfcNode.bfc_node_id, BfcNodeCase.is_active,
+                          BfcNodeCase.next_bfc_node_id.is_not(None))
+
+
 def _has_input():
     return or_(
+        *([_case_arrives()] if dfd_rule.STARTED in CASE_MEETS else []),
         exists().where(BfcNodeDataEntity.bfc_node_id == BfcNode.bfc_node_id, BfcNodeDataEntity.is_active,
                        BfcNodeDataEntity.direction == "I"),
         exists().where(BfcNodeExternalFlow.bfc_node_id == BfcNode.bfc_node_id, BfcNodeExternalFlow.is_active,
@@ -71,13 +88,15 @@ def _has_data_in():
 
 def _has_order():
     """Joined to another live process of its chart by the derived order (D-38): it reads a data entity another
-    writes, or writes one another reads — the pairs derive_order draws. A one-process chart passes (in _evaluate)."""
+    writes, or writes one another reads — the pairs derive_order draws — or by a case (CS-4). A one-process chart passes
+    (in _evaluate)."""
     me, other, o = aliased(BfcNodeDataEntity), aliased(BfcNodeDataEntity), aliased(BfcNode)
-    return exists().where(me.bfc_node_id == BfcNode.bfc_node_id, me.is_active,
+    data = exists().where(me.bfc_node_id == BfcNode.bfc_node_id, me.is_active,
                           other.data_entity_id == me.data_entity_id, other.direction != me.direction,
                           other.is_active, o.bfc_node_id == other.bfc_node_id, o.bfc_node_id != BfcNode.bfc_node_id,
                           o.is_active, o.is_process, o.project_id == BfcNode.project_id,
                           o.bfc_set_code == BfcNode.bfc_set_code)
+    return or_(data, _case_arrives(), _case_leads_on()) if dfd_rule.ORDER in CASE_MEETS else data
 
 
 # Per-process elements. EXTERNAL is per diagram (Q-6, Q-16): never in a process's light.
@@ -208,7 +227,7 @@ def _live_on_retired(db: Session, project_id: int) -> list[dict]:
     retired = select(BfcNode.bfc_node_id).where(BfcNode.project_id == project_id, ~BfcNode.is_active)
     out = []
     for model in (BusinessRequirement, BfcNodeDataEntity, BfcNodeOrgRole, BfcNodeExternalFlow,
-                  BfcNodeTrigger, ApplicationBfcNode):
+                  BfcNodeTrigger, BfcNodeCase, ApplicationBfcNode):
         pk = model.__mapper__.primary_key[0]
         out += [{"table": model.__table__.name, "id": i} for i in db.scalars(
             select(pk).where(model.project_id == project_id, model.is_active,
@@ -460,7 +479,12 @@ def generate_dfd(db: Session, node: BfcNode) -> dict:
     # processes stand left to right in CHART order — seq_no under each parent, in hier_code order. Nothing stored,
     # no arrows drawn; the screen labels it "chart order".
     order_source = "DERIVED" if order else "CHART"
-    ranks = rank(ids, order) if order else {i: n for n, i in enumerate(ids)}
+    # A case arrow stands left to right too, but alone it never replaces the chart order.
+    decisions = step_decision.shown(db, steps)
+    inside = set(ids)
+    led = [{"from_bfc_node_id": d["bfc_node_id"], "to_bfc_node_id": c["next_node"]["bfc_node_id"]}
+           for d in decisions for c in d["cases"] if c["next_node"] and c["next_node"]["bfc_node_id"] in inside]
+    ranks = rank(ids, order + led) if order else {i: n for n, i in enumerate(ids)}
     gaps = missing_io(db, node.project_id, [node.bfc_set_code], ids)
     performers = {s.bfc_node_id for s in steps if s.performer_kind}
 
@@ -496,6 +520,8 @@ def generate_dfd(db: Session, node: BfcNode) -> dict:
         "flows": flows,
         "order": order,
         "order_source": order_source,
+        "decisions": decisions,
+        "arrivals": [a for a in step_decision.arrivals(db, ids) if a["from_node"]["bfc_node_id"] not in inside],
         "boundary": _boundary(db, node, set(ids), set(des)),
         "completeness": {**gaps, "no_performer": [_ref(s) for s in steps if s.bfc_node_id not in performers],
                          # D-70: recommended elements outside the rule — information on the warnings panel, never a gap

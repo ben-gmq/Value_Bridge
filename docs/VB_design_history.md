@@ -25,6 +25,19 @@ Nothing here is in the spec yet.
   Ben, same day: *"is it easier if I can also reconnect the arrows inside the DFD chart itself?"* — proposal: drawing a
   process → process arrow on the DFD writes the same confirmed link (as D-65 does for step I/O), deleting it removes it.
 
+- **CS-1…CS-4 (2026-12-25) — conditions on the DFD: PROPOSED, to be confirmed by Ben.** Ben, 2026-12-24: *"if a certain
+  condition is yes or no, then they might have different processes. That is not described because we generate the DFD
+  from the business functions."* Agreed with him that day: the condition is entered after the process, on the one that
+  decides, and the receiving process needs no entry. Built on a branch on Ren's go-ahead, each easy to change:
+  - **CS-1 — a process may end with a question and 2 to 20 cases, each leading to another process of the same chart.**
+    The one stored order, an exception to D-38; everything else stays derived. Migrations 0098 (the question on
+    `bfc_node`) and 0099 (`bfc_node_case`), both frozen (hash spec 9). `bfc_node_flow` stays retired: reopening it could
+    bring old arrows back. It answers PO-1 for conditions only.
+  - **CS-2 — how it behaves:** the decision is saved as a whole; it retires and restores with its process; a process a
+    case leads to cannot be retired until that case is changed; the DFD component cannot be switched off under one.
+  - **CS-3 — a case may say "Ends here"** instead of a next process (`step_decision.ENDS_HERE_ALLOWED`).
+  - **CS-4 — arriving from a case counts as started and as in order, not as input data** (`process_flow.CASE_MEETS`).
+
 - **D2-2 (2026-11-02, slice Decisions review round 2):** is "decided on" the Thai (ICT) calendar day or the
   recorder's own day? Built as the ICT day (Lilly's recommendation) while Ben is asked.
 - **DC-8 (2026-11-02, apple L2):** should a supersession say whether it is a correction (recorded wrongly) or a

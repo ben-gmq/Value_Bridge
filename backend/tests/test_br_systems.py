@@ -344,7 +344,7 @@ def test_archive_files_of_a_spec_7_baseline_verify_after_the_columns_arrive(clie
 
 
 @pytest.mark.parametrize("make, to, why", [
-    (lambda c, e, br, a: freeze(c, e), "0096", "hash spec 8"),
+    (lambda c, e, br, a: freeze_at_spec(c, e, pytest.MonkeyPatch(), 8), "0096", "hash spec 8"),
     (lambda c, e, br, a: fr(c, e, application_id=a["application_id"]), "0096", "name a system"),
     (lambda c, e, br, a: name(c, e, br, a), "0095", "requirement systems exist"),
     (lambda c, e, br, a: none_needed(c, e, br), "0094", "no system needed"),

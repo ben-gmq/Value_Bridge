@@ -29,7 +29,7 @@ from models.baseline import SHADOW_TABLES, SHADOWED
 from services import components
 from services.baseline_shadow import code_pairs, snapshot_column_names
 
-CURRENT_HASH_SPEC = 8      # 2: br_function_requirement joined the set (slice 10b, D-52)
+CURRENT_HASH_SPEC = 9      # 2: br_function_requirement joined the set (slice 10b, D-52)
 #                             3: bfc_node gained the volume figures (slice 13c, D-67)
 #                             4: slice 11 — br_requirement_line (D-59), br_data_field (D-60b) and br_system_flow
 #                                (D-61) joined the set together (S11-6)
@@ -40,6 +40,7 @@ CURRENT_HASH_SPEC = 8      # 2: br_function_requirement joined the set (slice 10
 #                                merge, S11-6)
 #                             8: UF-3, UF-4 — br_application joined the set; business_requirement gained
 #                                no_system_needed and function_requirement its system (one merge, S11-6)
+#                             9: CS-1 — bfc_node_case joined the set; bfc_node gained decision_question (one merge)
 SEP, NULL_SENTINEL = "\x1f", "\x1e"
 
 
@@ -74,6 +75,8 @@ def _e(table, area, hashed, position=(), label=(), refs=(), step=None, since=1, 
 
 _BFC_1 = ("bfc_set_code", "is_process", "node_name", "purpose_desc", "data_processing_desc", "performer_kind",
           "performer_org_unit_id", "performer_org_role_id", "performer_application_id", "performer_label")
+_BFC_3 = _BFC_1 + ("runs_per_period", "volume_period_code", "transactions_per_run", "transaction_unit_code",
+                   "seconds_per_transaction")
 _BR_1 = ("br_number", "bfc_node_id", "br_statement", "business_logic", "output_expectation")
 # solution_id stays hashed though solutions left daily use (UF-3): a later list extends the earlier one.
 _FR_1 = ("fr_number", "fr_name", "description", "solution_id", "fr_type_code", "fr_type_behaviour",
@@ -86,8 +89,7 @@ FREEZE_SET: tuple[FrozenEntity, ...] = (
     _e("org_role", "ORG", ("org_unit_id", "org_role_code", "org_role_name", "responsibility_desc", "headcount"),
        label=("org_role_code", "org_role_name")),
     _e("bfc_node", "BFC", _BFC_1, ("parent_bfc_node_id", "level_no", "seq_no", "hier_code"), ("hier_code", "node_name"),
-       step="bfc_node_id", more={3: _BFC_1 + ("runs_per_period", "volume_period_code", "transactions_per_run",
-                                             "transaction_unit_code", "seconds_per_transaction")}),
+       step="bfc_node_id", more={3: _BFC_3, 9: _BFC_3 + ("decision_question",)}),                  # 9: CS-1
     _e("data_entity", "DATA", ("de_number", "de_name", "description", "business_owner_note"),
        label=("de_number", "de_name")),
     _e("data_field", "DATA", ("data_entity_id", "field_name", "data_type_code", "length_val", "precision_val",
@@ -108,6 +110,9 @@ FREEZE_SET: tuple[FrozenEntity, ...] = (
        step="bfc_node_id"),
     _e("bfc_node_trigger", "DFD", ("bfc_node_id", "process_trigger_id", "note"),
        refs=(("bfc_node_id", BFC), ("process_trigger_id", "process_trigger")), step="bfc_node_id"),
+    # CS-1: a case reads by its two processes and its label; seq_no is display order, a position (MOVED). Spec 9.
+    _e("bfc_node_case", "DFD", ("bfc_node_id", "case_label", "next_bfc_node_id"), ("seq_no",), ("case_label",),
+       (("bfc_node_id", BFC), ("next_bfc_node_id", BFC)), step="bfc_node_id", since=9),
     _e(BR, "BR", _BR_1, label=("br_number",), refs=(("bfc_node_id", BFC),),
        more={8: _BR_1 + ("no_system_needed",)}),                                        # UF-4
     _e("br_data_entity", "BR", ("br_id", "data_entity_id", "crud_code", "usage_note"),

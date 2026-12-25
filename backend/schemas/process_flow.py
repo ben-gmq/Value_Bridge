@@ -135,6 +135,50 @@ class DfdOrder(BaseModel):
     data_entity_ids: list[int]
 
 
+class CaseOut(BaseModel):
+    bfc_node_case_id: int
+    case_label: str
+    next_node: StepRef | None              # null = the work ends here (CS-2)
+
+
+class CaseArrival(BaseModel):
+    bfc_node_case_id: int
+    to_bfc_node_id: int
+    from_node: StepRef
+    question: str | None
+    case_label: str
+
+
+class DfdDecision(BaseModel):
+    """The question a drawn process ends with (CS-1). A next process may stand outside the diagram."""
+    bfc_node_id: int
+    question: str
+    cases: list[CaseOut]
+
+
+class DecisionOut(BaseModel):
+    bfc_node_id: int
+    row_version: int                       # the process's: a decision has no version of its own
+    question: str | None                   # null = always the same way on
+    cases: list[CaseOut]
+    comes_from: list[CaseArrival]
+
+
+class CaseIn(BaseModel):
+    model_config = {"extra": "forbid"}
+    bfc_node_case_id: int | None = None    # the case being renamed; a case is otherwise known by its label
+    case_label: str = Field(max_length=200)
+    next_bfc_node_id: int | None           # always sent: null says "ends here"
+
+
+class DecisionIn(BaseModel):
+    """PUT /bfc-nodes/{id}/decision: the whole decision, cases in display order. No question and no cases = always."""
+    model_config = {"extra": "forbid"}
+    row_version: int
+    question: str | None = Field(default=None, max_length=200)
+    cases: list[CaseIn] = Field(default=[], max_length=20)
+
+
 class DfdBoundaryRef(StepRef):
     data_entity_id: int
 
@@ -165,6 +209,8 @@ class DfdGraphOut(BaseModel):
     flows: list[DfdFlow]
     order: list[DfdOrder]                  # derived from data, never stored (D-38)
     order_source: Literal["DERIVED", "CHART"] = "DERIVED"   # CHART: no derived order, ranked in chart order (DR13-P4)
+    decisions: list[DfdDecision] = []      # stored, unlike the order (CS-1)
+    arrivals: list[CaseArrival] = []       # the cases that lead in from processes outside this diagram
     boundary: DfdBoundary
     completeness: DfdCompleteness
     cross_area: list[int]                  # data_entity_ids, within the chart
@@ -244,6 +290,7 @@ class SetCopyOut(BaseModel):
     step_data: int
     external_flows: int
     triggers: int
+    cases: int
     step_roles: int
     supporting_systems: int
     new_requirements: int

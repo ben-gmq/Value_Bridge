@@ -15,7 +15,7 @@ from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from models import (ApplicationBfcNode, AuditEvent, BfcNode, BfcNodeDataEntity, BfcNodeExternalFlow,
+from models import (ApplicationBfcNode, AuditEvent, BfcNode, BfcNodeCase, BfcNodeDataEntity, BfcNodeExternalFlow,
                     BfcNodeOrgRole, BfcNodeTrigger, BrApplication, BrDataEntity, BrDataField, BrFunctionRequirement, BrOrgRole, BrRequirementLine,
                     BrSolution, BrSystemFlow,
                     BusinessRequirement,
@@ -29,7 +29,9 @@ RESTORED = "STEP_RESTORED_WITH_DEPENDENTS"
 # NOT owned (design §5.4.7, slice Risks R1-5): a risk is not part of its step, so a live one blocks the step's retire.
 # BfcNodeFlow left with D-38 (0045: retired, SELECT-only); BfcNodeTrigger joined with D-49.
 OWNED_BY_STEP = (BusinessRequirement, BfcNodeDataEntity, BfcNodeOrgRole, BfcNodeExternalFlow,
-                 ApplicationBfcNode, BfcNodeTrigger)       # ApplicationBfcNode: S6b-1 (Ben, 2026-10-11)
+                 ApplicationBfcNode, BfcNodeTrigger,
+                 BfcNodeCase)     # CS-1: the cases it decides; one that leads TO it blocks its retire.
+# ApplicationBfcNode: S6b-1 (Ben, 2026-10-11)
 # Tables an older retire event may list that a restore must skip: their rows can never be live again.
 RETIRED_TABLES = frozenset({"bfc_node_flow"})
 # …and, by chart rather than by table (D-64, slice10d §3): step roles of a to-be step. 0052 moved them onto the
@@ -49,7 +51,7 @@ TIERS = (
     (BrDataField,),                                           # D-60b: licensed by br_data_entity (fk_brdf_licence)
     (BrDataEntity, BfcNodeExternalFlow),
     (BfcNodeDataEntity, BrOrgRole, BrSolution, BrFunctionRequirement, BrRequirementLine, BrSystemFlow, BrApplication,
-     BfcNodeOrgRole, ApplicationBfcNode, BfcNodeTrigger, IssueBr),
+     BfcNodeOrgRole, ApplicationBfcNode, BfcNodeTrigger, BfcNodeCase, IssueBr),
     (BusinessRequirement,),
     (BfcNode,),
 )
@@ -76,7 +78,7 @@ def _owned(db: Session, step: BfcNode) -> list:
     br = db.scalars(select(BusinessRequirement).where(BusinessRequirement.bfc_node_id == sid,
                                                       BusinessRequirement.is_active)).first()
     found = {BusinessRequirement: [br] if br else []}
-    for model in (BfcNodeDataEntity, BfcNodeOrgRole, BfcNodeExternalFlow, ApplicationBfcNode, BfcNodeTrigger):
+    for model in (BfcNodeDataEntity, BfcNodeOrgRole, BfcNodeExternalFlow, ApplicationBfcNode, BfcNodeTrigger, BfcNodeCase):
         found[model] = list(db.scalars(select(model).where(model.bfc_node_id == sid, model.is_active)))
     for model in OWNED_BY_BR:
         found[model] = [] if br is None else list(db.scalars(select(model).where(
@@ -329,6 +331,8 @@ def restore(db: Session, actor_id: int, step: BfcNode) -> dict:
         for parent in lifecycle.inactive_parents(db, r):
             if _key(parent) not in keys:
                 first.setdefault(_key(parent), parent)
+        if isinstance(r, BfcNodeCase) and r.next_row is not None and not r.next_row.is_process:
+            first.setdefault(_key(r.next_row), r.next_row)     # live, but made a summary node meanwhile (CS-1)
     if first:
         names = [lifecycle.label(p) + ("" if getattr(p, "is_process", True) or not p.is_active
                                        else " (make it a process step again)")

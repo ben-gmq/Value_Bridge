@@ -15,12 +15,12 @@ from auth.dependencies import current_user
 from database import get_db
 from models import AppUser, BfcNode, BfcNodeTrigger, ProcessTrigger
 from routers.guards import GuardedRouter, authenticated, object_guard, project_ctx
-from schemas.process_flow import (DfdGraphOut, LayoutItem, PerformerIn, ProcessCompletenessOut, SetCopyIn,
+from schemas.process_flow import (DecisionIn, DecisionOut, DfdGraphOut, LayoutItem, PerformerIn, ProcessCompletenessOut, SetCopyIn,
                                   SetCopyOut, StepTriggerIn, StepTriggerOut, TriggerIn, TriggerOut, TriggerPatch,
                                   VolumeIn, VolumeOut)
 from schemas.scope import BfcNodeOut
 from services import (audit, bfc, bfc_set, components, diagram_layout, flow_import, lifecycle, process_flow, process_volume,
-                      render)
+                      render, step_decision)
 from services import trigger as trigger_service
 
 router = GuardedRouter(tags=["dfd"])
@@ -159,6 +159,18 @@ def unlink_step_trigger(id: int, link_id: int, row_version: int, node: BfcNode =
                         user: AppUser = Depends(current_user), db: Session = Depends(get_db)):
     trigger_service.unlink(db, _uid(user), lifecycle.child_of(db, BfcNodeTrigger, link_id, "bfc_node_id",
                                                               node.bfc_node_id), row_version)
+
+
+# ---- what happens after the process (CS-1): a question and its cases -------------------------------------
+@router.get("/bfc-nodes/{id}/decision", response_model=DecisionOut, **_node_r.route)
+def read_decision(id: int, node: BfcNode = Depends(_node_r.dep), db: Session = Depends(get_db)):
+    return step_decision.read(db, node)
+
+
+@router.put("/bfc-nodes/{id}/decision", response_model=DecisionOut, **_node_dfd_w.route)
+def save_decision(id: int, body: DecisionIn, node: BfcNode = Depends(_node_dfd_w.dep),
+                  user: AppUser = Depends(current_user), db: Session = Depends(get_db)):
+    return step_decision.save(db, _uid(user), node, body.row_version, body.question, [c.model_dump() for c in body.cases])
 
 
 # ---- the flow as a file (D-25, slice 1e-b) --------------------------------------------------------------

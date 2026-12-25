@@ -30,6 +30,7 @@ _TYPE_CODE = re.compile(r"[A-Z_]+")
 
 UNASSIGNED_LANE = "Unassigned"
 OUTSIDE_LANE = "Outside this diagram"
+ENDS_HERE = "Ends here"
 
 
 def check_format(fmt: str) -> None:
@@ -95,6 +96,7 @@ def export_dfd(g: dict, with_order: bool = False) -> str:
     edge per flow in its direction (I = into the step), labelled; boundary stubs as dotted links to
     an `outside` box. The derived order is drawn only when asked, dashed (§9.8)."""
     lines = ["flowchart LR"]
+    drawn = {p["bfc_node_id"] for p in g["processes"]}
     for i, lane in enumerate(g["lanes"], 1):
         lines.append(f"    subgraph l{i}[{escape_mermaid(_lane_label(lane))}]")
         lines += [f"        s{p['bfc_node_id']}([{escape_mermaid(_ref(p))}])"
@@ -112,6 +114,18 @@ def export_dfd(g: dict, with_order: bool = False) -> str:
         src, dst = (other, step) if f["direction"] == "I" else (step, other)
         label = f"|{escape_mermaid(f['label'])}|" if f["label"] and f["kind"] != "TRIGGER" else ""
         lines.append(f"    {src} -->{label} {dst}")
+    # CS-1: a diamond after the process; one labelled arrow per case. "Ends here" and a process outside get their own box.
+    for d in g["decisions"]:
+        q = f"q{d['bfc_node_id']}"
+        lines += [f"    {q}{{{escape_mermaid(d['question'])}}}", f"    s{d['bfc_node_id']} --> {q}"]
+        for c in d["cases"]:
+            nxt, cid = c["next_node"], c["bfc_node_case_id"]
+            target = f"n{cid}(({escape_mermaid(ENDS_HERE)}))" if nxt is None else f"s{nxt['bfc_node_id']}" \
+                if nxt["bfc_node_id"] in drawn else f"n{cid}[{escape_mermaid(_ref(nxt))}]"
+            lines.append(f"    {q} -->|{escape_mermaid(c['case_label'])}| {target}")
+    for a in g["arrivals"]:
+        lines.append(f"    n{a['bfc_node_case_id']}[{escape_mermaid(_ref(a['from_node']))}] "
+                     f"-->|{escape_mermaid(a['case_label'])}| s{a['to_bfc_node_id']}")
     stubs = sorted({(d, r["data_entity_id"]) for d in ("in", "out") for r in g["boundary"][d]})
     if stubs:
         lines.append(f"    outside[{escape_mermaid(OUTSIDE_LANE)}]")

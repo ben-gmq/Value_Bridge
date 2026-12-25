@@ -97,7 +97,7 @@ def role_named(client, ed, code, name):
 def graph_dict(**kw):
     """A minimal DFD dict, the shape generate_dfd returns, for the exporter-only tests."""
     return {"lanes": [], "processes": [], "stores": [], "externals": [], "triggers": [], "flows": [],
-            "order": [], "boundary": {"in": [], "out": []}, **kw}
+            "order": [], "decisions": [], "arrivals": [], "boundary": {"in": [], "out": []}, **kw}
 
 
 @pytest.fixture
@@ -299,10 +299,16 @@ def test_every_dfd_label_goes_through_the_one_escape(monkeypatch):
                 "external_entity_id": None, "process_trigger_id": None, "label": "store"},
                {"kind": "EXTERNAL", "bfc_node_id": 1, "direction": "I", "data_entity_id": None,
                 "external_entity_id": 3, "process_trigger_id": None, "label": "said"}],
+        decisions=[{"bfc_node_id": 1, "question": "ok?", "cases": [
+            {"bfc_node_case_id": 5, "case_label": "yes", "next_node": None},
+            {"bfc_node_case_id": 6, "case_label": "no",
+             "next_node": {"bfc_node_id": 9, "hier_code": "02", "node_name": "far"}}]}],
+        arrivals=[{"bfc_node_case_id": 7, "to_bfc_node_id": 1, "case_label": "later",
+                   "from_node": {"bfc_node_id": 8, "hier_code": "03", "node_name": "src"}}],
         boundary={"in": [], "out": [{"data_entity_id": 2}]})
     render.export_dfd(g)
-    assert seen == ["bot", "01 step", "DE-0002 store", "EXT-0003 party", "trig", "store", "said",
-                    render.OUTSIDE_LANE]
+    assert sorted(seen) == sorted(["bot", "01 step", "DE-0002 store", "EXT-0003 party", "trig", "store", "said", "ok?",
+                                   render.ENDS_HERE, "yes", "02 far", "no", "03 src", "later", render.OUTSIDE_LANE])
 
 
 # ---- criterion 20a + R2-NEW-3: the erDiagram attribute rows ------------------------------------
