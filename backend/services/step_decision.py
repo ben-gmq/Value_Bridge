@@ -1,4 +1,4 @@
-"""What happens after a process (CS-1…CS-4; history §1 Open): always the same, or it depends on a condition — a question
+"""What happens after a process (CS-1…CS-4): always the same, or it depends on a condition — a question
 ("Credit OK?") and one case per answer, each leading to another process of the same chart or ending there.
 
 The one stored order between processes: everything else is still derived from data (D-38). "Always" is stored as nothing.
@@ -14,7 +14,7 @@ from models import BfcNode, BfcNodeCase
 from services import audit, lifecycle
 
 MIN_CASES, MAX_CASES = 2, 20
-# CS-3 (proposed): False → every case must name a next process.
+# CS-3: False → every case must name a next process.
 ENDS_HERE_ALLOWED = True
 
 

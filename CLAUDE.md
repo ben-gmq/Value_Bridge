@@ -128,6 +128,9 @@ only; once Ben decides, it moves to history §3 and the spec is rewritten to the
   `en.<area>.json`, keys prefixed by area. No hard-coded UI text in new screens.
 - **Screen contracts:** page addresses and query keys in `frontend/src/app/links.js`; one API
   function per route in `frontend/src/api/scope.js`. Screens link to each other only through these.
+- **Conditions (CS-1…CS-4):** the question a process ends with and its cases (`bfc_node_case`) are the one stored order; every
+  other order is derived from data (D-38). Written only by `services/step_decision.save` and the chart copy.
+- **DFD parts (HR-7):** how many columns a part has is worked out from the content (`cutRanks` in `dfdLayout.js`), never a fixed number.
 - **A requirement's systems (UF-3):** which system will do a BR is decided only by `services/br_systems.will_do`; reports and the
   DFD never read solutions for it.
 - **Edit controls** hide through `frontend/src/app/useCanEdit.js` (reads the project's `my_access_level`

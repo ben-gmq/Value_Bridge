@@ -5,8 +5,8 @@
 // lane of the process it deals with. Lines run only where no box stands: beside a column, or in the free strip at
 // the foot of a row. Every box is as tall as its text.
 //
-// A diagram longer than MAX_COLS columns is drawn in parts (HR-6), cut between two ranks. Each trigger, store and party
-// stands in one part, its home; a part whose steps use one that stands elsewhere shows a connector in its place, with
+// A long diagram is drawn in parts (HR-6), cut between two ranks where its content has the least to join (`cutRanks`):
+// how many columns a part has depends on the diagram, not on a fixed number. Each trigger, store and party stands in one part, its home; a part whose steps use one that stands elsewhere shows a connector in its place, with
 // the same letter. Parts, homes and letters are worked out from the graph each time; nothing about them is stored.
 //
 // A condition (CS-1) is a diamond right under the process that decides, with its question beside it. One line leaves it
@@ -23,7 +23,7 @@ const GAP_X = 92;
 const COL_W = BOX_W + GAP_X;
 const FIRST_X = LABEL_W + 56;
 const LANE_PAD = 24;
-const MAX_COLS = 3;                     // the columns that fit beside the details panel in a 1440 px window, at reading size
+const EASY_COLS = 3;                    // the columns seen at once beside the details panel in a 1440 px window; a part may have more
 const CHIP_H = 26;                      // a row of part chips in a box
 const STACK_GAP = 36;                   // between boxes of one column; more where a line carries a label
 const LINE_H = 19;
@@ -81,6 +81,28 @@ function homeStep(steps, uses) {
 const letter = (i) => (i < 26 ? '' : letter(Math.floor(i / 26) - 1)) + String.fromCharCode(65 + (i % 26));
 
 /**
+ * Where a diagram of `ranks` columns is cut into parts: the first rank of each part. `spans` holds the first and last rank
+ * of everything that joins steps: a store, party or trigger with those that use it, a case with where it leads. A cut
+ * costs 1, and 1 more for each span it breaks, as the reader then follows a connector. A part costs 1, 3, 6, … for one, two,
+ * three columns over EASY_COLS, which are reached by moving sideways, and 1 if it is a single column. The cheapest set of
+ * cuts wins; of equals, the one with fewer parts. The window's size plays no part, so "Part 2" is the same for everyone.
+ */
+function cutRanks(ranks, spans) {
+  const best = [{ cost: 0, starts: [] }];                          // best[n]: the first n columns
+  for (let end = 1; end <= ranks; end += 1) {
+    for (let from = 0; from < end; from += 1) {
+      const over = Math.max(0, end - from - EASY_COLS);
+      const cut = from ? 1 + spans.filter(([lo, hi]) => lo < from && hi >= from).length : 0;
+      const cost = best[from].cost + cut + (over * (over + 1)) / 2 + (end - from === 1 && ranks > 1 ? 1 : 0);
+      const starts = [...best[from].starts, from];
+      const now = best[end];
+      if (!now || cost < now.cost || (cost === now.cost && starts.length < now.starts.length)) best[end] = { cost, starts };
+    }
+  }
+  return best[ranks].starts;
+}
+
+/**
  * The parts of a diagram: `count`, `from(part)` its first rank, `stepIn(part)` its first step, `partOf` every box's own
  * part (steps too), and `links`,
  * for each object used in more than one part, its letter and the parts that show a connector to it.
@@ -88,13 +110,17 @@ const letter = (i) => (i < 26 ? '' : letter(Math.floor(i / 26) - 1)) + String.fr
 export function splitParts(g) {
   const steps = byRank(g);
   const ranks = steps.length ? steps[steps.length - 1].rank + 1 : 1;
-  const count = Math.ceil(ranks / MAX_COLS);
-  const from = (part) => Math.round((part * ranks) / count);
-  const partOfRank = (rank) => { let p = 0; while (p + 1 < count && rank >= from(p + 1)) p += 1; return p; };
-  const stepPart = new Map(steps.map((p) => [p.bfc_node_id, partOfRank(p.rank)]));
-  const partOf = new Map(steps.map((p) => [stepNode(p.bfc_node_id), stepPart.get(p.bfc_node_id)]));
+  const rankOf = new Map(steps.map((p) => [p.bfc_node_id, p.rank]));
   const uses = new Map();
   for (const f of g.flows) uses.set(farNode(f), [...(uses.get(farNode(f)) ?? []), f]);
+  const joined = [...[...uses.values()].map((fs) => fs.map((f) => rankOf.get(f.bfc_node_id))),
+    ...g.decisions.flatMap((d) => d.cases.filter((c) => rankOf.has(c.next_node?.bfc_node_id))
+      .map((c) => [rankOf.get(d.bfc_node_id), rankOf.get(c.next_node.bfc_node_id)]))];
+  const starts = cutRanks(ranks, joined.map((r) => [Math.min(...r), Math.max(...r)]));
+  const count = starts.length;
+  const from = (part) => starts[part];
+  const stepPart = new Map(steps.map((p) => [p.bfc_node_id, starts.findLastIndex((first) => p.rank >= first)]));
+  const partOf = new Map(steps.map((p) => [stepNode(p.bfc_node_id), stepPart.get(p.bfc_node_id)]));
   const shared = [];
   for (const [id, fs] of uses) {
     const home = stepPart.get(homeStep(steps, fs).bfc_node_id);

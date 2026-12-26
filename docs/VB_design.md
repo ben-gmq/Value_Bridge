@@ -95,6 +95,7 @@ Grain of every other table, one sentence each:
 | `BFC_NODE` | business function at one level (1–5) in one chart (`TO_BE` / `AS_IS`, D-47) of one project. `is_process` marks the lowest node of a branch — a **process node** (L3–L5, D-23), which has no children. A process carries **one performer** (org unit, org role, application or AI, or none yet) and its optional **volume figures** (runs per period, transactions per run with a unit, seconds per transaction, D-67) as columns on the row (D-46) |
 | `BFC_NODE_DATA_ENTITY` | (process node × data entity × direction) — *that* data flows into or out of a step. **The one record of a step's I/O** (D-24): the DFD, the flow file and BR CRUD all read it |
 | `BFC_NODE_ORG_ROLE` | (**as-is** process node × org role × RACI code) — who does what on an as-is step. A to-be process's roles are its BR's (`BR_ORG_ROLE`, D-64). The code's **behaviour** (RESPONSIBLE, ACCOUNTABLE …) is copied onto the row and FK-verified (Q7) |
+| `BFC_NODE_CASE` | (process node × answer) — one answer to the question the process ends with (`BFC_NODE.decision_question`), and the process it leads to, or none: the work ends there (CS-1, CS-3) |
 | `BFC_NODE_FLOW` | **retired** (D-38): SELECT-only history, no new rows. Order between processes is derived from their inputs and outputs |
 | `PROCESS_TRIGGER` | named time or event trigger in one project ("Month-end close", "Customer calls"), shared by both charts (D-49) |
 | `BFC_NODE_TRIGGER` | (process node × trigger) — this trigger starts this process (D-49) |
@@ -197,7 +198,7 @@ writes, through the same writer, so the diagram stays generated from one record 
 applications are shared by both, so as-is and to-be compare on the same `DE-` numbers. Component:
 TO_BE_DFD for the to-be chart, AS_IS for the as-is chart and its DFD.
 
-**Order is derived from data, never stored** (D-38). Process B follows A when B reads a data entity
+**Order is derived from data, not stored** (D-38), except by a condition (below). Process B follows A when B reads a data entity
 A writes. A branch is two different outputs ("Approved order" / "Rejected order") feeding different
 processes; a loop is a later process writing what an earlier one reads. Explicit order arrows would
 duplicate what the inputs and outputs already say. When a diagram has no derived order (a project whose
@@ -205,9 +206,17 @@ rule drops the data elements, or a diagram with no data yet), its processes are 
 `seq_no` under each parent, in `hier_code` order — drawn without arrows (D-70, Q-3 option A). `BFC_NODE_FLOW` is
 retired: SELECT-only history, no new rows, never read by any diagram or report.
 
-**The diagram stays readable at any length** (HR-4…HR-6). Every box stands inside the swimlane of the process it
-deals with, an outside party too, and is as tall as its text. A diagram longer than three columns is drawn in
-**parts**, on the same page and the same level: Part 1, Part 2 and so on, cut between two steps of the order. Each store,
+**A process may end with a condition** (CS-1…CS-4): a question ("Credit OK?") and 2 to 20 cases, each named by its answer
+and leading to another process of the same chart, or saying "Ends here". It is entered on the process that decides, under
+"After this step"; the receiving process shows where it comes from and needs no entry. Without a question the process has one
+way on, and nothing is stored. The decision is saved as a whole. It retires and restores with its process; a process a live
+case leads to cannot be retired until that case is changed. Arriving from a case meets `STARTED` and `ORDER` of the DFD
+rule, never `DATA_IN`; a case that leads on meets `ORDER` for the process that decides.
+
+**The diagram stays readable at any length** (HR-4…HR-7). Every box stands inside the swimlane of the process it
+deals with, an outside party too, and is as tall as its text. A long diagram is drawn in
+**parts**, on the same page and the same level: Part 1, Part 2 and so on, cut between two steps of the order. How many
+columns a part has depends on the diagram's content: it is cut where the fewest connections break (HR-7). Each store,
 party and trigger stands in one part, its home; another part that uses it shows a **connector** with the same letter,
 which leads to the home part. Parts, homes and letters are worked out from the graph each time and never stored.
 "Copy as Mermaid" gives the whole diagram in one piece. The look is §7.14.
@@ -241,7 +250,8 @@ list, so the marks change when the rule changes.
 | `set_performer` | `BFC_NODE` | U | **D-46.** One performer per process: `ORG_UNIT` (a department), `ORG_ROLE` (a position), `APPLICATION` (an IT system) or `AI` (with a label). The body sends codes, never ids. Refuses a retired target. A `TO_BE` application performing an as-is process warns and is allowed. **Zero is legal**: the process is drawn in the "unassigned" lane and listed as `no_performer`, a warning that does not block the freeze. Retiring an org unit, role or application that performs a live process → 409 naming the processes. Audit `PERFORMER_SET`. **Recordable whatever the DFD setting** (S10c-2): gated by the chart itself (AS_IS for the as-is chart, none for the to-be chart), never by TO_BE_DFD |
 | `maintain_process_trigger` | `PROCESS_TRIGGER` | C/U/D | **D-49.** Project-wide catalogue: name (unique among live triggers), kind `TIME` / `EVENT`, `schedule_note` (TIME only), description. No number series. Writable when either DFD component is on. Retire with live links → 409 naming the processes; restore checks the name is free |
 | `link_process_trigger` | `BFC_NODE_TRIGGER` | C/D | Process nodes only. This trigger starts this process. Relinking restores the old row (S1-7). Owned by the step (retires and restores with it). Component: the chart's DFD |
-| `generate_dfd` | `BFC_NODE`, `BFC_NODE_DATA_ENTITY`, `BFC_NODE_EXTERNAL_FLOW`, `BFC_NODE_TRIGGER`, `PROCESS_TRIGGER`, `DATA_ENTITY`, `EXTERNAL_ENTITY`, `BUSINESS_REQUIREMENT`, `APPLICATION`, `DIAGRAM_LAYOUT` | R | **Returns a graph, not a picture** (D-21). Given any live non-process node of either chart: its process descendants in the same chart; **one swimlane per performer** (org units, then roles, then applications, then AI, then unassigned); data stores; external parties; triggers as start symbols; flows of kind STORE, EXTERNAL and TRIGGER; **`order`** derived as above; a left-to-right **rank** from the strongly connected components of `order`, so loops are legal and layout terminates — or, when `order` in scope is empty, from chart order (Q-3 option A); **boundary** stubs for stores written or read by a process of the same chart outside scope; cross-area stores; the completeness gaps of the processes in scope; saved positions. **`systems`** on a process box: as-is ← `APPLICATION_BFC_NODE`; to-be ← the systems that will do the step's BR (`BR_APPLICATION`, §7.5 `will_do`), only when APPLICATION is on, otherwise empty (UF-3). A performer of kind APPLICATION is the lane, not a box entry |
+| `save_step_decision` | `BFC_NODE`, `BFC_NODE_CASE` | C/U/D | **CS-1…CS-3.** EDIT, process nodes only. The question and all its cases at once, under the process's `row_version`: no question means one way on; a case left out is retired, one named again comes back (S1-7). 422 for fewer than 2 or more than 20 cases, a blank or repeated answer, or a case that leads to its own process or to one that is retired, not a process or in the other chart. Audit `STEP_DECISION_SAVED` (ids only). Component: the chart's DFD |
+| `generate_dfd` | `BFC_NODE`, `BFC_NODE_CASE`, `BFC_NODE_DATA_ENTITY`, `BFC_NODE_EXTERNAL_FLOW`, `BFC_NODE_TRIGGER`, `PROCESS_TRIGGER`, `DATA_ENTITY`, `EXTERNAL_ENTITY`, `BUSINESS_REQUIREMENT`, `APPLICATION`, `DIAGRAM_LAYOUT` | R | **Returns a graph, not a picture** (D-21). Given any live non-process node of either chart: its process descendants in the same chart; **one swimlane per performer** (org units, then roles, then applications, then AI, then unassigned); data stores; external parties; triggers as start symbols; flows of kind STORE, EXTERNAL and TRIGGER; **`order`** derived as above; a left-to-right **rank** from the strongly connected components of `order`, so loops are legal and layout terminates — or, when `order` in scope is empty, from chart order (Q-3 option A); **boundary** stubs for stores written or read by a process of the same chart outside scope; cross-area stores; the completeness gaps of the processes in scope; saved positions. **`systems`** on a process box: as-is ← `APPLICATION_BFC_NODE`; to-be ← the systems that will do the step's BR (`BR_APPLICATION`, §7.5 `will_do`), only when APPLICATION is on, otherwise empty (UF-3). A performer of kind APPLICATION is the lane, not a box entry |
 | `dfd_index` | `BFC_NODE` | R | **D-54.** The DFD screen: one DFD per **direct parent of processes** (in a five-level chart, the L4s), listed flat with code, name, process count and readiness counts ("12 ready · 3 partly · 1 not", D-68), plus the per-diagram `EXTERNAL` check when the rule holds it; searchable, no tree; selecting one draws it. Wider roll-up diagrams (an L2 or L3 with every process below) open from the function chart |
 | `export_dfd` | — | R | The DFD graph as Mermaid text: one subgraph per lane, triggers as start nodes, `order` drawn dashed only on request. **Every label goes through `escape_mermaid()`**, and `_guard` ends the exporter (R2-S7, §7.12b). Each export is recorded in the audit log, and the text is pasted only into tools Fortience has approved (SB-2) |
 | `process_completeness` | `BFC_NODE`, `BFC_NODE_DATA_ENTITY`, `BFC_NODE_EXTERNAL_FLOW`, `BFC_NODE_TRIGGER`, `BUSINESS_REQUIREMENT`, `PROJECT_DFD_RULE` | R | **D-38, D-49, D-70.** Every process must meet **its chart's DFD rule** (above). A missing rule element is a warning on the editing screens and **blocks the baseline freeze** (`FREEZE_BLOCKING_WARNINGS`: `process_missing_input` = STARTED, `process_missing_output` = DATA_OUT, `process_missing_data_in`, `process_missing_order`, and the chart-level `diagram_missing_external`); an element outside the rule is never reported as a warning, only as information on the DFD's warnings panel. **The rule applies only to a chart whose DFD component is on** (S7-3); a requirements-only project is never blocked by it. Also lists `no_performer` (warning), `step_without_br` (to-be only), `crud_without_io` and `ext_without_io` (must be 0), `live_link_on_retired_step` (must be 0), and `project_without_dfd_rule` and `dfd_rule_invalid` (must be 0) |
@@ -367,7 +377,8 @@ The freeze set is the tables in `FREEZE_SET` (`services/freeze_set.py`) whose co
 for the project (D-37, S8-1); BR ↔ FR links join it under hash spec 2 (slice10b Q-14); the process volume
 figures join `bfc_node`'s hashed list under **hash spec 3** (slice 13c, D-67); and the structured BR — requirement
 lines, attribute usage and system flows — joins under **hash spec 4** (slice 11, S11-1; the three tables reach `main` together, S11-6).
-A BR's systems, its "no system needed" and an FR's system join under **hash spec 8** (UF-3, UF-4). Freeze and client
+A BR's systems, its "no system needed" and an FR's system join under **hash spec 8** (UF-3, UF-4). A process's question
+and its cases join under **hash spec 9** (CS-1). Freeze and client
 approval are at EDIT. Baselines are always on: no component gates the routes.
 
 | Function | Entity | Use | Business logic → output data |
@@ -664,6 +675,8 @@ erDiagram
     APPLICATION |o--o{ BFC_NODE : "performs (D-46)"
     PROCESS_TRIGGER ||--o{ BFC_NODE_TRIGGER : "starts (D-49)"
     BFC_NODE ||--o{ BFC_NODE_TRIGGER : "is started by"
+    BFC_NODE ||--o{ BFC_NODE_CASE : "decides (CS-1)"
+    BFC_NODE |o--o{ BFC_NODE_CASE : "is led to by"
     BFC_NODE ||--o{ BFC_NODE_FLOW : "flowed to (retired - D-38, history only)"
     CODE_MASTER |o--o{ BFC_NODE : "TRANSACTION_UNIT of the volume figures (D-67)"
 
@@ -913,6 +926,7 @@ erDiagram
         numeric transactions_per_run
         bigint transaction_unit_code_id FK "TRANSACTION_UNIT"
         numeric seconds_per_transaction
+        varchar decision_question "process only - CS-1"
     }
     BFC_NODE_DATA_ENTITY {
         bigint bfc_node_data_entity_id PK
@@ -949,6 +963,17 @@ erDiagram
         bool node_is_process FK "generated guard"
         bigint process_trigger_id FK
         text note
+    }
+    BFC_NODE_CASE {
+        bigint bfc_node_case_id PK
+        bigint project_id FK
+        bigint bfc_node_id FK "the process that decides"
+        varchar bfc_set_code FK "one chart for both ends"
+        smallint seq_no "display order"
+        varchar case_label "unique among the live cases of the process"
+        bigint next_bfc_node_id FK "NULL = ends here"
+        bool node_is_process FK "generated guard"
+        bool next_is_process FK "generated guard"
     }
     BFC_NODE_FLOW {
         bigint bfc_node_flow_id PK "retired - D-38; SELECT-only"
@@ -1874,6 +1899,14 @@ naming the processes.
 FKs: `(bfc_node_id, project_id)` with the `node_is_process` guard; `(process_trigger_id, project_id) →
 PROCESS_TRIGGER`. `note text`. Step-owned: it retires and restores with its step (`step_retire.OWNED`). A
 live trigger link counts as an input for the completeness rule (D-38, D-49, §7.2a).
+
+**BFC_NODE_CASE** *(CS-1, CS-3)* — one row per answer to the question a process ends with (`BFC_NODE.decision_question
+varchar(200)`, process only, never blank). PK `bfc_node_case_id`; `case_label varchar(200)`; `next_bfc_node_id`, NULL when
+the work ends there; `seq_no`, display order. Both ends carry the composite FK with `bfc_set_code`, so they are in one
+project and one chart, and the process guard. Partial UK on the label among the live cases of a process. Step-owned by the
+process that decides; a live case blocks the retire of the process it leads to. That a question has 2 to 20 live cases, and
+no live case lacks a question, is held by `services/step_decision.py` and reported as `step_decision_broken` in
+`consistency_check`, which must be empty.
 
 **BFC_NODE_FLOW** *(retired, D-38)* — held one flow edge between two process steps (D-20). Order is now
 derived from step I/O. **The table is history only:** every row is soft-retired, the application role holds
@@ -3036,7 +3069,7 @@ be mid-draft; reported as `leaf_not_process`) and "every to-be process has an ac
 mandatory child; service-guaranteed and reported, §5.4.1a).
 
 **Tables carrying the process guard:** `business_requirement`, `bfc_node_data_entity`,
-`bfc_node_org_role`, `bfc_node_external_flow`, `bfc_node_trigger`, `application_bfc_node`, and the
+`bfc_node_org_role`, `bfc_node_external_flow`, `bfc_node_trigger`, `bfc_node_case` (both ends), `application_bfc_node`, and the
 parent guard on `bfc_node` itself. `bfc_node_flow` keeps its guards but is retired (D-38, §5.4.14).
 **Not guarded, deliberately:** `risk.bfc_node_id` (a
 risk may sit on a whole area) and `diagram_layout.scope_bfc_node_id` (a diagram is drawn *for* a
@@ -3201,6 +3234,7 @@ defect, but it is governed by the `code_master` rule above, not by `FK_LIVENESS`
 | `bfc_node_org_role` | `bfc_node_id`, `org_role_id`, `raci_code_id` | — |
 | `bfc_node_external_flow` | `bfc_node_id`, `external_entity_id`, `data_entity_id` | the step-I/O licence (`io_is_active`) |
 | `bfc_node_trigger` | `bfc_node_id`, `process_trigger_id` | — |
+| `bfc_node_case` | `bfc_node_id`, `next_bfc_node_id` | — |
 | `business_requirement` | `bfc_node_id`; codes | — |
 | `br_data_entity` | `br_id`, `data_entity_id` | the step-I/O licence (`io_is_active`) |
 | `br_org_role` | `br_id`, `org_role_id`, `raci_code_id` | — |
@@ -3231,7 +3265,7 @@ defect, but it is governed by the `code_master` rule above, not by `FK_LIVENESS`
 `user_access_grant` is retired history and takes no writes (§5.4.11).
 
 Owned rows: `br_application` (UF-3), `br_solution`, `br_function_requirement` and `br_org_role` retire and restore with
-their BR's step (S5-1, S10b-1); `application_bfc_node` (S6b-1), `bfc_node_trigger` and the step's
+their BR's step (S5-1, S10b-1); `application_bfc_node` (S6b-1), `bfc_node_trigger`, `bfc_node_case` (CS-2) and the step's
 other facts retire and restore with the step.
 
 #### 5.4.16 Rate card (R2-D7) — **audited between freezes, frozen at each freeze.**
@@ -3547,6 +3581,7 @@ are designed and arrive with their slice (§12).
 | 13 | `bfc_node_external_flow` | BFC (D-24a) | ✓ | ✓ to-be ⇐ `TO_BE_DFD`; as-is ⇐ `AS_IS` | ✓ |
 | 13a | `process_trigger` | BFC (D-49) | ✓ | ✓ ⇐ `TO_BE_DFD` or `AS_IS` | ✓ |
 | 13b | `bfc_node_trigger` | BFC (D-49) | ✓ | ✓ to-be ⇐ `TO_BE_DFD`; as-is ⇐ `AS_IS` | ✓ |
+| 13c | `bfc_node_case` | BFC (CS-1) | ✓ | ✓ to-be ⇐ `TO_BE_DFD`; as-is ⇐ `AS_IS` (joins at hash spec 9, with the process's `decision_question`) | ✓ |
 | 14 | `data_entity` | DE | ✓ | ✓ always *(D-3)* | ✓ |
 | 15 | `data_field` | DE | ✓ | ✓ always *(D-3)* | ✓ |
 | 16 | `business_requirement` | BR — **to-be processes only** (S7-2) | ✓ | ✓ always | ✓ |
@@ -3603,7 +3638,7 @@ listed in `models/baseline.SHADOWED` and `services/freeze_set.FREEZE_SET` (a mod
 `application_solution`, `application_bfc_node`, `effort_rate`, `project_component`. The designed tables
 `br_requirement_line`, `br_data_field` and `br_system_flow` (slice 11, hash spec 4), `issue` and `issue_br`
 (hash spec 5), `phase`, `solution_phase` and `solution_dependency` (hash spec 6), and `benefit` and
-`benefit_solution` (hash spec 7), and `br_application` (hash spec 8) join the same way; **a new entity joining the set bumps `CURRENT_HASH_SPEC` and registers
+`benefit_solution` (hash spec 7), `br_application` (hash spec 8) and `bfc_node_case` (hash spec 9) join the same way; **a new entity joining the set bumps `CURRENT_HASH_SPEC` and registers
 its hashed columns under the new version** (S10b-1, slice10b Q-14), so older baselines still verify.
 
 **Every shadow is generated, never hand-written** (`services/baseline_shadow.py`, VB law 2):
@@ -4171,9 +4206,11 @@ dfd_rule.codes(project_id, bfc_set) -> tuple:     # D-70; THE one reader of the 
 
 ELEMENTS = {   # code → predicate over one live process (EXISTS sub-selects, one SQL pass)
   STARTED:  a live step input OR a live inbound external flow (with or without a DE) OR a live trigger link
+            OR a live case that leads to it (CS-4)
   DATA_IN:  a live step input (a data entity) OR a live trigger link (DF-1)
   DATA_OUT: a live step output (an outbound external flow with only a flow_label is not a data entity)
-  ORDER:    joined to another process of its chart by the derived order (generate_dfd's pairs); one process passes
+  ORDER:    joined to another process of its chart by the derived order (generate_dfd's pairs) or by a live
+            case, at either end (CS-4); one process passes
   EXTERNAL: per DIAGRAM (the DFD listed for a direct parent of processes, D-54): at least one outside party —
             never part of a process's light (Q-6, Q-16)
 }
@@ -4250,6 +4287,10 @@ generate_dfd(node):       # GET /bfc-nodes/{id}/dfd; object_guard(BfcNode, "VIEW
                     are legal and layout terminates                                   # S7 Q-33
                     — when "order" in scope is empty: chart order (seq_no under each parent, hier_code order),
                     no arrows, labelled "chart order"                                 # D-70, Q-3 option A
+                    a case puts its next process to the right too, unless it leads back; alone it never
+                    replaces the chart order                                          # CS-1
+      "decisions":  per process that decides: the question and its cases, each with its next process or none,
+      "arrivals":   cases of a process outside the diagram that lead into it,         # CS-1
       "boundary":   in = stores read in scope and written by a process of the same chart outside it;
                     out = the reverse; drawn as stubs, never across charts,
       "completeness": the rule's gaps, no_performer, and each process's light, for the processes in scope,
@@ -4262,7 +4303,8 @@ generate_dfd(node):       # GET /bfc-nodes/{id}/dfd; object_guard(BfcNode, "VIEW
 export_dfd(g, with_order=False):          # GET /bfc-nodes/{id}/dfd/export
     Mermaid flowchart LR: one subgraph per performer lane (unassigned last) holding its processes;
     stores as cylinders, parties as squares, triggers as circles; one edge per flow in its direction,
-    labelled; boundary stubs as dotted links to an "outside" box; the derived order only when asked, dashed.
+    labelled; boundary stubs as dotted links to an "outside" box; the derived order only when asked, dashed;
+    a condition as a diamond with one labelled edge per case (CS-1).
     node ids are generated ("s"+bfc_node_id, "d"+data_entity_id, "x"+…, "t"+…) — never user text
     EVERY label through render.escape_mermaid(), and _guard ends the exporter      # R2-S7, §7.12b
 ```
@@ -5840,7 +5882,7 @@ retire(entity, obj_id, row_version):                            # EVERY DELETE r
 # (S3-SR, docs/step_retire_spec.md), in one confirmed, undoable action —
 # services/step_retire.py, the one owner of the owned set:
 #   OWNED_BY_STEP = business_requirement, bfc_node_data_entity, bfc_node_org_role,
-#                   bfc_node_external_flow, application_bfc_node (S6b-1), bfc_node_trigger
+#                   bfc_node_external_flow, application_bfc_node (S6b-1), bfc_node_trigger, bfc_node_case (CS-2)
 #   OWNED_BY_BR   = br_data_entity, br_org_role, br_solution (S5-1), br_application (UF-3),
 #                   br_function_requirement (D-52; the FR itself survives)
 #   GET  /bfc-nodes/{id}/retire-preview          → {owned, blockers, confirm_hash}
@@ -6433,13 +6475,19 @@ those records (D-65):
 - **Lines** (HR-5) run beside a column or in the free strip at the foot of a row, not through boxes. A line to a store
   carries no label, because the store shows its own name; a line to a party carries what is exchanged. A store
   whose data moves only with an outside party is named on that party's line and not drawn as a box.
-- **Parts** (HR-6): at most three columns to a part (`MAX_COLS` in `dfdLayout.js`), which fits beside the details
-  panel in a 1440 px window. A connector shows the letter, the name and a "Part n" button that opens the home part and
+- **Conditions** (CS-1, CS-3): a diamond under the process that decides, its question beside it, one line per next process
+  labelled with the answers that lead there. "Ends here", and a next process in another part or diagram, stand under the
+  diamond as boxes of their own; the last two open the process. These boxes move with their process and save no place, and
+  no condition is drawn or removed on the canvas: it is edited on its process.
+- **Parts** (HR-6, HR-7): the number of columns in a part varies with the content (`cutRanks` in `dfdLayout.js`). Three columns
+  fit beside the details panel in a 1440 px window; a part takes four or more when cutting there would break more connections
+  (a shared store, party or trigger, a case) than moving sideways costs. Text is never shrunk to fit more. The window's
+  size plays no part, so "Part 2" is the same for everyone. A connector shows the letter, the name and a "Part n" button that opens the home part and
   selects the box; the home box lists the parts that use it. A connector stands for its box when drawing and in
   the details panel, but cannot be moved. "Show the order" draws arrows only inside a part. When a drawn
   line moves a process to another part, the page follows it.
 - **Flows** between processes and stores, external entities and triggers, from step I/O
-  (D-24), external flows (D-24a) and trigger links. **Order is derived, never stored**: B follows A
+  (D-24), external flows (D-24a) and trigger links. **Order is derived, not stored** (conditions apart, CS-1): B follows A
   when B reads what A writes; it drives the left-to-right layout and is drawn, dashed, only as an
   optional overlay. A diagram with no derived order lays its processes out in chart order, without arrows,
   labelled "chart order" (D-70). Stores read or written outside the scope are boundary stubs.
@@ -6678,6 +6726,7 @@ guard that does not fit its path.**
 | `GET /projects/{project_id}/process-triggers` · `POST` | project_ctx(VIEW / EDIT; either DFD component, in the service) | trigger_name, trigger_kind (`TIME`/`EVENT`), schedule_note, description | the project's trigger catalogue, shared by both sets |
 | `PATCH /process-triggers/{id}` · `DELETE` · `PATCH …/restore` | object_guard(ProcessTrigger, EDIT) | fields, row_version | retire is 409 naming the processes it still starts |
 | `GET /bfc-nodes/{id}/triggers` · `POST` · `DELETE …/{link_id}` | object_guard(BfcNode; writes: DFD resolver) | process_trigger_id, note | this trigger starts this process |
+| `GET /bfc-nodes/{id}/decision` · `PUT` | object_guard(BfcNode; PUT: EDIT, DFD resolver) | question, cases [{bfc_node_case_id?, case_label, next_bfc_node_id}], row_version | the question a process ends with, its cases, and the cases that lead to it; PUT saves the whole decision (CS-1). `STEP_DECISION_SAVED` |
 | `GET /bfc-nodes/{id}/dfd` | object_guard(BfcNode, VIEW) | — | the DFD of a non-process node's processes in its own set: lanes (one per performer, plus UNASSIGNED), processes with their supporting systems, stores, externals, triggers, flows, the **derived order** and rank, boundary stubs, completeness, saved layout (§7.14). A process node → 422 |
 | `GET /bfc-nodes/{id}/dfd/export?format=mermaid&order=` | object_guard(BfcNode, VIEW) | — | the same graph as Mermaid text, one subgraph per lane, triggers as start nodes; the derived order is drawn dashed only when asked. Every label through `escape_mermaid()` (R2-S7) |
 | `GET /projects/{project_id}/process-completeness?bfc_set=` | project_ctx(VIEW) | — | the gaps against the chart's DFD rule — `missing_input` (STARTED), `missing_output` (DATA_OUT), and from slice 13b `missing_data_in`, `missing_order`, `diagram_missing_external` (**block the freeze** where the element is in the rule and the set's DFD component is on, D-70, S7-3), `no_performer` (warning), `step_without_br` (to-be), `crud_without_io` and `ext_without_io` (always 0), `live_link_on_retired_step`; and `readiness` — per process its light and `dfd_missing` codes (D-68). The tree read (`bfc-tree`) carries `dfd_light` and `dfd_missing` on each process row |
@@ -7045,8 +7094,8 @@ Each is observable by someone who did not build it.
 
 83. **(D-38)** Flow edges are retired: `vb_app` holds no INSERT or UPDATE on `bfc_node_flow`,
     and no route writes it. Existing rows are readable history only.
-84. **(D-38)** Retired with flow edges; a branch is two different outputs feeding different
-    processes, and needs no label.
+84. **(D-38, CS-1)** Retired with flow edges; a branch is two different outputs feeding different
+    processes, or a condition (200).
 85. **(D-38)** A rework loop in the derived order — A writes an entity B reads, and B writes
     one A reads — is **accepted**; `generate_dfd` terminates, returns each process once, and
     gives the loop's members one rank.
@@ -7406,6 +7455,16 @@ Each is observable by someone who did not build it.
      confirm return 409, and the restriction is not applied.
 199. **(D-71)** Changing a user's kind from VIEWER to USER, or removing a platform admin's flag,
      previews every membership that comes back into force; a confirm with a stale hash returns 409.
+
+### Conditions on the DFD (CS-1…CS-4)
+
+200. **(CS-1, CS-3)** A process saved with a question and one case, or with a case that leads to its own process or to
+     one of the other chart, returns 422 and writes nothing; "Ends here" is accepted.
+201. **(CS-2)** Retiring a process a live case leads to is refused, naming the case and the process that decides;
+     retiring the one that decides retires its cases, and restoring it brings them back.
+202. **(CS-4)** A process reached only by a case, with no data input and no trigger, is started and in order, and still
+     blocks the freeze for `DATA_IN`.
+203. **(CS-1)** A baseline frozen before hash spec 9 still verifies; one frozen under it holds the question and its cases.
 
 ---
 

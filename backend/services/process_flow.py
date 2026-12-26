@@ -31,7 +31,7 @@ def _has_trigger():
     return exists().where(BfcNodeTrigger.bfc_node_id == BfcNode.bfc_node_id, BfcNodeTrigger.is_active)
 
 
-# CS-4 (proposed): what arriving from a case counts as. DATA_IN is never one of them: a process still needs data to read
+# CS-4: what arriving from a case counts as. DATA_IN is never one of them: a process still needs data to read
 # or a trigger. Take an element out here and it stops counting.
 CASE_MEETS = frozenset({dfd_rule.STARTED, dfd_rule.ORDER})
 

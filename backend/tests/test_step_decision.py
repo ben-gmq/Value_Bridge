@@ -116,7 +116,7 @@ def test_the_dfd_carries_the_decision_and_the_text_export_draws_a_diamond(client
 
 
 def test_a_case_starts_a_process_and_puts_it_in_order_but_is_not_data_to_read(client, world, ed, credit):
-    """CS-4 (proposed): STARTED and ORDER are met, DATA_IN is not — so it still blocks the freeze."""
+    """CS-4: STARTED and ORDER are met, DATA_IN is not — so it still blocks the freeze."""
     s = credit
     set_rule(client, world, ed["p"], ["STARTED", "DATA_IN", "DATA_OUT", "ORDER"])
     io(client, ed, s["s1"], entity(client, ed, "Order"), "O")

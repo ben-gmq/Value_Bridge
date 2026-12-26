@@ -25,19 +25,6 @@ Nothing here is in the spec yet.
   Ben, same day: *"is it easier if I can also reconnect the arrows inside the DFD chart itself?"* — proposal: drawing a
   process → process arrow on the DFD writes the same confirmed link (as D-65 does for step I/O), deleting it removes it.
 
-- **CS-1…CS-4 (2026-12-25) — conditions on the DFD: PROPOSED, to be confirmed by Ben.** Ben, 2026-12-24: *"if a certain
-  condition is yes or no, then they might have different processes. That is not described because we generate the DFD
-  from the business functions."* Agreed with him that day: the condition is entered after the process, on the one that
-  decides, and the receiving process needs no entry. Built on a branch on Ren's go-ahead, each easy to change:
-  - **CS-1 — a process may end with a question and 2 to 20 cases, each leading to another process of the same chart.**
-    The one stored order, an exception to D-38; everything else stays derived. Migrations 0098 (the question on
-    `bfc_node`) and 0099 (`bfc_node_case`), both frozen (hash spec 9). `bfc_node_flow` stays retired: reopening it could
-    bring old arrows back. It answers PO-1 for conditions only.
-  - **CS-2 — how it behaves:** the decision is saved as a whole; it retires and restores with its process; a process a
-    case leads to cannot be retired until that case is changed; the DFD component cannot be switched off under one.
-  - **CS-3 — a case may say "Ends here"** instead of a next process (`step_decision.ENDS_HERE_ALLOWED`).
-  - **CS-4 — arriving from a case counts as started and as in order, not as input data** (`process_flow.CASE_MEETS`).
-
 - **D2-2 (2026-11-02, slice Decisions review round 2):** is "decided on" the Thai (ICT) calendar day or the
   recorder's own day? Built as the ICT day (Lilly's recommendation) while Ben is asked.
 - **DC-8 (2026-11-02, apple L2):** should a supersession say whether it is a correction (recorded wrongly) or a
@@ -926,7 +913,7 @@ quote their own part.
 
 | # | Decision | Supersedes / answers |
 |---|---|---|
-| HR-1 | **The heading "How it runs" is gone**; nothing replaces it. "How it stands" is on no screen, so it is read as that heading (via Ren; Ben checks it). **Built 2026-12-24** | D-63 (the heading) |
+| HR-1 | **The heading "How it runs" is gone**; nothing replaces it. "How it stands" was on no screen and was read as that heading; Ben, 2026-12-26: 「消した見出しはそれで合ってます。」 (that is the right heading). **Built 2026-12-24** | D-63 (the heading) |
 | HR-2 | **Trigger, external parties, performed by: one row, in that order, as short tiles.** They stand under each other only below 380 px. **Built 2026-12-24** | D-63, the order of 2026-11-17 |
 | HR-3 | **The process description opens at six lines, grows with its text and takes bullets.** A bullet is ordinary text ("• "), so nothing is converted and no migration is needed. **Built 2026-12-24** | — |
 
@@ -940,7 +927,30 @@ horizontally, then we should have multiple DFDs using a connector. Even on the s
 |---|---|---|
 | HR-4 | **Every box stands inside the swimlane of the process it deals with, an outside party too;** what feeds a process above it, what it makes below, boxes as tall as their text, more space between them. A place set by hand is kept only where it fits the lane; no saved position is deleted (via Ren). A lane of its own for outside parties was rejected. **Built 2026-12-24** | D-30 (a saved place always wins) |
 | HR-5 | **Nothing is written twice, and every name can be read in full.** A line to a store has no label; a store whose data moves only with an outside party is not drawn as a loose box; a trigger's name stands beside its circle. **Built 2026-12-24** | D-51 (the cylinder and the text in the circle) |
-| HR-6 | **A long diagram is drawn in parts on the same page, joined by lettered connectors.** Nothing about parts is stored. At most three columns to a part (Lilly): four would need sideways scrolling at 1440 px. **The three is Ben's to confirm.** **Built 2026-12-24** | — |
+| HR-6 | **A long diagram is drawn in parts on the same page, joined by lettered connectors.** Nothing about parts is stored. How many columns a part has: HR-7. **Built 2026-12-24** | — |
+
+### Ben's rulings, 2026-12-26 — conditions on the DFD (CS-1…CS-4) and the columns of a part (HR-7)
+
+Ben, 2026-12-24: *"if a certain condition is yes or no, then they might have different processes. That is not described
+because we generate the DFD from the business functions."* Agreed with him that day: the condition is entered after the
+process, on the one that decides, and the receiving process needs no entry. Built on a branch on Ren's go-ahead and shown
+to him in a sample; via Ren, 2026-12-26: 「V1は、やってみないとわかんないので、とりあえずそれで確定です。」 (we cannot know without
+trying it, so it is settled as it is for now).
+
+| # | Decision | Supersedes / answers |
+|---|---|---|
+| CS-1 | **A process may end with a question and 2 to 20 cases, each leading to another process of the same chart.** The one stored order; everything else stays derived. Migrations 0098 (the question on `bfc_node`) and 0099 (`bfc_node_case`), both frozen (hash spec 9). `bfc_node_flow` stays retired: reopening it could bring old arrows back | D-38 and PO-1, for conditions only |
+| CS-2 | **The decision is saved as a whole; it retires and restores with its process.** A process a case leads to cannot be retired until that case is changed; the DFD component cannot be switched off under one | — |
+| CS-3 | **A case may say "Ends here"** instead of a next process | — |
+| CS-4 | **Arriving from a case counts as started and as in order, not as input data** | D-70 (what meets `STARTED` and `ORDER`) |
+
+On the columns of a part: 「業務の内容によって変えないといけない可能性が高いので、三列とか四列以上とかっていう話ではなくてそれが見やすいのであれば、4列以上にしてもいいです。可変にしてください。」
+(it probably has to change with the content of the work, so it is not about three columns or four; if it is easy to read,
+four or more is fine. Make it variable.)
+
+| # | Decision | Supersedes / answers |
+|---|---|---|
+| HR-7 | **The number of columns in a part varies with the content.** The rule is Lilly's: cut where the fewest connections break, weighed against how far the reader must move sideways. Not taken: as many as the window holds, because "Part 2" would then differ from person to person. In the level-5 sample (84 diagrams) 96 broken connections became 36, and 133 parts 112. **Built 2026-12-26** | HR-6 (three columns at most) |
 
 ### Ben's ruling, 2026-12-23 — business functions from Excel (BU-1…BU-3)
 
