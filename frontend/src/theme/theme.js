@@ -10,7 +10,7 @@ const scheme = (mode) => {
       primary: { main: t.action, dark: t.actionHover, light: t.actionLight, contrastText: '#FFFFFF' },
       secondary: { main: BRAND.ftcViolet, light: t.purpleText, dark: BRAND.ftc, contrastText: '#FFFFFF' },
       success: { main: STATUS_COLOR_MAP[mode].ok },
-      warning: { main: mode === 'dark' ? BRAND.amber : STATUS_COLOR_MAP.light.caution },   // regret-able actions only (§6)
+      warning: { main: mode === 'dark' ? BRAND.amber : STATUS_COLOR_MAP.light.caution },
       error: { main: STATUS_COLOR_MAP[mode].escalate },
       background: { default: t.page, paper: t.card, subtle: t.raised, field: t.field },
       text: { primary: t.text, secondary: t.text2, disabled: t.muted },
@@ -24,8 +24,6 @@ const scheme = (mode) => {
   };
 };
 
-// D-51: dark is the default and light the alternate; component shapes follow the mockups' theme
-// (docs/mockups/src/App.jsx): pill buttons 38 high, 14px fields on a field fill, quiet table heads.
 export const theme = createTheme({
   cssVariables: { colorSchemeSelector: 'data-vb-theme' },
   colorSchemes: { dark: scheme('dark'), light: scheme('light') },
@@ -37,8 +35,8 @@ export const theme = createTheme({
     h1: { fontSize: 24, fontWeight: 700, letterSpacing: '-0.01em' },
     h2: { fontSize: 16, fontWeight: 700 },
     h3: { fontSize: 14, fontWeight: 700 },
-    h5: { fontWeight: 700, fontSize: 24, letterSpacing: '-0.01em' },        // page title (mockup h1)
-    h6: { fontWeight: 700, fontSize: 15 },                                   // card title
+    h5: { fontWeight: 700, fontSize: 24, letterSpacing: '-0.01em' },
+    h6: { fontWeight: 700, fontSize: 15 },
     body1: { fontSize: 14 },
     body2: { fontSize: 13.5 },
     caption: { fontSize: 12.5 },
@@ -66,7 +64,6 @@ export const theme = createTheme({
         input: { fontSize: 14 },
       },
     },
-    // 10d: a shrunk (floating) label reads at 12.5px, not MUI's 0.75 × 14 = 10.5px — every screen gains.
     MuiInputLabel: { styleOverrides: { root: ({ theme }) => ({ fontSize: 14, '&.Mui-focused': { color: theme.vars.palette.brand.purpleText },
       '&.MuiInputLabel-outlined.MuiInputLabel-shrink': { transform: 'translate(14px, -10px) scale(0.893)', maxWidth: 'calc(112% - 32px)' } }) } },
     MuiTextField: { defaultProps: { size: 'small' } },
@@ -92,7 +89,6 @@ export const theme = createTheme({
     MuiToggleButton: { styleOverrides: { root: { textTransform: 'none', fontWeight: 600 } } },
     MuiCheckbox: { defaultProps: { size: 'small' } },
     MuiTooltip: { styleOverrides: { tooltip: { fontSize: 12.5 } } },
-    // Lists (MUI X): a card with quiet heads, as the mockups' tables (D-51).
     MuiDataGrid: {
       styleOverrides: {
         root: ({ theme }) => ({ borderRadius: RADIUS.card, borderColor: theme.vars.palette.divider,
@@ -100,7 +96,6 @@ export const theme = createTheme({
           '& .MuiDataGrid-columnSeparator': { display: 'none' },
           '& .MuiDataGrid-columnHeader, & .MuiDataGrid-filler, & .MuiDataGrid-scrollbarFiller':
             { backgroundColor: theme.vars.palette.background.paper },
-          // the sort arrow sits inline with the title, never as a filled circle over it (UAT 9 D6)
           '& .MuiDataGrid-iconButtonContainer .MuiIconButton-root, & .MuiDataGrid-sortButton':
             { backgroundColor: 'transparent', padding: 2, width: 22, height: 22 } }),
         columnHeaderTitle: ({ theme }) => ({ color: theme.vars.palette.brand.muted, fontWeight: 600, fontSize: 12.5 }),

@@ -14,10 +14,6 @@ import { warningList } from './frKit';
 
 const byCode = (a, b) => a.hier_code.localeCompare(b.hier_code, undefined, { numeric: true });
 
-/**
- * UF-1: an FR starts with the business requirements it serves (D-52) — function, process and BR number, several at a
- * time. Each link is the same row the BR's own panel writes, on the BR's route; it saves at once, apart from the form.
- */
 export function FrBrsCard({ projectId, fr, editable, onChanged, onWarnings, onNotice }) {
   const [picked, setPicked] = useState([]);
   const [error, setError] = useState('');
@@ -26,7 +22,6 @@ export function FrBrsCard({ projectId, fr, editable, onChanged, onWarnings, onNo
   const brsQ = useQuery({ queryKey: [...keys.brs(projectId), { retired: false }], queryFn: () => brApi.list(projectId) });
   const treeQ = useQuery({ queryKey: [...keys.tree(projectId), { retired: false, set: 'TO_BE' }],
     queryFn: () => bfcApi.tree(projectId, false, 'TO_BE') });
-  // BR id → its process and the function that process sits in
   const places = useMemo(() => {
     const nodes = new Map((treeQ.data ?? []).map((n) => [n.bfc_node_id, n]));
     return new Map((brsQ.data ?? []).map((b) => {
@@ -44,7 +39,6 @@ export function FrBrsCard({ projectId, fr, editable, onChanged, onWarnings, onNo
       .sort(byCode);
   }, [brsQ.data, places, rows]);
 
-  // One link per BR, in turn: a refusal names its BR and stays picked, the others are kept.
   const add = useMutation({
     mutationFn: async (list) => {
       const failed = [];

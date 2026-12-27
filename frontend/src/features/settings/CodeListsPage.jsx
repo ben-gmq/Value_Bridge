@@ -14,16 +14,14 @@ import { Page } from '../../components/Page';
 import { t } from '../../i18n/t';
 import { SettingsCrumbs } from './settingsKit';
 
-// The behaviour vocabularies (code_master CHECKs, D-27, I-1): a new code in one of these lists needs one.
 const BEHAVIOURS = { FR_TYPE: ['FORM', 'INTERFACE', 'REPORT', 'BATCH', 'OTHER'],
   RACI_TYPE: ['RESPONSIBLE', 'ACCOUNTABLE', 'CONSULTED', 'INFORMED', 'SUPPORT', 'OTHER'],
   ISSUE_STATUS: ['OPEN', 'CLOSED'], PROJECT_STATUS: ['OPEN', 'CLOSED'],
-  RISK_PROBABILITY: ['W1', 'W2', 'W3', 'W4', 'W5'], RISK_IMPACT: ['W1', 'W2', 'W3', 'W4', 'W5'],   // slice Risks RK-1
+  RISK_PROBABILITY: ['W1', 'W2', 'W3', 'W4', 'W5'], RISK_IMPACT: ['W1', 'W2', 'W3', 'W4', 'W5'],
   RISK_STATUS: ['OPEN', 'CLOSED', 'MATERIALISED'],
-  SOLUTION_STATUS: ['ANSWER', 'NOT_AN_ANSWER'], BR_STATUS: ['OPEN', 'AGREED'],                     // VB-005 B15
+  SOLUTION_STATUS: ['ANSWER', 'NOT_AN_ANSWER'], BR_STATUS: ['OPEN', 'AGREED'],
   INTERFACE_PATTERN: ['ONE_WAY', 'TWO_WAY'] };
 
-// One add / rename dialog: a new code (with its behaviour where the list has one), or a new wording for an existing one.
 function CodeDialog({ open, title, hint, category, withCode, initial, onSubmit, onClose }) {
   const [code, setCode] = useState('');
   const [label, setLabel] = useState(initial ?? '');
@@ -78,11 +76,6 @@ function Flags({ item }) {
   );
 }
 
-/**
- * The code-list screen (wave 1g; slice1g_spec §4, §7). With a projectId: that project's lists — its admins rename,
- * add, retire, hide (G-1, G-5). Without: the company library, for platform admins. Every rule is the server's; the
- * screen only hides controls a person could not use.
- */
 export function CodeListsView({ projectId }) {
   const company = !projectId;
   const canAdmin = useCanAdmin();
@@ -91,8 +84,8 @@ export function CodeListsView({ projectId }) {
   const key = keys.codeLists(projectId);
   const q = useQuery({ queryKey: key, queryFn: () => (company ? codeListApi.company() : codeListApi.project(projectId)) });
   const [category, setCategory] = useState(null);
-  const [dialog, setDialog] = useState(null);           // { kind: 'add' | 'rename' | 'edit', item }
-  const [confirm, setConfirm] = useState(null);         // { kind: 'retire' | 'useCompany', row, item }
+  const [dialog, setDialog] = useState(null);
+  const [confirm, setConfirm] = useState(null);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const refresh = () => { qc.invalidateQueries({ queryKey: key }); qc.invalidateQueries({ queryKey: ['codes'] }); };

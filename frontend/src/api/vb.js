@@ -1,4 +1,3 @@
-// One module per resource would come with the slices; the foundation is small enough for one.
 import { http } from './client';
 
 const d = (p) => p.then((r) => r.data);
@@ -8,14 +7,13 @@ export const api = {
   setup: (body) => d(http.post('/auth/setup', body)),
   login: (body) => d(http.post('/auth/login', body)),
   me: () => d(http.get('/auth/me')),
-  changePassword: (body) => d(http.post('/auth/password', body)),                          // G1
-  resetPassword: (id) => d(http.post(`/api/v1/users/${id}/password-reset`)),               // G1: never an admin
+  changePassword: (body) => d(http.post('/auth/password', body)),
+  resetPassword: (id) => d(http.post(`/api/v1/users/${id}/password-reset`)),
 
   users: () => d(http.get('/api/v1/users')),
   createUser: (body) => d(http.post('/api/v1/users', body)),
   deactivateUser: (id) => d(http.patch(`/api/v1/users/${id}/deactivate`)),
-  setPlatformAdmin: (id, body) => d(http.patch(`/api/v1/users/${id}/platform-admin`, body)),   // removal only (slice 17)
-  // slice 17: admin rights are a request a second, independent admin decides
+  setPlatformAdmin: (id, body) => d(http.patch(`/api/v1/users/${id}/platform-admin`, body)),
   grantRequests: () => d(http.get('/api/v1/admin/grant-requests')),
   requestGrant: (userId, body) => d(http.post(`/api/v1/users/${userId}/grant-requests`, body)),
   approveGrant: (id, body) => d(http.post(`/api/v1/grant-requests/${id}/approve`, body)),
@@ -26,7 +24,6 @@ export const api = {
   clients: () => d(http.get('/api/v1/clients')),
   createClient: (body) => d(http.post('/api/v1/clients', body)),
 
-  // slice 16: removal requests (execution is the operator's job, never a route)
   purgeRequests: () => d(http.get('/api/v1/purge-requests')),
   archiveOverview: () => d(http.get('/api/v1/admin/archive-overview')),
   weeklyCheck: () => d(http.get('/api/v1/admin/weekly-check')),
@@ -38,7 +35,6 @@ export const api = {
   project: (id) => d(http.get(`/api/v1/projects/${id}`)),
   createProject: (body) => d(http.post('/api/v1/projects', body)),
   updateProject: (id, body) => d(http.patch(`/api/v1/projects/${id}`, body)),
-  // slice 16: status and its archive clock; reopen and retire are a platform admin's
   setProjectStatus: (id, body) => d(http.patch(`/api/v1/projects/${id}/status`, body)),
   reopenProject: (id, body) => d(http.post(`/api/v1/projects/${id}/reopen`, body)),
   retireProject: (id, body) => d(http.post(`/api/v1/projects/${id}/retire`, body)),
@@ -66,6 +62,6 @@ export const api = {
   removeProgramMember: (id, rowVersion) => d(http.delete(`/api/v1/program-members/${id}`, { params: { row_version: rowVersion } })),
   programProjects: (id) => d(http.get(`/api/v1/programs/${id}/projects`)),
   createProgram: (body) => d(http.post('/api/v1/programs', body)),
-  updateProgram: (id, body) => d(http.patch(`/api/v1/programs/${id}`, body)),      // slice 1f §3.7
+  updateProgram: (id, body) => d(http.patch(`/api/v1/programs/${id}`, body)),
   moveIntoProgram: (id, body) => d(http.post(`/api/v1/programs/${id}/projects`, body)),
 };

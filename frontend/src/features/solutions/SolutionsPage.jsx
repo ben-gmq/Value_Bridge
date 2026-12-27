@@ -25,7 +25,6 @@ function AddSolutionDialog({ projectId, onClose, onDone }) {
   const [error, setError] = useState('');
   const { options: categoryOptions } = useCodes(projectId, 'SOLUTION_CATEGORY');
   const m = useMutation({
-    // The number and the PROPOSED status are set by the server (VB law 6); only what was typed is sent.
     mutationFn: () => solutionApi.create(projectId, { solution_name: f.solution_name.trim(),
       category_code: f.category_code, description: f.description.trim() || null }),
     onSuccess: (s) => { onDone(s); onClose(); },
@@ -50,7 +49,6 @@ function AddSolutionDialog({ projectId, onClose, onDone }) {
       </DialogContent>
       <DialogActions>
         <Button onClick={onClose}>{t('common.cancel')}</Button>
-        {/* DR1-P2: disabled while in flight, so a double click cannot create two */}
         <Button variant="contained" disabled={m.isPending || !f.solution_name.trim() || !f.category_code}
           onClick={() => { setError(''); m.mutate(); }}>{t('common.create')}</Button>
       </DialogActions>
@@ -58,7 +56,6 @@ function AddSolutionDialog({ projectId, onClose, onDone }) {
   );
 }
 
-// The solution register (§4.4, D-7). Opened by the BR–FR map item until FRs arrive.
 export default function SolutionsPage() {
   const { projectId } = useParams();
   const navigate = useNavigate();

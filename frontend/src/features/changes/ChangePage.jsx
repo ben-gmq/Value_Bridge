@@ -23,7 +23,6 @@ const pick = (r) => Object.fromEntries(FIELDS.map((k) => [k, r[k] ?? '']));
 const KINDS = ['BR', 'FR', 'SOLUTION', 'APPLICATION', 'DATA_ENTITY', 'WAVE', 'BENEFIT'];
 const muted = { fontSize: 12.5, color: 'text.secondary' };
 
-// The trace, by kind (criterion 64: computed, never typed). A retired object stays listed, marked.
 function ImpactCard({ projectId, cr }) {
   const groups = KINDS.map((k) => [k, cr.impacts.filter((i) => i.kind === k)]).filter(([, rows]) => rows.length);
   return (
@@ -51,7 +50,6 @@ function ImpactCard({ projectId, cr }) {
   );
 }
 
-// The price the decider sees (CR-1, Q3, Q9): the seed delta, exposure beside it, benefit per unit only.
 function PriceCard({ cr }) {
   return (
     <Card title={t('changes.priceTitle')} bodySx={{ gap: 1 }}>

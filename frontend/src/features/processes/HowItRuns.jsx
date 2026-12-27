@@ -20,7 +20,6 @@ import { isHidden } from '../../app/launchScope';
 
 const SINGLE = ['ACCOUNTABLE'];      // services/raci.py SINGLE — the one Accountable, named by behaviour (law 5)
 
-/** A brief ✓ after any immediate save (a link, a tick, a role) — never after the Save button's form saves. */
 export function useSavedFlash() {
   const qc = useQueryClient();
   const [on, setOn] = useState(false);
@@ -38,14 +37,12 @@ export function useSavedFlash() {
   return on;
 }
 
-/** The one Accountable and the count of the other codes, from the same list the editor shows. */
 function useRaciFact(projectId, queryKey, list, enabled) {
-  const { codes } = useCodes(enabled ? projectId : null, 'RACI_TYPE');      // no code fetch while RACI is hidden
+  const { codes } = useCodes(enabled ? projectId : null, 'RACI_TYPE');
   const q = useQuery({ queryKey, queryFn: list, enabled });
   const rolesQ = useQuery({ queryKey: keys.roles(projectId), queryFn: () => orgApi.roles(projectId), enabled });
   return useMemo(() => {
     const rows = q.data ?? [];
-    // Branch on the row's behaviour (law 5), never on a code; the codes only label the counts.
     const a = rows.find((r) => SINGLE.includes(r.raci_behaviour));
     const role = a && (rolesQ.data ?? []).find((r) => r.org_role_id === a.org_role_id);
     const counts = codes.filter((c) => !SINGLE.includes(c.behaviour_code))
@@ -56,10 +53,6 @@ function useRaciFact(projectId, queryKey, list, enabled) {
   }, [q.data, q.isLoading, rolesQ.data, codes]);
 }
 
-/** Entities in and out of the step. The tile counts the step's own I/O — the one record (D-24) that the DFD, the
- * readiness tick and "Started by" read, so all four agree (10f, critique P2). A to-be process edits them through its
- * requirement's CRUD; step rows the CRUD does not hold (an external flow, a chart copy — DR 10d-4) are named apart as
- * "n not on the requirement yet", the rows the editor lists under "Recorded on the DFD". Nothing stored changes. */
 function useDataFact(nodeId, br) {
   const stepQ = useQuery({ queryKey: stepKey(nodeId, 'data'), queryFn: () => bfcApi.stepData(nodeId) });
   const brQ = useQuery({ queryKey: br ? brDataKey(br.br_id) : ['none'], queryFn: () => brApi.data(br.br_id), enabled: Boolean(br) });
@@ -71,15 +64,12 @@ function useDataFact(nodeId, br) {
   return { inN: count('I'), outN: count('O'), dfdOnly, loading: stepQ.isLoading || (Boolean(br) && brQ.isLoading), brRows: brQ.data };
 }
 
-/** One data entity a line, its DE- number first: the Input and Output data boxes (UF-1, L5-3). */
 const entityLines = (a) => a.map((e) => (
   <Box key={e.id} component="span" sx={{ display: 'block', '& + &': { mt: 0.75 } }}>
     {e.number && <Code tone="teal" sx={{ fontSize: 12.5, display: 'block' }}>{e.number}</Code>}{e.name}</Box>));
 
-/** At most three names, then "+n" — a tile shows what is linked before anyone opens it (Ben 2026-11-17). */
 const nameList = (a) => (a.length <= 3 ? a.join(', ') : `${a.slice(0, 3).join(', ')} +${a.length - 3}`);
 
-/** The step's input and output data entities, apart (PS-8: input / output is the one record, D-24). */
 function useIoNames(projectId, nodeId) {
   const stepQ = useQuery({ queryKey: stepKey(nodeId, 'data'), queryFn: () => bfcApi.stepData(nodeId) });
   const { byId } = useEntities(projectId);
@@ -88,7 +78,6 @@ function useIoNames(projectId, nodeId) {
   return { ins: side('I'), outs: side('O'), loading: stepQ.isLoading };
 }
 
-/** The outside parties this step exchanges data with, by name — the same rows the parties editor lists. */
 function usePartyNames(projectId, nodeId, enabled) {
   const flowsQ = useQuery({ queryKey: stepKey(nodeId, 'flows'), queryFn: () => bfcApi.flows(nodeId), enabled });
   const partiesQ = useQuery({ queryKey: keys.parties(projectId), queryFn: () => partyApi.list(projectId), enabled });
@@ -97,13 +86,6 @@ function usePartyNames(projectId, nodeId, enabled) {
   return { names, loading: flowsQ.isLoading };
 }
 
-/**
- * The processes before and after this one, read from the data they share (Ben 2026-11-17): a process that writes
- * what this one reads comes before it; one that reads what this one writes comes after. Read from the parent box's
- * DFD — its own flows, plus its boundary stubs for writers and readers elsewhere in the chart — so it agrees with the
- * diagram. Nothing is stored: it changes only when the input / output data changes. The cases of a condition
- * (`decision`, CS-1) join them, each with its answer.
- */
 function useNeighbours(projectId, node, enabled, decision) {
   const parentId = node.parent_bfc_node_id;
   const q = useQuery({ queryKey: keys.dfdGraph(projectId, parentId), queryFn: () => dfdApi.graph(parentId),
@@ -163,8 +145,6 @@ function NeighbourList({ projectId, title, items, empty }) {
   );
 }
 
-/** "Started by": the time/event triggers first, then the other starts (input data, inbound parties — D-49, 10c),
- * so the tile is empty only when nothing at all starts the process — the same test as the light's STARTED mark. */
 function useTriggerFact(projectId, nodeId, enabled) {
   const q = useQuery({ queryKey: keys.stepTriggers(nodeId), queryFn: () => bfcApi.triggers(nodeId), enabled });
   const others = useOtherStarts(projectId, nodeId, enabled);
@@ -173,22 +153,11 @@ function useTriggerFact(projectId, nodeId, enabled) {
   return { first: names[0] ?? null, more: names.length - 1, triggers: (q.data ?? []).length, loading: q.isLoading || others.loading };
 }
 
-/**
- * The facts a consultant sets after the requirement (D-63), each saving as you go: trigger, external parties and
- * performer, short tiles in one row under no heading (HR-1, HR-2), that open the existing editors full width below, one at
- * a time. The performer shows and edits whatever the
- * DFD setting (S10c-2, Ben 2026-10-14); the trigger only where the chart's DFD is on. D-64: a to-be process has one RACI — its
- * requirement's — and its data is the CRUD grid; an as-is process keeps the step's roles and data.
- * UF-1: above it, Input | `description` | Output lead the panel, with the diagram one click from their heading.
- */
 export function HowItRuns({ projectId, node, br, brEditable, editable, dfdOn, dfd, after, onDraftChange, description }) {
   const asIs = node.bfc_set_code === 'AS_IS';
   const nodeId = node.bfc_node_id;
   const hasBr = !asIs && Boolean(br);
   const [open, setOpen] = useState(null);
-  // SP-1 (Ben, 2026-10-14): one save model — every editor here saves as it changes, so Done only closes.
-  // Editors stay mounted once opened (hidden when closed); the only draft left is a performer (AI) or trigger
-  // name still being typed, which saves on Enter or blur and which the panel's leave guard counts (DR 10d-2).
   const [mounted, setMounted] = useState(() => new Set());
   const [drafts, setDrafts] = useState({});
   const draftSetter = useCallback((key) => (v) => setDrafts((d) => (Boolean(d[key]) === v ? d : { ...d, [key]: v })), []);
@@ -208,12 +177,10 @@ export function HowItRuns({ projectId, node, br, brEditable, editable, dfdOn, df
   const neighbours = useNeighbours(projectId, node, dfdOn, after.data);
   const factsEditable = hasBr ? brEditable : editable;
   const dataEmpty = !data.loading && data.inN + data.outN + data.dfdOnly === 0;
-  // DF-1: the server counts the input as met by a trigger; say so instead of a tick above an empty box (L5-3)
   const triggerInstead = Boolean(dfd?.rule?.includes('DATA_IN')) && !dfd.missing.includes('DATA_IN') && !io.loading && io.ins.length === 0;
   const emptyText = t(factsEditable ? 'processes.run.notSetSet' : 'processes.run.notSet');
 
   const tiles = [
-    // D-69: one STARTED mark on "Started by" (a trigger, a data input or an inbound party all meet it — DR13-D1)
     dfdOn && { key: 'trigger', label: t('processes.run.trigger'), mark: <DfdMark dfd={dfd} element="STARTED" />, value: trigger.first,
       note: trigger.more > 0 ? t('processes.run.more', { n: trigger.more }) : null, empty: !trigger.loading && !trigger.first,
       editor: (
@@ -221,11 +188,9 @@ export function HowItRuns({ projectId, node, br, brEditable, editable, dfdOn, df
           <TriggerPanel projectId={projectId} node={node} disabled={!editable} onDraftChange={onTriggerDraft} />
           <OtherStarts projectId={projectId} node={node} triggerCount={trigger.triggers} />
         </Box>) },
-    // Ben 2026-11-17: outside parties sit with the other facts, not in a section at the bottom
     dfdOn && { key: 'parties', label: t('processes.sec.parties'), value: nameList(parties.names),
       empty: !parties.loading && parties.names.length === 0,
       editor: <StepFlows projectId={projectId} node={node} disabled={!editable} bare /> },
-    // S10c-2: the performer shows and saves whatever the DFD setting; triggers stay with the DFD
     { key: 'performer', label: t('processes.run.performer'), value: performer.text,
       empty: !node.performer_kind, emptyText: t(editable ? 'processes.run.notAssignedSet' : 'processes.run.notAssigned'),
       editor: <PerformerPanel projectId={projectId} node={node} disabled={!editable} onDraftChange={onPerformerDraft} /> },
@@ -235,10 +200,6 @@ export function HowItRuns({ projectId, node, br, brEditable, editable, dfdOn, df
         : <RaciPanel projectId={projectId} queryKey={stepKey(nodeId, 'roles')} disabled={!editable}
             list={() => bfcApi.roles(nodeId)} link={(body) => bfcApi.linkRole(nodeId, body)}
             unlink={(id, rv) => bfcApi.unlinkRole(nodeId, id, rv)} linkId="bfc_node_org_role_id" single={SINGLE} /> },
-    // D-69 / D-70: the marks follow the chart's rule — DATA_IN on the tile's "in" half, DATA_OUT on its "out" half,
-    // ORDER (joined to another process through its data) on "Linked processes" below (L5-3); an element off the rule
-    // has no mark (B7)
-    // Ben 2026-11-17: input and output apart, by name, before any click; both open the same input / output editor
     !crudOn && (asIs || hasBr) && { key: 'dataIn', ipo: true, label: t('processes.run.dataInTitle'),
       mark: triggerInstead ? null : <DfdMark dfd={dfd} element="DATA_IN" />, entities: io.ins,
       emptyText: triggerInstead ? t('processes.run.triggerInstead') : undefined, empty: !io.loading && io.ins.length === 0,
@@ -253,7 +214,6 @@ export function HowItRuns({ projectId, node, br, brEditable, editable, dfdOn, df
         {' '}<DfdMark dfd={dfd} element="ORDER" /></>,
       note: crudOn && data.dfdOnly > 0 ? t('processes.run.dfdOnlyCount', { n: data.dfdOnly }) : null,
       empty: dataEmpty,
-      // PS-8: with the CRUD grid hidden, every process edits its own input / output — the one record (D-24)
       editor: crudOn && hasBr ? (
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
           <CrudGrid projectId={projectId} br={br} disabled={!brEditable}
@@ -275,7 +235,6 @@ export function HowItRuns({ projectId, node, br, brEditable, editable, dfdOn, df
       selected={open === x.key} controls={mounted.has(x.key) ? editorId(x.key) : undefined} onClick={() => toggle(x.key)}
       lines={4} sx={{ minHeight: 56, px: 1.5, py: 1, gap: 0.25 }} />
   );
-  // The ✓ of a save made here: beside Done while an editor is open, else at the panel's first heading.
   const savedMark = (
     <Fade in={flash} timeout={{ enter: 120, exit: 400 }}>
       <Box component="span" role="status" sx={(th) => ({ display: 'inline-flex', alignItems: 'center', gap: 0.5,
@@ -284,7 +243,6 @@ export function HowItRuns({ projectId, node, br, brEditable, editable, dfdOn, df
       </Box>
     </Fade>
   );
-  // L5-2: the heading stands above the box, as the description's does, so the three boxes start and end level.
   const ioBox = (x) => { const none = x.emptyText ?? emptyText; return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.75, minWidth: 0 }}>
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, minHeight: 22, fontSize: 13, fontWeight: 600, color: 'text.secondary',
@@ -314,7 +272,6 @@ export function HowItRuns({ projectId, node, br, brEditable, editable, dfdOn, df
   return (
     <>
     <Box component="section" aria-labelledby={`ipo-title-${nodeId}`} sx={{ display: 'flex', flexDirection: 'column', gap: 1.25 }}>
-      {/* The DFD draws itself from these facts (D-31); the button opens the diagram of the box this process sits in */}
       <GroupHeader id={`ipo-title-${nodeId}`} info={`${t('processes.ipo.info')} ${t('processes.run.info')}`}
         action={(
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
@@ -343,7 +300,6 @@ export function HowItRuns({ projectId, node, br, brEditable, editable, dfdOn, df
           {facts.map(tile)}
         </Box>
       </Box>
-      {/* The open tile's editor stands right under its row, before the linked processes */}
       {editors(facts)}
       {dfdOn && node.is_active && <AfterStep projectId={projectId} node={node} ed={after} editable={editable} />}
       {neighbours && (

@@ -47,15 +47,12 @@ function merge(cur, orig, next) {
   return out;
 }
 
-// Add or edit one logical field (D-26). The relationship number is never typed: the request
-// names "new", an existing relationship to the same entity, or the field's own number to
-// keep it, and the server assigns it (S1-7).
 export function FieldDialog({ projectId, entity, field, fields, onClose, onSaved }) {
   const qc = useQueryClient();
   const { codes: types, options: typeOptions, getLabel } = useCodes(projectId, 'FIELD_DATA_TYPE');
   const entities = useQuery({ queryKey: keys.entities(projectId), queryFn: () => dataApi.list(projectId) });
   const [f, setF] = useState(() => initial(field, fields));
-  const [base, setBase] = useState(field);        // the server version the form is editing
+  const [base, setBase] = useState(field);
   const [error, setError] = useState('');
   const [info, setInfo] = useState('');
   const [conflict, setConflict] = useState(false);
@@ -78,7 +75,6 @@ export function FieldDialog({ projectId, entity, field, fields, onClose, onSaved
   };
   const setPk = (e) => {
     const on = e.target.checked;
-    // Ticking the key prefills the next free position (the user may still change it).
     const pk = on && f.pk_ordinal.trim() === '' ? String(nextPkOrdinal(fields, field?.data_field_id)) : f.pk_ordinal;
     setF({ ...f, is_primary_key: on, pk_ordinal: pk });
   };
@@ -89,7 +85,6 @@ export function FieldDialog({ projectId, entity, field, fields, onClose, onSaved
   const anyIntBad = pkBad || Object.values(intErr).some(Boolean);
   const loadBroken = Boolean(entities.error) || (targetId != null && Boolean(targetFields.error));
 
-  // An edit sends only what this user changed, so it never rewrites another user's value.
   function body() {
     const b = {};
     if (touched('field_name')) b.field_name = f.field_name.trim();
@@ -103,9 +98,8 @@ export function FieldDialog({ projectId, entity, field, fields, onClose, onSaved
     if (touched('description')) b.description = f.description.trim() || null;
     const refField = f.ref_data_field_id === '' ? null : Number(f.ref_data_field_id);
     if (targetId == null) {
-      if (base?.is_foreign_key) b.ref_data_entity_id = null;            // drop the foreign key
+      if (base?.is_foreign_key) b.ref_data_entity_id = null;
     } else if (!(sameTarget && groupValue === KEEP && refField === (base.ref_data_field_id ?? null))) {
-      // Keeping the relationship sends the field's own number, so it is never renumbered.
       const group = groupValue === KEEP ? base.fk_group_no : groupValue;
       Object.assign(b, { ref_data_entity_id: targetId, ref_data_field_id: refField, fk_group: group });
     }
@@ -144,7 +138,6 @@ export function FieldDialog({ projectId, entity, field, fields, onClose, onSaved
   const refFieldValue = (targetFields.data ?? []).some((x) => x.data_field_id === Number(f.ref_data_field_id))
     ? f.ref_data_field_id : '';
 
-  // What the ConflictDialog shows: labels, never codes or ids.
   const groupText = groupValue === KEEP ? t('data.field.groupKeep', { n: base?.fk_group_no })
     : groupValue === NEW ? t('data.field.groupNew') : t('data.field.groupExtend', { n: groupValue });
   const targetEntity = entityLabel(targets.find((e) => e.data_entity_id === targetId));

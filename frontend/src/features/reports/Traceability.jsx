@@ -9,8 +9,6 @@ import { Card, Code, ListRow, Tag } from '../../components/kit';
 import { t } from '../../i18n/t';
 import { Generated, Loading, Off, Printable } from './reportKit';
 
-// Traceability (spec §3.1, function 68): one row per step × BR × linked FR, grouped by FR type. Sharing a
-// system does not trace an FR (D-52): it sits in the untraced list. A part whose component is off is null (A1).
 function FrCell({ projectId, r }) {
   return (
     <Link component={RouterLink} to={links.fr(projectId, r.fr_id)} underline="hover"
@@ -22,9 +20,8 @@ function FrCell({ projectId, r }) {
 
 const FIT_TONE = { FIT: 'ok', GAP: 'caution', NOT_USED: 'escalate', NOT_JUDGED: 'neutral' };
 
-// The FR's system and this BR's verdict on it; `traced` false (the untraced list) has no BR to judge it.
 function SystemCell({ projectId, r, on, traced }) {
-  if (!on) return null;                                                                // APPLICATION off (A1)
+  if (!on) return null;
   if (!r.system) {
     return (
       <Typography sx={{ fontSize: 12.5, color: 'text.secondary' }}>

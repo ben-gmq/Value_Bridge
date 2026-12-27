@@ -22,7 +22,6 @@ import { IssueDashboard } from './IssueDashboard';
 
 const ERR_SX = { mb: 2, whiteSpace: 'pre-wrap' };
 
-// Raise an issue (§4.5): the number is minted by the server at save; the recorder is the signed-in consultant.
 function RaiseDialog({ projectId, stakeholders, onClose, onDone }) {
   const [f, setF] = useState({ title: '', description: '', severity_code: '', issue_type_code: '',
     raised_by_stakeholder_id: '', raised_date: '', target_date: '' });
@@ -76,7 +75,6 @@ function RaiseDialog({ projectId, stakeholders, onClose, onDone }) {
   );
 }
 
-// The issue register (§4.5, slice 14): every issue of the project, filtered by status, severity, type and raiser.
 export default function IssuesPage() {
   const { projectId } = useParams();
   const navigate = useNavigate();
@@ -106,7 +104,6 @@ export default function IssuesPage() {
   const name = Object.fromEntries(people.map((s) => [s.stakeholder_id, s.stakeholder_name]));
   const rows = q.data ?? [];
 
-  // Fits a 1280-px screen beside the rail (browser check 2026-10-20): the title and raiser flex, the rest are fixed.
   const columns = [
     { field: 'issue_number', headerName: t('issues.field.number'), width: 105,
       renderCell: ({ row, value, tabIndex }) => (

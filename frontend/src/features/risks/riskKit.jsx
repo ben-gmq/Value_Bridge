@@ -1,5 +1,3 @@
-// Shared pieces of the risk screens (slice Risks, §4.10): the pick lists a risk points at, the exposure tag and the
-// fields of the raise / edit form. Strings: en.risks.json.
 import { useQuery } from '@tanstack/react-query';
 import { Box, TextField } from '@mui/material';
 import { bfcApi, controlApi, orgApi, phaseApi, solutionApi } from '../../api/scope';
@@ -45,7 +43,6 @@ export function useRiskRefs(projectId) {
   };
 }
 
-// R1-6: coloured only from the project's own risk_register rule, and plain while that rule is off (not yet agreed).
 export function ExposureTag({ score, open, rule, size = 'sm' }) {
   let tone = 'neutral';
   if (open && rule?.is_enabled) {
@@ -57,8 +54,6 @@ export function ExposureTag({ score, open, rule, size = 'sm' }) {
 
 const grid = { display: 'grid', gap: 2, gridTemplateColumns: { xs: 'minmax(0,1fr)', sm: 'repeat(2, minmax(0,1fr))' } };
 
-// The form fields, shared by the raise dialog and the risk page. `lock` disables everything except the four
-// re-pointable links (a materialised risk, R2 NEW-1); `disabled` disables all.
 export function RiskFields({ projectId, refs, v, set, disabled = false, lock = false, idPrefix = 'rsk' }) {
   const prob = useCodes(projectId, 'RISK_PROBABILITY');
   const imp = useCodes(projectId, 'RISK_IMPACT');

@@ -15,8 +15,6 @@ import { Card, Code, KV, SectionLabel, Status, Tag } from '../../components/kit'
 import { Page } from '../../components/Page';
 import { t } from '../../i18n/t';
 
-// A viewer is offered read only: the server refuses anything higher (D-71 (7)). A stored higher level from before
-// that rule is still shown, so the select never goes blank.
 const levelsFor = (kind, current) => (kind === 'VIEWER'
   ? ['VIEW', ...(current && current !== 'VIEW' ? [current] : [])] : ['ADMIN', 'EDIT', 'VIEW']);
 
@@ -64,7 +62,6 @@ function AddMember({ projectId, onDone }) {
   );
 }
 
-// The level someone holds now; none while their login is switched off (B4).
 export function EffectiveTag({ level }) {
   if (!level) return <Tag tone="neutral">{t('access.noAccessNow')}</Tag>;
   return <Tag tone={level === 'VIEW' ? 'neutral' : 'navy'}>{t(`access.level.${level}`)}</Tag>;
@@ -72,7 +69,6 @@ export function EffectiveTag({ level }) {
 
 const initials = (name = '') => name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
 
-// Mockup 10's three explainer tiles, on our levels: administrators (purple, with their names), can edit, read only.
 function LevelTile({ title, body, names, strong }) {
   return (
     <Box sx={(th) => ({ p: 2, borderRadius: '24px', minWidth: 0, bgcolor: strong ? th.vars.palette.brand.ftc : th.vars.palette.background.paper,
@@ -85,8 +81,6 @@ function LevelTile({ title, body, names, strong }) {
   );
 }
 
-// Who can open the project (D-40, OR-6). Admin only: members, the restriction switch with a
-// preview of who loses, gains and keeps access (DR7-D2), and the effective list.
 export default function AccessPage() {
   const { projectId } = useParams();
   const { isAdmin } = useAuth();
@@ -98,7 +92,7 @@ export default function AccessPage() {
   const [confirmRemove, setConfirmRemove] = useState(null);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
-  const created = Boolean(useLocation().state?.created);       // DR10c-P3: arrived here from "Create project"
+  const created = Boolean(useLocation().state?.created);
   const refresh = () => { qc.invalidateQueries({ queryKey: keys.projectAccess(projectId) });
     qc.invalidateQueries({ queryKey: keys.memberCandidates(projectId) });
     qc.invalidateQueries({ queryKey: keys.project(projectId) }); };
@@ -188,7 +182,6 @@ export default function AccessPage() {
                         </Box>
                       </TableCell>
                       <TableCell>
-                        {/* B4: a switched-off user's membership can only be removed */}
                         {row.user_is_active ? (
                           <LevelSelect id={`lvl-${row.project_member_id}`} value={row.access_level} kind={row.user_kind}
                             onChange={(level) => change.mutate({ row, level })} />
@@ -247,7 +240,6 @@ export default function AccessPage() {
                       <Typography variant="body2">
                         {k.display_name} — {t(`access.level.${k.effective_level}`)}{k.member_note ? ` · ${k.member_note}` : ''}
                       </Typography>
-                      {/* DR10c-S1: the server flags a kept member who can edit today and only read once restricted */}
                       {k.level_drops && <Tag tone="caution">{t('access.levelDrops')}</Tag>}
                     </Box>))}
                   {preview.keeps.some((k) => k.level_drops) && (

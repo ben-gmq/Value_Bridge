@@ -13,11 +13,9 @@ import { Code, GroupHeader, Segmented } from '../../components/kit';
 import { t } from '../../i18n/t';
 import { FORM_SAVE, useEditForm } from './chartKit';
 
-// What happens after a process (CS-1…CS-4): always the same, or a question with one case per answer. The server saves the
-// condition as a whole, so it waits for the panel's one Save, as typed text does. The numbers are step_decision.py's.
 const MIN_CASES = 2;
 const MAX_CASES = 20;
-const NOT_CHOSEN = '';                   // a case whose next process is still to be chosen; null says "ends here"
+const NOT_CHOSEN = '';
 
 const pickDecision = (d) => ({ on: Boolean(d.question), question: d.question ?? '',
   cases: d.cases.map((c) => ({ id: c.bfc_node_case_id, label: c.case_label, next: c.next_node?.bfc_node_id ?? null })) });
@@ -27,7 +25,6 @@ const toBody = (v) => (!v.on ? { question: null, cases: [] } : { question: v.que
   cases: v.cases.map((c) => ({ ...(c.id > 0 ? { bfc_node_case_id: c.id } : {}), case_label: c.label.trim(), next_bfc_node_id: c.next })) });
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
-/** What is still missing: `question`, and each case's `label` and `next` by the case's id. Empty when it can be saved. */
 function gapsIn(v) {
   const out = {};
   if (!v?.on) return out;
@@ -73,9 +70,9 @@ export function useAfterEditor({ projectId, nodeId, enabled }) {
     onSuccess: (d) => {
       qc.setQueryData(key, d);
       form.saved(d); setError(''); setTried(false);
-      qc.invalidateQueries({ queryKey: keys.tree(projectId) });          // the lights: a case starts a process
-      qc.invalidateQueries({ queryKey: keys.flows(projectId) });         // every DFD
-      return qc.invalidateQueries({ queryKey: ['bfc-node'] });           // this one's version; "comes from" on the others
+      qc.invalidateQueries({ queryKey: keys.tree(projectId) });
+      qc.invalidateQueries({ queryKey: keys.flows(projectId) });
+      return qc.invalidateQueries({ queryKey: ['bfc-node'] });
     },
     onError: (err) => setError(isStale(err) ? t('processes.after.conflict') : errorText(err, err.message)),
   });
@@ -105,7 +102,6 @@ export function useAfterEditor({ projectId, nodeId, enabled }) {
 
 const nodeLabel = (n) => `${n.hier_code} ${n.node_name}`;
 
-/** The next process of a case: "Ends here", then the processes beside this one, then the rest of the chart. */
 function NextPicker({ id, node, processes, value, onChange, error, disabled, label }) {
   const options = useMemo(() => {
     const own = (p) => p.parent_bfc_node_id === node.parent_bfc_node_id;
@@ -123,7 +119,6 @@ function NextPicker({ id, node, processes, value, onChange, error, disabled, lab
   );
 }
 
-/** Read only: the question and where each answer leads. */
 function CaseList({ projectId, data }) {
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.75 }}>

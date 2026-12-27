@@ -1,8 +1,3 @@
-// Slice 16 U5 / AR-23, slice 17 VB-012: the weekly archive check's card on the Removals tab. It shows when the check
-// last ran (and warns if never, or over 8 days ago), what that run counted, any held project archive whose last check
-// failed (U1), and the platform-admin lines read live — except "fewer than two admins", which the tab already shows
-// above this card (one alert, VB-005). The check itself is Fortience IS's weekly job
-// (scripts.weekly_check); nothing on this card writes.
 import { useQuery } from '@tanstack/react-query';
 import { Alert, Stack, Typography } from '@mui/material';
 import { api } from '../../api/vb';

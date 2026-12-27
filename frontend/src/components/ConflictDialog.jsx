@@ -1,8 +1,6 @@
 import { Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, Typography } from '@mui/material';
 import { t } from '../i18n/t';
 
-// §14.7: one conflict dialog for every 409 on an edit. The user's unsaved values stay
-// visible so a reload never loses what they typed.
 export function ConflictDialog({ open, unsaved, onReload, onClose }) {
   return (
     <Dialog open={open} onClose={onClose} maxWidth="sm" fullWidth>

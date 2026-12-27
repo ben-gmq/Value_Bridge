@@ -40,7 +40,6 @@ function VersionRow({ projectId, b }) {
   );
 }
 
-// One consistency line: a status pill with its count, and the first few items it names.
 function CheckLine({ tone, k, items }) {
   return (
     <Box>
@@ -54,7 +53,6 @@ function CheckLine({ tone, k, items }) {
   );
 }
 
-// Mockup 09 "Before freezing": the next freeze's own preview (the same check the dialog runs), read only here.
 function BeforeFreezing({ projectId, nextLabel }) {
   const pv = useQuery({ queryKey: keys.baselineNext(projectId, 'MINOR'), queryFn: () => baselineApi.next(projectId, 'MINOR') });
   const p = pv.data;
@@ -80,7 +78,6 @@ function BeforeFreezing({ projectId, nextLabel }) {
   );
 }
 
-// Mockup 09: versions and the freeze check on the left, the comparison on the right; the freeze is a header action.
 export default function BaselinesPage() {
   const { projectId } = useParams();
   const canEdit = useCanEdit();
@@ -93,7 +90,7 @@ export default function BaselinesPage() {
   const to = params.get('to') ?? LIVE;
   const labelOf = (id) => (id === LIVE ? t('baselines.working') : list.find((b) => String(b.baseline_id) === id)?.version_label ?? '');
   const pick = (which, v) => setParams({ from, to, [which]: v }, { replace: true });
-  const next = list[0] ? `v${list[0].major_no}.${list[0].minor_no + 1}` : 'v1.0';     // the dialog offers MAJOR too
+  const next = list[0] ? `v${list[0].major_no}.${list[0].minor_no + 1}` : 'v1.0';
   return (
     <Page title={t('baselines.title')} subtitle={t('baselines.subtitle')} error={q.error && errorText(q.error)}
       crumb={list.length > 0 ? `${labelOf(from)} → ${labelOf(to)}` : undefined}

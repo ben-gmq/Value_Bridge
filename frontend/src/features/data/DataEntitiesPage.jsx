@@ -20,11 +20,9 @@ import { t } from '../../i18n/t';
 import { entityLabel, firstLine } from './fieldRules';
 
 const EMPTY = { de_name: '', description: '', business_owner_note: '' };
-// What the Import and Export menus offer: one target, or the data model's two sheets in one workbook.
 const BOOKS = [['data-entities', 'data.import.menuEntities'], ['data-fields', 'data.import.menuFields'],
   ['data-model', 'data.import.menuModel']];
 
-// A button that opens a menu of BOOKS; onPick(slug) runs the choice.
 function BookMenu({ id, label, icon, variant, disabled, onPick }) {
   const [anchor, setAnchor] = useState(null);
   return (
@@ -44,7 +42,6 @@ function AddEntityDialog({ projectId, onClose, onDone }) {
   const [f, setF] = useState(EMPTY);
   const [error, setError] = useState('');
   const m = useMutation({
-    // The number is minted by the server at save (VB law 6); only what was typed is sent.
     mutationFn: () => dataApi.create(projectId, { de_name: f.de_name.trim(),
       description: f.description.trim() || null, business_owner_note: f.business_owner_note.trim() || null }),
     onSuccess: (de) => { onDone(de); onClose(); },
@@ -85,7 +82,7 @@ export default function DataEntitiesPage() {
   const q = useQuery({ queryKey: showRetired ? [...keys.entities(projectId), 'with-retired'] : keys.entities(projectId),
     queryFn: () => dataApi.list(projectId, showRetired), placeholderData: (prev) => prev });
   const [adding, setAdding] = useState(false);
-  const [importing, setImporting] = useState(null);   // the target slug the wizard opens on
+  const [importing, setImporting] = useState(null);
   const canEdit = useCanEdit();
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
@@ -100,7 +97,6 @@ export default function DataEntitiesPage() {
     onError: (err) => setError(errorText(err, t('common.saveFailed'))),
   });
 
-  // Export is a read (a read-only user may); template, validate and commit are edits, so Import hides.
   const exportList = useMutation({
     mutationFn: (slug) => importApi.export(projectId, slug),
     onSuccess: (name) => setNotice(t('data.import.exported', { name })),
@@ -118,7 +114,6 @@ export default function DataEntitiesPage() {
         <Stack direction="row" spacing={1} sx={{ alignItems: 'center', height: '100%', minWidth: 0 }}>
           <Box component="span" sx={{ color: row.is_active === false ? 'text.secondary' : 'inherit',
             overflow: 'hidden', textOverflow: 'ellipsis' }}>{value}</Box>
-          {/* 4a-R10: a half-built model is never invisible */}
           {row.is_active !== false && row.live_field_count === 0 && (
             <Tooltip title={t('data.noFieldsTip')}>
               <Box component="span" tabIndex={0} sx={{ display: 'inline-flex', flexShrink: 0 }}>

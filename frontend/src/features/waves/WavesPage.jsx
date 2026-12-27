@@ -23,7 +23,6 @@ import { WaveStatus } from './waveKit';
 
 const ERR_SX = { mb: 2, whiteSpace: 'pre-wrap' };
 
-// Add or edit a wave. The code is typed (no number series); the order is the list's, never the dates (schema §3.1).
 function WaveDialog({ projectId, wave, onClose, onDone, onStale }) {
   const [f, setF] = useState({ phase_code: wave?.phase_code ?? '', phase_name: wave?.phase_name ?? '',
     start_date: wave?.start_date ?? '', end_date: wave?.end_date ?? '', status_code: wave?.status_code ?? '' });
@@ -78,7 +77,7 @@ function WaveDialog({ projectId, wave, onClose, onDone, onStale }) {
 function WaveList({ projectId, canEdit, notify }) {
   const qc = useQueryClient();
   const [showRetired, setShowRetired] = useState(false);
-  const [editing, setEditing] = useState(null);           // null | 'new' | a wave
+  const [editing, setEditing] = useState(null);
   const [retiring, setRetiring] = useState(null);
   const [error, setError] = useState('');
   const q = useQuery({ queryKey: [...keys.phases(projectId), { retired: showRetired }],
@@ -109,7 +108,7 @@ function WaveList({ projectId, canEdit, notify }) {
     onError: fail,
   });
   const busy = move.isPending || retire.isPending || restore.isPending;
-  const current = live.find((w) => w.status_code === 'IN_DELIVERY');   // Q-57: the lowest live wave in delivery
+  const current = live.find((w) => w.status_code === 'IN_DELIVERY');
 
   return (
     <>
@@ -190,4 +189,3 @@ export default function WavesPage() {
     </Page>
   );
 }
-

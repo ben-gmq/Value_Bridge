@@ -3,9 +3,6 @@ import { Alert, Button, Menu, MenuItem, Snackbar } from '@mui/material';
 import { IMAGE_FORMATS, saveCanvasImage } from '../canvas/saveImage';
 import { t } from '../i18n/t';
 
-/** "Save picture" (function 41): the diagram exactly as shown, in each format canvas/saveImage offers (PNG today). `target` is a
- * ref to the element holding the canvas; `fileName` is made from ids only. A read, so a read-only user can save too.
- * Success is a toast, a failure an error toast (playbook §7). */
 export function SavePictureButton({ target, fileName, disabled = false }) {
   const [anchor, setAnchor] = useState(null);
   const [busy, setBusy] = useState(false);

@@ -9,14 +9,10 @@ import { Card, Code, Segmented, Status, Tag } from '../../components/kit';
 import { Page } from '../../components/Page';
 import { t } from '../../i18n/t';
 
-// D-67 (slice 13c, Q-9, Q-28): annual hours and FTE per area, as-is beside to-be — the time the change saves. The
-// server sums only complete processes and pairs areas only when code and name agree; this screen shows its result
-// and never adds an unmatched area into a total (C7, C9).
 const h = (v) => Number(v).toLocaleString('en-GB', { maximumFractionDigits: 0 });
 const f = (v) => (Math.round(Number(v) * 100 + 1e-9) / 100).toFixed(2);
 const num = { fontFamily: 'monospace', fontVariantNumeric: 'tabular-nums' };
 
-/** "1 of 2 processes" with a tooltip naming the ones still missing figures. */
 function Completeness({ totals }) {
   const label = t('processes.vsum.complete', { n: totals.complete, of: totals.processes });
   if (!totals.incomplete.length) return <Typography component="span" sx={{ fontSize: 12.5, color: 'text.secondary' }}>{label}</Typography>;

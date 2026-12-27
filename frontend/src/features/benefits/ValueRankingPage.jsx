@@ -89,7 +89,6 @@ function UnitCard({ projectId, u }) {
   );
 }
 
-// The value ranking (spec §8.1, criteria 60, 128): one card per unit, never a mixed ratio.
 export default function ValueRankingPage() {
   const { projectId } = useParams();
   const q = useQuery({ queryKey: keys.valueRanking(projectId), queryFn: () => benefitApi.ranking(projectId) });

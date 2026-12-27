@@ -64,8 +64,6 @@ function ChangeRow({ r, days }) {
   );
 }
 
-// §5.3 / D-50 (the engine's first screen): a baseline against the working set or another baseline — counts
-// per change, the priced delta when effort is used in both, and every changed row with a before/after.
 export function DiffPanel({ projectId, from, to, fromLabel, toLabel }) {
   const [priced, setPriced] = useState(!isHidden('EFFORT'));
   const [kind, setKind] = useState('ALL');
@@ -86,11 +84,7 @@ export function DiffPanel({ projectId, from, to, fromLabel, toLabel }) {
   }, [d, delta]);
   const shown = kind === 'ALL' ? rows : rows.filter((r) => r.change === kind);
   const mismatched = d ? Object.entries(d.entities).filter(([, e]) => e.status === 'SCHEMA_VERSION_MISMATCH') : [];
-  // Q-22 (slice13_schema §3.7): an entity that gained fields between the two sides is compared on the older list;
-  // say which fields were left out, so a quiet comparison is never read as "nothing changed there" (e.g. volume).
   const partly = d ? Object.entries(d.entities).filter(([, e]) => e.not_compared?.length) : [];
-  // slice11_schema §5.1: an entity one side was frozen before (e.g. requirement lines). Its rows are listed, but
-  // they are new structure, not new scope, so the counts above leave them out.
   const unfrozen = d ? Object.entries(d.entities).filter(([, e]) => e.not_frozen_in && e.rows.length) : [];
   const notUsed = d ? [...new Set(Object.values(d.entities).filter((e) => e.component_on && !e.component_on.a && e.rows.length).map((e) => e.area))] : [];
   const showDays = pricing?.available;
@@ -112,7 +106,6 @@ export function DiffPanel({ projectId, from, to, fromLabel, toLabel }) {
       {q.error && <Alert severity="error">{detailText(q.error)}</Alert>}
       {d && (
         <>
-          {/* Mockup 09: the purple net change and the three counts in one row; Moved is in the filter. */}
           <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: showDays
             ? { xs: 'repeat(2, minmax(0, 1fr))', lg: 'minmax(0, 1.35fr) repeat(3, minmax(0, 1fr))' }
             : { xs: 'repeat(2, minmax(0, 1fr))', md: 'repeat(3, minmax(0, 1fr))' } }}>
@@ -124,7 +117,6 @@ export function DiffPanel({ projectId, from, to, fromLabel, toLabel }) {
                 value={showDays ? fmtDays(days) : d.summary[k]}
                 note={showDays ? t('baselines.objects', { n: d.summary[k] }) : null} />))}
           </Box>
-          {/* I-14 (Q-52): issue changes are counted apart from scope, never in the tiles above */}
           {d.issue_summary && (d.issue_summary.ADDED + d.issue_summary.CHANGED + d.issue_summary.REMOVED) > 0 && (
             <Alert severity="info">{t('baselines.issueChanges', { added: d.issue_summary.ADDED,
               changed: d.issue_summary.CHANGED, removed: d.issue_summary.REMOVED })}</Alert>)}
@@ -151,7 +143,7 @@ export function DiffPanel({ projectId, from, to, fromLabel, toLabel }) {
                   label={<Typography sx={{ fontSize: 13 }}>{t('baselines.priced')}</Typography>} />}
                 <Segmented size="sm" label={t('baselines.col.change')} value={kind} onChange={setKind}
                   options={[{ value: 'ALL', label: t('baselines.all', { n: total }) },
-                    ...CHANGE_KINDS.map((k) => ({ value: k,                 // the rows include issues (sara D L3)
+                    ...CHANGE_KINDS.map((k) => ({ value: k,
                       label: `${t(`baselines.change.${k}`)} ${d.summary[k] + (d.issue_summary?.[k] ?? 0)}` }))]} />
               </Stack>)}>
             {shown.length === 0 ? (

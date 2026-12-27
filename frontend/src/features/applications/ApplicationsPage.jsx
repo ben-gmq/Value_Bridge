@@ -61,7 +61,6 @@ function AddAppDialog({ projectId, onClose, onDone }) {
   );
 }
 
-// The application landscape (§4.4, D-8), under Settings with the other project reference data.
 export default function ApplicationsPage() {
   const { projectId } = useParams();
   const navigate = useNavigate();

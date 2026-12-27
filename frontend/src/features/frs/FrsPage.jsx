@@ -30,7 +30,6 @@ function AddFrDialog({ projectId, apps, systemsOn, onClose, onDone }) {
   const { codes: types, options: typeOptions } = useCodes(projectId, 'FR_TYPE');
   const isInterface = types.find((c) => c.code === f.fr_type_code)?.behaviour_code === INTERFACE;
   const m = useMutation({
-    // The number, status and the type's behaviour are set by the server (VB law 6).
     mutationFn: () => frApi.create(projectId, { fr_name: f.fr_name.trim(), fr_type_code: f.fr_type_code,
       application_id: !systemsOn || isInterface || f.application_id === '' ? null : f.application_id, description: f.description.trim() || null }),
     onSuccess: (fr) => { onDone(fr); onClose(); },
@@ -57,7 +56,6 @@ function AddFrDialog({ projectId, apps, systemsOn, onClose, onDone }) {
       </DialogContent>
       <DialogActions>
         <Button onClick={onClose}>{t('common.cancel')}</Button>
-        {/* DR6a-P2: disabled while in flight, so a double click cannot create two */}
         <Button variant="contained" disabled={m.isPending || !f.fr_name.trim() || !f.fr_type_code}
           onClick={() => { setError(''); m.mutate(); }}>{t('common.create')}</Button>
       </DialogActions>
@@ -65,21 +63,16 @@ function AddFrDialog({ projectId, apps, systemsOn, onClose, onDone }) {
   );
 }
 
-// The register's views (D-52): untraced = no live BR link (the D-28 warning, re-based); unassigned = no system
-// named yet (UF-3); an interface has a source and a target instead, so it is never in that view.
 const FILTERS = ['all', 'untraced', 'unassigned'];
 
-// The FR register (§4.4, D-28), the second tab of the BR–FR map (S6a-4).
 export default function FrsPage() {
   const { projectId } = useParams();
   const navigate = useNavigate();
   const qc = useQueryClient();
   const canEdit = useCanEdit();
   const [showRetired, setShowRetired] = useState(false);
-  // Control-C3: the control panel opens the register on a view (`?view=untraced`); anything else starts on all.
   const [params] = useSearchParams();
   const [filter, setFilter] = useState(FILTERS.includes(params.get('view')) ? params.get('view') : 'all');
-  // VB-005 C3 L2: the untraced view is live FRs only (the server ignores the tick there), so it matches the panel.
   const withRetired = showRetired && filter !== 'untraced';
   const q = useQuery({ queryKey: keys.frList(projectId, filter, withRetired),
     queryFn: () => frApi.list(projectId, { includeRetired: withRetired, unlinked: filter === 'untraced',

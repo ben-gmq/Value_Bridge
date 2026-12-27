@@ -1,6 +1,3 @@
-// Slice 16 (spec §9, §15a, §17 R2/R3, Q-73): removal requests. One platform admin asks, a different one approves with
-// the client and project codes typed again, the operator carries it out at least 24 hours later (never from here).
-// What the buttons show is presentation only: the database guard decides four eyes, AR-13 and the order of steps.
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Alert, Box, Button, FormControl, InputLabel, MenuItem, Select, Stack, TextField, Typography } from '@mui/material';
@@ -32,7 +29,6 @@ function useRemovalWrite(fn, onOk) {
   return { m, error, setError };
 }
 
-// One dialog for request, approve and cancel: what is about to happen, and (except cancel) the typed codes (R3).
 function Confirm({ action, onClose, onConfirm, busy, error }) {
   const [typed, setTyped] = useState('');
   const [reason, setReason] = useState('');
@@ -70,7 +66,7 @@ function Confirm({ action, onClose, onConfirm, busy, error }) {
 
 export function RemovalsTab({ notify }) {
   const { me } = useAuth() ?? {};
-  const { alone } = useApprovers();                       // AR-28: the requester approves only while the setting is 1
+  const { alone } = useApprovers();
   const myId = me?.user?.app_user_id;
   const rows = useQuery({ queryKey: keys.purgeRequests(), queryFn: api.purgeRequests });
   const overview = useQuery({ queryKey: keys.archiveOverview(), queryFn: api.archiveOverview });
@@ -101,8 +97,6 @@ export function RemovalsTab({ notify }) {
     expected: `${p.client_code ?? clientCode(p.client_id)}/${p.project_code}` });
 
   const admins = overview.data?.live_platform_admins;
-  // ui-verifier check 8: the actions sit beside the state, and names wrap rather than truncate (who asked and who
-  // approved is the point of four eyes); rows grow to fit.
   const twoLines = (v, who) => (v ? (
     <Box sx={{ py: 1, lineHeight: 1.4, whiteSpace: 'normal' }}>
       <Typography variant="body2" sx={{ fontWeight: 600 }}>{who}</Typography>

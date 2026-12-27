@@ -21,7 +21,6 @@ import { BenefitFields, BenefitTabs, useBenefitRefs } from './benefitKit';
 const EMPTY = { benefit_name: '', description: '', benefit_type_code: '', measure_name: '', measure_unit: '',
   baseline_value: '', target_value: '', realisation_date: '', accountable_org_role_id: '' };
 
-// New benefit (spec §3 create_benefit): the number and the FORECAST status come from the server at save (law 6).
 function NewDialog({ projectId, refs, onClose, onDone }) {
   const [f, setF] = useState(EMPTY);
   const [error, setError] = useState('');
@@ -52,7 +51,6 @@ function NewDialog({ projectId, refs, onClose, onDone }) {
   );
 }
 
-// The benefit register (spec §9): number order; filters status and unit; retired on request.
 export default function BenefitsPage() {
   const { projectId } = useParams();
   const navigate = useNavigate();

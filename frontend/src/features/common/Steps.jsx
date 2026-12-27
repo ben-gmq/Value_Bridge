@@ -1,11 +1,6 @@
 import { Box, Typography } from '@mui/material';
 import CheckRounded from '@mui/icons-material/CheckRounded';
 
-/**
- * The mockups' step progress (docs/mockups/src/kit.jsx `Steps`, mockup 08), on theme tokens. Not in
- * components/kit.jsx (frozen for slice 9); lives here until the kit takes it.
- * `steps` = [{ key, label, done?, note? }]; `current` is the index of the step in progress.
- */
 export function Steps({ steps, current, label }) {
   return (
     <Box component="ol" aria-label={label} sx={{ display: 'flex', alignItems: 'center', gap: 1, m: 0, p: 0, listStyle: 'none',

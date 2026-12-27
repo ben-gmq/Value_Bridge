@@ -1,14 +1,7 @@
-// The diagrams' shared look (D-51, mockup 02): node frames, the header strip with counts and legend,
-// and the small flags a box can carry. The DFD and the ERD (and any later diagram on <ModelCanvas>)
-// draw their boxes from these, so every diagram reads alike. Theme tokens only.
 import { Box, Typography } from '@mui/material';
 import { RADIUS } from '../theme/brand';
 import { MONO } from '../theme/theme';
 
-/**
- * The tone of a box on a diagram: purple = a process, teal = a data entity or store,
- * navy = a system or an outside party. Returns [border, header tint, code text].
- */
 const TONES = {
   purple: (p) => [p.brand.level4, p.brand.purpleTint, p.brand.purpleText],
   teal: (p) => [p.brand.teal, p.brand.tealTint, p.brand.tealText],
@@ -17,8 +10,6 @@ const TONES = {
 
 export const toneColors = (th, tone) => TONES[tone](th.vars.palette);
 
-/** The sx of a diagram box: radius 18, a 1.5px tone border; selected → violet with a soft ring;
- * `warn` → amber (a gap that blocks the freeze). */
 export function nodeFrame(th, tone, { selected = false, warn = false, dashed = false, radius = RADIUS.diagram } = {}) {
   const p = th.vars.palette;
   const [border] = toneColors(th, tone);
@@ -30,7 +21,6 @@ export function nodeFrame(th, tone, { selected = false, warn = false, dashed = f
   };
 }
 
-/** The coloured header strip of a box (its code row), inside a frame from nodeFrame. */
 export function nodeHeader(th, tone, { selected = false, radius = RADIUS.diagram } = {}) {
   const [border, tint] = toneColors(th, tone);
   return {
@@ -40,7 +30,6 @@ export function nodeHeader(th, tone, { selected = false, radius = RADIUS.diagram
   };
 }
 
-/** A small pill pinned to a box's top-right corner: "gap", "Cross-area", "No key". */
 export function NodeFlag({ children, tone = 'caution', title }) {
   return (
     <Box component="span" title={title} sx={(th) => {
@@ -52,7 +41,6 @@ export function NodeFlag({ children, tone = 'caution', title }) {
   );
 }
 
-/** One legend entry: a tiny swatch in the shape the diagram draws, and its name. */
 export function LegendSwatch({ shape, label }) {
   const swatch = (th) => {
     const p = th.vars.palette;
@@ -77,7 +65,6 @@ export function LegendSwatch({ shape, label }) {
   );
 }
 
-/** The strip across the top of a diagram card: mono counts at the left, legend and controls at the right. */
 export function CanvasHeader({ summary, legend, children }) {
   return (
     <Box sx={(th) => ({ px: 2.5, py: 1.5, display: 'flex', alignItems: 'center', gap: 2, flexWrap: 'wrap',
@@ -91,8 +78,6 @@ export function CanvasHeader({ summary, legend, children }) {
   );
 }
 
-/** The two-column body of a diagram screen: the canvas card and a 320px side panel (stacks when narrow).
- * `container`: stack by the grid's own width, not the window's — for a diagram that shares the page with a list. */
 export function DiagramGrid({ children, container = false }) {
   if (container) {
     return (

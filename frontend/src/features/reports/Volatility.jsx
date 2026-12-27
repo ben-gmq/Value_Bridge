@@ -7,9 +7,6 @@ import { Card, Code, PurpleTile, Status, Tag } from '../../components/kit';
 import { t } from '../../i18n/t';
 import { Generated, Loading } from './reportKit';
 
-// Requirement volatility (docs/slice_control_b_spec.md §2.1, CB-1): to-be L1 areas down, each pair of consecutive
-// baselines across; a cell is marked where the area changed. The server decides what churn is and works out the run;
-// the screen only lays it out.
 const cellSx = { px: 1.25, py: 1, fontSize: 13.5, borderBottom: 1, borderColor: 'divider', textAlign: 'center' };
 
 export function Volatility({ projectId }) {

@@ -11,13 +11,6 @@ import { t } from '../../i18n/t';
 const SETS = ['TO_BE', 'AS_IS'];
 const same = (a, b) => a.length === b.length && a.every((x) => b.includes(x));
 
-/**
- * Settings → Components: the project's DFD rule (D-70). Per chart, the elements every process needs before the scope
- * can be frozen. Everyone sees it; only a platform admin changes it, through a preview that says how many processes
- * (and, for an outside party, diagrams) the next freeze would refuse, then a save carrying the preview's digest. Option
- * A (Q-3): "something starts it" is always required, and the order needs both data elements because it is derived from
- * them. The checks follow the server's catalogue; the server validates again (422).
- */
 export function DfdRuleCard({ projectId, isAdmin, onNotice }) {
   const qc = useQueryClient();
   const q = useQuery({ queryKey: keys.dfdRule(projectId), queryFn: () => dfdRuleApi.get(projectId),
@@ -42,7 +35,7 @@ export function DfdRuleCard({ projectId, isAdmin, onNotice }) {
     onSuccess: () => {
       setError(''); setPreview(null); onNotice?.(t('components.dfdRule.saved'));
       for (const k of [keys.dfdRule(projectId), keys.tree(projectId), keys.flows(projectId), keys.project(projectId)]) {
-        qc.invalidateQueries({ queryKey: k });              // the lights, marks and gaps all follow the rule
+        qc.invalidateQueries({ queryKey: k });
       }
     },
     onError: (err) => { setPreview(null); setError(errorText(err, t('common.saveFailed'))); },
@@ -50,7 +43,6 @@ export function DfdRuleCard({ projectId, isAdmin, onNotice }) {
 
   const toggle = (code) => setWanted((w) => {
     if (w.includes(code)) {
-      // dropping a data element drops what needs it (ORDER), so the set stays valid
       return w.filter((c) => c !== code && !(catalogue.find((e) => e.code === c)?.requires ?? []).includes(code));
     }
     return catalogue.map((e) => e.code).filter((c) => c === code || w.includes(c));

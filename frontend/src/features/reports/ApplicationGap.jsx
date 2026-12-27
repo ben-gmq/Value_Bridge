@@ -10,9 +10,6 @@ import { Card, Code, ListRow, Segmented, Tag, Tile } from '../../components/kit'
 import { t } from '../../i18n/t';
 import { Generated, Loading, Off, Printable } from './reportKit';
 
-// System gap (spec §3.4, function 67; D-8, RP-1): the migration backlog, per system inside each matched area. The
-// server pairs the areas and finds the gaps; the screen lays them out. The input counts always show, so an empty
-// project reads "nothing recorded", never "no gap" (D3).
 const NEEDS = ['APPLICATION', 'AS_IS'];
 
 function AppTag({ projectId, a }) {

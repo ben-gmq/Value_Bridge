@@ -21,8 +21,6 @@ function Field({ label, children }) {
   );
 }
 
-// One decision, read-only (A-41), with the decision it corrects and the one that corrects it. "Correct this decision"
-// is offered only on the latest in a chain (DC-2).
 export default function DecisionPage() {
   const { projectId, decisionId } = useParams();
   const navigate = useNavigate();
@@ -60,7 +58,7 @@ export default function DecisionPage() {
         <Typography sx={{ fontSize: 13.5 }}>{t('decisions.supersedes')} {chainLink(d.supersedes_decision_id, d.supersedes_number)}</Typography>)}
       {d.superseded_by_id && (
         <Typography sx={{ fontSize: 13.5 }}>{t('decisions.supersededByLabel')} {chainLink(d.superseded_by_id, d.superseded_by_number)}</Typography>)}
-      {d.change_request_id && (                                  // slice CR: the change request this decision records
+      {d.change_request_id && (
         <Typography sx={{ fontSize: 13.5 }}>{t('changes.backLink')}{' '}
           <Link component={RouterLink} to={links.change(home, d.change_request_id)} underline="hover"><Code>{d.cr_number}</Code></Link>
         </Typography>)}
@@ -72,7 +70,7 @@ export default function DecisionPage() {
   return (
     <Page title={<CodeTitle code={d.decision_number} name={d.title} tone={d.superseded_by_id ? 'muted' : 'navy'} />}
       subtitle={t('decisions.detailSubtitle')} crumb={d.decision_number}
-      actions={canEdit && !d.superseded_by_id && !d.change_request_id && (   // a CR's decision is corrected on the CR
+      actions={canEdit && !d.superseded_by_id && !d.change_request_id && (
         <Stack direction="row" spacing={1}>
           <Button variant="outlined" onClick={() => navigate(links.decisionNew(home, d.decision_id))}>
             {t('decisions.correct')}</Button>

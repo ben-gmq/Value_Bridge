@@ -52,7 +52,6 @@ export default function SolutionPage() {
   };
   const save = useFormSave({
     save: () => {
-      // Only what the user changed: an untouched field never reverts someone else's edit.
       const body = { row_version: form.version };
       for (const k of form.changed) body[k] = CODES.has(k) ? form.values[k] : blankToNull(form.values[k]);
       if ('solution_name' in body) body.solution_name = form.values.solution_name.trim();
@@ -151,13 +150,12 @@ export default function SolutionPage() {
     <>
       <SolutionMix projectId={projectId} current={v.category_code} />
       {isOn('BENEFIT') && !isHidden('BENEFIT') && <SolutionBenefits projectId={projectId} solutionId={sol.solution_id} />}   {/* slice Benefits */}
-      {isOn('PHASING') && !isHidden('PHASING') && (              /* slice 15: the split and the dependencies (W-1) */
+      {isOn('PHASING') && !isHidden('PHASING') && (
         <>
           <WaveSplitCard projectId={projectId} solution={sol} canEdit={canEdit} notify={setNotice} />
           <DependsOnCard projectId={projectId} solution={sol} canEdit={canEdit} notify={setNotice} />
         </>)}
       <Card>
-        {/* To-be allocation (D-8). An as-is only application cannot deliver a future solution (R2-D11). */}
         <AppLinkPanel projectId={projectId} title={t('applications.links.deliveredBy')}
           empty={t('applications.links.noneDelivered')} ownerKey={['solution', sol.solution_id]}
           rowId="application_solution_id" disabled={!live} ruleHint={t('applications.links.asIsOnly')}

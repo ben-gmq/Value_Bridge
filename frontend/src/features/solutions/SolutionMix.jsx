@@ -7,10 +7,6 @@ import { Card, Tag } from '../../components/kit';
 import { t } from '../../i18n/t';
 import { MONO } from '../../theme/theme';
 
-/**
- * The project's solution mix by category (mockup 05's side panel), counted from the live register.
- * The mockup also splits by business area; solutions carry no area today, so that axis is left out (D-51).
- */
 export function SolutionMix({ projectId, current }) {
   const q = useQuery({ queryKey: keys.solutions(projectId), queryFn: () => solutionApi.list(projectId) });
   const { codes } = useCodes(projectId, 'SOLUTION_CATEGORY');

@@ -15,20 +15,6 @@ import { MONO } from '../theme/theme';
 import { Card, Code, SectionLabel, Segmented, Status, Tag, Tile, codeTone } from './kit';
 import { t, tOr } from '../i18n/t';
 
-/**
- * The one import wizard (VB law 8, docs/slice4a_spec.md §4 "review (manual)"): choose a target →
- * template or export → pick the .xlsx (read ONCE into memory, 4a-R16) → upload → read the preview
- * → fix in Excel and re-upload as often as needed (each upload is a new batch) → type the insert
- * count → commit. Everything a target changes lives in IMPORT_TARGETS. Every server text (messages,
- * params, names, cell values) is untrusted and renders as text.
- *
- * A BOOK (`data-model`, S4-12) is one workbook run as two batches in sequence: the entities sheet
- * (validate → preview → commit), then the fields sheet, validated against the now-live entities.
- * The same in-memory buffer is posted at every step. Before step 1 commits, the fields sheet's
- * file-level checks run (`check`, nothing staged); a file with no entities sheet skips step 1.
- * Once step 1 has committed, the wizard is left only by "Do fields later" (4a-R10), and a failed
- * fields step takes a corrected file to the fields step alone.
- */
 const FIELD_COLUMNS = { de_number: 'data.number', de_name: 'data.import.col.deName',
   field_name: 'data.field.name', data_type: 'data.field.type', length: 'data.field.length',
   precision: 'data.field.precision', scale: 'data.field.scale', mandatory: 'data.field.required',
@@ -40,10 +26,9 @@ export const IMPORT_TARGETS = {
   'data-entities': {
     label: 'data.import.target.entities',
     help: 'data.import.target.entitiesHelp',
-    // Column codes the server's messages and changes name → the labels the screens already use.
     columns: { de_number: 'data.number', de_name: 'data.name', description: 'data.description',
       business_owner_note: 'data.ownerNote', row_token: 'data.import.col.rowToken' },
-    refresh: (p) => [keys.entities(p)],          // what a commit makes stale
+    refresh: (p) => [keys.entities(p)],
   },
   'data-fields': {
     label: 'data.import.target.fields',
@@ -54,11 +39,10 @@ export const IMPORT_TARGETS = {
   'data-model': {
     label: 'data.import.target.model',
     help: 'data.import.target.modelHelp',
-    book: ['data-entities', 'data-fields'],      // template and export only; each step validates one
+    book: ['data-entities', 'data-fields'],
     columns: FIELD_COLUMNS,
     refresh: (p) => [keys.entities(p), keys.everyEntity()],
   },
-  // Slice 1e-a: opened from the business-function chart, the FR and the Issue lists only (§7.1–§7.3).
   'business-requirements': {
     label: 'data.import.target.brs',
     help: 'data.import.target.brsHelp',
@@ -76,7 +60,7 @@ export const IMPORT_TARGETS = {
       links_added: 'data.import.col.linksAdded', description: 'data.description',
       acceptance_note: 'data.import.col.acceptance', status_code: 'data.import.col.status',
       effort_days: 'data.import.col.effortDays', row_token: 'data.import.col.rowToken' },
-    reexport: true,                              // P1: an insert makes the open file stale
+    reexport: true,
     refresh: (p) => [keys.frs(p), ['fr'], keys.frTrace(), keys.appLinks(), keys.applications(p)],
   },
   issues: {
@@ -92,7 +76,6 @@ export const IMPORT_TARGETS = {
     reexport: true,
     refresh: (p) => [keys.issues(p)],
   },
-  // BU-1: the business function chart. A delete is a Y in the file, so every one of the three counts is typed.
   'business-functions': {
     label: 'data.import.target.functions',
     help: 'data.import.target.functionsHelp',
@@ -106,14 +89,11 @@ export const IMPORT_TARGETS = {
       verdict: 'data.import.functions.retireVerdict', will: 'data.import.functions.willDelete',
       filter: 'data.import.functions.filterChanges' },
     committed: 'data.import.functions.committed',
-    reexport: 'data.import.functions.reexport',  // any write makes its row in the open file stale
-    // a deleted process takes its requirement and that requirement's links with it
+    reexport: 'data.import.functions.reexport',
     refresh: (p) => [keys.tree(p), keys.brs(p), keys.flows(p), keys.frs(p), keys.applications(p), keys.appLinks(), keys.entities(p),
       keys.triggers(p), keys.frTrace(), keys.volumeSummary(p), keys.issues(p), ['issue'], ['bfc-node'], ['br'], ['fr'],
       keys.everyEntity(), ['reports', String(p)]],
   },
-  // Slice 1e-b: a vb-process-flow/2.0 file, opened from a DFD's "Flow file" dialog with its anchor node. The mode —
-  // merge or replace — is picked here, never by the file (R2-P3); replace lists every removal and asks for its count.
   'process-flow': {
     label: 'data.import.target.flow',
     help: 'data.import.target.flowHelp',
@@ -132,11 +112,10 @@ export const IMPORT_TARGETS = {
 export const DATA_TARGETS = ['data-entities', 'data-fields', 'data-model'];
 
 const MAX_BYTES = 10 * 1024 * 1024;              // the server's ingress cap (§4 validate, step 2)
-const MAX_JSON_BYTES = 2 * 1024 * 1024;          // a flow file's cap (§7.12a)
+const MAX_JSON_BYTES = 2 * 1024 * 1024;
 const PAGE = 100;
 const STEPS = ['target', 'file', 'review', 'done'];
 const BOOK_STEPS = ['target', 'file', 'entities', 'fields', 'done'];
-// mockup 08: New purple, Update navy; a flow's removal is a regret-able change, a kept link a caution
 const VERDICT_TONE = { INSERT: 'purple', UPDATE: 'navy', MATCH: 'neutral', RETIRE: 'escalate', KEPT: 'caution' };
 const ERR_SX = { mb: 2, whiteSpace: 'pre-wrap' };
 
@@ -148,7 +127,6 @@ function fmtSize(n) {
 
 const colLabel = (cfg, code) => (cfg.columns[code] ? t(cfg.columns[code]) : code);
 
-// One server Msg: translated by code when every placeholder is present, else the English message.
 function msgText(m) {
   const vars = { column: m.column, ...(m.params ?? {}) };
   for (const k of Object.keys(vars)) if (vars[k] === null) vars[k] = t('data.import.blank');
@@ -178,7 +156,7 @@ function Value({ v }) {
 }
 
 function Changes({ row, cfg }) {
-  if (row.target_label) {                        // a RETIRE or KEPT row: what it acts on
+  if (row.target_label) {
     const also = row.resolved?.also_removed;
     return (
       <>
@@ -212,8 +190,6 @@ function Changes({ row, cfg }) {
   ));
 }
 
-// What a row resolved to (4a-R13: the number and name of a parent or target named by name) and
-// the relationship a foreign-key row joins (4a-R1). Server values, rendered as text.
 function Resolved({ res }) {
   if (!res) return null;
   const lines = [];
@@ -241,7 +217,7 @@ function FileInfo({ file }) {
 
 function Preview({ pv, cfg }) {
   const b = pv.batch;
-  const [filter, setFilter] = useState(b.error_count ? 'issues' : cfg.retire && b.retire_count ? 'changes'   // a delete is never hidden at first
+  const [filter, setFilter] = useState(b.error_count ? 'issues' : cfg.retire && b.retire_count ? 'changes'
     : b.warning_count ? 'issues' : 'all');
   const [page, setPage] = useState(0);
   const rows = pv.rows.filter((r) => (filter === 'issues' ? r.errors?.length || r.warnings?.length
@@ -339,7 +315,6 @@ function Preview({ pv, cfg }) {
   );
 }
 
-// A refused upload: the server's file-level message where it sent one, else what the status means.
 function uploadError(err) {
   const s = err?.response?.status;
   if (s === 413) return t('data.import.tooBig');
@@ -348,7 +323,6 @@ function uploadError(err) {
   return errorText(err, t(s === 422 ? 'data.import.invalidFile' : 'data.import.uploadFailed'));
 }
 
-// `anchor` ({ id, hierCode, name }): the node a flow file is imported under, chosen on screen (R2-P3).
 export function ImportWizard({ projectId, targets = Object.keys(IMPORT_TARGETS), initialTarget, anchor, onClose,
   onCommitted }) {
   const qc = useQueryClient();
@@ -356,15 +330,15 @@ export function ImportWizard({ projectId, targets = Object.keys(IMPORT_TARGETS),
   const cfg = IMPORT_TARGETS[target];
   const isBook = Boolean(cfg.book);
   const [step, setStep] = useState(initialTarget ? 'file' : 'target');
-  const [phase, setPhase] = useState(null);        // the target slug the current batch belongs to
-  const [file, setFile] = useState(null);          // { name, size, lastModified, buffer } — read once (4a-R16)
+  const [phase, setPhase] = useState(null);
+  const [file, setFile] = useState(null);
   const [batchId, setBatchId] = useState(null);
   const [typed, setTyped] = useState('');
-  const [typedUpdates, setTypedUpdates] = useState('');     // a flow's changed steps (FI-7), changed functions (BU-1)
-  const [mode, setMode] = useState('merge');                // a flow file's mode, picked here (R2-P3)
-  const [typedRetires, setTypedRetires] = useState('');     // a replace-mode flow's removals (§7.2b), deleted functions
-  const [done, setDone] = useState(null);          // the COMMITTED BatchHeader (the last step's)
-  const [entitiesDone, setEntitiesDone] = useState(null);   // a book's step 1, once committed
+  const [typedUpdates, setTypedUpdates] = useState('');
+  const [mode, setMode] = useState('merge');
+  const [typedRetires, setTypedRetires] = useState('');
+  const [done, setDone] = useState(null);
+  const [entitiesDone, setEntitiesDone] = useState(null);
   const [skippedEntities, setSkippedEntities] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -375,7 +349,6 @@ export function ImportWizard({ projectId, targets = Object.keys(IMPORT_TARGETS),
   const b = pv?.batch;
   const phaseCfg = IMPORT_TARGETS[phase] ?? cfg;
   const inEntities = isBook && phase === 'data-entities';
-  // 4a-R10: after step 1 commits, the fields are owed until they commit or "Do fields later".
   const fieldsOwed = isBook && entitiesDone != null && step !== 'done';
 
   useEffect(() => {
@@ -385,8 +358,6 @@ export function ImportWizard({ projectId, targets = Object.keys(IMPORT_TARGETS),
     return () => window.removeEventListener('beforeunload', warn);
   }, [fieldsOwed]);
 
-  // VB-007: Back / Forward too. app/backGuard stops the move before React Router sees it; "Do fields later" then
-  // goes where the button was taking the user.
   const navigate = useNavigate();
   const [leaveTo, setLeaveTo] = useState(null);
   useBackGuard((target) => {
@@ -442,11 +413,9 @@ export function ImportWizard({ projectId, targets = Object.keys(IMPORT_TARGETS),
         return { ph: target, data: await importApi.validateFlow(projectId, anchor.id, mode, file.buffer, file.name) };
       }
       if (!isBook) return { ph: target, data: await importApi.validate(projectId, target, file.buffer, file.name) };
-      if (entitiesDone) {                          // a corrected file goes to the fields step alone
+      if (entitiesDone) {
         return { ph: 'data-fields', data: await importApi.validate(projectId, 'data-fields', file.buffer, file.name) };
       }
-      // The fields sheet's file-level checks first, so a sheet that cannot be read is found
-      // before any entity is written; then step 1, or straight to fields with no entities sheet.
       const chk = await importApi.check(projectId, 'data-fields', file.buffer, file.name);
       const hasEntities = chk.other_sheets.some((x) => x.target === 'data-entities');
       const ph = hasEntities ? 'data-entities' : 'data-fields';
@@ -471,7 +440,7 @@ export function ImportWizard({ projectId, targets = Object.keys(IMPORT_TARGETS),
     qc.setQueryData(keys.importBatch(header.import_batch_id), header);
     for (const k of (phaseCfg.refresh ?? cfg.refresh)(projectId)) qc.invalidateQueries({ queryKey: k });
     onCommitted?.(header);
-    if (inEntities) {                              // step 1 done: on to the fields, same file
+    if (inEntities) {
       setEntitiesDone(header);
       say('', info);
       fieldsStep.mutate();
@@ -492,7 +461,6 @@ export function ImportWizard({ projectId, targets = Object.keys(IMPORT_TARGETS),
       const s = err?.response?.status;
       if (isStale(err)) { say(t('data.import.stale')); pq.refetch(); return; }
       if (s === 409) {
-        // Already committed (here or in another tab) → done; rejected → the preview says why.
         try {
           const h = await importApi.batch(batchId);
           qc.setQueryData(keys.importBatch(batchId), h);
@@ -504,7 +472,6 @@ export function ImportWizard({ projectId, targets = Object.keys(IMPORT_TARGETS),
       }
       if (s === 429) { say(errorText(err, t('data.import.busy'))); return; }
       if (s === 503) { say(errorText(err, t('data.import.retry'))); return; }
-      // 422: still VALIDATED (count or errors) or now REJECTED with fresh row errors — re-read either way.
       say(errorText(err, t('data.import.commitFailed')));
       if (s === 422) pq.refetch();
     },
@@ -730,8 +697,6 @@ export function ImportWizard({ projectId, targets = Object.keys(IMPORT_TARGETS),
 }
 
 
-/** The Export and Import buttons of a one-target list page (slice 1e-a: the FR and Issue lists). Export is open to
- * every viewer; Import only to an editor (useCanEdit — presentation only, the guards still refuse). */
 export function ListImportActions({ projectId, target, canEdit, onNotice, onError,
   exportLabel = 'data.import.exportList', importLabel = 'data.import.importList' }) {
   const [open, setOpen] = useState(false);

@@ -14,7 +14,6 @@ import { Segmented } from '../../components/kit';
 
 const KINDS = ['ORG_UNIT', 'ORG_ROLE', 'APPLICATION', 'AI'];
 
-/** Refresh everything a step's DFD facts feed: the node, the chart, every DFD and its gaps. */
 function useRefresh(projectId, nodeId) {
   const qc = useQueryClient();
   return () => {
@@ -24,7 +23,6 @@ function useRefresh(projectId, nodeId) {
   };
 }
 
-/** Who performs a process, by name, from the project's units, positions and systems — null when unset. */
 export function performerName(node, units, roles, apps) {
   switch (node.performer_kind) {
     case 'ORG_UNIT': return (units ?? []).find((x) => x.org_unit_id === node.performer_org_unit_id)?.org_unit_name;
@@ -35,7 +33,6 @@ export function performerName(node, units, roles, apps) {
   }
 }
 
-/** The performer as one line ("FIN Finance"), from the lists the editor loads too — null when unset. */
 export function usePerformerText(projectId, node) {
   const units = useQuery({ queryKey: keys.units(projectId), queryFn: () => orgApi.units(projectId) });
   const roles = useQuery({ queryKey: keys.roles(projectId), queryFn: () => orgApi.roles(projectId) });
@@ -43,10 +40,6 @@ export function usePerformerText(projectId, node) {
   return { text: performerName(node, units.data, roles.data, apps.data), units, roles, apps };
 }
 
-/** Who or what performs the step — the step's lane on the DFD (D-46): a department, a position,
- * an IT system (chosen by code) or an AI (named). One per step.
- * SP-1 (Ben, 2026-10-14) — one save model: a choice saves the moment it is made, the AI's name on Enter or on
- * leaving the field. No Save or Cancel here; the editor's Done only closes. */
 export function PerformerPanel({ projectId, node, disabled, onDraftChange }) {
   const refresh = useRefresh(projectId, node.bfc_node_id);
   const { text: current, units, roles, apps } = usePerformerText(projectId, node);
@@ -56,7 +49,6 @@ export function PerformerPanel({ projectId, node, disabled, onDraftChange }) {
   const [label, setLabel] = useState(node.performer_label ?? '');
   const [error, setError] = useState('');
   const [warning, setWarning] = useState('');
-  // What is stored wins: after a save (or on another step) the pickers show the server's row.
   useEffect(() => { setKind(node.performer_kind ?? ''); setLabel(node.performer_label ?? ''); },
     [node.bfc_node_id, node.row_version, node.performer_kind, node.performer_label]);
 
@@ -65,7 +57,6 @@ export function PerformerPanel({ projectId, node, disabled, onDraftChange }) {
     ORG_ROLE: (roles.data ?? []).find((r) => r.org_role_id === node.performer_org_role_id)?.org_role_code,
     APPLICATION: (apps.data ?? []).find((a) => a.application_id === node.performer_application_id)?.application_code,
   }[saved] ?? '';
-  // Active rows, plus the stored one even if it was retired since, so the picker can show it.
   const live = (rows, code) => (rows ?? []).filter((r) => r.is_active || (r[code] === savedCode && savedCode));
   const options = {
     ORG_UNIT: live(units.data, 'org_unit_code').map((u) => ({ value: u.org_unit_code, label: `${u.org_unit_code} ${u.org_unit_name}` })),
@@ -81,7 +72,6 @@ export function PerformerPanel({ projectId, node, disabled, onDraftChange }) {
   });
   const save = (k, c, l) => { if (m.isPending) return; setError('');
     m.mutate({ performer_kind: k || null, code: k && k !== 'AI' ? c : null, performer_label: k === 'AI' ? blankToNull(l) : null }); };
-  // "Nobody yet" saves at once; a department, position or IT system saves when its code is chosen; an AI when named.
   const onKind = (v) => { setKind(v); setError(''); if (v === '' && saved !== '') save('', null, null); };
   const onCode = (c) => { if (c && (kind !== saved || c !== savedCode)) save(kind, c, null); };
   const aiDraft = kind === 'AI' && Boolean(label.trim()) && !(saved === 'AI' && label.trim() === savedLabel);
@@ -125,10 +115,6 @@ export function PerformerPanel({ projectId, node, disabled, onDraftChange }) {
   );
 }
 
-/** The time or event triggers that start the step (D-49): picked from the project's catalogue, or
- * added to it here. A trigger counts as the step's input.
- * SP-1 (Ben, 2026-10-14): picking a trigger adds it at once; a new trigger saves on Enter or when focus leaves
- * its little form (Esc discards it). A name already in the catalogue links that trigger — never a second copy. */
 export function TriggerPanel({ projectId, node, disabled, onDraftChange }) {
   const qc = useQueryClient();
   const refresh = useRefresh(projectId, node.bfc_node_id);
@@ -168,14 +154,12 @@ export function TriggerPanel({ projectId, node, disabled, onDraftChange }) {
     if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); commit(); }
     if (e.key === 'Escape') { e.stopPropagation(); reset(); }
   };
-  // Only a typed name not yet saved is a draft (SP-1: typed text); the panel's leave guard counts it.
   const draft = adding && Boolean(name.trim()) && !create.isPending;
   useEffect(() => { onDraftChange?.(draft); }, [draft, onDraftChange]);
   useEffect(() => () => onDraftChange?.(false), [onDraftChange]);
   const free = (cat.data ?? []).filter((c) => !linked.has(c.process_trigger_id));
   return (
     <Box>
-      {/* 10e: the tile above already says "Started by"; the editor keeps only its (i) */}
       <SectionTitle info={t('processes.trigger.help')}>{null}</SectionTitle>
       <LoadError errors={[links_.error, cat.error]} />
       {error && <Alert severity="error" sx={{ mb: 1, whiteSpace: 'pre-wrap' }} onClose={() => setError('')}>{error}</Alert>}
@@ -219,12 +203,8 @@ export function TriggerPanel({ projectId, node, disabled, onDraftChange }) {
   );
 }
 
-// D-70: one list per element of the chart's DFD rule (empty when the element is off the rule), then the performer
-// warning. The per-diagram outside-party check shows on the DFD list only (Q-16).
 const GAP_KINDS = ['missing_input', 'missing_data_in', 'missing_output', 'missing_order', 'no_performer'];
 
-/** The gaps of the steps under one parent (§9.7): a step missing an element of its chart's DFD rule blocks the
- * baseline freeze while that chart's DFD is used (D-38, D-70, S7-3); no performer only warns. */
 export function CompletenessPanel({ projectId, node }) {
   const q = useQuery({ queryKey: [...keys.flowGaps(projectId), node.bfc_set_code],
     queryFn: () => chartApi.completeness(projectId, node.bfc_set_code) });
@@ -257,7 +237,6 @@ export function CompletenessPanel({ projectId, node }) {
   );
 }
 
-/** Start an empty chart by copying the other one (Q-24): a preview with the counts, then confirm. */
 export function CopyChartButton({ projectId, toSet, fromSet, onCopied }) {
   const [preview, setPreview] = useState(null);
   const [error, setError] = useState('');
@@ -283,4 +262,3 @@ export function CopyChartButton({ projectId, toSet, fromSet, onCopied }) {
     </Box>
   );
 }
-

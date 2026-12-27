@@ -59,19 +59,14 @@ import ApplicationPage from '../features/applications/ApplicationPage';
 import BaselinesPage from '../features/baselines/BaselinesPage';
 import BaselinePage from '../features/baselines/BaselinePage';
 
-// Routes name their scope (§14.1): /p/:projectId for a project, /g/:programId for a program,
-// so the backend guard always receives it.
-const SECTIONS = [   // [path, i18n section key, build slice] — sections not built yet
+const SECTIONS = [
 ];
 
-// UF-3: the solution list left the menu; its old address opens the function requirements.
 function FrsMoved() {
   const { projectId } = useParams();
   return <Navigate to={links.frs(projectId)} replace />;
 }
 
-// Slice 1 pages (addresses in app/links.js). "Processes" opens the function chart; the
-// process flow arrives later as a view of it (Ben, 2026-09-29, S1-9).
 const PAGES = [
   ['processes', ProcessesPage], ['processes/:nodeId/dfd', DfdPage], ['dfd', DfdListPage],
   ['requirements/:brId', RequirementPage], ['data', DataEntitiesPage], ['data/diagram', ErdPage], ['data/:deId', DataEntityPage],
@@ -81,18 +76,16 @@ const PAGES = [
   ['settings/rate-card', RateCardPage], ['settings/code-lists', CodeListsPage],
   ['baselines', BaselinesPage], ['baselines/:baselineId', BaselinePage],
   ['issues', IssuesPage], ['issues/:issueId', IssuePage],
-  ['risks', RisksPage], ['risks/:riskId', RiskPage],                     // slice Risks
+  ['risks', RisksPage], ['risks/:riskId', RiskPage],
   ['benefits', BenefitsPage], ['benefits/ranking', ValueRankingPage], ['benefits/gap', BenefitGapPage],
-  ['benefits/:benefitId', BenefitPage],                                  // slice Benefits
-  ['decisions', DecisionsPage], ['decisions/new', DecisionNewPage], ['decisions/:decisionId', DecisionPage],  // slice Decisions
-  ['changes', ChangesPage], ['changes/:crId', ChangePage],              // slice Change requests (D-16)
-  ['waves', WavesPage],                                                                            // slice 15
-  ['reports', ReportsPage],                                                                        // slice 1f
-  ['control', ControlPanelPage],                                                                   // Control-A
+  ['benefits/:benefitId', BenefitPage],
+  ['decisions', DecisionsPage], ['decisions/new', DecisionNewPage], ['decisions/:decisionId', DecisionPage],
+  ['changes', ChangesPage], ['changes/:crId', ChangePage],
+  ['waves', WavesPage],
+  ['reports', ReportsPage],
+  ['control', ControlPanelPage],
 ];
 
-// D-37: a screen of a component that is off shows why instead of its content. Any one listed
-// component being on opens it (the BR–FR map shows solutions or FRs). Presentation only.
 const NEEDS = {
   'br-fr': ['SOLUTION', 'FUNCTION_REQUIREMENT'], 'br-fr/:solutionId': ['SOLUTION'],
   'br-fr/frs': ['FUNCTION_REQUIREMENT'], 'br-fr/frs/:frId': ['FUNCTION_REQUIREMENT'],
@@ -102,8 +95,8 @@ const NEEDS = {
   issues: ['ISSUE'], 'issues/:issueId': ['ISSUE'], risks: ['RISK'], 'risks/:riskId': ['RISK'], 'settings/stakeholders': ['ISSUE'],
   waves: ['PHASING'],
   benefits: ['BENEFIT'], 'benefits/ranking': ['BENEFIT'], 'benefits/gap': ['BENEFIT'],
-  'benefits/:benefitId': ['BENEFIT'],                                   // slice Benefits
-  changes: ['CHANGE_REQUEST'], 'changes/:crId': ['CHANGE_REQUEST'],      // slice Change requests
+  'benefits/:benefitId': ['BENEFIT'],
+  changes: ['CHANGE_REQUEST'], 'changes/:crId': ['CHANGE_REQUEST'],
 };
 
 function Gated({ path, Screen }) {
@@ -117,13 +110,11 @@ function Gated({ path, Screen }) {
   return <Screen />;
 }
 
-/** D-53: business requirements are part of the function chart; the old list address opens the chart. */
 function RequirementsMoved() {
   const { projectId } = useParams();
   return <Navigate to={links.processes(projectId)} replace />;
 }
 
-/** D-56: Organisation and Systems left Settings for the rail; the old addresses still land, ids and query kept. */
 const MOVED = [['settings/organisation', (p) => links.organisation(p)], ['settings/applications', (p) => links.applications(p)],
   ['settings/applications/:appId', (p, { appId }) => links.application(p, appId)]];
 
@@ -142,7 +133,6 @@ function RequireAuth({ children, admin = false }) {
   const location = useLocation();
   if (loading) return <Spinner />;
   if (!signedIn) return <Navigate to="/login" replace state={{ from: location }} />;
-  // G1: a temporary password an admin set opens only its own change, on every address (the server agrees).
   if (mustChangePassword) return <ChangePasswordPage forced />;
   if (admin && !isAdmin) return <Navigate to="/" replace />;
   return <AppShell>{children}</AppShell>;

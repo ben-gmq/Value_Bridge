@@ -22,8 +22,6 @@ const FIELDS = ['title', 'description', 'probability_code', 'impact_code', 'owne
   'target_date', 'phase_id', 'solution_id', 'bfc_node_id', 'mitigation', 'status_code'];
 const pick = (r) => Object.fromEntries(FIELDS.map((k) => [k, r[k] ?? '']));
 
-// Promote to an issue (§4.10 promote_risk_to_issue): the raiser is a stakeholder chosen here (RK-4); the issue takes
-// the risk's title and description and its own optional target date (R1-1). The risk stays as the record.
 function PromoteDialog({ projectId, risk, onClose, onDone, onStale }) {
   const stk = useQuery({ queryKey: keys.stakeholders(projectId), queryFn: () => stakeholderApi.list(projectId, true) });
   const sev = useCodes(projectId, 'ISSUE_SEVERITY');
@@ -131,7 +129,6 @@ export default function RiskPage() {
   const editable = live && canEdit;
   const busy = save.m.isPending || retire.isPending || restore.isPending;
   const unsaved = Object.fromEntries(form.changed.map((k) => [t(`risks.field.${k}`), v[k]]));
-  // A PATCH moves among open and closed statuses only; MATERIALISED comes only from promote.
   const statusOptions = materialised
     ? sts.options(risk.status_code).filter((c) => c.code === risk.status_code)
     : sts.options(risk.status_code).filter((c) => c.behaviour_code !== 'MATERIALISED');

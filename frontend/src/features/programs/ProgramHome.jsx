@@ -12,15 +12,12 @@ import { CARD_GRID, EngagementCard } from '../projects/homeKit';
 import ProgramEditDialog from './ProgramEditDialog';
 import ProgramMembers from './ProgramMembers';
 
-// D-32: a program is a roll-up, never a data layer. Every figure here is one per-project
-// result; drill-downs open the project's own screens (§14.3).
 export default function ProgramHome() {
   const { programId } = useParams();
   const prog = useQuery({ queryKey: keys.program(programId), queryFn: () => api.program(programId) });
   const projects = useQuery({ queryKey: ['program-projects', programId], queryFn: () => api.programProjects(programId) });
   const [editing, setEditing] = useState(false);
   const [saved, setSaved] = useState(false);
-  // Slice 1f §3.7: Edit shows to platform admins only (presentation; the guard refuses everyone else).
   const canEdit = prog.data?.my_access_level === 'PLATFORM';
   return (
     <Page title={prog.data?.program_name ?? t('program.fallbackTitle')} subtitle={prog.data?.description || t('program.subtitle')}

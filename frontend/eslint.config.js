@@ -3,8 +3,6 @@ import react from 'eslint-plugin-react';
 import hooks from 'eslint-plugin-react-hooks';
 import globals from 'globals';
 
-// §14.5: untrusted text is rendered by React's escaping only. These rules make the
-// alternative a build failure, not a code-review comment.
 export default [
   js.configs.recommended,
   {

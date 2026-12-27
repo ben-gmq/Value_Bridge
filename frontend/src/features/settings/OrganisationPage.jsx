@@ -15,12 +15,8 @@ import { Page, WrapperBox } from '../../components/Page';
 import { t } from '../../i18n/t';
 import { RecordDialog, ShowRetired } from './settingsKit';
 
-// Client organisation (§5.3 ORG_UNIT / ORG_ROLE, S1-7): a unit tree fixed at three levels and
-// the roles in each unit. These roles are the R/A/C/I holders on the chart and requirement screens.
 const MAX_LEVEL = 3;
 
-// Build the tree from parent_org_unit_id. A unit whose parent is not in the list (a retired
-// parent while retired rows are hidden) is shown at the top rather than lost.
 function buildTree(units) {
   const byId = new Map(units.map((u) => [u.org_unit_id, { ...u, children: [] }]));
   const roots = [];
@@ -34,10 +30,9 @@ function buildTree(units) {
 
 export default function OrganisationPage() {
   const { projectId } = useParams();
-  const canEdit = useCanEdit();             // UAT 7b: viewers see no edit controls
+  const canEdit = useCanEdit();
   const qc = useQueryClient();
   const [showRetired, setShowRetired] = useState(false);
-  // include_retired is requested for "Show retired"; see the hand-back note on api/scope.js.
   const unitsKey = [...keys.units(projectId), { retired: showRetired }];
   const rolesKey = [...keys.roles(projectId), { retired: showRetired }];
   const fetchUnits = () => orgApi.units(projectId, showRetired);
@@ -46,10 +41,10 @@ export default function OrganisationPage() {
   const rolesQ = useQuery({ queryKey: rolesKey, queryFn: fetchRoles });
   const { codes: levels, options: levelOptions, getLabel: levelLabel } = useCodes(projectId, 'ORG_UNIT_LEVEL');
   const [selectedId, setSelectedId] = useState(null);     // string item id for RichTreeView
-  const [expanded, setExpanded] = useState(null);         // null → everything expanded
-  const [unitDialog, setUnitDialog] = useState(null);     // { row, parent }
-  const [roleDialog, setRoleDialog] = useState(null);     // { row }
-  const [confirm, setConfirm] = useState(null);           // { kind: 'unit'|'role', row }
+  const [expanded, setExpanded] = useState(null);
+  const [unitDialog, setUnitDialog] = useState(null);
+  const [roleDialog, setRoleDialog] = useState(null);
+  const [confirm, setConfirm] = useState(null);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
 
@@ -64,7 +59,7 @@ export default function OrganisationPage() {
   const refreshUnits = () => qc.invalidateQueries({ queryKey: keys.units(projectId) });
   const refreshRoles = () => {
     qc.invalidateQueries({ queryKey: keys.roles(projectId) });
-    qc.invalidateQueries({ queryKey: ['bfc-node'] });   // RACI panels show role names
+    qc.invalidateQueries({ queryKey: ['bfc-node'] });
     qc.invalidateQueries({ queryKey: ['br'] });
   };
 
@@ -95,7 +90,6 @@ export default function OrganisationPage() {
     },
   });
 
-  // ---- unit dialog ----
   const unitFields = (depth, editing) => [
     { name: 'org_unit_code', label: t('settings.code'), required: true },
     { name: 'org_unit_name', label: t('settings.name'), required: true },
@@ -113,7 +107,6 @@ export default function OrganisationPage() {
     return fresh.find((u) => u.org_unit_id === unitDialog.row.org_unit_id && u.is_active) ?? null;
   };
 
-  // ---- role dialog ----
   const activeUnits = units.filter((u) => u.is_active);
   const roleFields = [
     { name: 'org_role_code', label: t('settings.code'), required: true },

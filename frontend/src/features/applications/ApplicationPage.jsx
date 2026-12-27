@@ -20,7 +20,6 @@ const pickApp = (a) => ({ application_code: a.application_code, application_name
   lifecycle_code: a.lifecycle_code, kind_code: a.app_kind_code ?? '', vendor: a.vendor ?? '',
   version_label: a.version_label ?? '', description: a.description ?? '' });
 
-// What the application touches, read-only here: links are made from the requirement, FR and step pages.
 function UsedBy({ title, empty, query, render }) {
   const rows = query.data ?? [];
   return (
@@ -59,7 +58,7 @@ export default function ApplicationPage() {
     save: () => {
       const body = { row_version: form.version };
       for (const k of form.changed) {
-        if (k === 'kind_code') body.kind_code = form.values.kind_code || null;     // '' clears (DR6b-P3)
+        if (k === 'kind_code') body.kind_code = form.values.kind_code || null;
         else if (k === 'lifecycle_code') body.lifecycle_code = form.values.lifecycle_code;
         else body[k] = blankToNull(form.values[k]);
       }

@@ -8,7 +8,6 @@ import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { t } from '../../i18n/t';
 import { Mono } from './chartKit';
 
-// Preview order = the spec's owned set (docs/step_retire_spec.md §4). Unknown tables still list.
 const KINDS = ['business_requirement', 'br_data_entity', 'br_org_role', 'bfc_node_data_entity',
   'bfc_node_org_role', 'bfc_node_external_flow', 'bfc_node_flow', 'br_application', 'br_function_requirement', 'br_solution',
   'br_requirement_line', 'br_data_field', 'br_system_flow', 'application_bfc_node', 'bfc_node_trigger', 'bfc_node_case', 'issue_br'];
@@ -37,11 +36,6 @@ function RowList({ rows }) {
   );
 }
 
-/**
- * The one retire for a process step, shared by the flow canvas pop-up and the node panel. It
- * shows what goes with the step (and anything outside it that still blocks), then retires on
- * confirm with the preview's hash, so a step changed in between is refused, not guessed at.
- */
 export function RetireStepDialog({ step, onClose, onRetired }) {
   const [error, setError] = useState('');
   const id = step.bfc_node_id;
@@ -79,11 +73,11 @@ export function RetireStepDialog({ step, onClose, onRetired }) {
                 : <RowList rows={rows} />}
             </Box>
           ))}
-          {pv.issues?.length > 0 && (                     // slice 14 (I-3): the issues stay, only their link goes
+          {pv.issues?.length > 0 && (
             <Alert severity="info" sx={{ mt: 1 }}>
               {t('processes.retireStepIssues', { issues: pv.issues.join(', ') })}</Alert>
           )}
-          {pv.system_drift?.length > 0 && (               // UF-3: the FRs stay; nothing left uses their system
+          {pv.system_drift?.length > 0 && (
             <Alert severity="info" sx={{ mt: 1 }}>
               {t('processes.retireStepSystems', { frs: pv.system_drift.join(', ') })}</Alert>
           )}

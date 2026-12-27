@@ -8,14 +8,9 @@ import { useCodes } from '../../app/useCodes';
 import { Segmented } from '../../components/kit';
 import { t } from '../../i18n/t';
 
-// D-67 (slice 13c): a process's volume figures. The server derives hours and FTE (services/process_volume.py);
-// the screen only shows them. SP-1: typed figures wait for the panel's one Save, with the unsaved counter and the
-// leave guard. The period and the unit wait too: they are checked together with their numbers (a period without a
-// number is refused), so saving them alone would only produce a refusal.
 const PERIODS = ['DAY', 'WEEK', 'MONTH', 'QUARTER', 'YEAR'];
 const blank = (v) => (v == null ? '' : String(Number(v)));
 
-/** Seconds as stored → what the time field shows: minutes when it reads better (one minute or more). */
 function timeView(seconds) {
   if (seconds == null) return { time: '', timeUnit: 'min' };
   const s = Number(seconds);
@@ -44,7 +39,6 @@ export function useVolumeEditor({ nodeId, enabled }) {
   const [error, setError] = useState('');
   useEffect(() => { setValues(saved); setError(''); }, [saved]);
 
-  // What would be sent: only the figures whose stored value differs from what is typed.
   const sent = useMemo(() => {
     if (!q.data) return {};
     const out = {};
@@ -82,7 +76,6 @@ const hours = (h) => Number(h).toLocaleString('en-GB', { maximumFractionDigits: 
 // FTE half-up to two decimals (0.325 → 0.33), as the spec's worked case reads it (C1).
 const fte = (f) => (Math.round(Number(f) * 100 + 1e-9) / 100).toFixed(2);
 
-/** "624 h a year · 0.33 FTE", or what is still missing — for the section's collapsed line. */
 export function volumeSummary(d) {
   if (!d) return '';
   if (d.annual_hours != null) return t('processes.volume.summary', { h: hours(d.annual_hours), fte: fte(d.fte) });

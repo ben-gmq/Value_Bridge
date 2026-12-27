@@ -10,13 +10,10 @@ import { Card, Code, ListRow, Tag } from '../../components/kit';
 import { t } from '../../i18n/t';
 import { SimpleSelect } from '../processes/chartKit';
 
-// The requirements an issue is raised against (§4.5 link_issue_br, many-to-many). Zero links is valid: the issue is
-// project-level. A requirement retired with its step takes its links along (I-3); the issue stays.
 export function IssueBrLinks({ projectId, issue, canEdit }) {
   const qc = useQueryClient();
   const q = useQuery({ queryKey: keys.issueBrs(issue.issue_id), queryFn: () => issueApi.brs(issue.issue_id) });
   const brs = useQuery({ queryKey: keys.brs(projectId), queryFn: () => brApi.list(projectId), enabled: canEdit });
-  // A requirement with no statement yet is named by its process (browser check 2026-10-20): never a bare number.
   const tree = useQuery({ queryKey: [...keys.tree(projectId), { retired: true }],
     queryFn: () => bfcApi.tree(projectId, true) });
   const nodes = new Map((tree.data ?? []).map((n) => [n.bfc_node_id, n]));

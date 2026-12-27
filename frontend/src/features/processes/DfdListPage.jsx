@@ -12,16 +12,11 @@ import { t } from '../../i18n/t';
 import { DfdView } from './DfdPage';
 import { LightCounts } from './DfdLight';
 
-/**
- * One DFD per direct parent of processes (D-54): every live non-process node with a live process
- * child — in a five-level chart, the L4s. Listed flat in chart order, each with the processes its
- * diagram draws (every live process below it, as the server's generate_dfd does).
- */
 function dfdsOf(rows) {
   const byId = new Map(rows.map((r) => [r.bfc_node_id, r]));
   const parents = new Set();
   const count = new Map();
-  const lights = new Map();                  // D-68: ready / partly / not per diagram, over the same processes
+  const lights = new Map();
   for (const r of rows) {
     if (!r.is_active || !r.is_process) continue;
     const parent = byId.get(r.parent_bfc_node_id);
@@ -39,7 +34,6 @@ function dfdsOf(rows) {
     .map((r) => ({ ...r, processes: count.get(r.bfc_node_id) ?? 0, lights: lights.get(r.bfc_node_id) ?? null }));
 }
 
-/** Q-6 / Q-16: under a rule with EXTERNAL, each diagram needs an outside party — shown on the diagram, never in a light. */
 function NoPartyTag() {
   return (
     <Tooltip title={t('processes.dfdList.noPartyHelp')}>
@@ -49,7 +43,6 @@ function NoPartyTag() {
   );
 }
 
-/** One diagram in the picker: its code and name, how many processes, their readiness lights, a missing party. */
 function DfdOption({ dfd, noParty }) {
   return (
     <Box sx={{ display: 'flex', gap: 1, alignItems: 'flex-start', width: '100%', minWidth: 0 }}>
@@ -65,12 +58,10 @@ function DfdOption({ dfd, noParty }) {
   );
 }
 
-/** The DFD screen (D-54): the project's diagrams as a flat, searchable list; the selected one drawn beside it. */
 export default function DfdListPage() {
   const { projectId } = useParams();
   const [params, setParams] = useSearchParams();
   const { isOn } = useComponents(projectId);
-  // The same chart rule as the function chart's DFD button (D-37, D-47): to-be needs TO_BE_DFD, as-is needs AS_IS.
   const sets = [isOn('TO_BE_DFD') && 'TO_BE', isOn('AS_IS') && 'AS_IS'].filter(Boolean);
   const bfcSet = params.get('set') === 'AS_IS' && sets.includes('AS_IS') ? 'AS_IS' : (sets[0] ?? 'TO_BE');
 
@@ -93,7 +84,6 @@ export default function DfdListPage() {
     next.set('node', String(d.bfc_node_id));
     setParams(next);
   };
-  // Mockup 02: the diagram is the page — its title, a picker in the header, the canvas full width.
   const header = (
     <>
       {dfds.length > 0 && (

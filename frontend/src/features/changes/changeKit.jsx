@@ -1,5 +1,3 @@
-// Shared pieces of the change-request screens (slice Change requests, design §4.11, D-16): the baselines a change can
-// be raised against, the status tag, day figures and links to the objects a change reaches. Strings: en.changes.json.
 import { Link as RouterLink } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from '@mui/material';
@@ -12,8 +10,6 @@ export const UNDECIDED = ['OPEN', 'PRICED', 'DEFERRED'];
 export const OUTCOMES = ['APPROVED', 'REJECTED', 'DEFERRED'];
 const TONE = { OPEN: 'neutral', PRICED: 'navy', DEFERRED: 'caution', APPROVED: 'ok', REJECTED: 'escalate' };
 
-// The server decides what a change may target (criteria 63, 190); this only offers the same set and picks the agreed
-// baseline first (DR8-P1: the newest with a client approval), else the newest frozen one.
 export function useTargets(projectId) {
   const q = useQuery({ queryKey: keys.baselines(projectId), queryFn: () => baselineApi.list(projectId) });
   const rows = q.data ?? [];
@@ -34,7 +30,6 @@ export function StatusTag({ cr, getLabel }) {
   return <Tag tone={TONE[cr.status_behaviour] ?? 'neutral'}>{getLabel(cr.status_code)}</Tag>;
 }
 
-// A signed day figure: "+4.00 d", "−3.00 d", "–" when not priced.
 export function days(v) {
   if (v === null || v === undefined || v === '') return '–';
   const n = Number(v);

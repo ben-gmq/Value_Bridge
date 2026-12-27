@@ -15,19 +15,18 @@ import { SimpleSelect } from '../processes/chartKit';
 import { WaveStatus, fmtPct } from './waveKit';
 
 const ERR_SX = { whiteSpace: 'pre-wrap' };
-const CANCELLED = 'CANCELLED';            // pinned (R8): a cancelled wave keeps or lowers its share, never gains (T4)
+const CANCELLED = 'CANCELLED';
 
 // Hundredths, so the 100 % rule is checked on whole numbers, never a float sum (T3). The server checks it again.
 const cents = (v) => Math.round(Number(v) * 100);
 
-/** A solution's split across waves (W-5): edited and saved whole, exactly 100 % or empty. */
 export function WaveSplitCard({ projectId, solution, canEdit, notify }) {
   const qc = useQueryClient();
   const split = useQuery({ queryKey: keys.phaseSplit(solution.solution_id), queryFn: () => phaseApi.split(solution.solution_id) });
   const waves = useQuery({ queryKey: [...keys.phases(projectId), { retired: false }], queryFn: () => phaseApi.list(projectId) });
   const { getLabel } = useCodes(projectId, 'PHASE_STATUS');
-  const [draft, setDraft] = useState(null);          // null = reading; else [{ phase_id, pct }]
-  const [basis, setBasis] = useState([]);            // sara M-A: the rows the draft was opened from (T1)
+  const [draft, setDraft] = useState(null);
+  const [basis, setBasis] = useState([]);
   const [error, setError] = useState('');
   const rows = split.data?.rows ?? [];
   const live = waves.data ?? [];
@@ -44,7 +43,7 @@ export function WaveSplitCard({ projectId, solution, canEdit, notify }) {
     onError: (err) => {
       refresh();
       const conflict = isStale(err) || err?.response?.status === 409;
-      if (conflict) setDraft(null);                  // re-open from the fresh rows, so the other save is seen
+      if (conflict) setDraft(null);
       setError(conflict ? t('waves.split.stale') : errorText(err, t('common.saveFailed')));
     },
   });
@@ -125,7 +124,6 @@ export function WaveSplitCard({ projectId, solution, canEdit, notify }) {
   );
 }
 
-/** What this solution depends on (D-18), and what depends on it. A loop is refused by the server, naming it. */
 export function DependsOnCard({ projectId, solution, canEdit, notify }) {
   const qc = useQueryClient();
   const deps = useQuery({ queryKey: keys.solutionDeps(solution.solution_id), queryFn: () => phaseApi.deps(solution.solution_id) });
@@ -136,7 +134,7 @@ export function DependsOnCard({ projectId, solution, canEdit, notify }) {
   const neededBy = deps.data?.needed_by ?? [];
   const refresh = () => {
     qc.invalidateQueries({ queryKey: keys.solutionDeps(solution.solution_id) });
-    qc.invalidateQueries({ queryKey: keys.allSolutionDeps() });             // the other end's "Needed by"
+    qc.invalidateQueries({ queryKey: keys.allSolutionDeps() });
     qc.invalidateQueries({ queryKey: keys.phasePlan(projectId) });
   };
   const fail = (err) => { refresh(); setError(isStale(err) ? t('waves.stale') : errorText(err, t('common.saveFailed'))); };

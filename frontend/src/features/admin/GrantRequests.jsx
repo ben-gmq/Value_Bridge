@@ -1,8 +1,3 @@
-// Slice 17 (spec §9, §10 criterion 13; schema rev 3 §3; AR-13, AR-18, AR-24): requests for platform-admin rights. One
-// admin asks with a reason; a different, independent admin approves (the user becomes an admin at once), rejects with
-// a reason, or any admin cancels. The card shows what the approver needs to judge it (P5, S1): the email, who created
-// the account and when, whether its owner has signed in, and the request's age. Hiding Approve from the requester and
-// the user is presentation only: the database guards decide.
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Alert, Button, Stack, TextField, Typography } from '@mui/material';
@@ -32,7 +27,6 @@ export function useGrantWrite(fn, onOk) {
   return { m, error, setError };
 }
 
-// Request: from the user list's "Request admin rights" button.
 export function RequestGrantDialog({ user, onClose, notify }) {
   const [reason, setReason] = useState('');
   const w = useGrantWrite(() => api.requestGrant(user.app_user_id, { reason: reason.trim() }),
@@ -77,7 +71,6 @@ function Decide({ action, onClose, notify }) {
   );
 }
 
-// The card above the user list: open requests only (decided ones stay in the record, GET /admin/grant-requests).
 export function PendingGrants({ notify }) {
   const { me } = useAuth();
   const myId = me?.user?.app_user_id;
@@ -85,7 +78,6 @@ export function PendingGrants({ notify }) {
   const [action, setAction] = useState(null);
   const { alone } = useApprovers();
   const open = (q.data ?? []).filter((r) => r.state === 'OPEN');
-  // AR-28: the user themselves never approves; the requester may only while the single-owner setting is on
   const mine = (r) => r.target_user_id === myId || (!alone && r.requested_by_user_id === myId);
   return (
     <Card title={t('grants.pending.title')} sx={{ mb: 2 }} bodySx={{ px: 0, pb: 0, pt: 0.5 }}>
@@ -105,7 +97,6 @@ export function PendingGrants({ notify }) {
               valueGetter: (v, row) => t(row.target_created_by ? 'grants.account' : 'grants.account.noCreator', {
                 who: row.target_created_by, when: when(row.target_created_at),
                 signedIn: t(row.target_has_signed_in ? 'grants.signedIn' : 'grants.notSignedIn') })
-                // PW-4: the last in-app password reset, so the approver sees who last held this user's password
                 + (row.target_last_reset_at ? t('grants.lastReset', { who: row.target_last_reset_by,
                   when: when(row.target_last_reset_at) }) : t('grants.neverReset')) },
             { field: 'requested_at', headerName: t('grants.col.requested'), flex: 1, minWidth: 190,

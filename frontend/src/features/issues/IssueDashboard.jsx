@@ -8,9 +8,6 @@ import { Card, PurpleTile, Tile } from '../../components/kit';
 import { t } from '../../i18n/t';
 import { TileRow } from '../frs/frKit';
 
-// The issue dashboard (§4.5 issue_dashboard): open issues by severity × type, by area, by raiser, and overdue. An issue
-// counts once in every area it touches, so area rows do not add up to the total (R4, I-12). A count opens the register
-// filtered the same way.
 export function IssueDashboard({ projectId, onFilter }) {
   const q = useQuery({ queryKey: keys.issueDashboard(projectId), queryFn: () => issueApi.dashboard(projectId) });
   const sev = useCodes(projectId, 'ISSUE_SEVERITY');

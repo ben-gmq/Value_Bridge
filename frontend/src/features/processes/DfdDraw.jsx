@@ -10,19 +10,9 @@ import { Code, Segmented } from '../../components/kit';
 import { t } from '../../i18n/t';
 import { SimpleSelect, blankToNull, entityLabel } from './chartKit';
 
-// Drawing connections on the DFD (D-65; slice13_spec §4.4, §7.4). A drawn line writes exactly the row the
-// step panel writes for the same choice, through the same route: step I/O, an external flow, a trigger
-// link — and, process to process, the one hand-off route (A's output and B's input together). Order is
-// still derived from the data (D-38): a hand-off makes the order arrow appear by itself. Nothing here
-// writes a requirement's CRUD (Q-11). A pair the server would refuse is refused here first.
-// Removing: only STORE, EXTERNAL and TRIGGER flows, each by its one row; an order arrow is never removable
-// (DR13-P3). There is no keyboard delete (§7.14).
-
-/** What a canvas node id is: s = step, d = data store, x = outside party, t = trigger. */
 export const endKind = (id) => ({ s: 'step', d: 'store', x: 'party', t: 'trigger' }[String(id ?? '')[0]]);
 const idOf = (id) => Number(String(id).slice(1));
 
-/** The write a line from `src` to `dst` means, or the reason it is refused (§7.4). */
 export function classify(src, dst) {
   const a = endKind(src);
   const b = endKind(dst);
@@ -38,31 +28,24 @@ export function classify(src, dst) {
   return { refused: 'processes.draw.refusedPair' };
 }
 
-/** Whether the step already has this data in this direction — drawn as a store, or from/to a party. */
 const hasIo = (g, step, de, direction) => g.flows.some((f) => f.bfc_node_id === step && f.data_entity_id === de
   && f.direction === direction && (f.kind === 'STORE' || f.kind === 'EXTERNAL'));
 
-/** The box under a point (flow coordinates), lanes excluded: a line dropped on a box, not on its handle. */
 function boxAt(nodes, p) {
   return nodes.find((n) => n.type !== 'lane' && n.position && p.x >= n.position.x && p.y >= n.position.y
     && p.x <= n.position.x + (n.measured?.width ?? n.width ?? 0) && p.y <= n.position.y + (n.measured?.height ?? n.height ?? 0));
 }
 
-/**
- * The drawing behaviour of one DFD. `canDraw` is false for a viewer, a chart whose DFD is off, or a
- * read-only view; then nothing here runs. `layout` is the page's one position saver (useLayoutSave). `onDrawn` hears the
- * box id of the step a line was drawn to or removed from.
- */
 export function useDfdDraw({ projectId, g, canDraw, getNodes, toFlow, layout, onDrawn }) {
   const qc = useQueryClient();
-  const [draft, setDraft] = useState(null);        // an open dialog: hand-off, empty drop or party form
-  const [removing, setRemoving] = useState(null);  // a flow chosen for removal
-  const [notice, setNotice] = useState(null);      // { severity, text, step? }
+  const [draft, setDraft] = useState(null);
+  const [removing, setRemoving] = useState(null);
+  const [notice, setNotice] = useState(null);
 
   const refresh = useCallback((stepIds = [], deId = null) => {
     if (stepIds.length) onDrawn(`s${stepIds[0]}`);
-    qc.invalidateQueries({ queryKey: keys.flows(projectId) });     // every DFD graph and the gaps
-    qc.invalidateQueries({ queryKey: keys.tree(projectId) });      // DR13-D2: the light
+    qc.invalidateQueries({ queryKey: keys.flows(projectId) });
+    qc.invalidateQueries({ queryKey: keys.tree(projectId) });
     for (const id of stepIds) qc.invalidateQueries({ queryKey: keys.node(id) });
     if (deId) {
       qc.invalidateQueries({ queryKey: keys.entities(projectId) });
@@ -81,7 +64,6 @@ export function useDfdDraw({ projectId, g, canDraw, getNodes, toFlow, layout, on
     onError: (err, c) => { refresh([c.step]); fail(err); },
   });
 
-  /** A line between two boxes (src → dst, as drawn). */
   const connect = useCallback((src, dst) => {
     const c = classify(src, dst);
     if (c.refused) { setNotice({ severity: 'warning', text: t(c.refused) }); return; }
@@ -111,19 +93,19 @@ export function useDfdDraw({ projectId, g, canDraw, getNodes, toFlow, layout, on
     const at = pt && Number.isFinite(pt.clientX) ? toFlow()?.({ x: pt.clientX, y: pt.clientY }) : null;
     const target = state.isValid && state.toNode ? state.toNode : at && boxAt(getNodes(), at);
     if (target) {
-      if (target.id === from && !state.isValid) return;             // a click on a box, not a line
+      if (target.id === from && !state.isValid) return;
       const [src, dst] = forward ? [from, target.id] : [target.id, from];
       connect(src, dst);
       return;
     }
-    if (endKind(from) === 'step' && at) {                           // Q-12: a store where it was dropped
+    if (endKind(from) === 'step' && at) {
       setNotice(null);
       setDraft({ action: 'DROP', step: idOf(from), direction: forward ? 'O' : 'I', at });
     }
   }, [canDraw, g, getNodes, toFlow, connect]);
 
   const onEdgeClick = useCallback((_event, edge) => {
-    if (!canDraw || !edge?.data?.flow) return;                      // an order arrow is never removable
+    if (!canDraw || !edge?.data?.flow) return;
     setRemoving(edge.data.flow);
   }, [canDraw]);
 
@@ -151,8 +133,6 @@ export function useDfdDraw({ projectId, g, canDraw, getNodes, toFlow, layout, on
   return { onConnectEnd, onEdgeClick, dialogs, notice, clearNotice, busy: direct.isPending };
 }
 
-/** The drawn-on notice: "Already on the diagram", a refusal, or a removal the requirement blocks — the
- * last with a link to the step, where its requirement's data use is edited (D3). */
 export function DrawNotice({ notice, onClose, g, projectId }) {
   if (!notice) return null;
   const step = notice.step && g?.processes.find((p) => p.bfc_node_id === notice.step);
@@ -171,7 +151,6 @@ const stepName = (g, id) => {
   return p ? `${p.hier_code} ${p.node_name}` : `#${id}`;
 };
 
-/** Pick a data entity — an existing one by DE- number or name, or a new one (Q-12, numbered on save). */
 function EntityDialog({ projectId, g, draft, layout, onClose, onDone }) {
   const listQ = useQuery({ queryKey: keys.entities(projectId), queryFn: () => dataApi.list(projectId) });
   const options = (listQ.data ?? []).filter((e) => e.is_active);
@@ -195,7 +174,6 @@ function EntityDialog({ projectId, g, draft, layout, onClose, onDone }) {
       }
       if (hasIo(g, draft.step, de.data_entity_id, direction)) return { already: true, steps: [], deId: null };
       await bfcApi.linkStepData(draft.step, { data_entity_id: de.data_entity_id, direction });
-      // A store new to this diagram stands where the line was dropped (D-30, one position saver).
       if (!g.stores.some((s) => s.data_entity_id === de.data_entity_id)) {
         await layout.place({ object_type: 'ENTITY', object_id: de.data_entity_id,
           x: Math.round(draft.at.x), y: Math.round(draft.at.y) });
@@ -241,7 +219,6 @@ function EntityDialog({ projectId, g, draft, layout, onClose, onDone }) {
   );
 }
 
-/** A line between a party and a step: the panel's form — a data entity (optional) or a flow label. */
 function PartyFlowDialog({ projectId, g, draft, onClose, onDone }) {
   const listQ = useQuery({ queryKey: keys.entities(projectId), queryFn: () => dataApi.list(projectId) });
   const options = (listQ.data ?? []).filter((e) => e.is_active);
@@ -280,8 +257,6 @@ function PartyFlowDialog({ projectId, g, draft, onClose, onDone }) {
   );
 }
 
-/** "Remove this flow": the flow's one row, through the route the panel uses. A 409 (a requirement's
- * data use or an external flow still needs the row) closes the dialog and shows its message. */
 function RemoveFlowDialog({ g, flow, onClose, onDone, onRefused }) {
   const m = useMutation({
     mutationFn: () => {

@@ -45,9 +45,6 @@ import { t } from '../i18n/t';
 
 const RAIL_WIDTH = 248;
 
-// D-51: the mockups' left rail, grouped Scope / Control / Admin. [i18n key, path under /p/:id, icon,
-// components any one of which shows the item (D-37; none = always), admin only]. A path is matched by
-// its longest prefix, so /br-fr/frs/12 is Function requirements and /br-fr/7 is Solutions.
 export const NAV = [
   { group: 'nav.group.scope', items: [
     ['nav.dashboard', '', DashboardOutlined],
@@ -57,38 +54,33 @@ export const NAV = [
     ['nav.solutions', 'br-fr', LightbulbOutlined, ['SOLUTION', 'FUNCTION_REQUIREMENT']],
     ['nav.frs', 'br-fr/frs', ViewQuiltOutlined, ['FUNCTION_REQUIREMENT']],
     ['nav.interfaces', 'interfaces', SyncAltOutlined, ['APPLICATION']],
-    // D-56: the client's organisation and its systems, one click from the rail (they were Settings tabs)
     ['nav.organisation', 'organisation', CorporateFareOutlined],
     ['nav.systems', 'systems', DnsOutlined, ['APPLICATION']],
   ] },
   { group: 'nav.group.control', items: [
-    ['nav.control', 'control', TrafficOutlined],                         // Control-A: the control panel (D-19)
+    ['nav.control', 'control', TrafficOutlined],
     ['nav.effort', 'br-fr/effort', TimerOutlined, ['EFFORT']],
-    ['nav.volume', 'volume', SpeedOutlined],                              // D-67: as-is vs to-be time
+    ['nav.volume', 'volume', SpeedOutlined],
     ['nav.baselines', 'baselines', LayersOutlined],
-    ['nav.issues', 'issues', ReportProblemOutlined, ['ISSUE']],           // slice 14
-    ['nav.risks', 'risks', ShieldOutlined, ['RISK']],                     // slice Risks
-    ['nav.benefits', 'benefits', SavingsOutlined, ['BENEFIT']],           // slice Benefits
-    ['nav.changes', 'changes', ChangeCircleOutlined, ['CHANGE_REQUEST']], // slice Change requests (D-16)
-    ['nav.decisions', 'decisions', GavelOutlined],                         // slice Decisions (DC-1: always on)
-    ['nav.waves', 'waves', ViewTimelineOutlined, ['PHASING']],           // slice 15 (W-1: "Wave" on screen)
-    ['nav.reports', 'reports', AssessmentOutlined],                       // slice 1f
+    ['nav.issues', 'issues', ReportProblemOutlined, ['ISSUE']],
+    ['nav.risks', 'risks', ShieldOutlined, ['RISK']],
+    ['nav.benefits', 'benefits', SavingsOutlined, ['BENEFIT']],
+    ['nav.changes', 'changes', ChangeCircleOutlined, ['CHANGE_REQUEST']],
+    ['nav.decisions', 'decisions', GavelOutlined],
+    ['nav.waves', 'waves', ViewTimelineOutlined, ['PHASING']],
+    ['nav.reports', 'reports', AssessmentOutlined],
   ] },
   { group: 'nav.group.admin', items: [
     ['nav.settings', 'settings', SettingsOutlined],
     ['nav.access', 'access', GroupOutlined, null, true],
   ] },
 ];
-// PS-12: rail items the first launch leaves off (app/launchScope.js), whatever their component says.
 const LAUNCH_KEY = { 'nav.effort': 'EFFORT', 'nav.volume': 'VOLUME', 'nav.issues': 'ISSUE', 'nav.risks': 'RISK',
   'nav.benefits': 'BENEFIT', 'nav.changes': 'CHANGE_REQUEST', 'nav.decisions': 'DECISIONS',
   'nav.waves': 'PHASING', 'nav.solutions': 'SOLUTION' };
 const ITEMS = NAV.flatMap((g) => g.items.map((i) => ({ group: g.group, key: i[0], path: i[1] })));
-// Pages that belong to an item without a rail entry of their own. D-53: a business requirement is part
-// of the function chart, so its deep link (requirements/:id) sits under Business functions.
 const ALSO = { requirements: 'nav.functions' };
 
-// The current section: the item whose path is the longest prefix of the route under /p/:id.
 function sectionOf(rest) {
   const under = (path) => path && (rest === path || rest.startsWith(`${path}/`));
   const hits = ITEMS.filter((i) => under(i.path) && !isHidden(LAUNCH_KEY[i.key]));
@@ -100,7 +92,6 @@ function sectionOf(rest) {
   return hits.reduce((a, b) => (b.path.length > a.path.length ? b : a));
 }
 
-// Pages name their own last crumb (an item's code and name) through <Page crumb=…>.
 const CrumbContext = createContext({ crumb: null, setCrumb: () => {} });
 export function usePageCrumb(crumb) {
   const { setCrumb } = useContext(CrumbContext);
@@ -141,7 +132,6 @@ function ScopeSelector({ onNavigate }) {
   );
   const box = (th) => ({ width: '100%', borderRadius: '14px', bgcolor: th.vars.palette.brand.onFtcFill, px: 1.5, py: 1,
     display: 'flex', alignItems: 'center', gap: 1 });
-  // A single-project user never sees a menu with one item — just the name (§14.3).
   if (single) return <Box sx={box}>{body}</Box>;
   const close = () => { setAnchor(null); onNavigate?.(); };
   return (
@@ -198,7 +188,7 @@ function UserBlock() {
 
 function Rail({ onNavigate }) {
   const { isAdmin } = useAuth();
-  const canAdmin = useCanAdmin();     // the project's Access item: project admins too (D-71)
+  const canAdmin = useCanAdmin();
   const { projectId } = useParams();
   const { pathname } = useLocation();
   const { anyOn } = useComponents(projectId);
@@ -241,7 +231,6 @@ function Rail({ onNavigate }) {
   );
 }
 
-// "Working · after v1.2" — the open project's position against its latest baseline (D-51, mockups).
 function VersionChip() {
   const { projectId, baselineId } = useParams();
   const q = useQuery({ queryKey: keys.baselines(projectId), queryFn: () => baselineApi.list(projectId),
@@ -261,13 +250,11 @@ function VersionChip() {
   );
 }
 
-/** Back and forward through the pages visited (UF-1), on every screen. They move the browser's own history, so a
- * screen with unsaved text asks first through app/backGuard, as it does for the browser's buttons. */
 function HistoryButtons() {
   useLocation();                                              // read the history again after every move
   const navigate = useNavigate();
-  const atStart = (window.history.state?.idx ?? 0) === 0;     // React Router numbers its entries
-  const atEnd = window.navigation ? !window.navigation.canGoForward : false;      // unknown in older browsers
+  const atStart = (window.history.state?.idx ?? 0) === 0;
+  const atEnd = window.navigation ? !window.navigation.canGoForward : false;
   const button = (label, Icon, off, by) => (
     <Tooltip title={label}>
       <span><IconButton size="small" aria-label={label} disabled={off} onClick={() => navigate(by)}><Icon fontSize="small" /></IconButton></span>
@@ -294,7 +281,6 @@ function Header({ onMenu, narrow }) {
     crumbs.push({ label: t(current.key), to: atSection && !crumb ? null : (current.path ? `${base}/${current.path}` : base) });
   } else if (pathname.startsWith('/admin')) crumbs.push({ label: t('nav.admin') });
   else if (pathname === '/') crumbs.push({ label: t('nav.home') });
-  // A page may name a trail ([{ label, to }], e.g. a box's ancestors on the function chart) or just its item.
   if (Array.isArray(crumb)) crumbs.push(...crumb);
   else if (crumb) crumbs.push({ label: crumb });
   return (
@@ -369,7 +355,6 @@ export function AppShell({ children }) {
   );
 }
 
-// Pages outside the shell (login, setup) still carry the footer (playbook §8).
 export function BareShell({ children }) {
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', minHeight: '100vh', bgcolor: 'background.default' }}>

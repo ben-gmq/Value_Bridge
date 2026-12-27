@@ -1,29 +1,22 @@
-// THE brand source of truth (playbook §6). Components read these through the MUI theme
-// (theme.vars.palette.*) — never a hard-coded hex anywhere else.
-// D-51: the screen mockups (docs/mockups/src/tokens.js) are the reference. FTC Dark Purple carries the
-// rail and the one highlight tile per screen; navy is actions and data; teal is data entities and stores.
 export const BRAND = {
-  ftc: '#2B245C',          // FTC Dark Purple (deck "Dark 2") — the rail, highlight tiles
-  ftcCyan: '#04AED6',      // deck accent 3 — focus accents
-  ftcViolet: '#7848DC',    // deck accent 4 — selection, focus, level 5, active nav icon
-  purpleLight: '#B9A6F2',  // codes and labels on dark purple tints
+  ftc: '#2B245C',
+  ftcCyan: '#04AED6',
+  ftcViolet: '#7848DC',
+  purpleLight: '#B9A6F2',
   onFtc: '#FFFFFF',
-  onFtc2: '#DCD7F2',       // rail text (~11:1 on the rail)
-  onFtc3: '#A79FD4',       // rail group labels and icons (~6:1)
-  onFtcPill: '#FFFFFF',    // the active rail item and logo tile
-  onFtcFill: 'rgba(255,255,255,0.08)',   // quiet controls on the rail
+  onFtc2: '#DCD7F2',
+  onFtc3: '#A79FD4',
+  onFtcPill: '#FFFFFF',
+  onFtcFill: 'rgba(255,255,255,0.08)',
   onFtcHover: 'rgba(255,255,255,0.10)',
-  onFtcLine: 'rgba(255,255,255,0.10)',   // dividers on the rail
-  onFtcTile: '#CFC6F5',    // labels inside a purple highlight tile
-  amber: '#FBAE40',        // deck highlight — reserved for regret-able actions (§6)
+  onFtcLine: 'rgba(255,255,255,0.10)',
+  onFtcTile: '#CFC6F5',
+  amber: '#FBAE40',
 };
 
-// Levels 1–5 of the business function chart, stepped in the FTC purple scale (mockup kit LEVEL_COLORS).
 export const LEVEL_COLORS = ['#E3DCFA', '#C9B9F5', '#B09AEE', '#9679E5', '#7848DC'];
-// On white the outline levels (1–3) need depth to read; 4–5 stay filled light steps with purple text.
 export const LEVEL_COLORS_LIGHT = ['#5B3FB8', '#6A50C2', '#7A62CC', '#B09AEE', '#9679E5'];
 
-// Semantic status colours — separate from BRAND, never overridden by it (§6).
 export const STATUS_COLOR_MAP = {
   light: { ok: '#1E7A5A', okBg: '#EAF5EF', caution: '#A15C00', cautionBg: '#FBF3E6',
            escalate: '#B3261E', escalateBg: '#FBECEA', neutral: '#5B5869', neutralBg: '#EFEDF4' },
@@ -31,8 +24,6 @@ export const STATUS_COLOR_MAP = {
            escalate: '#F08A7D', escalateBg: 'rgba(224,105,90,0.16)', neutral: '#B7B4C4', neutralBg: 'rgba(183,180,196,0.10)' },
 };
 
-// Neutral + action tokens. Dark = the mockups' purple-tinted SURFACE set (D-51); light is the same system
-// on white, kept as the alternate.
 export const TOKENS = {
   light: {
     page: '#F6F5F9', card: '#FFFFFF', raised: '#F8F7FB', selected: '#EEEAF8', field: '#FFFFFF',

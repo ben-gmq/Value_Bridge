@@ -9,8 +9,6 @@ import { Card, Code, ListRow, Tag } from '../../components/kit';
 import { t } from '../../i18n/t';
 import { Loading, Off, Printable } from './reportKit';
 
-// Coverage (spec §3.2, function 56): one card per gap kind, in the server's order, each with the rows it lists. A line
-// whose component is off is null (A1) and names the component it waits for — the first one off, FR before APPLICATION.
 const NEEDS = {
   br_without_system: ['APPLICATION'], br_without_fr: ['FUNCTION_REQUIREMENT'],
   fr_without_br: ['FUNCTION_REQUIREMENT'], fr_without_system: ['FUNCTION_REQUIREMENT', 'APPLICATION'],
@@ -27,7 +25,6 @@ function ItemLink({ to, code, tone, text }) {
   );
 }
 
-// A row names whichever items it carries: the BR, the FR and its system, the flow or the data entity.
 function Row({ projectId, r }) {
   return (
     <ListRow sx={{ display: 'flex', gap: 1.5, alignItems: 'center', flexWrap: 'wrap' }}>

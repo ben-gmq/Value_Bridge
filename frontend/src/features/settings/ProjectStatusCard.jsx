@@ -1,7 +1,3 @@
-// Slice 16 (AR-8, U2): the project's status and its two-year archive clock. An editor changes the status; entering a
-// closed status starts the clock (closed_on, shown here). Leaving a closed status is a platform admin's "Reopen" — the
-// reminder's only off-switch — so an editor sees the closed status read-only. Labels come from the company code list
-// (PROJECT_STATUS); the open / closed meaning is the server's (status_behaviour), never read from a code here.
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Alert, Button, FormControl, InputLabel, MenuItem, Select, Stack, Typography } from '@mui/material';
@@ -35,10 +31,9 @@ export function ProjectStatusCard({ projectId, notify }) {
     onError: (err) => setError(errorText(err, t('common.saveFailed'))),
   });
   if (!p.data) return null;
-  // Closed: only a platform admin may move it, and only to an open status (U2). The server decides either way.
   const choices = options(current?.code).filter((c) => c.code_id !== p.data.status_code_id
     && (!closed || c.behaviour_code !== 'CLOSED'));
-  const platform = p.data.my_access_level === 'PLATFORM';            // sara LOW-3: the server's level for this project
+  const platform = p.data.my_access_level === 'PLATFORM';
   const mayChange = closed ? platform : canEdit;
   const goingClosed = codes.find((c) => c.code === pick)?.behaviour_code === 'CLOSED';
   return (

@@ -12,17 +12,9 @@ import { t } from '../../i18n/t';
 import { DfdLight } from './DfdLight';
 import { performerName } from './StepDfd';
 
-// UF-1: the right side of the function chart is a table of what sits directly below the chosen function — one level at
-// a time, never every process at once — or, on request, every process below it. A process opens its panel.
-
 const byCode = (a, b) => a.hier_code.localeCompare(b.hier_code, undefined, { numeric: true });
-const NEXT_SHOWN = 3;          // a cell names the nearest few; the process's own panel lists them all
+const NEXT_SHOWN = 3;
 
-/**
- * Process id → { ins, outs, next }: its input and output entity names and the processes that read what it writes, from
- * the DFD graph of every live top box of the chart (one read per box; nothing is stored). `next` follows the same
- * rule as the panel's "Leads to" (HowItRuns.useNeighbours): the readers in the graph, and those outside it.
- */
 export function useChartIo(projectId, rows, enabled) {
   const roots = useMemo(() => rows.filter((r) => r.parent_bfc_node_id == null && r.is_active && !r.is_process), [rows]);
   const qs = useQueries({ queries: roots.map((r) => ({ queryKey: keys.dfdGraph(projectId, r.bfc_node_id),
@@ -50,7 +42,6 @@ export function useChartIo(projectId, rows, enabled) {
           for (const r of readers.get(f.data_entity_id) ?? []) {
             if (r.bfc_node_id !== f.bfc_node_id && !e.next.some((x) => x.bfc_node_id === r.bfc_node_id)) e.next.push(r);
           }
-          // the ones after this process in the chart come first, then the earlier ones
           const own = procs.get(f.bfc_node_id);
           const back = (x) => (own && byCode(x, own) < 0 ? 1 : 0);
           e.next.sort((a, b) => back(a) - back(b) || byCode(a, b));
@@ -64,8 +55,8 @@ export function useChartIo(projectId, rows, enabled) {
 }
 
 const COLUMNS = ['input', 'output', 'next', 'performer'];
-const COL_MIN = { input: 110, output: 110, next: 135, performer: 115 };      // px, padding included
-const STORE_KEY = 'vb.chartTable.hidden';      // this browser only: which columns the person took away
+const COL_MIN = { input: 110, output: 110, next: 135, performer: 115 };
+const STORE_KEY = 'vb.chartTable.hidden';
 
 function readHidden() {
   try {
@@ -89,10 +80,6 @@ const Lines = ({ items, empty = '—' }) => (items.length
   ? items.map((x) => <Box key={x} component="span" sx={{ display: 'block' }}>{x}</Box>)
   : <Box component="span" sx={{ color: 'text.disabled' }}>{empty}</Box>);
 
-/**
- * `rows` is the chart as the tree shows it (its filters applied), `scope` the function whose level is on show (null =
- * the top level), `io` from useChartIo. `counts` = processes and not-ready processes below each function.
- */
 export function FunctionTable({ projectId, rows, scope, selectedId, mode, onMode, io, ioLoading, ioError, dfdOn, counts,
   emptyText, onOpen, onDetails, sx }) {
   const [menuAt, setMenuAt] = useState(null);
@@ -104,7 +91,6 @@ export function FunctionTable({ projectId, rows, scope, selectedId, mode, onMode
   const scopeId = scope?.bfc_node_id ?? null;
   const list = useMemo(() => {
     if (mode === 'level') {
-      // a box whose parent is not on show (retired) stands at the top, as in the tree
       return rows.filter((r) => (scopeId == null ? !byId.has(r.parent_bfc_node_id) : r.parent_bfc_node_id === scopeId));
     }
     const under = (r) => { for (let p = r; p; p = byId.get(p.parent_bfc_node_id)) if (p.parent_bfc_node_id === scopeId) return true; return false; };
@@ -113,10 +99,8 @@ export function FunctionTable({ projectId, rows, scope, selectedId, mode, onMode
 
   const anyProcess = list.some((r) => r.is_process);
   const anyFunction = list.some((r) => !r.is_process);
-  const offered = COLUMNS.filter((c) => dfdOn || c === 'performer');      // data comes from the chart's DFD component
+  const offered = COLUMNS.filter((c) => dfdOn || c === 'performer');
   const cols = anyProcess ? offered.filter((c) => !hidden.has(c)) : [];
-  // L5-5: where the columns do not fit (a wide tree, a small window) they stand under the name as labelled lines, so
-  // the table never scrolls sideways.
   const roomFor = 200 + (anyFunction ? 110 : 0) + cols.reduce((n, c) => n + COL_MIN[c], 0) + (dfdOn ? (anyFunction ? 130 : 70) : 0);
   const asLines = `@container (max-width: ${roomFor - 1}px)`;
   const cell = (r, c) => {

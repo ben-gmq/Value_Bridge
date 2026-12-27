@@ -7,9 +7,6 @@ import { Card, Code, PurpleTile, Status } from '../../components/kit';
 import { t } from '../../i18n/t';
 import { Generated, Loading, Off } from './reportKit';
 
-// Data migration map (docs/slice_control_b_spec.md §2.4, CB-4): every data entity the future state uses, the systems
-// holding it today and the systems it goes to. Entities needing a data-ownership decision come first. New data and
-// retiring entities are listed apart and not counted. The server decides each state.
 const cellSx = { px: 1.25, py: 1, fontSize: 13.5, borderBottom: 1, borderColor: 'divider', textAlign: 'left' };
 const TONE = { NO_SOURCE: 'caution', CONFLICTING: 'caution', OK: 'ok' };
 const ORDER = { NO_SOURCE: 0, CONFLICTING: 1, OK: 2 };

@@ -14,24 +14,21 @@ import { Page } from '../../components/Page';
 import { t } from '../../i18n/t';
 import { RecordDialog, SettingsCrumbs, ShowRetired } from './settingsKit';
 
-// External parties (D-24a): customers, banks, regulators… that exchange data with a process.
-// The EXT number is minted by the server; a DELETE is a soft retire, refused while a flow uses it.
 export default function PartiesPage() {
   const { projectId } = useParams();
-  const canEdit = useCanEdit();             // UAT 7b: viewers see no edit controls
+  const canEdit = useCanEdit();
   const qc = useQueryClient();
   const [showRetired, setShowRetired] = useState(false);
-  // include_retired is requested for "Show retired"; see the hand-back note on api/scope.js.
   const listKey = [...keys.parties(projectId), { retired: showRetired }];
   const q = useQuery({ queryKey: listKey, queryFn: () => partyApi.list(projectId, showRetired) });
   const { options: kindOptions, getLabel } = useCodes(projectId, 'EXTERNAL_ENTITY_KIND');
-  const [editing, setEditing] = useState(null);           // { row } — row null to add
+  const [editing, setEditing] = useState(null);
   const [confirm, setConfirm] = useState(null);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const refresh = () => {
     qc.invalidateQueries({ queryKey: keys.parties(projectId) });
-    qc.invalidateQueries({ queryKey: ['bfc-node'] });   // external-flow panels show party names
+    qc.invalidateQueries({ queryKey: ['bfc-node'] });
   };
 
   const retire = useMutation({

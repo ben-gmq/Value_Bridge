@@ -9,8 +9,6 @@ import { t } from '../../i18n/t';
 
 const FIELDS = ['program_code', 'program_name', 'client_id', 'description'];
 
-// Slice 1f §3.7 (function 134): a platform admin edits the program header. Only changed fields are sent; the server
-// upper-cases the code, refuses a client change while any project is in the program and audits what changed.
 export default function ProgramEditDialog({ program, projectCount, onClose, onSaved }) {
   const qc = useQueryClient();
   const clients = useQuery({ queryKey: ['clients'], queryFn: api.clients });
@@ -23,7 +21,7 @@ export default function ProgramEditDialog({ program, projectCount, onClose, onSa
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: keys.program(program.program_id) });
       qc.invalidateQueries({ queryKey: ['programs'] });
-      qc.invalidateQueries({ queryKey: ['projects'] });          // project screens show the program code (sara L3)
+      qc.invalidateQueries({ queryKey: ['projects'] });
       qc.invalidateQueries({ queryKey: ['project'] });
       onSaved();
     },

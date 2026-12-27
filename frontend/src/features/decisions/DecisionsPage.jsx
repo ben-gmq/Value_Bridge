@@ -15,7 +15,6 @@ import { t } from '../../i18n/t';
 import { SimpleSelect } from '../processes/chartKit';
 import { GRID_SX, Toolbar } from '../frs/frKit';
 
-// The decision log (§4.11 decision_log): newest decided-on first; a corrected decision stays, tagged (A-41).
 export default function DecisionsPage() {
   const { projectId } = useParams();
   const navigate = useNavigate();
@@ -35,7 +34,7 @@ export default function DecisionsPage() {
           underline="hover" onClick={(e) => e.stopPropagation()}>
           <Code tone={row.superseded_by_id ? 'muted' : 'navy'}>{value}</Code></Link>) },
     { field: 'decided_on', headerName: t('decisions.field.decided_on'), width: 115 },
-    { field: 'title', headerName: t('decisions.field.title'), flex: 3, minWidth: 320,      // room for the tag (UAT)
+    { field: 'title', headerName: t('decisions.field.title'), flex: 3, minWidth: 320,
       renderCell: ({ row, value }) => (
         <Stack direction="row" spacing={1} sx={{ alignItems: 'center', height: '100%' }}>
           <Box component="span" sx={{ color: row.superseded_by_id ? 'text.secondary' : 'inherit' }}>{value}</Box>

@@ -32,7 +32,6 @@ const pick = (de) => Object.fromEntries(TEXT_KEYS.map((k) => [k, de[k] ?? '']));
 const ERR_SX = { mb: 2, whiteSpace: 'pre-wrap' };
 const loadText = (err) => errorText(err, t('data.loadFailed'));
 
-// Name, description and owner note, saved together with the entity's row_version (D-6).
 function EntityForm({ entity, disabled, onSaved }) {
   const qc = useQueryClient();
   const [f, setF] = useState(() => pick(entity));
@@ -43,7 +42,6 @@ function EntityForm({ entity, disabled, onSaved }) {
   const changed = TEXT_KEYS.filter((k) => (f[k] ?? '') !== (base[k] ?? ''));
   const dirty = changed.length > 0;
   const m = useMutation({
-    // Only what the user changed is sent, so a save never rewrites another user's field.
     mutationFn: () => dataApi.update(entity.data_entity_id, { row_version: base.row_version,
       ...Object.fromEntries(changed.map((k) => [k, k === 'de_name' ? f[k].trim() : f[k].trim() || null])) }),
     onSuccess: (de) => { setBase(de); setF(pick(de)); onSaved(de); },
@@ -59,8 +57,6 @@ function EntityForm({ entity, disabled, onSaved }) {
       setError(loadText(err));
       return;
     }
-    // Their version is the new base. What this user changed is reapplied on top; everything
-    // they did not touch takes the other user's value (never the stale one).
     const old = pick(base);
     setF((cur) => Object.fromEntries(TEXT_KEYS.map((k) => [k, cur[k] !== old[k] ? cur[k] : fresh[k] ?? ''])));
     setBase(fresh);
@@ -106,7 +102,6 @@ function ModelChecks({ fields, ready }) {
   );
 }
 
-// UF-1: which processes read this entity and which produce it, side by side. A process that does both is in both.
 function UsedBy({ projectId, rows, loading, error }) {
   const side = (direction, title, none) => {
     const list = rows.filter((r) => r.directions.includes(direction));
@@ -136,7 +131,6 @@ function UsedBy({ projectId, rows, loading, error }) {
   );
 }
 
-// Required is three-valued (D-26): a tick, an empty box, or "not yet known".
 function RequiredMark({ value }) {
   const label = requiredText(value);
   const Icon = value === true ? CheckBoxRounded : value === false ? CheckBoxOutlineBlankRounded : HelpOutlineRounded;
@@ -148,8 +142,6 @@ function RequiredMark({ value }) {
   );
 }
 
-// Names of the target fields this entity's foreign keys point at, read from each target's
-// field list (the same query the target's own page uses, so a save there refreshes this).
 function useRefFieldNames(fields) {
   const targets = [...new Set(fields.filter((f) => f.ref_data_field_id != null).map((f) => f.ref_data_entity_id))];
   const results = useQueries({ queries: targets.map((id) => ({
@@ -161,7 +153,7 @@ function useRefFieldNames(fields) {
 
 export default function DataEntityPage() {
   const { projectId, deId } = useParams();
-  const canEdit = useCanEdit();             // UAT 7b / VB-008: viewers see no edit controls
+  const canEdit = useCanEdit();
   const qc = useQueryClient();
   const de = useQuery({ queryKey: keys.entity(deId), queryFn: () => dataApi.get(deId) });
   const [showRetired, setShowRetired] = useState(false);
@@ -172,20 +164,20 @@ export default function DataEntityPage() {
   const usedQ = useQuery({ queryKey: [...keys.entity(deId), 'used-by'], queryFn: () => dataApi.usedBy(deId) });
   const entities = useQuery({ queryKey: keys.entities(projectId), queryFn: () => dataApi.list(projectId) });
   const { getLabel } = useCodes(projectId, 'FIELD_DATA_TYPE');
-  const [editing, setEditing] = useState(null);           // null | 'new' | a field
-  const [confirm, setConfirm] = useState(null);           // null | 'entity' | a field
+  const [editing, setEditing] = useState(null);
+  const [confirm, setConfirm] = useState(null);
   const [error, setError] = useState('');
-  const [notice, setNotice] = useState(null);             // { text, restore?: field }
-  const [importing, setImporting] = useState(false);       // the fields import wizard (data-fields target)
+  const [notice, setNotice] = useState(null);
+  const [importing, setImporting] = useState(false);
   const entity = de.data;
   const allFields = fieldsQ.data ?? [];
-  const fields = allFields.filter((f) => f.is_active !== false);     // checks, duplicates, keys: live only
+  const fields = allFields.filter((f) => f.is_active !== false);
   const used = usedQ.data ?? [];
   const retired = entity && !entity.is_active;
   const { names: refNames, error: refError } = useRefFieldNames(fields);
 
   const refresh = () => {
-    qc.invalidateQueries({ queryKey: keys.entity(deId) });      // the entity, its fields and used-by
+    qc.invalidateQueries({ queryKey: keys.entity(deId) });
     qc.invalidateQueries({ queryKey: keys.entities(projectId) });
   };
   const fail = (err) => setError(errorText(err, t('common.saveFailed')));

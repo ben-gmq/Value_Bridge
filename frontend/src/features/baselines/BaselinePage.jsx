@@ -60,7 +60,6 @@ function Rows({ b, entity }) {
   if (q.error) return <Alert severity="error">{detailText(q.error)}</Alert>;
   if (!d) return null;
   if (d.total === 0) return <Typography sx={{ color: 'text.secondary', px: 2.5 }}>{t('baselines.view.empty')}</Typography>;
-  // ids are shown through the row's label; a code shows as its label beside it (UAT 8 D3)
   const cols = d.columns.filter((c) => !c.endsWith('_id')
     && !(c.endsWith('_code') && d.columns.includes(`${c.slice(0, -5)}_label`)));
   return (
@@ -85,8 +84,6 @@ function Rows({ b, entity }) {
   );
 }
 
-// §14.4: a baseline opens read only — a banner says so, no edit control exists, and every request is a
-// snapshot read. The one write is recording the client's sign-off (§5.2, DR8-P1).
 export default function BaselinePage() {
   const { projectId, baselineId } = useParams();
   const canEdit = useCanEdit();
@@ -96,7 +93,7 @@ export default function BaselinePage() {
   const q = useQuery({ queryKey: keys.baseline(baselineId), queryFn: () => baselineApi.get(baselineId) });
   const b = q.data;
   const files = useQuery({ queryKey: keys.baselineArchive(baselineId), queryFn: () => baselineApi.archive(baselineId),
-    enabled: Boolean(b) });                               // slice 16: the archive files this baseline owes
+    enabled: Boolean(b) });
   const entities = b ? Object.entries(b.counts) : [];
   const [entity, setEntity] = useState('bfc_node');
   return (
@@ -133,7 +130,6 @@ export default function BaselinePage() {
                         {`${t(`removals.archive.${f.archive_part}`)} · ${t(`removals.archive.${f.status}`)}`}</Tag>))}
                   </Stack>)} />
               )}
-              {/* D-70 [Q-19]: the DFD rule each chart passed; a baseline frozen before 13b carries none — the D-38 rule */}
               {['TO_BE', 'AS_IS'].map((set) => {
                 const codes = set === 'TO_BE' ? b.dfd_rule_to_be : b.dfd_rule_as_is;
                 return (

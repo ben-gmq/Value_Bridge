@@ -3,8 +3,6 @@ import { Button } from '@mui/material';
 import FormatListBulletedRounded from '@mui/icons-material/FormatListBulletedRounded';
 import { t } from '../i18n/t';
 
-// Bullet points in a plain text box (HR-3). A bullet is ordinary text ("• " at the start of a line), so the stored
-// value stays plain text: nothing to convert, and every report, export and import shows it as typed.
 const MARK = '• ';
 const BULLET = /^(\s*)([•*-])[ \t]+/;
 
@@ -35,7 +33,6 @@ function onEnter(e) {
   else replaceText(el, el.selectionStart, el.selectionEnd, `\n${m[1]}${m[2]} `);
 }
 
-/** The lines the selection touches become bullets, or stop being bullets when they all are. */
 function toggle(el) {
   const from = lineStart(el.value, el.selectionStart);
   const to = lineEnd(el.value, el.selectionEnd);
@@ -50,7 +47,6 @@ function toggle(el) {
   replaceText(el, from, to, next.join('\n'));
 }
 
-/** `ref` goes to the text box's `inputRef`, `onKeyDown` to its key handler; `button` is the visible way in. */
 export function useBullets(disabled) {
   const ref = useRef(null);
   const button = disabled ? null : (

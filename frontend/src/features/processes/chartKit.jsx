@@ -13,8 +13,6 @@ import { SectionLabel } from '../../components/kit';
 import { MONO } from '../../theme/theme';
 import { t } from '../../i18n/t';
 
-// Shared pieces of the chart area: the process screen and the requirement screens.
-
 export function ShowRetired({ id, checked, onChange }) {
   return (
     <FormControlLabel label={t('processes.showRetired')}
@@ -22,12 +20,10 @@ export function ShowRetired({ id, checked, onChange }) {
   );
 }
 
-// The kit's small-caps section label (D-51), with the bottom margin the chart's sections expect.
 export function SectionTitle({ children, action, info }) {
   return <SectionLabel action={action || undefined} info={info} sx={{ mb: 1, justifyContent: 'space-between' }}>{children}</SectionLabel>;
 }
 
-// The mockup's RACI pill toggle: one round pill per RACI code inside a pill track, held codes in violet.
 const raciGroupSx = (th) => ({ bgcolor: th.vars.palette.background.field, borderRadius: 999, p: '3px', gap: '2px',
   border: `1px solid ${th.vars.palette.divider}`, flex: 'none',
   '& .MuiToggleButton-root': { border: 0, borderRadius: '999px !important', minWidth: 30, height: 26, px: 0.75, py: 0,
@@ -50,14 +46,11 @@ export const Mono = ({ children, sx }) => (
   <Box component="span" sx={{ fontFamily: MONO, fontSize: '0.92em', ...sx }}>{children}</Box>
 );
 
-// A process sits at level 3, 4 or 5 (A-47). The server enforces it; this only decides what is
-// offered. The process TEST is is_process (VB law 4).
 export const FIRST_PROCESS_LEVEL = 3;
 
 export const entityLabel = (de) => (de ? `${de.de_number} ${de.de_name}` : '');
 export const dirLabel = (d) => t(d === 'I' ? 'processes.dirIn' : 'processes.dirOut');
 
-// Optional text → null, so an emptied box clears the field instead of saving ''.
 export const blankToNull = (v) => (typeof v === 'string' && v.trim() === '' ? null : v);
 
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -90,7 +83,6 @@ export function useEditForm(record, pick) {
     set: (name, v) => setForm((f) => ({ ...f, values: { ...f.values, [name]: v } })),
     discard: () => setForm((f) => ({ ...f, values: f.base })),
     saved: (row) => setForm({ base: pick(row), values: pick(row), version: row.row_version }),
-    // "Reload and reapply": keep what was typed; every untouched field takes the fresh value.
     rebase: (row) => setForm((f) => {
       const fresh = pick(row);
       const values = Object.fromEntries(Object.keys(fresh).map((k) =>
@@ -100,8 +92,6 @@ export function useEditForm(record, pick) {
   };
 }
 
-// One mutation shape for a pinned-form save: stale → conflict, anything else → its detail.
-// Tagged FORM_SAVE so the "saves as you go" ✓ (useSavedFlash) ignores the Save button's saves.
 export const FORM_SAVE = 'form-save';
 export function useFormSave({ save, onSaved }) {
   const [error, setError] = useState('');
@@ -115,7 +105,6 @@ export function useFormSave({ save, onSaved }) {
   return { m, error, setError, conflict, setConflict };
 }
 
-/** Pick one option (with a label) and optional extras, then submit. */
 export function PickDialog({ open, title, options, getOptionLabel, optionLabel, extra, canSubmit = true,
   submitLabel, onSubmit, onDone, onClose, emptyHint }) {
   const [value, setValue] = useState(null);
@@ -160,11 +149,6 @@ export function SimpleSelect({ id, label, value, onChange, options, allowEmpty, 
   );
 }
 
-/**
- * RACI for a step or a requirement. Rows are the org roles holding at least one code; each has
- * a toggle per RACI_TYPE code (labels from code_master). Which behaviours are "one only" is the
- * server's rule (services/raci.py SINGLE); `single` lists behaviour codes, never letters.
- */
 export function RaciPanel({ projectId, queryKey, list, link, unlink, linkId, single, disabled, onChanged }) {
   const qc = useQueryClient();
   const { codes, options } = useCodes(projectId, 'RACI_TYPE');
@@ -217,7 +201,6 @@ export function RaciPanel({ projectId, queryKey, list, link, unlink, linkId, sin
               </Typography>
             </Box>
             <ToggleButtonGroup size="small" value={held} aria-label={t('processes.raciFor', { role: roleName(role) })} sx={raciGroupSx}>
-              {/* A role sees the codes not hidden plus any it already holds (wave 1g), so it can still unlink one. */}
               {codes.filter((c) => !c.is_hidden || held.includes(c.code)).map((c) => (
                 <ToggleButton key={c.code} value={c.code} aria-label={c.label} title={c.label}
                   disabled={disabled || toggle.isPending}
@@ -252,4 +235,3 @@ export function RaciPanel({ projectId, queryKey, list, link, unlink, linkId, sin
     </Box>
   );
 }
-

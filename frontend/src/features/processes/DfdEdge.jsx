@@ -2,8 +2,6 @@ import { BaseEdge, useInternalNode, useStore } from '@xyflow/react';
 import { LOW_ZOOM } from '../../canvas/layout';
 import { roundedPath, routeLine } from './dfdLayout';
 
-/** A line of the DFD: the route of dfdLayout, following its boxes as they are dragged, with its label in a pill of as
- * many lines as the text needs. The label is part of the line, so a click on either removes the flow (D-65). */
 export function DfdEdge({ id, source, target, data, style, markerEnd, interactionWidth, labelStyle, labelBgStyle }) {
   const a = useInternalNode(source);
   const b = useInternalNode(target);

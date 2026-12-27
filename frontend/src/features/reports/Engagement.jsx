@@ -8,9 +8,6 @@ import { t } from '../../i18n/t';
 import { ShareBar } from './OrgImpact';
 import { Generated, Loading, Off } from './reportKit';
 
-// Stakeholder engagement (docs/slice_control_b_spec.md §2.3, CB-3): each org unit on a change, its share, and whether
-// it has a voice — a stakeholder in it, or in its direct parent, raised an issue. Silence is the signal. The server
-// decides the voice; the screen only lays it out. Names render as text (VB law 9).
 const cellSx = { px: 1.25, py: 1, fontSize: 13.5, borderBottom: 1, borderColor: 'divider', textAlign: 'left' };
 const TONE = { OWN: 'ok', PARENT: 'ok' };
 

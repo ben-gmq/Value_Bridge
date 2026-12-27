@@ -31,7 +31,6 @@ const NoEntities = ({ projectId }) => (
   </Alert>
 );
 
-// A data entity on a step: the mockup's teal pill — code, name, and a remove button for editors.
 function EntityChip({ projectId, de, deId, onDelete, disabled, busy }) {
   const name = de ? de.de_name : `#${deId}`;
   return (
@@ -52,7 +51,6 @@ function EntityChip({ projectId, de, deId, onDelete, disabled, busy }) {
   );
 }
 
-/** Data in / Data out of a process step (bfc_node_data_entity). */
 export function StepData({ projectId, node, disabled }) {
   const qc = useQueryClient();
   const qk = stepKey(node.bfc_node_id, 'data');
@@ -63,8 +61,8 @@ export function StepData({ projectId, node, disabled }) {
   const [direction, setDirection] = useState('I');
   const refresh = (deId) => {
     qc.invalidateQueries({ queryKey: qk });
-    qc.invalidateQueries({ queryKey: keys.flows(projectId) });   // the flow and DFD graphs draw step I/O
-    qc.invalidateQueries({ queryKey: keys.tree(projectId) });    // DR13-D2: the DFD light
+    qc.invalidateQueries({ queryKey: keys.flows(projectId) });
+    qc.invalidateQueries({ queryKey: keys.tree(projectId) });
     if (deId) qc.invalidateQueries({ queryKey: keys.entity(deId) });
   };
   const unlink = useMutation({
@@ -113,7 +111,6 @@ export function StepData({ projectId, node, disabled }) {
   );
 }
 
-/** External parties the step exchanges data with (bfc_node_external_flow). */
 export function StepFlows({ projectId, node, disabled, bare = false }) {
   const qc = useQueryClient();
   const qk = stepKey(node.bfc_node_id, 'flows');
@@ -124,10 +121,10 @@ export function StepFlows({ projectId, node, disabled, bare = false }) {
   const [error, setError] = useState('');
   const [adding, setAdding] = useState(false);
   const [draft, setDraft] = useState({ direction: 'I', data_entity_id: '', flow_label: '' });
-  const refresh = () => {                                    // flows can add step data
+  const refresh = () => {
     qc.invalidateQueries({ queryKey: keys.node(node.bfc_node_id) });
-    qc.invalidateQueries({ queryKey: keys.flows(projectId) });  // the flow and DFD graphs draw them
-    qc.invalidateQueries({ queryKey: keys.tree(projectId) });   // DR13-D2: an inbound party starts it → the light
+    qc.invalidateQueries({ queryKey: keys.flows(projectId) });
+    qc.invalidateQueries({ queryKey: keys.tree(projectId) });
   };
   const unlink = useMutation({
     mutationFn: (row) => bfcApi.unlinkFlow(node.bfc_node_id, row.bfc_node_external_flow_id, row.row_version),
@@ -139,7 +136,6 @@ export function StepFlows({ projectId, node, disabled, bare = false }) {
   const partyLabel = (p) => (p ? `${p.ext_number} ${p.ext_name}` : '');
   return (
     <Box>
-      {/* `bare`: inside a section already titled "External parties" (10d), only the action shows */}
       {(!bare || !disabled) && <SectionTitle action={!disabled && (
         <Button size="small" startIcon={<AddRounded />} onClick={() => {
           setError(''); setDraft({ direction: 'I', data_entity_id: '', flow_label: '' }); setAdding(true);
@@ -202,8 +198,6 @@ export function StepFlows({ projectId, node, disabled, bare = false }) {
 }
 
 
-/** D-64 / DR 10d-4: a to-be step's data in/out that its requirement's CRUD does not carry (written by an
- * external flow, a chart copy or the retired step editor). Shown read-only so nothing is hidden. */
 export function StepDataNotOnBr({ projectId, node, brRows }) {
   const q = useQuery({ queryKey: stepKey(node.bfc_node_id, 'data'), queryFn: () => bfcApi.stepData(node.bfc_node_id) });
   const entities = useEntities(projectId);
@@ -228,11 +222,6 @@ export function StepDataNotOnBr({ projectId, node, brRows }) {
   );
 }
 
-/**
- * D-49 / DR10c-D1: what else starts a process besides its time/event triggers — its input data entities, the
- * outside parties that send it something and the conditions that lead to it (CS-4) — from the same step reads the DFD uses (VIEW-guarded, no new route).
- * The DFD light's STARTED mark counts the same (D-69). Each start is labelled by its kind.
- */
 export function useOtherStarts(projectId, nodeId, enabled = true) {
   const dataQ = useQuery({ queryKey: stepKey(nodeId, 'data'), queryFn: () => bfcApi.stepData(nodeId), enabled });
   const flowsQ = useQuery({ queryKey: stepKey(nodeId, 'flows'), queryFn: () => bfcApi.flows(nodeId), enabled });
@@ -262,7 +251,6 @@ export function useOtherStarts(projectId, nodeId, enabled = true) {
   }, [dataQ.data, dataQ.isLoading, dataQ.error, cameQ.data, cameQ.isLoading, cameQ.error, flowsQ.data, flowsQ.isLoading, flowsQ.error, partiesQ.data, partiesQ.error, entities.byId, entities.error]);
 }
 
-/** The read-only line under the trigger editor: the process's other starts, or "Nothing starts this process". */
 export function OtherStarts({ projectId, node, triggerCount }) {
   const o = useOtherStarts(projectId, node.bfc_node_id);
   if (o.loading) return null;

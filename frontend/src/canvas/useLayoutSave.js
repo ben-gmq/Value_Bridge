@@ -48,21 +48,16 @@ export function useLayoutSave({ projectId, diagramType, scopeKey, canEdit, getNo
     timer.current = setTimeout(() => send(sk, take(), false), SAVE_DELAY);
   }, [canEdit, send, take]);
 
-  /** Feed React Flow's node changes through: a position change that has ended is queued. */
   const onChanges = useCallback((changes) => {
     for (const c of changes) if (c.type === 'position' && !c.dragging) queue(c.id, c.position);
   }, [queue]);
 
-  /** Place a box that is not on the canvas yet where it was dropped (slice 13d: a store a drawn flow
-   * brings in). `item` is a saved item ({object_type, object_id, x, y}); it is sent now, with anything
-   * still queued, and the promise settles once saved, so the page can redraw with it in place. */
   const place = useCallback((item) => {
     if (!canEdit || !item) return Promise.resolve();
     pending.current.set(`${item.object_type}:${item.object_id}`, item);
     return send(latest.current.scopeKey, take(), false);
   }, [canEdit, send, take]);
 
-  /** Drop the queue — call it when a Reset starts. */
   const discard = useCallback(() => { clearTimeout(timer.current); pending.current.clear(); }, []);
 
   // Leaving the page or the scope sends what is still queued, to the scope it was queued in.

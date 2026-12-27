@@ -15,7 +15,6 @@ import { MONO } from '../../theme/theme';
 
 const num = (v) => (v == null ? null : Number(v));
 
-// The card's current cell for this FR's type and complexity, and whether the FR's days have moved off it (S6c-5).
 function useCurrentRate(projectId, fr) {
   const cardQ = useQuery({ queryKey: keys.rateCard(projectId), queryFn: () => effortApi.card(projectId) });
   const cells = cardQ.data?.cells ?? [];
@@ -24,11 +23,6 @@ function useCurrentRate(projectId, fr) {
   return { cardQ, cells, current, offRate };
 }
 
-/**
- * Rating an FR (§7.13): choosing a complexity copies the card's current days onto the FR — never typed
- * (law 6). Re-rating at the same complexity takes today's rate, explicitly (S6c-2). When the card has
- * moved since, the FR says so (S6c-5). Rating is its own action, apart from the form's Save.
- */
 export function FrEffort({ projectId, fr, onRated }) {
   const qc = useQueryClient();
   const canEdit = useCanEdit() && fr.is_active;
@@ -70,10 +64,6 @@ export function FrEffort({ projectId, fr, onRated }) {
   );
 }
 
-/**
- * The FR page's side panel (mockup 06): the stored effort as the key figure, the lock note, and the
- * rate card row for this FR's type with its complexity highlighted. Read-only.
- */
 export function FrEffortSide({ projectId, fr }) {
   const { getLabel: typeLabel } = useCodes(projectId, 'FR_TYPE');
   const { getLabel: complexityLabel } = useCodes(projectId, 'FR_COMPLEXITY');

@@ -1,12 +1,9 @@
-// The mockups' component kit (docs/mockups/src/kit.jsx, D-51), rebuilt on theme tokens so it works in
-// both colour schemes. Every screen composes these; no screen restyles them locally.
 import { Box, ButtonBase, IconButton, ToggleButton, ToggleButtonGroup, Tooltip, Typography } from '@mui/material';
 import InfoOutlined from '@mui/icons-material/InfoOutlined';
 import { MONO } from '../theme/theme';
 
 const R = { card: '24px', field: '14px', pill: 999 };
 
-/** A titled surface: 24px radius, hairline border, title row with an optional action at the right. */
 export function Card({ title, action, children, sx, bodySx, component = 'section', tone }) {
   return (
     <Box component={component} sx={(th) => ({
@@ -27,9 +24,8 @@ export function Card({ title, action, children, sx, bodySx, component = 'section
   );
 }
 
-/** Small-caps section label: "DATA USAGE · CRUD". */
 export function SectionLabel({ children, sx, action, info }) {
-  const titled = children != null && children !== false;       // untitled: the row carries only its info and action
+  const titled = children != null && children !== false;
   return (
     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, ...sx }}>
       {titled && <Typography component="h3" sx={(th) => ({ fontSize: 12.5, fontWeight: 600, letterSpacing: '0.06em', color: th.vars.palette.brand.muted,
@@ -40,8 +36,6 @@ export function SectionLabel({ children, sx, action, info }) {
   );
 }
 
-/** A group header inside a panel: 14/600, sentence case — one step above SectionLabel's small caps.
- * `info` puts the explanation behind an (i) tooltip instead of an always-on paragraph (10d). */
 export function GroupHeader({ children, info, action, id, sx }) {
   return (
     <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, minHeight: 28, ...sx }}>
@@ -52,7 +46,6 @@ export function GroupHeader({ children, info, action, id, sx }) {
   );
 }
 
-/** An (i) that explains on hover or focus. The text is the label too, so a screen reader hears it. */
 export function InfoTip({ title, sx }) {
   return (
     <Tooltip title={title} enterTouchDelay={0}>
@@ -63,12 +56,6 @@ export function InfoTip({ title, sx }) {
   );
 }
 
-/**
- * One fact at a glance that opens its editor (the process panel's tiles): a 12.5/600 label, the value
- * at 14/600, an optional muted note. Empty → muted `emptyText` and a small amber dot on the label;
- * no alert box. `selected` marks the tile whose editor is open below; `lines` is how much of the value shows.
- * A tile whose heading stands above it has no `label`; `ariaLabel` names it instead.
- */
 export function FactTile({ label, ariaLabel, value, note, empty, emptyText, onClick, selected, controls, lines = 2, sx }) {
   return (
     <ButtonBase onClick={onClick} aria-label={ariaLabel} aria-expanded={selected} aria-controls={controls} focusRipple
@@ -97,7 +84,6 @@ export function FactTile({ label, ariaLabel, value, note, empty, emptyText, onCl
   );
 }
 
-/** A monospace code: BR-0043 (purple), FR-0012 / SOL-0004 (navy), DE-0011 (teal), hierarchy codes (muted). */
 export function Code({ children, tone = 'navy', sx }) {
   return (
     <Box component="span" sx={(th) => ({ fontFamily: MONO, fontSize: 13, whiteSpace: 'nowrap',
@@ -106,16 +92,13 @@ export function Code({ children, tone = 'navy', sx }) {
   );
 }
 
-/** The number of a function or process beside its level badge: the thing people look for, so it leads (L5-4). */
 export function HierCode({ children, sx }) {
   return <Code tone="purple" sx={{ fontWeight: 600, ...sx }}>{children}</Code>;
 }
 
-/** The tone of an object code by its prefix — one place, so every screen colours codes alike. */
 export const codeTone = (code = '') => (/^BR-/.test(code) ? 'purple' : /^DE-/.test(code) ? 'teal'
   : /^\d/.test(code) ? 'muted' : 'navy');
 
-/** Status pill with a dot: ok / caution / escalate / neutral. */
 export function Status({ tone = 'neutral', children, size = 'md', sx }) {
   return (
     <Box component="span" sx={(th) => ({ alignSelf: 'flex-start', display: 'inline-flex', alignItems: 'center', gap: 0.75,
@@ -127,8 +110,6 @@ export function Status({ tone = 'neutral', children, size = 'md', sx }) {
   );
 }
 
-/** A soft tag: purple (BR, selection), navy (actions/data), teal (data entities), neutral.
- * `size="lg"` is the 12.5 px label the process screen holds to (10e); the default stays 12 elsewhere. */
 export function Tag({ children, tone = 'purple', sx, icon, size = 'md' }) {
   return (
     <Box component="span" sx={(th) => {
@@ -147,7 +128,6 @@ export function Tag({ children, tone = 'purple', sx, icon, size = 'md' }) {
   );
 }
 
-/** Level 1–5 of the business function chart: a quiet outline, so the number beside it (HierCode) leads (L5-4). */
 export function LevelBadge({ level, label }) {
   const lv = Math.min(Math.max(Number(level) || 1, 1), 5);
   return (
@@ -157,7 +137,6 @@ export function LevelBadge({ level, label }) {
   );
 }
 
-/** Label / value row for record panels. */
 export function KV({ k, v, mono }) {
   return (
     <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 1.5, fontSize: 13.5 }}>
@@ -167,7 +146,6 @@ export function KV({ k, v, mono }) {
   );
 }
 
-/** Pill segmented control. `options` = [{ value, label }] or strings. */
 export function Segmented({ options, value, onChange, label, size = 'md', sx }) {
   const opts = options.map((o) => (typeof o === 'string' ? { value: o, label: o } : o));
   return (
@@ -183,7 +161,6 @@ export function Segmented({ options, value, onChange, label, size = 'md', sx }) 
   );
 }
 
-/** The one key figure per screen, in FTC Dark Purple. */
 export function PurpleTile({ label, labelSuffix, value, unit, note, sx }) {
   return (
     <Box sx={(th) => ({ borderRadius: R.card, bgcolor: th.vars.palette.brand.ftc, p: 2.25, display: 'flex', flexDirection: 'column',
@@ -200,7 +177,6 @@ export function PurpleTile({ label, labelSuffix, value, unit, note, sx }) {
   );
 }
 
-/** A figure tile; `tone` colours the value by status, `children` follow it. With `component` and `to` the whole tile opens a page. */
 export function Tile({ label, value, tone, note, icon, children, component, to }) {
   return (
     <Box component={component} to={to} sx={(th) => ({ borderRadius: R.card, bgcolor: th.vars.palette.background.paper, border: `1px solid ${th.vars.palette.divider}`,
@@ -216,7 +192,6 @@ export function Tile({ label, value, tone, note, icon, children, component, to }
   );
 }
 
-/** A selectable row inside a card list (versions, steps, nodes). */
 export function ListRow({ selected, children, onClick, component, to, sx, ...rest }) {
   return (
     <Box component={component} to={to} onClick={onClick} {...rest} sx={(th) => ({ display: 'flex', alignItems: 'center', gap: 1.25, px: 1.5, py: 1.25,
@@ -229,7 +204,6 @@ export function ListRow({ selected, children, onClick, component, to, sx, ...res
   );
 }
 
-/** Inline monospace "In · Out" / derived chips used by CRUD and I/O tables. */
 export function MonoChip({ children, tone = 'neutral', size = 'md' }) {
   return <Tag tone={tone} sx={{ fontFamily: MONO, fontSize: size === 'lg' ? 12.5 : 11.5, height: 22, px: 0.9 }}>{children}</Tag>;
 }

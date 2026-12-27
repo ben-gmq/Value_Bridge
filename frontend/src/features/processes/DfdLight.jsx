@@ -9,18 +9,12 @@ import { keys } from '../../app/links';
 import { Tag } from '../../components/kit';
 import { t } from '../../i18n/t';
 
-// D-68 / D-69 / D-70: the DFD readiness light and the "Required" marks. Both read only what the server says — the tree
-// row's dfd_light, dfd_missing (rule elements missing) and dfd_advised (recommended elements missing) codes
-// (services/process_flow.readiness) and the chart's rule — never whether a tile looks empty (DR13-D1). Q-13: red =
-// a rule element is missing and the process blocks the freeze; yellow = the rule is met but a recommended element
-// is missing. The light is always colour + icon + text (D-50), the colours are STATUS_COLOR_MAP tokens.
 const LOOK = {
   READY: { tone: 'ok', Icon: CheckCircleRounded },
   PARTIAL: { tone: 'caution', Icon: WarningAmberRounded },
   NOT_READY: { tone: 'escalate', Icon: CancelRounded },
 };
 
-/** The chart rules of a project (D-70): `ruleFor(set)` is the chart's element codes, or null until loaded. */
 export function useDfdRule(projectId) {
   const q = useQuery({ queryKey: keys.dfdRule(projectId), queryFn: () => dfdRuleApi.get(projectId),
     enabled: Boolean(projectId) });
@@ -30,8 +24,6 @@ export function useDfdRule(projectId) {
 
 const bullets = (codes) => codes.map((code) => `• ${t(`processes.dfdLight.element.${code}`)}`);
 
-/** The light's tooltip (Q-13, S13-2): red names the rule's missing elements and blocks the freeze; yellow names the
- * recommended ones it misses and says the freeze is not blocked. */
 export function lightTip(light, missing = [], advised = []) {
   if (light === 'READY') return t('processes.dfdLight.tipReady');
   if (light === 'NOT_READY') {
@@ -41,9 +33,6 @@ export function lightTip(light, missing = [], advised = []) {
   return [t('processes.dfdLight.recommendedMissing'), ...bullets(advised), t('processes.dfdLight.passes')].join('\n');
 }
 
-/** A process's light: an icon and a word in a tone tag, its gaps in the tooltip. Nothing when the rule does not apply.
- * `size="icon"` is the tree row's form (10e): the icon alone in a round tone badge, so the process name keeps the
- * width; its word and gaps stay in the aria-label and the tooltip (D-50: icon + colour + text, the text named). */
 export function DfdLight({ light, missing, advised, size = 'md', sx }) {
   const look = LOOK[light];
   if (!look) return null;
@@ -71,7 +60,6 @@ export function DfdLight({ light, missing, advised, size = 'md', sx }) {
   );
 }
 
-/** Ready / partly / not counts of one diagram's processes — the DFD list's line (A7). */
 export function LightCounts({ counts }) {
   return (
     <Box component="span" sx={{ display: 'inline-flex', flexWrap: 'wrap', columnGap: 1, rowGap: 0.25, fontSize: 12 }}>
@@ -85,12 +73,6 @@ export function LightCounts({ counts }) {
   );
 }
 
-/**
- * D-69, L5-3: a small "Required" mark on a field the chart's DFD rule needs — a tick when the server says the element is met, the
- * amber dot (10d's "not set" dot) when it is missing. `dfd` is { missing, rule } (the tree row's codes and the
- * chart's rule), or null when the rule does not apply to this chart. An element outside the rule has no mark (B7).
- * `named` says which element instead of "Required", where several marks share one heading.
- */
 export function DfdMark({ dfd, element, named = false }) {
   if (!dfd || !(dfd.rule ?? []).includes(element)) return null;
   const met = !dfd.missing.includes(element);

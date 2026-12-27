@@ -7,13 +7,8 @@ import { errorText, isStale } from '../../api/client';
 import { ConflictDialog } from '../../components/ConflictDialog';
 import { t } from '../../i18n/t';
 
-// Shared pieces of the two settings screens (client organisation, external parties).
-
-// A stale row_version is marked by the server (X-VB-Error: STALE → isStale); every other 409
-// names its blocker and is shown as text.
 export { isStale };
 
-// D-51: the header breadcrumb names the sub-page ("Admin › Settings › Client organisation").
 // eslint-disable-next-line no-unused-vars
 export function SettingsCrumbs({ projectId, current }) {
   usePageCrumb(current);
@@ -27,21 +22,12 @@ export function ShowRetired({ checked, onChange, id }) {
   );
 }
 
-// Optional text → null, so an emptied description is cleared rather than saved as ''.
 const clean = (field, v) => {
   if (field.type === 'number') return v === '' || v == null ? null : Number(v);
   if (typeof v === 'string') return v.trim() === '' ? null : v.trim();
   return v ?? null;
 };
 
-/**
- * One add/edit dialog. `fields`: [{ name, label, required, multiline, type: 'number'|'select',
- * options: [{ value, label }], emptyLabel, helperText }]. `row` is the record being edited
- * (null to add). onSubmit(body, rowVersion) returns a promise; the body holds every field,
- * trimmed, optional blanks as null (row_version is added by the caller for an edit).
- * A stale save opens the ConflictDialog; "Reload and reapply" calls onReload() for the
- * fresh row and keeps what was typed, with the fresh row_version, ready to save again.
- */
 export function RecordDialog({ open, title, fields, row, initial, onSubmit, onReload, onDone, onClose }) {
   const [values, setValues] = useState(() => Object.fromEntries(
     fields.map((f) => [f.name, (row ? row[f.name] : initial?.[f.name]) ?? ''])));

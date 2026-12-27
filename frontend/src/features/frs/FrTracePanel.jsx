@@ -13,11 +13,6 @@ import { TableFrame } from './frKit';
 
 const days = (v) => (v == null ? null : Number(v));
 
-/**
- * The FRs tagged with a solution (read-only; FRs are edited on their own page): type, complexity, rated
- * effort and the solution's total. A BR's FRs are its stored links (D-52), shown and edited in the
- * requirement's own Function requirements section (requirements/BrFrLinks.jsx), not here.
- */
 export function FrTracePanel({ projectId, id }) {
   const { getLabel: typeLabel } = useCodes(projectId, 'FR_TYPE');
   const { getLabel: complexityLabel } = useCodes(projectId, 'FR_COMPLEXITY');

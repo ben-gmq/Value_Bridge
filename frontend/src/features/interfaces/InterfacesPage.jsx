@@ -14,8 +14,6 @@ import { SimpleSelect } from '../processes/chartKit';
 import { GRID_SX, TileRow, Toolbar } from '../frs/frKit';
 import { Loading, Printable } from '../reports/reportKit';
 
-// Slice 1f §3.6: on paper the grid gives way to a plain table (a data grid prints only the rows and columns in view),
-// with the Excel file's columns except effort (a vendor scope print, not an estimate). Text renders through React.
 const PRINT_COLS = ['number', 'name', 'type', 'route', 'pattern', 'method', 'frequency', 'carried', 'brs',
   'status', 'completeHead'];
 
@@ -38,9 +36,6 @@ function PrintTable({ rows, missingText }) {
   );
 }
 
-// The generated interface list (D-27): one row per interface-behaviour FR, never typed. Incomplete
-// interfaces are marked with what they lack (criterion 103, S6b2-1); a pair filter says how many
-// interfaces it cannot match because they have no endpoints yet (S6b2-2).
 export default function InterfacesPage() {
   const { projectId } = useParams();
   const navigate = useNavigate();
@@ -58,10 +53,8 @@ export default function InterfacesPage() {
   const hidden = q.data?.unfilterable_incomplete ?? 0;
   const incomplete = rows.filter((r) => !r.is_complete).length;
   const missingText = (m) => m.map((x) => t(`interfaces.missing.${x}`)).join(', ');
-  // Slice 1f §3.5: the same filters, as .xlsx. Success is a toast, a failure an alert (playbook §7).
   const [done, setDone] = useState(null);
   const xlsx = useMutation({ mutationFn: () => ifaceApi.export(projectId, params), onSuccess: () => setDone(t('interfaces.exported')) });
-  // §3.6: the print states its filters as the Excel does; the not-described count prints in the warning above the list.
   const appCode = (id) => (appsQ.data ?? []).find((a) => String(a.application_id) === String(id))?.application_code ?? `#${id}`;
   const statusLabel = statuses.find((c) => c.code === status)?.label ?? status;
   const filters = source || target || status ? t('interfaces.printFilters', {
@@ -74,7 +67,7 @@ export default function InterfacesPage() {
         <Link component={RouterLink} to={links.fr(projectId, row.fr_id)} underline="hover" onClick={(e) => e.stopPropagation()}>
           <Code>{value}</Code></Link>) },
     { field: 'interface_name', headerName: t('interfaces.name'), flex: 1, minWidth: 200 },
-    { field: 'fr_type_label', headerName: t('interfaces.type'), width: 130 },          // S11-7: Data migration told apart
+    { field: 'fr_type_label', headerName: t('interfaces.type'), width: 130 },
     { field: 'is_complete', headerName: '', width: 120, sortable: false,
       renderCell: ({ row }) => (row.is_complete ? <Status tone="ok" size="sm">{t('interfaces.completeChip')}</Status> : (
         <Tooltip title={t('interfaces.missingTip', { items: missingText(row.missing) })}>

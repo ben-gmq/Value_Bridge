@@ -20,8 +20,6 @@ import { StatusTag, changeLink, days, useTargets } from './changeKit';
 
 const ERR_SX = { mb: 2, whiteSpace: 'pre-wrap' };
 
-// Raise a change request (§4.11 raise_change_request): the number, status and raiser are the server's (law 6). The
-// target defaults to the agreed baseline and is fixed once raised.
 function RaiseDialog({ projectId, targets, onClose, onDone }) {
   const origin = useCodes(projectId, 'CR_ORIGIN');
   const [f, setF] = useState({ title: '', rationale: '', origin_code: '', against_baseline_id: targets.preferred });
@@ -66,8 +64,6 @@ function RaiseDialog({ projectId, targets, onClose, onDone }) {
   );
 }
 
-// CR-1: seeds of an undecided, rejected or retired change whose live row still differs from the target. The team
-// undoes these edits; the app never does.
 function UnagreedEdits({ projectId }) {
   const q = useQuery({ queryKey: keys.unagreedEdits(projectId), queryFn: () => changeApi.unagreed(projectId) });
   const rows = q.data ?? [];
@@ -91,7 +87,6 @@ function UnagreedEdits({ projectId }) {
   );
 }
 
-// The change register (§4.11 cr_register): newest first, with the price and the decision read through its DEC.
 export default function ChangesPage() {
   const { projectId } = useParams();
   const navigate = useNavigate();

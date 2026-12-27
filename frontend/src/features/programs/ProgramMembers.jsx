@@ -10,9 +10,6 @@ import { Card, Tag } from '../../components/kit';
 import { t } from '../../i18n/t';
 import { EffectiveTag, LevelSelect } from '../projects/AccessPage';
 
-// D-71: a program's members open every live project in it at their level, restricted ones included. Shown only to the
-// program's admins and platform admins (the server refuses everyone else). A switched-off user's membership stays
-// listed, marked, so it can be removed (design-auditor L1).
 export default function ProgramMembers({ programId }) {
   const qc = useQueryClient();
   const list = useQuery({ queryKey: keys.programMembers(programId), queryFn: () => api.programMembers(programId) });
@@ -67,7 +64,6 @@ export default function ProgramMembers({ programId }) {
                   {t(`access.kind.${row.user_kind}`)}{!row.user_is_active && ` · ${t('program.userOff')}`}</Typography>
               </TableCell>
               <TableCell>
-                {/* As on a project's Access page: a switched-off user's membership can only be removed */}
                 {row.user_is_active ? (
                   <LevelSelect id={`plvl-${row.program_member_id}`} value={row.access_level} kind={row.user_kind}
                     onChange={(lv) => change.mutate({ row, lv })} />

@@ -14,13 +14,6 @@ import { FrWarnings } from '../frs/frKit';
 
 const blank = { data_entity_id: '', source_application_id: '', target_application_id: '', flow_note: '' };
 
-/**
- * D-61: what data this requirement copies from which system to which (both from the Systems list, never typed).
- * Each flow shows whether a function requirement already carries it — "covered by FR-0031" or "no interface yet",
- * worked out by the server from the BR's interface (or Data migration) FRs, never stored. Ticking flows that share
- * one from → to pair offers "Create interface FR": one save makes the FR, its interface and the link (§3.1).
- * Writes need Applications on; the create action needs Function requirements too (`frOn`).
- */
 export function BrFlows({ projectId, br, disabled, frOn, bare = false }) {
   const qc = useQueryClient();
   const qk = [...keys.br(br.br_id), 'flows'];
@@ -31,7 +24,7 @@ export function BrFlows({ projectId, br, disabled, frOn, bare = false }) {
   const [error, setError] = useState('');
   const [adding, setAdding] = useState(null);
   const [picked, setPicked] = useState(() => new Set());
-  const [seed, setSeed] = useState(null);                       // { fr_type_code, fr_name } while the form is open
+  const [seed, setSeed] = useState(null);
   const [made, setMade] = useState(null);
   const flows = useMemo(() => q.data ?? [], [q.data]);
   const appById = useMemo(() => new Map((appsQ.data ?? []).map((a) => [a.application_id, a])), [appsQ.data]);
@@ -61,7 +54,7 @@ export function BrFlows({ projectId, br, disabled, frOn, bare = false }) {
     onSuccess: (fr) => {
       setSeed(null); setPicked(new Set()); setError(''); setMade(fr); refresh();
       qc.invalidateQueries({ queryKey: keys.frs(projectId) });
-      qc.invalidateQueries({ queryKey: keys.brFrs(br.br_id) });           // the panel's Function requirements section
+      qc.invalidateQueries({ queryKey: keys.brFrs(br.br_id) });
     },
     onError: fail });
   const busy = add.isPending || remove.isPending || toFr.isPending;
@@ -86,7 +79,6 @@ export function BrFlows({ projectId, br, disabled, frOn, bare = false }) {
           {t('requirements.flows.made')}{' '}
           <Link component={RouterLink} to={links.fr(projectId, made.fr_id)}>{made.fr_number}</Link>
         </Alert>)}
-      {/* sara L6: the same warnings the FR screen's create shows (e.g. a duplicate name) */}
       {made && <FrWarnings warnings={made.warnings} onClose={() => setMade({ ...made, warnings: [] })} />}
       {!q.isLoading && !q.error && flows.length === 0 && !adding && (
         <Typography sx={{ fontSize: 13, color: 'text.secondary' }}>{t('requirements.flows.none')}</Typography>)}
@@ -108,7 +100,6 @@ export function BrFlows({ projectId, br, disabled, frOn, bare = false }) {
               <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', mt: 0.5 }}>
                 {f.covered_by.length
                   ? <Status tone="ok" size="sm">{t('requirements.flows.covered', { frs: f.covered_by.join(', ') })}</Status>
-                  // §3.1 (sara L2): a warning only when Function requirements is on, information otherwise
                   : <Status tone={frOn ? 'caution' : 'neutral'} size="sm">{t('requirements.flows.notCovered')}</Status>}
                 {f.info.map((i) => <Typography key={i} sx={{ fontSize: 12, color: 'text.secondary' }}>{t(`requirements.flows.infoCode.${i}`)}</Typography>)}
               </Box>

@@ -13,17 +13,10 @@ import { useBrEditor } from './BrEditor';
 import { BrStatusTag } from './reqKit';
 import { DfdMark, useDfdRule } from '../processes/DfdLight';
 
-// Business requirement page — mockup 03 (D-51). D-53: a BR is part of the function chart and is
-// edited in its process's panel there; this page stays as the deep link (from FRs, systems, the
-// baseline diff), crumbed under Business functions. Both use one editor (BrEditor.useBrEditor).
-// Left: the Requirement card; right: Coverage (its FRs) and the Record card.
 export default function RequirementPage() {
   const { projectId, brId } = useParams();
   const [notice, setNotice] = useState('');
-  // The parent path in the eyebrow; retired nodes too, so a retired step still shows where it sat.
   const treeQ = useQuery({ queryKey: [...keys.tree(projectId), { retired: true }], queryFn: () => bfcApi.tree(projectId, true) });
-  // D-69 / D-70: the CRUD grid makes the step's data in (R) and out (C, U, D), so its header carries the marks of
-  // those of the to-be rule's elements (server codes only, DR13-D1; none off the rule, B7).
   const { ruleFor } = useDfdRule(projectId);
   const crudMark = (nodeId) => {
     const row = (treeQ.data ?? []).find((n) => n.bfc_node_id === nodeId);

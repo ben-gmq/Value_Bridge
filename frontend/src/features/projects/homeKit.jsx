@@ -2,7 +2,6 @@ import { Link as RouterLink } from 'react-router-dom';
 import { Box, Stack, Typography } from '@mui/material';
 import { Code } from '../../components/kit';
 
-// A clickable engagement card (a project or a program) on the home and program screens, kit look.
 export function EngagementCard({ to, code, name, tags, note }) {
   return (
     <Box component={RouterLink} to={to} sx={(th) => ({ display: 'flex', flexDirection: 'column', gap: 0.75, p: 2.25, minWidth: 0,

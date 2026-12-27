@@ -24,7 +24,6 @@ const pick = (i) => ({ title: i.title, description: i.description ?? '', severit
   issue_type_code: i.issue_type_code, status_code: i.status_code, raised_by_stakeholder_id: i.raised_by_stakeholder_id,
   raised_date: i.raised_date, target_date: i.target_date ?? '' });
 
-// Resolve (§4.5): a closed status and a resolution, both required; the server stamps who and when.
 function ResolveDialog({ issue, closedOptions, onClose, onDone, onStale }) {
   const [status, setStatus] = useState(closedOptions[0]?.value ?? '');
   const [text, setText] = useState(issue.resolution ?? '');
@@ -63,7 +62,6 @@ export default function IssuePage() {
   const canEdit = useCanEdit() && isOn('ISSUE');
   const q = useQuery({ queryKey: keys.issue(issueId), queryFn: () => issueApi.get(issueId) });
   const issue = q.data;
-  // Slice Risks: the risk this issue materialised from, if any (one at most, uq_risk_issue).
   const fromRisk = useQuery({ queryKey: [...keys.risks(projectId), { issue: issueId }],
     queryFn: () => riskApi.list(projectId, { issue_id: issueId, include_retired: true }), enabled: isOn('RISK') });
   const origin = fromRisk.data?.[0];
@@ -176,7 +174,6 @@ export default function IssuePage() {
       <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: 'minmax(0,1fr)', sm: 'repeat(2, minmax(0,1fr))' } }}>
         {select('severity_code', pickOf(sev, issue.severity_code))}
         {select('issue_type_code', pickOf(typ, issue.issue_type_code))}
-        {/* R2: edit moves only among open statuses; a closed issue changes status by reopen */}
         {select('status_code', closed ? pickOf(sts, issue.status_code, (c) => c.code === issue.status_code)
           : pickOf(sts, issue.status_code, (c) => c.behaviour_code === 'OPEN'), closed)}
         <SimpleSelect id="iss-raiser" label={labels.raised_by_stakeholder_id} value={v.raised_by_stakeholder_id}

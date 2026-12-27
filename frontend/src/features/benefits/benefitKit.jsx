@@ -1,5 +1,3 @@
-// Shared pieces of the benefit screens (slice Benefits, D-14): the pick lists, the form fields, the tabs between the
-// register, the ranking and the gap, and the solution page's read-only list. Strings: en.benefits.json.
 import { Link as RouterLink, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { Alert, Autocomplete, Box, Link, Stack, TextField, Typography } from '@mui/material';
@@ -22,7 +20,6 @@ export function useBenefitRefs(projectId) {
   const solLabel = (s) => `${s.solution_number} ${s.solution_name}`;
   const options = (list, idKey, label, current) => (list ?? []).filter((x) => x.is_active || x[idKey] === current)
     .map((x) => ({ value: x[idKey], label: label(x) + (x.is_active ? '' : ` (${t('benefits.retiredRef')})`) }));
-  // BN-6: the project's own units first, one spelling per case-insensitive key.
   const units = [...new Map((all.data ?? []).map((b) => [b.measure_unit.trim().toLowerCase(), b.measure_unit.trim()]))
     .values()].sort();
   return {
@@ -37,7 +34,6 @@ export function useBenefitRefs(projectId) {
 
 const grid = { display: 'grid', gap: 2, gridTemplateColumns: { xs: 'minmax(0,1fr)', sm: 'repeat(2, minmax(0,1fr))' } };
 
-// The form fields, shared by the new-benefit dialog and the benefit page.
 export function BenefitFields({ projectId, refs, v, set, disabled = false, idPrefix = 'ben' }) {
   const typ = useCodes(projectId, 'BENEFIT_TYPE');
   const text = (name, extra = {}) => (
@@ -74,7 +70,6 @@ export function BenefitFields({ projectId, refs, v, set, disabled = false, idPre
   );
 }
 
-// Register · Value ranking · Gap — three addresses, one switch.
 export function BenefitTabs({ projectId, value }) {
   const navigate = useNavigate();
   const to = { register: links.benefits, ranking: links.valueRanking, gap: links.benefitGap };
@@ -86,7 +81,6 @@ export function BenefitTabs({ projectId, value }) {
   );
 }
 
-// The solution page's read-only list (spec §9).
 export function SolutionBenefits({ projectId, solutionId }) {
   const q = useQuery({ queryKey: keys.solutionBenefits(solutionId), queryFn: () => benefitApi.ofSolution(solutionId) });
   const rows = q.data ?? [];

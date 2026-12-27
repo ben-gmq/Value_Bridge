@@ -32,20 +32,16 @@ import { CopyChartButton } from './StepDfd';
 import { DfdLight, useDfdRule } from './DfdLight';
 import { TreeHandle, useTreeWidth } from './TreeWidth';
 
-// Business function chart (§7.2, mockup 01). The tree arrives flat, ordered by hier_code; it is
-// built here from parent_bfc_node_id. Codes, levels and positions are derived by the server.
-
 function buildTree(rows) {
   const byId = new Map(rows.map((r) => [r.bfc_node_id, { ...r, children: [] }]));
   const roots = [];
   for (const n of byId.values()) {
     const parent = n.parent_bfc_node_id != null ? byId.get(n.parent_bfc_node_id) : null;
-    (parent ? parent.children : roots).push(n);   // a parent hidden as retired → shown at the top
+    (parent ? parent.children : roots).push(n);
   }
   return roots;
 }
 
-// Matching nodes plus every ancestor, so a hit is never shown without its chain.
 function filterRows(rows, text) {
   const q = text.trim().toLowerCase();
   if (!q) return rows;
@@ -59,8 +55,6 @@ function filterRows(rows, text) {
   return rows.filter((r) => keep.has(r.bfc_node_id));
 }
 
-// D-68 / Q-13 (S13-2): every process that is not Ready — red (a rule element missing: blocks the freeze) and yellow (a
-// recommended element missing: passes it) — with its ancestors so it is never shown without its chain.
 function notReadyRows(rows) {
   const byId = new Map(rows.map((r) => [r.bfc_node_id, r]));
   const keep = new Set();
@@ -71,7 +65,6 @@ function notReadyRows(rows) {
   return rows.filter((r) => keep.has(r.bfc_node_id));
 }
 
-// How many functions sit below each node (in what is loaded) — the muted count at the row's right.
 function countBelow(rows) {
   const byId = new Map(rows.map((r) => [r.bfc_node_id, r]));
   const n = new Map();
@@ -83,7 +76,6 @@ function countBelow(rows) {
   return n;
 }
 
-// The live processes below each function, and how many of them are not Ready — the table's count columns (UF-1).
 function countProcesses(rows) {
   const byId = new Map(rows.map((r) => [r.bfc_node_id, r]));
   const out = new Map();
@@ -107,7 +99,6 @@ function NodeLabel({ node }) {
     <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', minWidth: 0, minHeight: 28 }}>
       <Box component="span" sx={{ flex: 'none', display: 'inline-flex' }}>
         <LevelBadge level={node.level_no} label={t('processes.levelN', { n: node.level_no })} /></Box>
-      {/* L5-5: number and name are one text, so a name that does not fit goes on in a second line instead of being cut */}
       <Box component="span" sx={{ flex: '1 1 0', minWidth: 0, whiteSpace: 'normal', overflowWrap: 'anywhere', lineHeight: 1.4, py: 0.25,
         fontSize: 13.5, fontWeight: node.level_no <= 2 || selected ? 700 : 500, color: node.is_active ? 'text.primary' : 'text.disabled' }}>
         <HierCode sx={{ mr: 0.25 }}>{node.hier_code}</HierCode>{' '}{node.node_name}</Box>
@@ -120,7 +111,6 @@ function NodeLabel({ node }) {
             <FlowIcon sx={{ fontSize: 17 }} /></IconButton>
         </Tooltip>
       )}
-      {/* D-68: always visible on a process row (not hover-only like the BR chip); icon-only so the name keeps the width (10e) */}
       {node.is_process && node.dfd_light && <Box component="span" sx={{ flex: 'none', display: 'inline-flex' }}>
         <DfdLight light={node.dfd_light} missing={node.dfd_missing} advised={node.dfd_advised ?? []} size="icon" /></Box>}
       {node.below > 0 && <Box component="span" sx={(th) => ({ fontFamily: MONO, fontSize: 12.5, flex: 'none',
@@ -129,7 +119,6 @@ function NodeLabel({ node }) {
   );
 }
 
-// The tree rows as the mockup draws them: 36px rounded rows, the selection in purple tint with a violet hairline.
 const treeSx = (th) => ({
   display: 'flex', flexDirection: 'column', gap: '2px',
   '& .MuiTreeItem-content': { minHeight: 36, borderRadius: '14px', py: 0.25, pr: 1.25 },
@@ -198,30 +187,25 @@ export default function ProcessesPage() {
   const [params, setParams] = useSearchParams();
   const selectedId = params.get('node');
   const { isOn } = useComponents(projectId);
-  const wide = useMediaQuery('(min-width:1100px)');      // D-63: side by side from 1100px (UAT: the panel is too narrow at 900), one at a time below
-  // D-47: the to-be chart always; the as-is chart only while its component is on.
+  const wide = useMediaQuery('(min-width:1100px)');
   const bfcSet = params.get('set') === 'AS_IS' && isOn('AS_IS') ? 'AS_IS' : 'TO_BE';
   const [showRetired, setShowRetired] = useState(false);
   const [filter, setFilter] = useState('');
-  const [notReadyOnly, setNotReadyOnly] = useState(params.get('view') === 'notready');    // the dashboard's link
-  const [expanded, setExpanded] = useState(null);          // null → everything expanded
-  const [tableMode, setTableMode] = useState('level');     // held here: below 1100px the table unmounts under a panel
-  const [adding, setAdding] = useState(null);              // { parent }
+  const [notReadyOnly, setNotReadyOnly] = useState(params.get('view') === 'notready');
+  const [expanded, setExpanded] = useState(null);
+  const [tableMode, setTableMode] = useState('level');
+  const [adding, setAdding] = useState(null);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
-  const guardRef = useRef(null);                           // the open panel's unsaved state (NodePanel)
-  const [leave, setLeave] = useLeaveGuard(() => {          // links, Back and Forward; { state, go }
+  const guardRef = useRef(null);
+  const [leave, setLeave] = useLeaveGuard(() => {
     const state = guardRef.current?.get();
     return state && (state.count > 0 || state.draft) ? state : null;
   });
   const [leaveSaving, setLeaveSaving] = useState(false);
   const treeBoxRef = useRef(null);
-  const { gridProps, handleProps } = useTreeWidth(wide);   // L5-5
+  const { gridProps, handleProps } = useTreeWidth(wide);
 
-  // Every way off the open panel goes through here: unsaved text or a half-filled tile form asks first.
-  // A name still being typed in a tile editor saves when its field loses focus (SP-1), and every in-page way off
-  // the panel (a tree click, Save & next) blurs it first — so only typed panel text asks here (10g UAT check 4).
-  // Browser Back/Forward and closing the tab can leave without a blur, so those still count the typed name.
   const guarded = (go) => {
     const state = guardRef.current?.get();
     if (state && state.count > 0) setLeave({ state: { ...state, draft: false }, go });
@@ -233,10 +217,10 @@ export default function ProcessesPage() {
   const brsQ = useQuery({ queryKey: [...keys.brs(projectId), { retired: true }], queryFn: () => brApi.list(projectId, true) });
   const rows = useMemo(() => treeQ.data ?? [], [treeQ.data]);
   const rowById = useMemo(() => new Map(rows.map((r) => [String(r.bfc_node_id), r])), [rows]);
-  const dfdOn = bfcSet === 'AS_IS' ? isOn('AS_IS') : isOn('TO_BE_DFD');     // the chart's DFD component: the light applies
-  const chartIo = useChartIo(projectId, rows, dfdOn);                       // input, output and next process, for the table
+  const dfdOn = bfcSet === 'AS_IS' ? isOn('AS_IS') : isOn('TO_BE_DFD');
+  const chartIo = useChartIo(projectId, rows, dfdOn);
   const processCounts = useMemo(() => countProcesses(rows), [rows]);
-  const { ruleFor } = useDfdRule(projectId);                                // D-70: which fields carry a DFD mark
+  const { ruleFor } = useDfdRule(projectId);
   const lightFilter = dfdOn && notReadyOnly;
   const shown = useMemo(() => filterRows(lightFilter ? notReadyRows(rows) : rows, filter), [rows, filter, lightFilter]);
   const items = useMemo(() => {
@@ -251,7 +235,6 @@ export default function ProcessesPage() {
   const openedIn = params.get('in');
   const scope = !selected ? null : !selected.is_process ? selected
     : openedIn === '0' ? null : (openedIn && rowById.get(openedIn)) || parentRow;
-  // Ben 2026-11-17: the header trail names every level above the selected box, each a link to open it.
   const trail = useMemo(() => {
     if (!selected) return undefined;
     const chain = [];
@@ -262,7 +245,6 @@ export default function ProcessesPage() {
   const filtering = filter.trim() !== '' || lightFilter;
   const expandedItems = filtering || expanded === null ? rows.map((r) => String(r.bfc_node_id)) : expanded;
 
-  // `extra`: { in } a process opened from a table, { panel } a function's own details; both go with any other choice.
   const selectNow = (id, extra = {}) => {
     setError('');
     const next = new URLSearchParams(params);
@@ -275,22 +257,18 @@ export default function ProcessesPage() {
   const openDetails = (id) => guarded(() => selectNow(String(id), { panel: 1 }));
   const closeNow = () => selectNow(scope ? String(scope.bfc_node_id) : null);
   const closePanel = () => guarded(closeNow);
-  // a retired function has left the chart: its own table is gone too, so the level it sat in shows
   const afterGone = () => (selected?.is_process ? closeNow() : selectNow(parentRow ? String(parentRow.bfc_node_id) : null));
   const select = (id) => { if (String(id ?? '') !== String(selectedId ?? '')) guarded(() => selectNow(id)); };
   const chooseSet = (v) => guarded(() => { const next = new URLSearchParams(); if (v === 'AS_IS') next.set('set', 'AS_IS'); setParams(next); });
 
-  // One at a time below 1100px: a newly opened panel starts at its top.
   useEffect(() => { if (!wide && selectedId) window.scrollTo({ top: 0 }); }, [wide, selectedId]);
 
-  // The selected row stays in view in its own scrolling column.
   useEffect(() => {
     if (!wide || !selectedId) return;
     const el = treeBoxRef.current?.querySelector('[aria-selected="true"]');
     el?.scrollIntoView({ block: 'nearest' });
   }, [wide, selectedId, rows.length]);
 
-  // Up / down among the live siblings; the server re-codes every shifted subtree (S1-2).
   const siblings = selected?.is_active ? rows.filter((r) => r.is_active
     && r.parent_bfc_node_id === selected.parent_bfc_node_id).sort((a, b) => a.seq_no - b.seq_no) : [];
   const pos = selected ? siblings.findIndex((s) => s.bfc_node_id === selected.bfc_node_id) + 1 : 0;
@@ -309,7 +287,6 @@ export default function ProcessesPage() {
     },
   });
 
-  // The live requirement, else the latest retired one — so a retired BR can still be reached.
   const nodeBrs = selected ? (brsQ.data ?? []).filter((b) => b.bfc_node_id === selected.bfc_node_id) : [];
   const br = nodeBrs.find((b) => b.is_active) ?? nodeBrs[nodeBrs.length - 1] ?? null;
   const path = useMemo(() => {
@@ -319,18 +296,15 @@ export default function ProcessesPage() {
     return out;
   }, [selected, rowById]);
   const hasChildren = Boolean(selected && rows.some((r) => r.is_active && r.parent_bfc_node_id === selected.bfc_node_id));
-  // "Save & next process": the next live process in chart order (rows arrive ordered by hier_code).
   const nextProcess = selected ? rows.slice(rows.findIndex((r) => r.bfc_node_id === selected.bfc_node_id) + 1)
     .find((r) => r.is_process && r.is_active) : null;
   const canAddChild = Boolean(selected?.is_active && !selected.is_process);
 
-  // Each column scrolls on its own and stays in view while the page scrolls (D-63).
   const column = wide ? { position: 'sticky', top: 12, height: 'calc(100dvh - 24px)', minHeight: 420 } : {};
   const showTree = wide || !selected;
   const showRight = wide || Boolean(selected);
   const showTable = wide || !panelOpen;
 
-  // The covered table is inert, so focus moves into the panel (unless the person is working in the tree) and back.
   const panelBoxRef = useRef(null);
   const tableBoxRef = useRef(null);
   const wasOpen = useRef(false);
@@ -364,12 +338,10 @@ export default function ProcessesPage() {
           <Segmented label={t('processes.chart.label')} value={bfcSet} onChange={chooseSet}
             options={['TO_BE', 'AS_IS'].map((v) => ({ value: v, label: t(`processes.chart.${v}`) }))} />
         )}
-        {/* BU-1: the whole to-be chart by Excel — add, change, delete */}
         {bfcSet === 'TO_BE' && (
           <ListImportActions projectId={projectId} target="business-functions" canEdit={canEdit}
             exportLabel="data.import.exportFunctions" importLabel="data.import.importFunctions"
             onNotice={setNotice} onError={setError} />)}
-        {/* Slice 1e-a (§7.1): D-53 gives BRs no list page, so their Excel round trip sits on the chart */}
         <ListImportActions projectId={projectId} target="business-requirements" canEdit={canEdit}
           exportLabel="data.import.exportBrs" importLabel="data.import.importBrs"
           onNotice={setNotice} onError={setError} />
@@ -381,7 +353,6 @@ export default function ProcessesPage() {
           <Card title={t('processes.hierarchy')} sx={column}
             bodySx={{ gap: 1.25, px: 1.5, minHeight: 0, ...(wide ? { overflow: 'hidden' } : {}) }}>
             <Box sx={{ px: 1, display: 'flex', flexDirection: 'column', gap: 1, flex: 'none' }}>
-              {/* 10e (VB-005 UAT 10d-2): search and the edit actions share one line, the filters the next — nothing wraps at 1440 */}
               <Stack direction="row" spacing={0.25} sx={{ alignItems: 'center', minWidth: 0 }}>
                 <TextField fullWidth size="small" id="bfc-filter" placeholder={t('processes.filter')} value={filter}
                   onChange={(e) => setFilter(e.target.value)} sx={{ minWidth: 0, mr: 0.75 }}
@@ -469,7 +440,7 @@ export default function ProcessesPage() {
           onDone={(row) => {
             qc.invalidateQueries({ queryKey: keys.tree(projectId) });
             qc.invalidateQueries({ queryKey: keys.brs(projectId) });
-            qc.invalidateQueries({ queryKey: keys.flows(projectId) });     // UAT 7c: the gaps panel and the DFDs
+            qc.invalidateQueries({ queryKey: keys.flows(projectId) });
             if (expanded && adding.parent) setExpanded([...expanded, String(adding.parent.bfc_node_id)]);
             select(String(row.bfc_node_id));
             setNotice(t('processes.created', { code: row.hier_code }));
@@ -483,7 +454,7 @@ export default function ProcessesPage() {
           setLeaveSaving(false);
           const go = leave.go;
           setLeave(null);
-          if (ok) go();                 // a refusal keeps the panel, its edits and its message
+          if (ok) go();
         }} />
       <Snackbar open={Boolean(notice)} autoHideDuration={3500} onClose={() => setNotice('')} message={notice} />
     </Page>

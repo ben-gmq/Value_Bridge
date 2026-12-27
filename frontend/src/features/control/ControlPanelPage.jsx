@@ -12,14 +12,10 @@ import { Card, KV, Status, Tag } from '../../components/kit';
 import { Page } from '../../components/Page';
 import { t } from '../../i18n/t';
 
-// Threshold wording by comparison: over (GT, PCT_GT), under (LT), or more (GE — slice Risks, RK-2).
 const cmpSuffix = (c) => ({ LT: 'Lt', GE: 'Ge' }[c] ?? '');
 import { MONO } from '../../theme/theme';
 import { fmtDate } from '../baselines/baselineKit';
 
-// Control-A (docs/slice_control_a_spec.md §5; D-19, CT-1…CT-4): one row per agreed rule — today's figure against the
-// threshold, the verdict, the owning role and the agreed response. The server measures and decides the verdict; the
-// screen only lays it out. Free text renders as text (VB law 9).
 const TONE = { GREEN: 'ok', FLAG: 'caution', ESCALATE: 'escalate', NOT_MEASURED: 'neutral' };
 const REPORT = {
   priced_diff: (p) => links.baselines(p), coverage: (p) => links.reports(p, 'coverage'),
@@ -28,8 +24,8 @@ const REPORT = {
   org_impact_heatmap: (p) => links.reports(p, 'org_impact'), stakeholder_engagement: (p) => links.reports(p, 'engagement'),
   process_change_intensity: (p) => links.reports(p, 'change_intensity'), master_data_candidates: (p) => links.reports(p, 'master_data'),
   fr_unlinked: (p) => links.frs(p, 'untraced'),
-  risk_register: (p) => links.risks(p),                                   // slice Risks: the register is the report
-  benefit_gap: (p) => links.benefitGap(p),                                // slice Benefits
+  risk_register: (p) => links.risks(p),
+  benefit_gap: (p) => links.benefitGap(p),
 };
 
 const num = (v, unit) => (v === null || v === undefined ? '–' : `${Number(v)}${unit === 'PCT' ? ' %' : ''}`);
@@ -82,10 +78,7 @@ function Figures({ r }) {
 
 function RuleRow({ projectId, r, canEdit, onEdit }) {
   const lt = cmpSuffix(r.comparison);
-  // CB-5: a rule copied into a running engagement is off until the client agrees it — measured, greyed, no verdict, and
-  // no "agreed" date shown (review round 2 N2).
   const pending = r.off_state === 'NOT_YET_AGREED';
-  // Control-C R1-P2: a rule last set by a reset says so until a person edits it — FTC's numbers, not an agreed threshold.
   const changed = pending ? t('control.pendingNote')
     : r.reset ? t('control.resetNote', { date: fmtDate(r.reset.at), name: r.reset.by ?? '' })
     : r.last_changed_at ? t('control.lastChanged', { date: fmtDate(r.last_changed_at), name: r.last_changed_by ?? '' })
@@ -257,7 +250,6 @@ export default function ControlPanelPage() {
   const [editing, setEditing] = useState(null);
   const [resetting, setResetting] = useState(false);
   const [notice, setNotice] = useState('');
-  // A rule that only measures a feature hidden for the first launch is left out with it (app/launchScope.js).
   const shownOnly = (rows) => rows.filter((r) => !isAnalysisHidden(r.analysis_code));
   const d = q.data && { ...q.data, rows: shownOnly(q.data.rows), coming: shownOnly(q.data.coming) };
   return (

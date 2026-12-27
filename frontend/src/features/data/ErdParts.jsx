@@ -1,5 +1,3 @@
-// The ERD's node and edge types for <ModelCanvas kind="erd"> (design §7.14, §14.6; spec §7 3b).
-// Every label is JSX text, never innerHTML (§14.5). Colours come from theme tokens only.
 import { createContext, memo, useContext } from 'react';
 import { BaseEdge, Handle, Position, getSmoothStepPath, useStore } from '@xyflow/react';
 import { Box, IconButton, Tooltip, Typography } from '@mui/material';
@@ -16,7 +14,6 @@ import { t } from '../../i18n/t';
 import { CARD_W, ENTITY_HANDLE, GHOST, HEADER_H, ROW_H, canCollapse, cardHeight, rowHandle, visibleRows } from './erdModel';
 import { requiredText } from './fieldRules';
 
-/** What every card needs but no card owns: type labels, the collapse toggle, edit rights. */
 export const ErdContext = createContext({ getLabel: (c) => c, onToggle: () => {}, canEdit: false });
 
 const useLowZoom = () => useStore((s) => s.transform[2] < LOW_ZOOM);
@@ -24,8 +21,6 @@ const useLowZoom = () => useStore((s) => s.transform[2] < LOW_ZOOM);
 // ends at the handle's outer edge, so the handle is a point on the border, not a 14px dot.
 const HIDDEN = { opacity: 0, pointerEvents: 'none', width: 1, height: 1, minWidth: 0, minHeight: 0, border: 0 };
 
-/** Zoomed out, a card shows its name alone, sized to stay readable on screen (UF-1): a large model opens fitted to the
- * window, below LOW_ZOOM, and without this every card looked empty. Stepped, so a zoom does not redraw at each tick. */
 function LowZoomName({ name, height }) {
   const size = useStore((s) => (s.transform[2] < LOW_ZOOM ? Math.min(40, Math.round(12 / s.transform[2] / 4) * 4) : 0));
   if (!size) return null;
@@ -36,7 +31,6 @@ function LowZoomName({ name, height }) {
   );
 }
 
-/** The four fixed handles of one field, {s|t}-{L|R}-{fieldId} (§14.6). */
 function FieldHandles({ id }) {
   return (<>
     <Handle type="target" position={Position.Left} id={rowHandle('t', 'L', id)} isConnectable={false} style={HIDDEN} />
@@ -62,7 +56,6 @@ function FieldRow({ f, low, getLabel }) {
     <Box sx={ROW_SX} title={fieldTip(f, getLabel)}>
       <FieldHandles id={f.data_field_id} />
       <Box sx={{ visibility: low ? 'hidden' : 'visible', display: 'flex', alignItems: 'center', gap: 0.5, minWidth: 0, width: '100%' }}>
-        {/* A PK-and-FK field shows both marks (R2-NEW-3). */}
         {f.is_primary_key && <KeyRounded sx={icon} aria-label={t('data.erd.pk')} />}
         {f.is_foreign_key && <LinkRounded sx={icon} aria-label={t('data.erd.fk')} />}
         {!f.is_primary_key && !f.is_foreign_key && <Box sx={{ width: 14, flexShrink: 0 }} />}
@@ -147,10 +140,9 @@ export const GhostCard = memo(GhostCardView, (a, b) => a.data === b.data && a.se
 
 export const ERD_NODE_TYPES = { entity: EntityCard, ghost: GhostCard };
 
-// ---- crow's-foot lines (the spec's glyph table; A-S3-8: the child end never claims a minimum) ----
 const MARK = { one: 'erd-one', zeroOne: 'erd-zero-one', zeroMany: 'erd-zero-many' };
-const parentMark = (c) => (c === '1' ? MARK.one : MARK.zeroOne);          // || or |o
-const childMark = (c) => (c === '1' ? MARK.zeroOne : MARK.zeroMany);      // o| or o{
+const parentMark = (c) => (c === '1' ? MARK.one : MARK.zeroOne);
+const childMark = (c) => (c === '1' ? MARK.zeroOne : MARK.zeroMany);
 
 function ErdEdgeView({ id, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, label, data }) {
   const low = useLowZoom();
@@ -158,7 +150,6 @@ function ErdEdgeView({ id, sourceX, sourceY, targetX, targetY, sourcePosition, t
   const p = theme.vars.palette;
   const [path, labelX, labelY] = getSmoothStepPath({ sourceX, sourceY, sourcePosition, targetX, targetY,
     targetPosition, offset: 30, borderRadius: 10 });
-  // The shared line look (canvas/edges.edgeLook); a line of the focused card is violet.
   const { style, labelStyle, labelBgStyle, labelBgPadding, labelBgBorderRadius } = edgeLook(p, Boolean(data.hot));
   return (
     <BaseEdge id={id} path={path} interactionWidth={12}
@@ -196,6 +187,5 @@ export function ErdMarkers() {
   );
 }
 
-/** "exactly one : zero or many", for the table view. */
 export const cardinalityText = (rel) => t('data.erd.cardinality', {
   parent: t(`data.erd.card.${rel.parent_cardinality}`), child: t(`data.erd.card.child.${rel.child_cardinality}`) });

@@ -24,18 +24,13 @@ import { BrLines } from './BrLines';
 import { BrFlows } from './BrFlows';
 import { BrStatusTag, OFFER_RETIRE_BR } from './reqKit';
 
-// S1-8: Baselined / Superseded are set by the freeze and are shown read-only (the server refuses them too:
-// business_requirement.SYSTEM_SET_STATUSES). Every other status, a project's own included, is a person's to set (SB-5).
 const SYSTEM_SET_STATUSES = ['BASELINED', 'SUPERSEDED'];
 const settable = (code) => !SYSTEM_SET_STATUSES.includes(code);
 
-// D-59: business_logic / output_expectation are read-only legacy now — the lines carry what a requirement says.
 const pickBr = (b) => ({ br_statement: b.br_statement ?? '', status_code: b.status_code });
 
-// The two-column splits follow the editor's own width (a container), not the window's.
 const WIDE = '@container (min-width: 700px)';
 
-/** The requirement text on its own page: the same bullets as in the process panel (HR-3). */
 function StatementBox({ value, disabled, onChange }) {
   const bullets = useBullets(disabled);
   return (
@@ -48,16 +43,9 @@ function StatementBox({ value, disabled, onChange }) {
   );
 }
 
-/**
- * One business requirement, read and edited (mockup 03). D-53: the same editor serves the BR page and
- * the process's panel in the function chart, so the two never drift. Returns the parts; the caller
- * lays them out. `onNotice` receives the success messages.
- * `embedded`: the process panel owns Save and Discard (one Save for the function and its BR, Ben
- * 2026-10-12) — `actions` then carries only retire/restore, and the panel calls `saveNow`/`discard`.
- */
 export function useBrEditor({ projectId, brId, onNotice, embedded = false, crudMark = null }) {
   const { isOn } = useComponents(projectId);
-  const canEdit = useCanEdit();             // UAT 7b: a viewer sees the requirement, not its controls
+  const canEdit = useCanEdit();
   const qc = useQueryClient();
   const brQ = useQuery({ queryKey: keys.br(brId), queryFn: () => brApi.get(brId), enabled: brId != null });
   const br = brQ.data;
@@ -65,11 +53,7 @@ export function useBrEditor({ projectId, brId, onNotice, embedded = false, crudM
   const form = useEditForm(br, pickBr);
   const [actionError, setActionError] = useState('');
   const [confirmRetire, setConfirmRetire] = useState(false);
-  // A refused save (stale version or a validation error) stays marked "not saved" after its dialog
-  // closes, until a save succeeds, the edits are discarded or the record is reloaded.
   const [refused, setRefused] = useState(false);
-  // D-52 drift warnings from the FR links or a system's removal, shown in the FR section. Kept per BR, so
-  // the panel moving to another process never carries them over.
   const [frWarn, setFrWarn] = useState({ brId: null, list: [] });
   const frWarnings = String(frWarn.brId) === String(brId) ? frWarn.list : [];
   const setFrWarnings = (fn) => setFrWarn((prev) => ({ brId,
@@ -84,7 +68,6 @@ export function useBrEditor({ projectId, brId, onNotice, embedded = false, crudM
 
   const save = useFormSave({
     save: () => {
-      // Only what the user changed: an untouched field never reverts someone else's edit.
       const body = { row_version: form.version };
       for (const k of form.changed) {
         if (k === 'status_code') { if (settable(form.base.status_code)) body.status_code = form.values.status_code; }
@@ -94,7 +77,7 @@ export function useBrEditor({ projectId, brId, onNotice, embedded = false, crudM
     },
     onSaved: (row) => {
       form.saved(row); qc.setQueryData(keys.br(brId), row); refreshAll();
-      if (!embedded) onNotice(t('requirements.saved'));           // the panel announces its one Save itself
+      if (!embedded) onNotice(t('requirements.saved'));
     },
   });
   const reload = async () => {
@@ -127,7 +110,6 @@ export function useBrEditor({ projectId, brId, onNotice, embedded = false, crudM
     onError: actionFail,
   });
 
-  // Resolves true when saved, false when refused (the refusal itself is shown by useFormSave).
   const saveNow = () => {
     save.setError('');
     return save.m.mutateAsync().then(() => { setRefused(false); return true; }, () => { setRefused(true); return false; });
@@ -171,7 +153,6 @@ export function useBrEditor({ projectId, brId, onNotice, embedded = false, crudM
     </>
   );
   const lines = <BrLines projectId={projectId} br={br} priorityCode={br.priority_code} disabled={!editable} />;
-  // Fields, then CRUD beside RACI and systems. The caller gives it a container (containerType: inline-size).
   const fields = (
     <>
       <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: 'minmax(0,1fr)',
@@ -192,7 +173,6 @@ export function useBrEditor({ projectId, brId, onNotice, embedded = false, crudM
       </Box>
       {!isHidden('BR_LINES') && lines}
       <Divider />
-      {/* PS-6 / PS-8: CRUD and RACI are hidden for the first launch; the process panel edits input / output */}
       <Box sx={{ display: 'grid', gap: 3, gridTemplateColumns: 'minmax(0,1fr)',
         [WIDE]: { gridTemplateColumns: 'minmax(0,1.25fr) minmax(0,1fr)' } }}>
         {!isHidden('BR_CRUD') && <CrudGrid projectId={projectId} br={br} disabled={!editable} mark={crudMark?.(br.bfc_node_id)} />}
@@ -201,13 +181,11 @@ export function useBrEditor({ projectId, brId, onNotice, embedded = false, crudM
           {isOn('APPLICATION') && <BrSystems projectId={projectId} br={br} disabled={!editable} onWarnings={onLinkWarnings} onBr={onBrRow} />}
         </Box>
       </Box>
-      {/* D-61: the data this requirement copies between systems; needs APPLICATION */}
       {isOn('APPLICATION') && !isHidden('SYSTEM_FLOWS') && (
         <>
           <Divider />
           <BrFlows projectId={projectId} br={br} disabled={!editable} frOn={isOn('FUNCTION_REQUIREMENT')} />
         </>)}
-      {/* D-52: the BR maps to FRs directly, here; linking needs FUNCTION_REQUIREMENT only, the system picker APPLICATION too */}
       {isOn('FUNCTION_REQUIREMENT') && (
         <>
           <Divider />
@@ -228,7 +206,6 @@ export function useBrEditor({ projectId, brId, onNotice, embedded = false, crudM
   return { br, error: brQ.error, getLabel, live, actions, saveState, alerts, fields, dialogs, lines,
     dirty: form.dirty, canSave: editable && form.dirty, busy, saveNow, discard,
     coverage: isOn('FUNCTION_REQUIREMENT') ? <CoveragePanel projectId={projectId} brId={br.br_id} /> : null,
-    // 10d: the process panel lays the parts out itself (ranked), so it reads these instead of `fields`.
     values: v, set: form.set, changedCount: form.changed.length, editable, statusSettable, statusOptions, statusBehaviour,
     refused, saveError: save.error, actionError, clearActionError: () => setActionError(''),
     askRetire: () => { setActionError(''); setConfirmRetire(true); }, restoreNow: () => { setActionError(''); restore.mutate(); },

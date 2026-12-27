@@ -21,10 +21,6 @@ function Line({ k, children }) {
 
 const none = <Typography sx={{ fontSize: 13, color: 'text.secondary', pt: '3px' }}>—</Typography>;
 
-/**
- * Where an FR traces to (mockup 06's Traceability card): the business functions of its requirements (the same links
- * FrBrsCard edits), its one system (UF-3), and what each requirement decided about that system.
- */
 export function FrTraceCard({ projectId, fr, system }) {
   const brsQ = useQuery({ queryKey: keys.frBrs(fr.fr_id), queryFn: () => frApi.brs(fr.fr_id) });
   const brs = brsQ.data ?? [];

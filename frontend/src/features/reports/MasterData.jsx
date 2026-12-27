@@ -7,9 +7,6 @@ import { Card, Code, PurpleTile, Status } from '../../components/kit';
 import { t } from '../../i18n/t';
 import { Generated, Loading } from './reportKit';
 
-// Master data candidates (docs/slice_control_c_spec.md §2.2, CC-2): data entities the future state uses in three or
-// more top-level areas, with the business owner noted on each. Unowned ones come first; the server decides who counts
-// as owned (any note but a blank one). Notes render as text (VB law 9).
 const cellSx = { px: 1.25, py: 1, fontSize: 13.5, borderBottom: 1, borderColor: 'divider', textAlign: 'left', verticalAlign: 'top' };
 
 export function MasterData({ projectId }) {

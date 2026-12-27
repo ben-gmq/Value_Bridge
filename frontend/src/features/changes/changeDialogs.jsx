@@ -1,6 +1,3 @@
-// A 409 (stale version, an overlapping seed, a moved price) shows the server's reason and refreshes the page behind.
-// The change-request page's dialogs and seed editor (§4.11 set_cr_seeds, decide_cr, correct_cr_decision). Every
-// figure here is the server's; the cover shown in the decide dialog is a preview, the server re-checks it (CR-3).
 import { useMemo, useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, Stack, TextField,
@@ -20,7 +17,6 @@ const today = () => new Date().toLocaleDateString('en-CA');
 const seedKey = (s) => `${s.kind}-${s.id}`;
 export const seedsOf = (cr) => cr.seeds.map((s) => ({ kind: s.kind, id: s.object_id, impact_type_code: s.impact_type_code }));
 
-// CR-1: seeds are BRs and FRs only; the whole list is saved in one PUT, which clears the trace and price.
 export function SeedsCard({ projectId, cr, editable, onSaved, onStale }) {
   const brs = useQuery({ queryKey: keys.brs(projectId), queryFn: () => brApi.list(projectId), enabled: editable });
   const frs = useQuery({ queryKey: keys.frs(projectId), queryFn: () => frApi.list(projectId), enabled: editable });
@@ -96,7 +92,6 @@ export function SeedsCard({ projectId, cr, editable, onSaved, onStale }) {
   );
 }
 
-// decide_cr: outcome, date, rationale, alternative; an approved increase needs a cut and/or a budget record (CR-3).
 export function DecideDialog({ projectId, cr, onClose, onDone, onStale }) {
   const sts = useCodes(projectId, 'CR_STATUS');
   const all = useQuery({ queryKey: [...keys.changes(projectId), { include_retired: false }],
@@ -183,7 +178,6 @@ export function DecideDialog({ projectId, cr, onClose, onDone, onStale }) {
   );
 }
 
-// correct_cr_decision: a superseding decision with the same outcome; the CR then points at it.
 export function CorrectDialog({ cr, onClose, onDone, onStale }) {
   const [f, setF] = useState({ decided_on: cr.decided_on ?? today(), rationale: '', alternative_rejected: '' });
   const [error, setError] = useState('');

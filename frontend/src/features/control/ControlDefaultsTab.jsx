@@ -8,14 +8,10 @@ import { keys } from '../../app/links';
 import { Card, KV } from '../../components/kit';
 import { t } from '../../i18n/t';
 
-// Threshold wording by comparison: over (GT, PCT_GT), under (LT), or more (GE — slice Risks, RK-2).
 const cmpSuffix = (c) => ({ LT: 'Lt', GE: 'Ge' }[c] ?? '');
 import { MONO } from '../../theme/theme';
 import { fmtDate } from '../baselines/baselineKit';
 
-// Control-C (docs/slice_control_c_spec.md §3; CC-6): the FTC company defaults every new project starts from. Platform
-// admins only (the Admin page and the server both refuse anyone else). An edit needs a reason, reaches future projects
-// only, and its history is read from the audit trail (R1-P4). Free text renders as text (VB law 9).
 const num = (v, unit) => (v === null || v === undefined ? '–' : `${Number(v)}${unit === 'PCT' ? ' %' : ''}`);
 
 function History({ rows, unit }) {

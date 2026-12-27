@@ -52,11 +52,6 @@ function EditNoteDialog({ row, save, onClose, onDone, onStale }) {
   );
 }
 
-/**
- * BR ↔ solution links, from either end (§4.3, docs/slice5_spec.md). `side` is the page's own
- * object: 'br' lists the solutions answering `br`; 'solution' lists the BRs `solution` answers.
- * Every write goes through the link's BR route, so one server rule serves both pages.
- */
 export function SolutionLinkPanel({ projectId, side, br, solution, disabled }) {
   const qc = useQueryClient();
   const canEdit = useCanEdit() && !disabled;
@@ -73,7 +68,6 @@ export function SolutionLinkPanel({ projectId, side, br, solution, disabled }) {
   const [removing, setRemoving] = useState(null);
   const [error, setError] = useState('');
 
-  // The picker's options: the other end's live rows not already linked.
   const solsQ = useQuery({ queryKey: keys.solutions(projectId), queryFn: () => solutionApi.list(projectId),
     enabled: adding && onBr });
   const brsQ = useQuery({ queryKey: keys.brs(projectId), queryFn: () => brApi.list(projectId), enabled: adding && !onBr });
@@ -89,8 +83,8 @@ export function SolutionLinkPanel({ projectId, side, br, solution, disabled }) {
 
   const refresh = () => {
     qc.invalidateQueries({ queryKey: keys.solutionLinks() });
-    qc.invalidateQueries({ queryKey: keys.solutions(projectId) });   // the register's counts
-    qc.invalidateQueries({ queryKey: keys.frTrace() });             // BR → FR is derived through links
+    qc.invalidateQueries({ queryKey: keys.solutions(projectId) });
+    qc.invalidateQueries({ queryKey: keys.frTrace() });
     refreshScope(qc, projectId);
   };
   const brIdOf = (row) => (onBr ? br.br_id : row.br_id);

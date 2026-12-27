@@ -8,9 +8,6 @@ import { keys } from '../../app/links';
 import { Card } from '../../components/kit';
 import { t } from '../../i18n/t';
 
-// D-67 (slice 13c, Q-7): the project's FTE basis — hours in one FTE = working days × hours per day. Everyone sees it;
-// a platform admin changes it. A change moves every process's FTE on its next read and touches no process (C4); each
-// baseline keeps the basis it was frozen with (C6).
 export function FteBasisCard({ projectId, isAdmin, onNotice }) {
   const qc = useQueryClient();
   const project = useQuery({ queryKey: keys.project(projectId), queryFn: () => api.project(projectId) });
@@ -25,7 +22,7 @@ export function FteBasisCard({ projectId, isAdmin, onNotice }) {
       hours_per_working_day: hours }),
     onSuccess: () => { setError(''); onNotice(t('components.fte.saved'));
       qc.invalidateQueries({ queryKey: keys.project(projectId) });
-      qc.invalidateQueries({ queryKey: ['bfc-node'] });              // every process's volume re-derives
+      qc.invalidateQueries({ queryKey: ['bfc-node'] });
       qc.invalidateQueries({ queryKey: keys.volumeSummary(projectId) }); },
     onError: (err) => setError(errorText(err, t('common.saveFailed'))),
   });

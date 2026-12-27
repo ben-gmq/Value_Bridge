@@ -7,28 +7,22 @@ import { keys } from '../../app/links';
 import { t } from '../../i18n/t';
 import { fmtValue, lineLabel } from './baselineKit';
 
-// A freeze 409 carries {message, errors, freeze_blocking}; other errors a plain string.
 export function detailText(err) {
   const d = err?.response?.data?.detail;
   if (typeof d === 'string') return d;
   return d?.message ?? 'Something went wrong.';
 }
 
-// A gap names its step and, because both charts share codes, which chart it is on (UAT 8).
 export function itemText(x) {
   if (typeof x !== 'object' || x === null) return fmtValue(x);
   if (x.hier_code) return x.bfc_set_code ? `${x.hier_code} (${t(`baselines.dlg.chart.${x.bfc_set_code}`)})` : x.hier_code;
-  // D-70: a chart with no saved DFD rule, or a rule whose order lacks its data elements, names the chart
   if (x.bfc_set_code && !x.hier_code) {
     return t(x.element_code ? 'baselines.dlg.ruleInvalid' : 'baselines.dlg.ruleMissing',
       { chart: t(`baselines.dlg.chart.${x.bfc_set_code}`) });
   }
-  // slice 15 (sara M-B): a wave split or a dependency is named by both its ends
   if (x.solution_number && x.phase_code) return `${x.solution_number} ↔ ${x.phase_code}`;
   if (x.solution_number && x.depends_on_solution_number) return `${x.solution_number} → ${x.depends_on_solution_number}`;
-  // slice CR (CR-1): a seed of a change not approved whose edit is still in the working set
   if (x.cr_number && x.number) return t('baselines.dlg.crEdit', { number: x.number, cr: x.cr_number, status: x.status_code.toLowerCase() });
-  // UF-3: an FR or a requirement and the system the line is about
   if (x.application_code && (x.fr_number ?? x.number)) return `${x.fr_number ?? x.number} · ${x.application_code}`;
   return fmtValue(x.label ?? x.component ?? x.de_number ?? x.br_number ?? x.solution_number ?? '');
 }
@@ -54,8 +48,6 @@ function Lines({ title, lines, severity }) {
   );
 }
 
-// §5.1 and DR8-P2: the dialog shows what will be frozen and what it supersedes, and sends back the preview's
-// digest — if the scope moves while it is open, the server refuses and nothing is saved.
 export function FreezeDialog({ projectId, open, onClose, onFrozen }) {
   const qc = useQueryClient();
   const [bump, setBump] = useState('MINOR');

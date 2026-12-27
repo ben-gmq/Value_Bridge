@@ -4,14 +4,10 @@ const TOKEN_KEY = 'vb.token';
 
 export const tokenStore = {
   get: () => { try { return localStorage.getItem(TOKEN_KEY); } catch { return null; } },
-  // Returns false when the browser blocks storage, so sign-in can say so instead of
-  // silently bouncing back to the login page (sara L6).
   set: (t) => { try { localStorage.setItem(TOKEN_KEY, t); return true; } catch { return false; } },
   clear: () => { try { localStorage.removeItem(TOKEN_KEY); } catch { /* private mode */ } },
 };
 
-// One axios client. The interceptor attaches the Bearer token (scaffold §1); a 401 clears it
-// and returns to login — never shown as an error (playbook §7).
 export const http = axios.create({ baseURL: '/' });
 
 http.interceptors.request.use((cfg) => {
@@ -38,9 +34,7 @@ export const errorText = (err, fallback = 'Something went wrong.') =>
 
 export const isConflict = (err) => err?.response?.status === 409;
 
-// A stale row_version (someone else saved first) → ConflictDialog. Other 409s show their detail.
 export const isStale = (err) => err?.response?.status === 409
   && err.response.headers?.['x-vb-error'] === 'STALE';
 
-// The kind of a non-stale 409, when the server names one (e.g. which restore fits a step).
 export const errorKind = (err) => (err?.response?.status === 409 ? err.response.headers?.['x-vb-error'] ?? null : null);

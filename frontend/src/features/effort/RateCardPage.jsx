@@ -16,14 +16,12 @@ import { TableFrame, TileRow } from '../frs/frKit';
 const HIGH = 60;
 const key = (c) => `${c.fr_type_code}|${c.complexity_code}`;
 
-// The project's rate card (D-13, §4.8). any User (EDIT level) changes it with a reason (S6c-3, D-40); nothing is
-// repriced (A-38) — each cell shows how many rated FRs are not at its current value (S6c-5).
 export default function RateCardPage() {
   const { projectId } = useParams();
   const qc = useQueryClient();
   const canEdit = useCanEdit();
   const q = useQuery({ queryKey: keys.rateCard(projectId), queryFn: () => effortApi.card(projectId) });
-  const [edits, setEdits] = useState(null);               // { key: value } while editing
+  const [edits, setEdits] = useState(null);
   const [reason, setReason] = useState('');
   const [confirmHigh, setConfirmHigh] = useState(false);
   const [error, setError] = useState('');
@@ -48,7 +46,7 @@ export default function RateCardPage() {
       qc.invalidateQueries({ queryKey: keys.effortSummary(projectId) });
     },
     onError: (err) => {
-      if (isStale(err)) { qc.invalidateQueries({ queryKey: keys.rateCard(projectId) }); setError(t('effort.card.stale')); }   // edits kept (sara L-4)
+      if (isStale(err)) { qc.invalidateQueries({ queryKey: keys.rateCard(projectId) }); setError(t('effort.card.stale')); }
       else setError(errorText(err, t('common.saveFailed')));
     },
   });

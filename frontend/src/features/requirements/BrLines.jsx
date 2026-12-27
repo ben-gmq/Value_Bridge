@@ -15,7 +15,6 @@ import { SimpleSelect } from '../processes/chartKit';
 
 const blank = { line_kind_code: '', priority_code: '', line_text: '' };
 
-/** The add / edit form of one line: kind, priority (blank = not yet prioritised) and the statement. */
 function LineForm({ id, kinds, priorities, value, onChange, onSubmit, onCancel, submitLabel, busy }) {
   const ok = value.line_kind_code && value.line_text.trim();
   return (
@@ -36,12 +35,6 @@ function LineForm({ id, kinds, priorities, value, onChange, onSubmit, onCancel, 
   );
 }
 
-/**
- * D-59: the requirement's numbered lines (BR-0043.1, .2 …), each with a kind and an optional priority. Each change
- * saves on its own, like the other sections of a requirement. The number is minted by the server and kept for life;
- * the order is changed with the arrows and never renumbers. The requirement's own priority is the highest of its
- * live lines (derived by the server). The old free-text fields are shown read-only as "Earlier free text".
- */
 export function BrLines({ projectId, br, priorityCode, disabled }) {
   const qc = useQueryClient();
   const [showRetired, setShowRetired] = useState(false);
@@ -49,17 +42,16 @@ export function BrLines({ projectId, br, priorityCode, disabled }) {
     queryFn: () => brApi.lines(br.br_id, showRetired) });
   const { options: kindOptions, getLabel: kindLabel } = useCodes(projectId, 'BR_LINE_KIND');
   const { options: prioOptions, getLabel: prioLabel } = useCodes(projectId, 'BR_PRIORITY');
-  // A picker offers the visible codes plus the line's own (wave 1g); a new line passes nothing.
   const kinds = (current) => kindOptions(current).map((c) => ({ value: c.code, label: c.label }));
   const priorities = (current) => prioOptions(current).map((c) => ({ value: c.code, label: c.label }));
   const [error, setError] = useState('');
-  const [adding, setAdding] = useState(null);           // the add form's values, or null
-  const [editing, setEditing] = useState(null);         // { id, values }
+  const [adding, setAdding] = useState(null);
+  const [editing, setEditing] = useState(null);
   const [legacyOpen, setLegacyOpen] = useState(false);
   const all = q.data ?? [];
   const live = all.filter((l) => l.is_active);
   const retired = all.filter((l) => !l.is_active);
-  const refresh = () => qc.invalidateQueries({ queryKey: keys.br(br.br_id) });   // the lines and the derived priority
+  const refresh = () => qc.invalidateQueries({ queryKey: keys.br(br.br_id) });
   const fail = (err) => { refresh(); setError(isStale(err) ? t('processes.staleLink') : errorText(err, t('common.saveFailed'))); };
   const done = () => { setError(''); refresh(); };
   const body = (v) => ({ line_kind_code: v.line_kind_code, priority_code: v.priority_code || null, line_text: v.line_text });

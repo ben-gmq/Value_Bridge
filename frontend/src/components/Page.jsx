@@ -1,9 +1,6 @@
 import { Alert, Box, Stack, Typography } from '@mui/material';
 import { usePageCrumb } from './AppShell';
 
-// The mockups' page header (D-51): optional eyebrow (e.g. a level badge and hierarchy code), a 24/700 title,
-// a muted subtitle, actions aligned to the bottom right. `crumb` names the item in the header breadcrumb
-// (e.g. "BR-0043"); the section crumbs come from the route.
 export function Page({ title, subtitle, eyebrow, crumb, actions, error, children }) {
   usePageCrumb(crumb);
   return (
@@ -22,8 +19,6 @@ export function Page({ title, subtitle, eyebrow, crumb, actions, error, children
   );
 }
 
-// The wrapper Box — list filters AND detail headers share it (scaffold §2). Fill and border
-// come from theme tokens so it works in both schemes (§14.2; recorded deviation).
 export function WrapperBox({ children }) {
   return (
     <Box sx={{ mb: 3, mt: 2, p: 2, bgcolor: 'background.subtle', borderRadius: '14px', border: 1, borderColor: 'divider' }}>

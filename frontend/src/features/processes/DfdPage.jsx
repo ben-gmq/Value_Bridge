@@ -31,14 +31,6 @@ import { LABEL_W, MARK, TRIG, buildLayout, drawnStores, farNode, flowId, markCle
 import { FlowFileButton } from './FlowFileDialog';
 import { isHidden } from '../../app/launchScope';
 
-// The DFD of one parent node — the one process diagram (D-38, D-46, D-47, D-49; slice7_schema §9.8).
-// Lanes are performers; a process sits in its lane at the column of its derived rank (order comes from the data: B
-// follows A when B reads what A writes). What starts or feeds a process stands above it, what it makes below it, all
-// inside its lane (HR-4; dfdLayout.js). An editor may draw a connection (D-65, slice 13d — DfdDraw.jsx), which writes
-// the same row the step panel writes; every other fact of a step is edited on the step.
-// D-51: laid out as mockup 02 — the canvas card with counts and legend, and an inspector at the right.
-// Open at a zoom where box text reads as in mockup 02: a diagram too wide for that opens at its left edge
-// and pans, rather than shrinking to fit.
 const READABLE = 0.75;
 
 const EDGE_ROOM = 12;
@@ -55,7 +47,7 @@ function ReadableFit({ scope, selRef }) {
     if (!ready) return undefined;
     const frame = requestAnimationFrame(() => {
       const { width, height } = store.getState();
-      const all = rf.getNodesBounds(rf.getNodes());      // lanes included: their names (who performs) stay in view
+      const all = rf.getNodesBounds(rf.getNodes());
       const fit = Math.min((width - EDGE_ROOM * 2) / all.width, (height - EDGE_ROOM * 2) / all.height, 1);
       const zoom = Math.max(fit, READABLE);
       const start = (room, from, size) => Math.max(EDGE_ROOM, (room - size * zoom) / 2) - from * zoom;
@@ -91,10 +83,8 @@ function Ends({ startOnly = false, fixed = false }) {
   );
 }
 
-// Going to another part of a long diagram (HR-6): the page's own function (part, box to select there).
 const PartContext = createContext(() => {});
 
-/** The letter a connector and the box it stands for share. */
 function LinkLetter({ children, tone }) {
   return (
     <Box component="span" sx={(th) => ({ minWidth: 20, height: 20, px: 0.5, borderRadius: '10px', flexShrink: 0, display: 'inline-flex',
@@ -116,7 +106,6 @@ function PartChip({ part, node, name }) {
   );
 }
 
-/** In a box other parts use: its letter and the parts that show a connector to it. */
 function LinkRow({ id, link, name, tone }) {
   if (!link) return null;
   return (
@@ -129,7 +118,6 @@ function LinkRow({ id, link, name, tone }) {
 
 const KIND_TONE = { store: 'teal', party: 'navy', trigger: 'navy' };
 
-/** A connector: the store, party or trigger of another part, by its letter and name. A line to it is a line to that box. */
 function ConnectorBox({ id, data, selected }) {
   const low = useLowZoom();
   const tone = KIND_TONE[data.kind];
@@ -149,7 +137,6 @@ function ConnectorBox({ id, data, selected }) {
   );
 }
 
-/** The question a process ends with (CS-1): the whole question, and the diamond its cases leave from. */
 function DecisionBox({ data, selected }) {
   const low = useLowZoom();
   return (
@@ -170,7 +157,6 @@ function DecisionBox({ data, selected }) {
   );
 }
 
-/** Where a case leaves this drawing or comes into it: "Ends here", or the process of another part or diagram, by name. */
 function CaseEndBox({ data }) {
   const low = useLowZoom();
   const { projectId } = useParams();
@@ -204,10 +190,8 @@ function CaseEndBox({ data }) {
   );
 }
 
-/** A step's gaps (the rule elements it misses), as the one short text its header shows. */
 const gapText = (kinds) => (!kinds?.length ? null : kinds.length > 1 ? t('processes.dfdGap') : t(`processes.gap.${kinds[0]}`));
 
-// Text is hidden with `visibility`, never `display: none`, so handle positions stay valid (§14.6).
 function StepBox({ data, selected }) {
   const low = useLowZoom();
   const gap = gapText(data.gap);
@@ -233,7 +217,6 @@ function StepBox({ data, selected }) {
   );
 }
 
-/** A trigger: the start circle (a clock and a double ring for a time) and its whole name beside it. */
 function TriggerDot({ id, data, selected }) {
   const low = useLowZoom();
   const time = data.trigger.trigger_kind === 'TIME';
@@ -272,7 +255,6 @@ function LaneBand({ data }) {
   );
 }
 
-/** A data store as the mockup draws it: an open-ended teal box, the entity's code under its name. */
 function StoreBox({ id, data, selected }) {
   const low = useLowZoom();
   return (
@@ -297,7 +279,6 @@ function StoreBox({ id, data, selected }) {
   );
 }
 
-/** An outside party: navy, heavy-edged, its kind as a small-caps eyebrow. */
 function PartyBox({ id, data, selected }) {
   const low = useLowZoom();
   return (
@@ -317,7 +298,6 @@ function PartyBox({ id, data, selected }) {
   );
 }
 
-/** Inside the canvas: hands the page React Flow's screen → diagram converter, for a line's drop point. */
 function FlowPoint({ into }) {
   const { screenToFlowPosition } = useReactFlow();
   useEffect(() => { into.current = screenToFlowPosition; }, [into, screenToFlowPosition]);
@@ -331,10 +311,8 @@ const EDGE_TYPES = { dfd: DfdEdge };
 const laneTitle = (lane) => (lane.kind === 'UNASSIGNED' ? t('processes.laneUnassigned')
   : lane.name ?? lane.code);
 
-// One list per element of the chart's DFD rule (D-70); a list whose element is off the rule is empty.
 const RULE_GAPS = ['missing_input', 'missing_data_in', 'missing_output', 'missing_order'];
 
-/** Each step's gaps: the report keys of the rule elements it misses ('missing_input', …), or absent. */
 function gapsOf(g) {
   const out = new Map();
   for (const k of RULE_GAPS) {
@@ -343,7 +321,6 @@ function gapsOf(g) {
   return out;
 }
 
-/** One row per flow (criterion 9): from, to, data, kind; then one per case of a condition. */
 function DfdTable({ g }) {
   const step = new Map(g.processes.map((n) => [stepNode(n.bfc_node_id), `${n.hier_code} ${n.node_name}`]));
   const store = new Map(g.stores.map((s) => [storeNode(s.data_entity_id), `${s.de_number} ${s.de_name}`]));
@@ -384,7 +361,6 @@ function DfdTable({ g }) {
   );
 }
 
-/** A flow end as a code + name row with its direction (relative to the step). */
 function FlowRow({ code, tone, name, direction, onClick }) {
   return (
     <ListRow onClick={onClick} sx={{ py: 1 }}>
@@ -395,7 +371,6 @@ function FlowRow({ code, tone, name, direction, onClick }) {
   );
 }
 
-/** What a condition says about a step: where it comes from and, after it, the question and where each answer leads. */
 function StepCases({ g, step, onSelect, projectId }) {
   const navigate = useNavigate();
   const drawn = new Map(g.processes.map((p) => [p.bfc_node_id, p]));
@@ -422,7 +397,6 @@ function StepCases({ g, step, onSelect, projectId }) {
   );
 }
 
-/** The right-hand panel: the selected box's facts, or — with nothing selected — the diagram's summary. */
 function Inspector({ g, sel, onSelect, projectId, canEdit, canDraw, inParts }) {
   const navigate = useNavigate();
   const gaps = gapsOf(g);
@@ -484,7 +458,6 @@ function Inspector({ g, sel, onSelect, projectId, canEdit, canDraw, inParts }) {
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
           {!gap && <Status tone="ok" size="sm">{t('processes.dfdChecksOk')}</Status>}
           {(gap ?? []).map((k) => <Status key={k} tone="caution" size="sm">{t(`processes.gap.${k}`)}</Status>)}
-          {/* D-70: a recommended element outside the rule is information here, never a gap */}
           {(g.completeness.advised?.[step.bfc_node_id] ?? []).map((c) => (
             <Status key={c} tone="neutral" size="sm" sx={{ whiteSpace: 'normal', height: 'auto', py: 0.25 }}>{t('processes.dfdAdvised', { what: t(`processes.dfdLight.element.${c}`) })}</Status>))}
         </Box>
@@ -494,7 +467,6 @@ function Inspector({ g, sel, onSelect, projectId, canEdit, canDraw, inParts }) {
     );
   }
 
-  // A store, a party or a trigger: who uses it, and how.
   const far = sel && (storeOf.get(sel) ?? partyOf.get(sel) ?? trigOf.get(sel));
   if (far) {
     const store = storeOf.get(sel);
@@ -531,7 +503,6 @@ function Inspector({ g, sel, onSelect, projectId, canEdit, canDraw, inParts }) {
     );
   }
 
-  // Nothing selected: the diagram's summary — its chart, its lanes and its gaps.
   const gapSteps = g.processes.filter((p) => gaps.has(p.bfc_node_id));
   return (
     <Card title={t('processes.dfdSummary')}>
@@ -568,11 +539,6 @@ function Inspector({ g, sel, onSelect, projectId, canEdit, canDraw, inParts }) {
   );
 }
 
-/**
- * The data flow diagram of one parent node, on the shared canvas. Read-only apart from placing boxes.
- * `frame` lays out the parts — the roll-up route wraps them in a page of their own, the DFD screen
- * (D-54) puts them beside its list — so there is one diagram, drawn one way (law 8).
- */
 export function DfdView({ projectId, nodeId, frame, chartLabel = t('processes.backToChart'), container = false }) {
   const qc = useQueryClient();
   const navigate = useNavigate();
@@ -594,8 +560,6 @@ export function DfdView({ projectId, nodeId, frame, chartLabel = t('processes.ba
   const palette = theme.vars.palette;
   const family = theme.typography.fontFamily;
   const [settled, setSettled] = useState(0);
-  // A long diagram is drawn in parts (HR-6). The part shown is the one that holds the step last gone to or drawn on: a
-  // change of the data can move the steps to other parts, and the page follows them.
   const parts = useMemo(() => (g ? splitParts(g) : null), [g]);
   const [atStep, setAtStep] = useState(null);
   const part = parts?.partOf.get(atStep) ?? 0;
@@ -622,7 +586,6 @@ export function DfdView({ projectId, nodeId, frame, chartLabel = t('processes.ba
   // ring, whether a click, the inspector or a pane click set it.
   useEffect(() => { setSel(null); setAtStep(null); }, [nodeId]);
   const goTo = useCallback((to, id) => { setAtStep(parts.stepIn(to)); setSel(id); }, [parts]);
-  /** Select a box from the panel: one that is not in this part, not even as a connector, is shown in its own. */
   const pick = (id) => {
     if (id && !nodesRef.current.some((n) => n.id === id) && parts.partOf.has(id)) goTo(parts.partOf.get(id), id);
     else setSel(id);
@@ -631,8 +594,6 @@ export function DfdView({ projectId, nodeId, frame, chartLabel = t('processes.ba
     setNodes((ns) => ns.map((n) => (Boolean(n.selected) === (n.id === sel) ? n : { ...n, selected: n.id === sel })));
   }, [sel, setNodes]);
 
-  // As on the flow: positions save when a move ends, through the one shared hook (§14.6).
-  // A read-only user places nothing (the hook ignores their moves).
   const nodesRef = useRef(nodes);
   nodesRef.current = nodes;
   const layout = useLayoutSave({
@@ -642,7 +603,6 @@ export function DfdView({ projectId, nodeId, frame, chartLabel = t('processes.ba
       ? { ...n.data.object, x: Math.round(n.position.x), y: Math.round(n.position.y) } : null),
     onError: (err) => setLayoutError(errorText(err, t('common.saveFailed'))),
   });
-  // D-65 (13d): drawing — an editor, on the diagram view, on a chart whose DFD component is on (§7.4).
   const canDraw = Boolean(g) && canEdit && view === 'diagram'
     && comps.isOn(g.scope.bfc_set_code === 'AS_IS' ? 'AS_IS' : 'TO_BE_DFD');
   const showStep = useCallback((id) => { setAtStep(id); setSel(id); }, []);
@@ -655,7 +615,6 @@ export function DfdView({ projectId, nodeId, frame, chartLabel = t('processes.ba
 
   const handleNodesChange = useCallback((changes) => {
     onNodesChange(changes);
-    // A condition's boxes go where their process goes.
     for (const c of changes) {
       const was = c.type === 'position' && c.position && nodesRef.current.find((n) => n.id === c.id)?.position;
       const by = was && { x: c.position.x - was.x, y: c.position.y - was.y };
@@ -676,8 +635,6 @@ export function DfdView({ projectId, nodeId, frame, chartLabel = t('processes.ba
     onError: (err) => { setConfirmReset(false); setLayoutError(errorText(err, t('common.saveFailed'))); },
   });
 
-  // A click shows the box in the inspector; a double-click on a step opens it in the chart, where
-  // its data in and out is edited (spec 3a: no editing here). The inspector has the same link.
   const onNodeClick = useCallback((_, n) => setSel(n.type === 'lane' ? null : n.data.follows ?? n.id), []);
   const onPaneClick = useCallback(() => setSel(null), []);
   const onNodeDoubleClick = useCallback((_, n) => {
@@ -695,14 +652,13 @@ export function DfdView({ projectId, nodeId, frame, chartLabel = t('processes.ba
     </Box>);
   const actions = (
     <>
-      {/* PS-11: the first launch shows the diagram only; `view` stays 'diagram' */}
       {!isHidden('DFD_TABLE') && (
         <Segmented size="sm" label={t('processes.flowView')} value={view} onChange={setView}
           options={[{ value: 'diagram', label: t('processes.viewDiagram') }, { value: 'table', label: t('processes.viewTable') }]} />)}
       <Button variant="outlined" component={RouterLink} to={links.node(projectId, nodeId, g?.scope.bfc_set_code)}>{chartLabel}</Button>
       <CopyMermaidButton area="processes" disabled={!g} fetchText={() => dfdApi.mermaid(nodeId, showOrder)} />
-      {g && <FlowFileButton projectId={projectId} scope={g.scope} canEdit={canEdit} hasSteps={g.processes.some((p) =>      // direct steps only (FI-9): the
-        p.hier_code.startsWith(`${g.scope.hier_code}.`)                           // DFD also rolls up deeper ones
+      {g && <FlowFileButton projectId={projectId} scope={g.scope} canEdit={canEdit} hasSteps={g.processes.some((p) =>
+        p.hier_code.startsWith(`${g.scope.hier_code}.`)
         && p.hier_code.split('.').length === g.scope.hier_code.split('.').length + 1)} />}
       {canEdit && (
         <Button color="warning" disabled={!g || reset.isPending}
@@ -727,7 +683,6 @@ export function DfdView({ projectId, nodeId, frame, chartLabel = t('processes.ba
               {parts.count > 1 && <LegendSwatch shape="ghost" label={t('processes.dfdConnector')} />}
               {showOrder && <LegendSwatch shape="order" label={t('processes.dfdLegendOrder')} />}
             </>)}>
-              {/* DR13-P4: with no order in the data, the steps stand in chart order — said, never drawn as arrows */}
               {view === 'diagram' && g.order_source === 'CHART' && (
                 <Tooltip title={t('processes.dfdChartOrderHelp')}>
                   <Typography component="span" tabIndex={0} sx={{ fontSize: 12.5, color: 'text.secondary' }}>
@@ -770,7 +725,6 @@ export function DfdView({ projectId, nodeId, frame, chartLabel = t('processes.ba
   return frame({ g, title, eyebrow, actions, content, error: q.error ? errorText(q.error) : '' });
 }
 
-/** The roll-up route (processes/:nodeId/dfd): any non-process node's diagram, opened from the chart. */
 export default function DfdPage() {
   const { projectId, nodeId } = useParams();
   return (

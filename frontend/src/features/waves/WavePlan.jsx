@@ -10,8 +10,6 @@ import { t } from '../../i18n/t';
 import { fmtDate } from '../baselines/baselineKit';
 import { WaveStatus, fmtDays, fmtPct } from './waveKit';
 
-// The wave plan (spec §3, R3, R6): effort per wave + in no wave + no solution = the effort headline. The figures are the
-// server's, already rounded so they add up; this screen never sums or rounds them again. Live project only (Q-66).
 function Solutions({ projectId, items, showPct }) {
   return items.map((s) => (
     <Box key={s.solution_id} sx={{ display: 'flex', gap: 1, alignItems: 'center', pl: 1, minWidth: 0 }}>

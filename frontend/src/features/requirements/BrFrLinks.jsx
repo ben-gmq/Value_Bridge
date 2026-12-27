@@ -22,7 +22,6 @@ import { NOT_USED } from './reqKit';
 
 const ERR_SX = { whiteSpace: 'pre-wrap' };
 
-// The systems an FR may name, this requirement's own first; the others say they are not on it (a warning, UF-3).
 function rankedSystems(apps, brSystems, current) {
   const mine = new Set(brSystems.filter((s) => s.fit_behaviour !== NOT_USED).map((s) => s.application_id));
   const all = systemOptions(apps, current);
@@ -36,7 +35,6 @@ function NewFrDialog({ projectId, br, apps, brSystems, systemsOn, onClose, onDon
   const { codes: types, options: typeOptions } = useCodes(projectId, 'FR_TYPE');
   const isInterface = types.find((c) => c.code === f.fr_type_code)?.behaviour_code === INTERFACE;
   const m = useMutation({
-    // One step: the FR is created and linked to this BR (Q-20). Number, status and behaviour are the server's (law 6).
     mutationFn: () => frApi.create(projectId, { fr_name: f.fr_name.trim(), fr_type_code: f.fr_type_code,
       application_id: systemsOn && !isInterface && f.application_id !== '' ? f.application_id : null,
       description: f.description.trim() || null, br_id: br.br_id }),
@@ -65,7 +63,6 @@ function NewFrDialog({ projectId, br, apps, brSystems, systemsOn, onClose, onDon
       </DialogContent>
       <DialogActions>
         <Button onClick={onClose}>{t('common.cancel')}</Button>
-        {/* disabled while in flight, so a double click cannot create two (DR6a-P2) */}
         <Button variant="contained" disabled={m.isPending || !f.fr_name.trim() || !f.fr_type_code}
           onClick={() => { setError(''); m.mutate(); }}>{t('common.create')}</Button>
       </DialogActions>
@@ -73,20 +70,12 @@ function NewFrDialog({ projectId, br, apps, brSystems, systemsOn, onClose, onDon
   );
 }
 
-/**
- * The function requirements one business requirement maps to (D-52) — the stored BR ↔ FR links, made here and on the
- * FR's page. Each row: the FR, its type, the one system it is built in (UF-3; an interface FR has a source and a
- * target instead; hidden when APPLICATION is off), its coverage note, and unlink. Every action is immediate — none of
- * it is part of the process panel's one Save (Slice 10a). A system this requirement does not use is marked, with the
- * one explicit fix where there is one; nothing is ever changed implicitly.
- */
 export function BrFrLinks({ projectId, br, disabled, systemsOn, warnings, setWarnings, onNotice, bare = false }) {
   const qc = useQueryClient();
   const brId = br.br_id;
   const { getLabel: typeLabel } = useCodes(projectId, 'FR_TYPE');
   const q = useQuery({ queryKey: keys.brFrs(brId), queryFn: () => frApi.ofBr(brId) });
   const rows = useMemo(() => q.data ?? [], [q.data]);
-  // The BR's own systems — the same query (and cache) as its Systems list.
   const brSystemsQ = useQuery({ queryKey: keys.brSystems(brId), queryFn: () => brApi.systems(brId), enabled: systemsOn });
   const brSystems = brSystemsQ.data ?? [];
   const appsQ = useQuery({ queryKey: keys.applications(projectId), queryFn: () => appApi.list(projectId), enabled: systemsOn && !disabled });
@@ -103,10 +92,10 @@ export function BrFrLinks({ projectId, br, disabled, systemsOn, warnings, setWar
   const linkOptions = (frsQ.data ?? []).filter((f) => f.is_active && !linkedIds.has(f.fr_id));
 
   const refresh = () => {
-    qc.invalidateQueries({ queryKey: keys.frTrace() });          // this list and the Coverage panel
-    qc.invalidateQueries({ queryKey: keys.frs(projectId) });     // the register's BR numbers and systems
-    qc.invalidateQueries({ queryKey: ['fr'] });                  // an FR page opened before
-    qc.invalidateQueries({ queryKey: keys.appLinks() });         // the BR's systems and the systems' pages
+    qc.invalidateQueries({ queryKey: keys.frTrace() });
+    qc.invalidateQueries({ queryKey: keys.frs(projectId) });
+    qc.invalidateQueries({ queryKey: ['fr'] });
+    qc.invalidateQueries({ queryKey: keys.appLinks() });
     qc.invalidateQueries({ queryKey: keys.applications(projectId) });
     refreshScope(qc, projectId);
   };
@@ -115,7 +104,6 @@ export function BrFrLinks({ projectId, br, disabled, systemsOn, warnings, setWar
     refresh();
     setError(isStale(err) ? t('requirements.frs.stale') : errorText(err, t('common.saveFailed')));
   };
-  // Drop the FR an action has dealt with from the warnings it answered.
   const settle = (frNumber) => setWarnings((ws) => ws.flatMap((w) => {
     if (!w.frs.includes(frNumber)) return [w];
     const frs = w.frs.filter((n) => n !== frNumber);
@@ -183,7 +171,6 @@ export function BrFrLinks({ projectId, br, disabled, systemsOn, warnings, setWar
   return (
     <Box component="section" aria-labelledby={bare ? undefined : `brfr-title-${brId}`} aria-label={bare ? t('requirements.frs.title') : undefined}
       sx={{ display: 'flex', flexDirection: 'column', gap: 1, minWidth: 0 }}>
-      {/* `bare`: inside the process panel's section already titled "Function requirements" (10e), only the actions show */}
       {(!bare || !disabled) && <SectionLabel action={!disabled && (
         <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
           <Button size="small" variant="outlined" startIcon={<LinkRounded />}

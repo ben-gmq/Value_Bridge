@@ -14,8 +14,6 @@ import { Page } from '../../components/Page';
 import { t } from '../../i18n/t';
 import { RecordDialog, SettingsCrumbs, ShowRetired } from './settingsKit';
 
-// Stakeholders (§4.5, D-4): the client's people who raise issues. No login. The org unit is optional (I-2) and a name
-// is unique per unit (I-16). Writes need component ISSUE (I-9); a stakeholder named by a live issue cannot be retired.
 export default function StakeholdersPage() {
   const { projectId } = useParams();
   const { isOn } = useComponents(projectId);
@@ -26,7 +24,7 @@ export default function StakeholdersPage() {
   const q = useQuery({ queryKey: listKey, queryFn: () => stakeholderApi.list(projectId, showRetired) });
   const units = useQuery({ queryKey: keys.units(projectId), queryFn: () => orgApi.units(projectId) });
   const unitName = Object.fromEntries((units.data ?? []).map((u) => [u.org_unit_id, `${u.org_unit_code} ${u.org_unit_name}`]));
-  const [editing, setEditing] = useState(null);           // { row } — row null to add
+  const [editing, setEditing] = useState(null);
   const [confirm, setConfirm] = useState(null);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');

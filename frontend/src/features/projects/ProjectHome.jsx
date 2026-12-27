@@ -18,7 +18,6 @@ const pct = (n, of) => (of ? Math.round((n / of) * 100) : 0);
 const days = (d) => (Number.isInteger(d) ? String(d) : d.toFixed(1));
 const CHANGES = ['ADDED', 'CHANGED', 'REMOVED', 'MOVED'];
 
-/** A thin bar for a share, in the semantic "ok" colour (mockup's reach column). */
 function Bar({ value }) {
   return (
     <Box aria-hidden sx={(th) => ({ height: 6, borderRadius: 3, bgcolor: th.vars.palette.background.subtle, overflow: 'hidden', minWidth: 48 })}>
@@ -27,7 +26,6 @@ function Bar({ value }) {
   );
 }
 
-/** Requirement coverage per level-1 area — the mockup's "Requirements by workstream", from live rows. */
 function AreaTable({ s }) {
   const num = { fontFamily: 'monospace', fontVariantNumeric: 'tabular-nums' };
   const row = (r, total) => {
@@ -78,7 +76,6 @@ function AreaTable({ s }) {
   );
 }
 
-/** One line of "Needs attention": a count and the screen where it is put right. */
 function Attention({ to, label, n, tone }) {
   return (
     <Box sx={{ display: 'flex', gap: 1, alignItems: 'baseline', minWidth: 0 }}>
@@ -89,8 +86,6 @@ function Attention({ to, label, n, tone }) {
   );
 }
 
-// The project dashboard (UF-1): eight equal panels — what the scope holds, and what needs attention — then coverage by
-// business area, and the baselines with what changed since the latest. Every number is the server's.
 export default function ProjectHome() {
   const { projectId } = useParams();
   const { isOn } = useComponents(projectId);
@@ -99,19 +94,17 @@ export default function ProjectHome() {
   const sq = useQuery({ queryKey: keys.scopeSummary(projectId), queryFn: () => scopeSummaryApi.get(projectId), staleTime: 0 });
   const bl = useQuery({ queryKey: keys.baselines(projectId), queryFn: () => baselineApi.list(projectId) });
   const latest = bl.data?.[0];
-  const dq = useQuery({ queryKey: keys.baselineDiff(projectId, latest?.baseline_id, 'live', false),   // sara M4
+  const dq = useQuery({ queryKey: keys.baselineDiff(projectId, latest?.baseline_id, 'live', false),
     queryFn: () => baselineApi.diff(projectId, latest.baseline_id, 'live'), enabled: Boolean(latest), staleTime: 60_000 });
-  const [areaCode, setAreaCode] = useState('ALL');           // S11: the mockup's workstream switch
+  const [areaCode, setAreaCode] = useState('ALL');
   const p = q.data;
   const s = sq.data;
-  // S11: an area picked → the area's own row feeds the panels counted per area; the rest say "whole project"
   const area = s && areaCode !== 'ALL' ? s.areas.find((a) => a.hier_code === areaCode) : null;
   const v = area ?? s?.totals;
   const frsOn = isOn('FUNCTION_REQUIREMENT');
   const systemsOn = isOn('APPLICATION');
   const whole = area ? t('home.wholeProject') : null;
   const toFinish = s ? s.totals.entities_without_fields + s.totals.entities_keys_only : 0;
-  // a panel whose component is off keeps its place and says so
   const panel = (on, label, to, value, note) => (on
     ? <Tile component={RouterLink} to={to} label={label} value={value} note={note} />
     : <Tile label={label} value="—" note={t('home.notUsed')} />);

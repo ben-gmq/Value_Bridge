@@ -2,8 +2,6 @@ import { Box, Typography } from '@mui/material';
 import { Card } from '../../components/kit';
 import { t } from '../../i18n/t';
 
-// Sign-in and first-run setup share one centred card (D-51, no mockup): the VB logo tile and name, a title,
-// an optional intro, then the form.
 export function AuthCard({ title, intro, width = 420, children }) {
   return (
     <Card sx={{ width, maxWidth: '100%' }} bodySx={{ p: { xs: 3, sm: 4 }, gap: 2.5 }}>

@@ -1,6 +1,3 @@
-// The ONE diagram component (§7.14, §14.6, VB law 8): <ModelCanvas kind="flow" | "dfd" | "erd">.
-// The kind supplies its node types; this owns the rules every diagram shares — visible-only
-// rendering, theme-driven colour mode, no keyboard delete, the attribution left visible.
 import { Background, BackgroundVariant, ConnectionLineType, Controls, MiniMap, ReactFlow, ReactFlowProvider } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import { useMemo } from 'react';
@@ -19,15 +16,12 @@ export function ModelCanvas({ kind, nodes, edges, nodeTypes, edgeTypes, onNodesC
   // Shared edge types first; a kind may add its own (memoised: a new object each render makes
   // React Flow re-mount every edge).
   const types = useMemo(() => ({ ...EDGE_TYPES, ...edgeTypes }), [edgeTypes]);
-  // The line being drawn looks like a flow being drawn, not a stray hairline (Ben, 2026-09-30).
   const drawing = { stroke: theme.vars.palette.primary.main, strokeWidth: 2, strokeDasharray: '6 4' };
   return (
     <Box data-canvas-kind={kind} role="region" aria-label={ariaLabel}
       sx={(th) => ({ height, width: '100%', overflow: 'hidden', bgcolor: th.vars.palette.background.paper,
-        // D-51: the diagram radius (18). `bare` drops the frame when the canvas fills a kit Card.
         ...(bare ? {} : { border: 1, borderColor: 'divider', borderRadius: `${RADIUS.diagram}px` }),
         '& .react-flow': { '--xy-background-color': 'transparent' },
-        // The zoom controls and the minimap as the mockups' floating pills (D-51).
         '& .react-flow__controls': { boxShadow: 'none', borderRadius: `${RADIUS.pill}px`, overflow: 'hidden', p: '3px',
           bgcolor: th.vars.palette.background.paper, border: 1, borderColor: th.vars.palette.divider, display: 'flex', gap: '2px' },
         '& .react-flow__controls-button': { bgcolor: 'transparent', border: 0, borderRadius: `${RADIUS.pill}px`,
@@ -61,7 +55,6 @@ export function ModelCanvas({ kind, nodes, edges, nodeTypes, edgeTypes, onNodesC
           {minimap && (
             <MiniMap pannable zoomable nodeColor={minimapNodeColor ?? theme.vars.palette.brand.teal}
               maskColor={theme.vars.palette.action.hover} bgColor={theme.vars.palette.background.paper} />)}
-          {/* A kind's own helpers that need the React Flow instance (e.g. search-to-focus). */}
           {children}
         </ReactFlow>
       </ReactFlowProvider>

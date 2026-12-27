@@ -1,5 +1,3 @@
-// The ERD's right-hand panel (D-51, the canvas look of mockup 02): the focused card's keys and
-// relationships, or — with nothing focused — what this diagram shows. Read-only; it links out only.
 import { Link as RouterLink } from 'react-router-dom';
 import { Box, Button, Divider, IconButton, Typography } from '@mui/material';
 import CloseRounded from '@mui/icons-material/CloseRounded';
@@ -9,7 +7,6 @@ import { t } from '../../i18n/t';
 import { cardinalityText } from './ErdParts';
 import { entityNodeId, ghostNodeId, splitFields } from './erdModel';
 
-/** A relationship as a row: the entity at the other end, its cardinality and kind; a click focuses it. */
 function RelRow({ code, name, rel, onClick }) {
   return (
     <ListRow onClick={onClick} sx={{ py: 1, flexDirection: 'column', alignItems: 'stretch', gap: 0.5 }}>

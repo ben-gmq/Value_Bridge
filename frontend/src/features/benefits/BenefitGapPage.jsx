@@ -12,8 +12,6 @@ import { BenefitTabs } from './benefitKit';
 
 const NOTE = { fontSize: 13, color: 'text.secondary' };
 
-// The benefit gap (spec §8.2): solutions carrying work with no benefit behind them, and fragile benefits. The control
-// panel's benefit_gap row reads the same computation and links here.
 export default function BenefitGapPage() {
   const { projectId } = useParams();
   const q = useQuery({ queryKey: keys.benefitGap(projectId), queryFn: () => benefitApi.gap(projectId) });

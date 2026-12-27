@@ -20,7 +20,6 @@ import { FitTag, NOT_JUDGED, NOT_USED, systemLabel } from './reqKit';
 const REASON_MAX = 4000;
 const ERR_SX = { whiteSpace: 'pre-wrap' };
 
-/** The verdict and its reason; the server asks for a reason only when the system is not used (UF-4). */
 function VerdictFields({ projectId, value, onChange }) {
   const { codes, options } = useCodes(projectId, 'BR_SYSTEM_FIT');
   const notUsed = codes.find((c) => c.code === value.fit_code)?.behaviour_code === NOT_USED;
@@ -64,18 +63,13 @@ function VerdictDialog({ projectId, br, row, onClose, onDone, onStale }) {
   );
 }
 
-/**
- * The systems one requirement names, each with a verdict and a reason (UF-3, UF-4), or "no system needed". Every action
- * saves at once, as FR links do. `onBr` receives the requirement after its own flag changed; `onWarnings` the FRs a
- * change left on a system their requirements do not use.
- */
 export function BrSystems({ projectId, br, disabled, onWarnings, onBr, bare = false }) {
   const qc = useQueryClient();
   const { codes } = useCodes(projectId, 'BR_SYSTEM_FIT');
   const start = codes.find((c) => c.behaviour_code === NOT_JUDGED)?.code ?? '';
   const q = useQuery({ queryKey: keys.brSystems(br.br_id), queryFn: () => brApi.systems(br.br_id) });
   const rows = useMemo(() => q.data ?? [], [q.data]);
-  const [adding, setAdding] = useState(null);           // the verdict fields of the system being added
+  const [adding, setAdding] = useState(null);
   const [editing, setEditing] = useState(null);
   const [removing, setRemoving] = useState(null);
   const [error, setError] = useState('');
@@ -84,9 +78,9 @@ export function BrSystems({ projectId, br, disabled, onWarnings, onBr, bare = fa
   const options = (appsQ.data ?? []).filter((a) => a.is_active && !named.has(a.application_id));
 
   const refresh = () => {
-    qc.invalidateQueries({ queryKey: keys.appLinks() });                 // this list and the system's own page
-    qc.invalidateQueries({ queryKey: keys.applications(projectId) });    // the register's counts
-    qc.invalidateQueries({ queryKey: keys.frTrace() });                  // each FR row's verdict on its system
+    qc.invalidateQueries({ queryKey: keys.appLinks() });
+    qc.invalidateQueries({ queryKey: keys.applications(projectId) });
+    qc.invalidateQueries({ queryKey: keys.frTrace() });
     refreshScope(qc, projectId);
   };
   const done = (res) => { setError(''); refresh(); onWarnings?.(res?.warnings); };

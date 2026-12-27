@@ -23,7 +23,6 @@ const FIELDS = ['benefit_name', 'description', 'benefit_type_code', 'measure_nam
 const TRIMMED = ['benefit_name', 'measure_name', 'measure_unit'];
 const pick = (r) => Object.fromEntries(FIELDS.map((k) => [k, r[k] ?? '']));
 
-// One link row: the % is edited in place; Enter or "Change %" saves it (PUT is idempotent).
 function LinkRow({ row, editable, busy, onSave, onRemove }) {
   const [pct, setPct] = useState(row.contribution_pct);
   const changed = Number(pct) !== Number(row.contribution_pct);
@@ -88,7 +87,6 @@ function LinksCard({ benefit, refs, editable, onChanged, onError }) {
   );
 }
 
-// The benefit page (spec §9): the form, the solutions delivering it, retire / restore.
 export default function BenefitPage() {
   const { projectId, benefitId } = useParams();
   const navigate = useNavigate();

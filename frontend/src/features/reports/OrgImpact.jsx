@@ -7,9 +7,6 @@ import { Card, Code, PurpleTile } from '../../components/kit';
 import { t } from '../../i18n/t';
 import { Generated, Loading, Off } from './reportKit';
 
-// Organisation impact (docs/slice_control_b_spec.md §2.2, CB-2): each org unit and the share of the changes one of its
-// roles is responsible or accountable for, on the future-state RACI. Consulted / informed and the as-is RACI are
-// context, never counted. The server works out every share; the screen only lays it out.
 const cellSx = { px: 1.25, py: 1, fontSize: 13.5, borderBottom: 1, borderColor: 'divider', textAlign: 'left' };
 const pct = (v) => t('reports.impact.pct', { v: Number(v) });
 

@@ -1,47 +1,30 @@
-// Where the boxes and lines of a DFD stand (HR-4, HR-5; spec §4.1a). Pure functions: DfdPage draws the result.
-//
-// A lane is a grid: one column per rank, one row per process that shares a lane and a rank. What starts or feeds a
-// process stands above it, what it makes stands below it, so a column is one box wide and every box is inside the
-// lane of the process it deals with. Lines run only where no box stands: beside a column, or in the free strip at
-// the foot of a row. Every box is as tall as its text.
-//
-// A long diagram is drawn in parts (HR-6), cut between two ranks where its content has the least to join (`cutRanks`):
-// how many columns a part has depends on the diagram, not on a fixed number. Each trigger, store and party stands in one part, its home; a part whose steps use one that stands elsewhere shows a connector in its place, with
-// the same letter. Parts, homes and letters are worked out from the graph each time; nothing about them is stored.
-//
-// A condition (CS-1) is a diamond right under the process that decides, with its question beside it. One line leaves it
-// for each next process, with the answers that lead there. A next process in another part or diagram stands under the
-// diamond as a connector naming it, and so does "Ends here"; the process it leads to shows a connector naming the one
-// that decides. These boxes move with their process and save no place of their own.
 import { MarkerType } from '@xyflow/react';
 
 export const BOX_W = 210;
 export const LABEL_W = 140;
-export const TRIG = 40;                 // the start circle; its name stands beside it
-export const MARK = 44;                 // the diamond; its question stands beside it
+export const TRIG = 40;
+export const MARK = 44;
 const GAP_X = 92;
 const COL_W = BOX_W + GAP_X;
 const FIRST_X = LABEL_W + 56;
 const LANE_PAD = 24;
-const EASY_COLS = 3;                    // the columns seen at once beside the details panel in a 1440 px window; a part may have more
-const CHIP_H = 26;                      // a row of part chips in a box
-const STACK_GAP = 36;                   // between boxes of one column; more where a line carries a label
+const EASY_COLS = 3;
+const CHIP_H = 26;
+const STACK_GAP = 36;
 const LINE_H = 19;
 const LABEL_LINE = 14;
 const LABEL_TEXT = { size: 11.5, weight: 500 };
-const TRACK = 10;                       // between two lines in the free strip
+const TRACK = 10;
 
 export const stepNode = (id) => `s${id}`;
 export const storeNode = (id) => `d${id}`;
 export const partyNode = (id) => `x${id}`;
 export const trigNode = (id) => `t${id}`;
 export const decisionNode = (id) => `q${id}`;
-/** The far end of a flow: its store, its party or its trigger. */
 export const farNode = (f) => ({ STORE: storeNode(f.data_entity_id), EXTERNAL: partyNode(f.external_entity_id),
   TRIGGER: trigNode(f.process_trigger_id) }[f.kind]);
 export const flowId = (f, i) => `f${i}-${f.kind}-${f.bfc_node_id}-${f.direction}`;
 
-/** The stores to draw: one no line reaches (its data moves only with an outside party) is named on that party's line. */
 export const drawnStores = (g) => {
   const used = new Set(g.flows.filter((f) => f.kind === 'STORE').map((f) => f.data_entity_id));
   return g.stores.filter((s) => used.has(s.data_entity_id));
@@ -49,7 +32,6 @@ export const drawnStores = (g) => {
 
 const WORDS = /[\u3000-\u9fff\uf900-\ufaff\uff00-\uffef]|[^\s\u3000-\u9fff\uf900-\ufaff\uff00-\uffef]+\s*|\s+/g;
 let ctx = null;
-/** `text` broken into lines no wider than `width`, as the browser breaks it: at spaces, and between Japanese characters. */
 function wrapText(text, width, { size, weight, family }) {
   ctx ??= document.createElement('canvas').getContext('2d');
   ctx.font = `${weight} ${size}px ${family}`;
@@ -60,7 +42,7 @@ function wrapText(text, width, { size, weight, family }) {
     if (fits((line + part).trimEnd())) { line += part; continue; }
     if (line.trim()) lines.push(line.trimEnd());
     line = '';
-    for (const ch of part.trimStart()) {       // a word longer than a line breaks inside itself
+    for (const ch of part.trimStart()) {
       if (line && !fits((line + ch).trimEnd())) { lines.push(line); line = ''; }
       line += ch;
     }
@@ -71,7 +53,6 @@ function wrapText(text, width, { size, weight, family }) {
 
 const byRank = (g) => [...g.processes].sort((a, b) => a.rank - b.rank || a.hier_code.localeCompare(b.hier_code));
 
-/** Of the steps that use an object, the one it stands beside: the first that writes a store, else the first that uses it. */
 function homeStep(steps, uses) {
   const writes = uses.filter((f) => f.kind === 'STORE' && f.direction === 'O');
   const ids = new Set((writes.length ? writes : uses).map((f) => f.bfc_node_id));
@@ -80,15 +61,8 @@ function homeStep(steps, uses) {
 
 const letter = (i) => (i < 26 ? '' : letter(Math.floor(i / 26) - 1)) + String.fromCharCode(65 + (i % 26));
 
-/**
- * Where a diagram of `ranks` columns is cut into parts: the first rank of each part. `spans` holds the first and last rank
- * of everything that joins steps: a store, party or trigger with those that use it, a case with where it leads. A cut
- * costs 1, and 1 more for each span it breaks, as the reader then follows a connector. A part costs 1, 3, 6, … for one, two,
- * three columns over EASY_COLS, which are reached by moving sideways, and 1 if it is a single column. The cheapest set of
- * cuts wins; of equals, the one with fewer parts. The window's size plays no part, so "Part 2" is the same for everyone.
- */
 function cutRanks(ranks, spans) {
-  const best = [{ cost: 0, starts: [] }];                          // best[n]: the first n columns
+  const best = [{ cost: 0, starts: [] }];
   for (let end = 1; end <= ranks; end += 1) {
     for (let from = 0; from < end; from += 1) {
       const over = Math.max(0, end - from - EASY_COLS);
@@ -102,11 +76,6 @@ function cutRanks(ranks, spans) {
   return best[ranks].starts;
 }
 
-/**
- * The parts of a diagram: `count`, `from(part)` its first rank, `stepIn(part)` its first step, `partOf` every box's own
- * part (steps too), and `links`,
- * for each object used in more than one part, its letter and the parts that show a connector to it.
- */
 export function splitParts(g) {
   const steps = byRank(g);
   const ranks = steps.length ? steps[steps.length - 1].rank + 1 : 1;
@@ -151,7 +120,6 @@ function sizeOf(type, data, family) {
 }
 export const systemCodes = (node) => node.systems.map((a) => a.application_code).join(' · ');
 
-/** A line's label, broken twice: for the space above or below a box, and for the narrow space between columns. */
 function labelOf(text, family) {
   if (!text?.trim()) return null;
   const font = { ...LABEL_TEXT, family };
@@ -162,7 +130,6 @@ function labelOf(text, family) {
   return { wide: make(BOX_W - 30), slim: make(74) };
 }
 
-/** The cases that lead to one place, together: [{ to, answers }], `to` null for "Ends here". */
 function byTarget(cases) {
   const out = new Map();
   for (const c of cases) {
@@ -173,11 +140,6 @@ function byTarget(cases) {
   return [...out.values()];
 }
 
-/**
- * One part of the graph (`parts` from splitParts) → React Flow nodes and edges. A saved position (D-30) is kept only where the box fits inside its own lane
- * (HR-4); any other box takes its place in the layout, and the saved row is left as it is. `laneData(lane)` gives a
- * lane's words and `gapOf` each step's gaps. Line colours come later (`styleEdges`), so selecting a box rebuilds nothing.
- */
 export function buildLayout(g, { parts, part, showOrder, gapOf, laneData, family }) {
   const steps = byRank(g).filter((p) => parts.partOf.get(stepNode(p.bfc_node_id)) === part);
   const first = parts.from(part);
@@ -186,7 +148,6 @@ export function buildLayout(g, { parts, part, showOrder, gapOf, laneData, family
     step: box(stepNode(p.bfc_node_id), 'step', { node: p, gap: gapOf.get(p.bfc_node_id) },
       { object_type: 'STEP', object_id: p.bfc_node_id }) }]));
 
-  // Each trigger, store and party stands beside one process (homeStep); so does the connector to one of another part.
   const flows = g.flows.map((f, i) => ({ f, id: flowId(f, i), far: farNode(f), step: stepNode(f.bfc_node_id) }))
     .filter((x) => cells.has(x.step))
     .map((x) => ({ ...x, label: x.f.kind === 'EXTERNAL' ? labelOf(x.f.label, family) : null }));
@@ -196,11 +157,10 @@ export function buildLayout(g, { parts, part, showOrder, gapOf, laneData, family
     if (!mine.length) return;
     const link = parts.links.get(id);
     const b = parts.partOf.get(id) === part ? box(id, type, { ...data, link }, object)
-      : { ...box(id, 'connector', { ...words, kind: type, link }), draggable: false };     // no `object`: its place is not saved
+      : { ...box(id, 'connector', { ...words, kind: type, link }), draggable: false };
     const home = stepNode(homeStep(steps, mine.map((x) => x.f)).bfc_node_id);
     homeOf.set(id, home);
     const near = mine.filter((x) => x.step === home);
-    // The labels of its lines to that process stand one under the other in the space between the two boxes.
     let y = 10;
     for (const x of near) if (x.label) { x.labelY = y; y += x.label.wide.h + 4; }
     b.gap = Math.max(STACK_GAP, y + 16);
@@ -208,8 +168,6 @@ export function buildLayout(g, { parts, part, showOrder, gapOf, laneData, family
     const feeds = near.some((x) => x.f.direction === 'I') && !(type === 'store' && near.some((x) => x.f.direction === 'O'));
     cells.get(home)[feeds ? 'above' : 'below'].push(b);
   };
-  // Conditions first, so they stand next to their process: the diamond and its ends below, what leads in from a process
-  // that is not in this part above.
   const caseEdges = [];
   const attach = (step, side, id, type, data, label) => {
     const b = { ...box(id, type, { ...data, follows: step }), draggable: false, gap: label ? Math.max(STACK_GAP, label.wide.h + 26) : 24 };
@@ -220,7 +178,7 @@ export function buildLayout(g, { parts, part, showOrder, gapOf, laneData, family
   const caseEdge = (source, target, data) => caseEdges.push({ id: `c-${source}-${target}`, source, target, selectable: false, focusable: false,
     data: { ...data, isCase: true } });
   const answers = (list) => labelOf(list.join('\n'), family);
-  const elsewhere = (ref) => ({ to: ref, part: parts.partOf.get(stepNode(ref.bfc_node_id)) });      // no part: another diagram
+  const elsewhere = (ref) => ({ to: ref, part: parts.partOf.get(stepNode(ref.bfc_node_id)) });
   const entering = new Map();
   const enter = (from, to, answer) => {
     const key = `a${from.bfc_node_id}-${to}`;
@@ -253,7 +211,6 @@ export function buildLayout(g, { parts, part, showOrder, gapOf, laneData, family
     const gapH = attach(to, 'above', id, 'caseEnd', { ...elsewhere(from), arriving: true }, label);
     caseEdge(id, to, { route: 'come', label, gapH, stepEnd: 'target', home: true, owner: to });
   }
-  // Placed from the process outwards: a party stands next to it, a trigger farthest above.
   for (const x of g.externals) {
     place(partyNode(x.external_entity_id), 'party', { party: x }, { object_type: 'EXTERNAL', object_id: x.external_entity_id },
       { name: x.ext_name, code: x.ext_number });
@@ -267,7 +224,6 @@ export function buildLayout(g, { parts, part, showOrder, gapOf, laneData, family
       { name: x.trigger_name });
   }
 
-  // Rows: the second process of one lane and rank stands under the first.
   const drawnLanes = g.lanes.filter((l) => steps.some((p) => p.lane_key === l.lane_key));
   const rows = new Map(drawnLanes.map((l) => [l.lane_key, []]));
   for (const c of cells.values()) {
@@ -278,7 +234,6 @@ export function buildLayout(g, { parts, part, showOrder, gapOf, laneData, family
     c.row = list[r];
   }
 
-  // A line that cannot go straight to its own process or the next column runs in the strip at the foot of its row.
   const cellOf = (id) => cells.get(id) ?? cells.get(homeOf.get(id));
   const edges = flows.map((x) => {
     const into = x.f.direction === 'I';
@@ -287,8 +242,6 @@ export function buildLayout(g, { parts, part, showOrder, gapOf, laneData, family
         stepEnd: into ? 'target' : 'source' } };
   });
   if (showOrder) {
-    // The derived order (D-38), dashed: never stored, drawn on request, never removable (DR13-P3). Only between steps of
-    // one part: from part to part the connectors carry the data the order comes from.
     g.order.forEach((o, i) => cells.has(stepNode(o.from_bfc_node_id)) && cells.has(stepNode(o.to_bfc_node_id)) && edges.push({ id: `o${i}`, source: stepNode(o.from_bfc_node_id), target: stepNode(o.to_bfc_node_id),
       data: { order: true }, selectable: false, focusable: false }));
   }
@@ -306,7 +259,6 @@ export function buildLayout(g, { parts, part, showOrder, gapOf, laneData, family
     strips.set(e.id, from.row.strips.get(strip));
   }
 
-  // Heights first, then places.
   const nodes = [];
   const lanes = [];
   const laneOf = new Map();
@@ -321,7 +273,7 @@ export function buildLayout(g, { parts, part, showOrder, gapOf, laneData, family
       for (const c of row.cells) {
         const x = FIRST_X + c.col * COL_W;
         const put = (b, at) => { nodes.push({ ...b, position: { x, y: at } }); laneOf.set(b.id, lane.lane_key); };
-        c.step.size.h = stepH;                   // one row of processes, one height
+        c.step.size.h = stepH;
         put(c.step, stepTop);
         let at = stepTop;
         for (const b of c.above) { at -= b.gap + b.size.h; put(b, at); }
@@ -338,12 +290,11 @@ export function buildLayout(g, { parts, part, showOrder, gapOf, laneData, family
   }
   for (const e of edges) e.data.stripY = strips.get(e.id)?.y;
 
-  // Saved places, where they still fit; a box in the way of one moves right, inside its lane.
   const saved = new Map(g.layout.map((p) => [`${p.object_type}:${p.object_id}`, p]));
   const band = new Map(lanes.map((l) => [l.lane.lane_key, l]));
   const kept = [];
   const free = [];
-  const moved = new Map();                                       // how far a process stands from its place in the layout
+  const moved = new Map();
   for (const n of nodes) {
     const p = n.data.object && saved.get(`${n.data.object.object_type}:${n.data.object.object_id}`);
     const l = band.get(laneOf.get(n.id));
@@ -375,7 +326,7 @@ export function buildLayout(g, { parts, part, showOrder, gapOf, laneData, family
   const right = Math.max(width, ...nodes.map((n) => n.position.x + n.size.w + 24));
   const drawn = nodes.map(({ size, ...n }) => {
     const l = band.get(laneOf.get(n.id));
-    return { ...n, data: { ...n.data, size }, extent: [[LABEL_W, l.top], [right, l.top + l.height]] };   // a drag stays in its lane
+    return { ...n, data: { ...n.data, size }, extent: [[LABEL_W, l.top], [right, l.top + l.height]] };
   });
   return {
     nodes: [...lanes.map(({ lane, top: y, height }, i) => ({ id: `lane-${lane.lane_key}`, type: 'lane', position: { x: 0, y },
@@ -390,13 +341,11 @@ function rectOf(n) {
   const w = n.measured?.width ?? n.data.size.w;
   const h = n.measured?.height ?? n.data.size.h;
   const { x, y } = n.internals?.positionAbsolute ?? n.position;
-  // `mx`: the middle of the mark at the box's right, the diamond or the end circle, whose size is `m`
   const m = n.type === 'decision' ? MARK : n.type === 'caseEnd' && !n.data.to ? 26 : 0;
   return { x, y, w, h, r: x + w, b: y + h, cx: x + w / 2, type: n.type, m, mx: x + w - MARK / 2 };
 }
 const sameColumn = (a, b) => Math.abs(a.cx - b.cx) < BOX_W / 2;
 
-/** Marks each line whose two boxes stand one above the other with nothing between them: it may go straight. */
 export function markClear(edges, nodes) {
   const rects = new Map(nodes.filter((n) => n.type !== 'lane').map((n) => [n.id, rectOf(n)]));
   return edges.map((e) => {
@@ -410,7 +359,6 @@ export function markClear(edges, nodes) {
   });
 }
 
-/** The lines of a condition that keep to their column: process → diamond, and diamond → what stands under it. */
 function routeCase(a, b, data, slotY) {
   const { label, route } = data;
   if (route === 'ask') {
@@ -430,33 +378,30 @@ function routeCase(a, b, data, slotY) {
     label: label && { ...label.wide, x: x + 6 - label.wide.w / 2, y: slotY } };
 }
 
-/** The corners of one line between two boxes as they stand now, and where its label goes. `room`: how far before a box's
- * left side the line stops, so its arrow is not under the dot an editor draws from. */
 export function routeLine(source, target, data, room = 0) {
   const a = rectOf(source);
   const b = rectOf(target);
   const { label, track } = data;
   const at = (r, part) => r.y + r.h * part;
-  const inY = at(b, data.route === 'go' ? 0.2 : 0.5);          // a case comes in above the data
-  // The labels between a process and a box that belongs to it stand in the space on the box's near side.
+  const inY = at(b, data.route === 'go' ? 0.2 : 0.5);
   const [step, far] = data.stepEnd === 'source' ? [a, b] : [b, a];
   const slotY = label && (far.y < step.y ? far.b : far.y - (data.gapH ?? 0)) + (data.labelY ?? 10) + label.wide.h / 2;
   if (['ask', 'down', 'side'].includes(data.route)) return routeCase(a, b, data, slotY);
   if (sameColumn(a, b) && data.route !== 'go') {
-    if (b.y > a.b && data.clear) {                                  // straight down
+    if (b.y > a.b && data.clear) {
       const x = a.type === 'trigger' ? a.x + TRIG / 2 : a.cx;
       const tx = x > b.x + 12 && x < b.r - 12 ? x : b.cx;
       const mid = (a.b + b.y) / 2;
       return { points: [[x, a.b], [x, mid], [tx, mid], [tx, b.y]],
         label: label && { ...label.wide, x, y: data.home ? slotY : mid } };
     }
-    if (data.home && b.y > a.b) {                                   // down past another box: round the left side
+    if (data.home && b.y > a.b) {
       const x = Math.min(a.x, b.x) - 18;
       const outY = at(a, a.type === 'step' ? 0.8 : 0.5);
       return { points: [[a.x, outY], [x, outY], [x, inY], [b.x - room, inY]],
         label: label && { ...label.wide, x: x - 8 + label.wide.w / 2, y: slotY } };
     }
-    if (data.home && a.y > b.b) {                                   // back up: round the right side
+    if (data.home && a.y > b.b) {
       const x = Math.max(a.r, b.r) + 18;
       return { points: [[a.r, at(a, 0.3)], [x, at(a, 0.3)], [x, at(b, 0.75)], [b.r + 2, at(b, 0.75)]],
         label: label && { ...label.wide, x: x + 8 - label.wide.w / 2, y: slotY } };
@@ -464,11 +409,11 @@ export function routeLine(source, target, data, room = 0) {
   }
   const outY = a.type === 'decision' ? a.y + MARK / 2 : at(a, 0.5);
   const gap = b.x - a.r;
-  if (gap >= 40 && gap < GAP_X * 1.6) {                             // the next column
+  if (gap >= 40 && gap < GAP_X * 1.6) {
     const x = Math.max(a.r + 12, b.x - 30 - track);
     return { points: [[a.r, outY], [x, outY], [x, inY], [b.x - room, inY]], label: label && { ...label.slim, x, y: (outY + inY) / 2 } };
   }
-  const x1 = a.r + 30 + track;                                      // farther, or back: along the free strip
+  const x1 = a.r + 30 + track;
   const x2 = b.x - 30 - track;
   const y = data.stripY ?? Math.max(a.b, b.b) + 20;
   const [lo, hi] = [Math.min(x1, x2), Math.max(x1, x2)];
@@ -476,7 +421,6 @@ export function routeLine(source, target, data, room = 0) {
   return { points: [[a.r, outY], [x1, outY], [x1, y], [x2, y], [x2, inY], [b.x - room, inY]], label: label && { ...label.wide, x: spot, y } };
 }
 
-/** Corners → an SVG path with rounded turns. */
 export function roundedPath(points, radius = 6) {
   const p = points.filter(([x, y], i) => i === 0 || Math.abs(x - points[i - 1][0]) + Math.abs(y - points[i - 1][1]) > 0.5);
   let d = `M${p[0].join(',')}`;
@@ -492,7 +436,6 @@ export function roundedPath(points, radius = 6) {
   return `${d} L${p[p.length - 1].join(',')}`;
 }
 
-/** Lines in the shared look (canvas/edges.edgeLook); those touching the selected box in violet, over the others. */
 export function styleEdges(edges, palette, sel, edgeLook) {
   return edges.map((e) => {
     if (e.data.order) {
@@ -501,7 +444,7 @@ export function styleEdges(edges, palette, sel, edgeLook) {
     }
     const hot = sel != null && (e.source === sel || e.target === sel || e.data.owner === sel);
     const { markerColor, ...look } = edgeLook(palette, hot);
-    if (e.data.isCase && !hot) {                                    // the way on, apart from the data lines
+    if (e.data.isCase && !hot) {
       return { ...e, ...look, zIndex: 0, style: { stroke: palette.brand.level4, strokeWidth: 2 },
         labelStyle: { ...look.labelStyle, fill: palette.text.primary, fontWeight: 600 }, labelBgStyle: { ...look.labelBgStyle, stroke: palette.brand.level4 },
         markerEnd: { type: MarkerType.ArrowClosed, color: palette.brand.level4 } };

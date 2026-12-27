@@ -15,9 +15,6 @@ import { t } from '../../i18n/t';
 import { DfdRuleCard } from './DfdRuleCard';
 import { FteBasisCard } from './FteBasisCard';
 
-// Settings → Components (D-37, D-39). Everyone sees what the project uses; only a platform admin
-// changes it, through a preview that names what a dependency adds and what blocks a switch-off
-// (OR-1, OR-2), then a confirm carrying the preview's hash.
 export default function ComponentsPage() {
   const { projectId } = useParams();
   const { isAdmin } = useAuth();
@@ -43,7 +40,7 @@ export default function ComponentsPage() {
       if (res.applied) {
         setPreview(null); setNotice(t('components.saved'));
         qc.invalidateQueries({ queryKey: keys.components(projectId) });
-        qc.invalidateQueries({ queryKey: keys.tree(projectId) });      // DR13-D2: a DFD toggle turns the light on or off
+        qc.invalidateQueries({ queryKey: keys.tree(projectId) });
       } else setPreview(res);
     },
     onError: (err) => { setPreview(null); setError(errorText(err, t('common.saveFailed'))); },
@@ -110,9 +107,7 @@ export default function ComponentsPage() {
               </Box>
             )}
           </Card>
-          {/* D-70: the project's DFD rule, per chart — next to the other "how complete" setting, the depth */}
           <DfdRuleCard projectId={projectId} isAdmin={isAdmin} onNotice={setNotice} />
-          {/* D-67: the FTE basis every process's hours divide by */}
           {!isHidden('VOLUME') && <FteBasisCard projectId={projectId} isAdmin={isAdmin} onNotice={setNotice} />}
         </Stack>
       </Box>

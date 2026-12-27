@@ -3,7 +3,6 @@ import { Card } from '../../components/kit';
 import { Page } from '../../components/Page';
 import { t } from '../../i18n/t';
 
-// The shell is final from day one; each section is filled by its build slice (plan §3).
 export default function SectionPlaceholder({ section, slice }) {
   const title = t(`section.${section}.title`);
   const what = t(`section.${section}.what`);

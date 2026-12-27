@@ -7,18 +7,11 @@ import { keys } from '../../app/links';
 import { useAuth } from '../../app/AuthContext';
 import { t } from '../../i18n/t';
 
-// The panel's tertiary sections (D-63): collapsed, with a count and a one-line summary. Which are open is
-// remembered per user in this browser — a convenience only, so every read and write tolerates blocked storage.
 const storeKey = (userId) => `vb.processPanel.open.${userId ?? 'anon'}`;
 
-// D-66 (slice 13a), UF-3: Systems and Function requirements are the sections that may open by themselves; 10e: only
-// when they have something in them — an empty one starts collapsed, its summary reading "None yet". Every other
-// section starts collapsed. Once the user opens or closes a section, that choice is kept for it.
 const OPEN_FIRST = ['brsystems', 'frs'];
 const KNOWN = ['frs', 'parties', 'description', 'systems'];
 
-/** The user's own choices, { key: open }. A list stored before 10e named the open sections (and one "delivery"
- * section before the split): it carries over as a choice for every section it knew about. */
 function readChoices(userId) {
   try {
     const raw = window.localStorage.getItem(storeKey(userId));
@@ -48,7 +41,6 @@ export function useOpenSections() {
   return { isOpen, toggle };
 }
 
-/** One collapsed section. Content stays mounted while collapsed (MUI's default), so closing never drops a draft. */
 export function PanelSection({ id, title, count, summary, sections, children }) {
   const expanded = sections.isOpen(id, count > 0);
   return (
@@ -75,7 +67,6 @@ export function PanelSection({ id, title, count, summary, sections, children }) 
 const firstLine = (s) => (s ?? '').split('\n').find((l) => l.trim())?.trim() ?? '';
 const listSummary = (names) => (names.length ? names.join(' · ') : t('processes.sec.none'));
 
-/** The counts and summaries, from the same queries (and caches) as the editors inside. */
 export function useSectionFacts({ projectId, br, nodeId, brSystemsOn, frsOn, partiesOn, systemsOn }) {
   const brId = br?.br_id;
   const brSystemsQ = useQuery({ queryKey: keys.brSystems(brId), queryFn: () => brApi.systems(brId),
@@ -91,7 +82,6 @@ export function useSectionFacts({ projectId, br, nodeId, brSystemsOn, frsOn, par
   const list = (q, name) => (q.data ? { count: q.data.length, summary: listSummary(q.data.map(name)) }
     : { count: null, summary: '' });
   return {
-    // D-66: numbers and names, as the sections' own lists show them
     brSystems: br?.no_system_needed && brSystemsQ.data?.length === 0
       ? { count: 0, summary: t('requirements.systems.noSystem') } : list(brSystemsQ, (s) => s.application_name),
     frs: list(frsQ, (f) => `${f.fr_number} ${f.fr_name}`),

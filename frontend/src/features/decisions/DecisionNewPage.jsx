@@ -16,8 +16,6 @@ const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Ban
 const EMPTY = { title: '', decision_text: '', alternative_rejected: '', dimension_code: '', analysis_code: '',
   decided_on: today() };
 
-// Record a decision (§4.11 record_decision), or correct one (?supersedes=id, DC-2). Nothing here is editable after
-// saving (A-41): the save is guarded against a second click while the first is in flight (review D1-7).
 export default function DecisionNewPage() {
   const { projectId } = useParams();
   const [search] = useSearchParams();
@@ -33,7 +31,7 @@ export default function DecisionNewPage() {
   const sent = useRef(false);
   const set = (k, v) => setF((cur) => ({ ...cur, [k]: v }));
 
-  useEffect(() => {                                                     // a correction starts from what it corrects
+  useEffect(() => {
     if (old.data) {
       setF({ title: old.data.title, decision_text: old.data.decision_text,
         alternative_rejected: old.data.alternative_rejected, dimension_code: old.data.dimension_code,

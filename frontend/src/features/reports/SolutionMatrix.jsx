@@ -7,9 +7,6 @@ import { Card, Code, PurpleTile, Tag } from '../../components/kit';
 import { t } from '../../i18n/t';
 import { Generated, Loading, Off, Printable } from './reportKit';
 
-// Solution matrix (spec §3.3, function 66, criterion 10b): to-be L1 areas down, the five solution categories across.
-// Every category is a column even when empty, so a missing Organization & rules answer is visible. The server counts;
-// the screen only lays the counts out. A cell reads "solutions · BRs".
 const cellSx = { px: 1.25, py: 1, fontSize: 13.5, borderBottom: 1, borderColor: 'divider', textAlign: 'center' };
 
 function Count({ c }) {

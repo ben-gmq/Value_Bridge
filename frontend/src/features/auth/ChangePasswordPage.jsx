@@ -9,8 +9,6 @@ import { AuthCard } from './AuthCard';
 
 const MIN = 10;
 
-// G1: every user changes their own password here. `forced` — signed in with a temporary password an admin set: the
-// page stands alone (no rail, nothing else reachable; the server refuses everything else too) until it is changed.
 export default function ChangePasswordPage({ forced = false }) {
   const { changePassword, signOut } = useAuth();
   const navigate = useNavigate();
@@ -33,7 +31,7 @@ export default function ChangePasswordPage({ forced = false }) {
     try {
       await changePassword(current, next);
       setCurrent(''); setNext(''); setRepeat('');
-      if (forced) navigate('/');          // the forced page gives way to the app as soon as /auth/me says so
+      if (forced) navigate('/');
       else setDone(true);
     } catch (err) {
       setError(err instanceof StorageBlockedError ? t('login.storageBlocked') : errorText(err, t('password.failed')));

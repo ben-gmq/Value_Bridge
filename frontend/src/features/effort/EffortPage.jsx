@@ -39,8 +39,6 @@ function Totals({ title, rows, label }) {
   );
 }
 
-// The effort summary (§7.9): by type and by system, Unassigned and unrated never hidden; FRs on a
-// system not used apart from the total (S6c-8); off-rate and unconfirmed-default counts (S6c-5).
 export default function EffortPage() {
   const { projectId } = useParams();
   const q = useQuery({ queryKey: keys.effortSummary(projectId), queryFn: () => effortApi.summary(projectId) });
@@ -62,7 +60,6 @@ export default function EffortPage() {
             <Tile label={t('effort.tiles.notUsed')} value={s.not_used.count}
               note={s.not_used.count > 0 ? t('effort.notUsed', { n: s.not_used.count, days: s.not_used.days }) : undefined} />
           </TileRow>
-          {/* D-52 (Q-18): information only — these FRs are already inside the totals, never added again */}
           {s.untraced?.count > 0 && (
             <Alert severity="info" sx={{ mb: 2 }}>
               {t('effort.untraced', { n: s.untraced.count, days: n(s.untraced.days ?? 0) })}</Alert>)}

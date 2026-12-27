@@ -9,18 +9,11 @@ import { keys, links } from '../../app/links';
 import { MONO } from '../../theme/theme';
 import { t } from '../../i18n/t';
 
-/**
- * The mockup's purple "Coverage" panel (D-51): the FRs this requirement maps to — its stored links (D-52),
- * edited in the requirement's Function requirements section — with each FR's effort_days from the FR
- * register (derived server-side; shown, never sent). Read-only. Effort is never summed by BR: an FR
- * serving three BRs would count three times (slice10b_schema §6.4).
- */
 export function CoveragePanel({ projectId, brId }) {
   const q = useQuery({ queryKey: keys.brFrs(brId), queryFn: () => frApi.ofBr(brId) });
   // Same key and call as the FR register's default view, so the two share one cache entry.
   const frsQ = useQuery({ queryKey: keys.frList(projectId), queryFn: () => frApi.list(projectId) });
   const days = useMemo(() => new Map((frsQ.data ?? []).map((f) => [f.fr_id, f.effort_days])), [frsQ.data]);
-  // One row per link, so one per FR (the link grain is BR × FR).
   const frs = useMemo(() => [...new Map((q.data ?? []).map((r) => [r.fr_id, r])).values()], [q.data]);
 
   return (

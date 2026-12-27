@@ -27,8 +27,6 @@ function useSave(fn, keys, onOk) {
   return { m, error, setError };
 }
 
-// D-71 (design-auditor M1): what a change of kind or admin flag brings back into force. The server recomputes it
-// under a lock and refuses the change unless the hash matches what was shown here.
 function useComesBack(user, kind, admin) {
   return useQuery({ queryKey: keys.accessChange(user?.app_user_id, kind, admin),
     queryFn: () => api.accessChangePreview(user.app_user_id, { user_kind: kind, is_platform_admin: admin }),
@@ -52,7 +50,6 @@ function ComesBack({ q }) {
 
 const grid = { autoHeight: true, disableRowSelectionOnClick: true, sx: { bgcolor: 'background.paper', border: 0, borderRadius: 0 } };
 
-// D-51 kit look: the create form and the list each sit in a card.
 function FormRow({ children }) {
   return (
     <Card sx={{ mb: 2, mt: 2 }} bodySx={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 2 }}>{children}</Card>
@@ -84,7 +81,7 @@ function TemporaryPasswordDialog({ temp, onClose }) {
       setCopied(true);
     } catch (err) {
       if (import.meta.env.DEV) console.warn('clipboard', err);
-      setCopyFailed(true);                                          // the password stays on screen to copy by hand
+      setCopyFailed(true);
     }
   };
   const close = () => { setCopied(false); setCopyFailed(false); onClose(); };
@@ -128,8 +125,6 @@ function Users({ notify }) {
     user_kind: u.user_kind === 'USER' ? 'VIEWER' : 'USER', row_version: u.row_version,
     confirm_hash: u === kindChange ? kindBack.data?.confirm_hash ?? null : null }),
   ['users'], () => { setKindChange(null); notify(t('admin.kindChanged')); });
-  // G1: an admin resets anyone but themselves and other admins (the server refuses those too); the temporary
-  // password is shown once, here, and dropped when the dialog closes.
   const { me } = useAuth();
   const [resetFor, setResetFor] = useState(null);
   const [temp, setTemp] = useState(null);
@@ -174,7 +169,7 @@ function Users({ notify }) {
               {row.is_platform_admin ? (
                 <Button size="small" onClick={() => { setAdmin.setError(''); setAdminChange(row); }}>
                   {t('admin.removeAdmin')}</Button>
-              ) : (                                              // slice 17: a request a second admin decides
+              ) : (
                 <Button size="small" onClick={() => setGrantFor(row)}>{t('grants.request')}</Button>)}
               {!row.is_platform_admin && row.app_user_id !== me?.user?.app_user_id && (
                 <Button size="small" onClick={() => { reset.setError(''); setResetFor(row); }}>
@@ -189,7 +184,6 @@ function Users({ notify }) {
       <ConfirmDialog open={Boolean(deact)} title={t('admin.deactivateTitle')}
         body={t('admin.deactivateBody', { name: deact?.display_name })} confirmLabel={t('admin.deactivate')}
         busy={deactivate.m.isPending} onClose={() => setDeact(null)} onConfirm={() => deactivate.m.mutate(deact.app_user_id)} />
-      {/* sara 7b L10: VIEWER → USER grants edit on every project open to all staff — confirm it. */}
       <ConfirmDialog open={Boolean(kindChange)} title={t('admin.makeUserTitle')}
         body={t('admin.makeUserBody', { name: kindChange?.display_name })} confirmLabel={t('admin.makeUser')}
         busy={setKind.m.isPending || !kindBack.data} onClose={() => setKindChange(null)}
@@ -262,8 +256,6 @@ function Programs({ notify }) {
   );
 }
 
-// Everything a chosen component needs, transitively (OR-2). The server refuses a list that is not
-// closed, so the form sends the closure and says what it added — nothing is added silently.
 function closure(codes, catalogue) {
   const needs = Object.fromEntries(catalogue.map((c) => [c.code, c.requires]));
   const out = new Set();
@@ -275,7 +267,6 @@ function closure(codes, catalogue) {
   return out;
 }
 
-// D-37 / OR-3: a template pre-fills the components; any combination may follow.
 function ComponentPicker({ f, setF, catalogue, templates }) {
   const chosen = new Set(f.component_codes);
   const added = [...closure(chosen, catalogue)].filter((c) => !chosen.has(c));
@@ -324,7 +315,7 @@ function Projects({ notify }) {
   const catalogue = useQuery({ queryKey: keys.componentCatalogue(), queryFn: api.componentCatalogue });
   const templates = useQuery({ queryKey: keys.projectTemplates(), queryFn: api.projectTemplates });
   const empty = { client_id: '', project_code: '', project_name: '', program_id: '', template_code: '',
-    component_codes: [], data_model_depth: 'FULL', is_restricted: 'yes' };   // D-62: assigned consultants only
+    component_codes: [], data_model_depth: 'FULL', is_restricted: 'yes' };
   const [f, setF] = useState(empty);
   const [retiring, setRetiring] = useState(null);
   const navigate = useNavigate();
@@ -332,7 +323,6 @@ function Projects({ notify }) {
     is_restricted: f.is_restricted === 'yes',
     template_code: f.template_code || null,
     component_codes: [...closure(f.component_codes, catalogue.data ?? [])] }), ['projects'],
-  // DR10c-P3: a restricted project starts with no members, so the admin lands on its Access screen to add them.
   (res) => { setF(empty); notify(t('admin.projectCreated'));
     if (res?.project_id) navigate(links.access(res.project_id), { state: { created: true } }); });
   const progs = (programs.data ?? []).filter((g) => g.client_id === f.client_id);
@@ -354,7 +344,6 @@ function Projects({ notify }) {
           </Select>
         </FormControl>
         <ComponentPicker f={f} setF={setF} catalogue={catalogue.data ?? []} templates={templates.data ?? []} />
-        {/* D-62: preselected "Assigned consultants only"; the API still requires the choice explicitly (§8.10 risk 1). */}
         <FormControl size="small" sx={{ minWidth: 260 }}>
           <InputLabel id="p-restricted-label">{t('admin.restricted')}</InputLabel>
           <Select labelId="p-restricted-label" id="p-restricted" label={t('admin.restricted')} value={f.is_restricted}
@@ -377,7 +366,6 @@ function Projects({ notify }) {
   );
 }
 
-// Slice 16 (AR-10, Q-90): retiring closes the project first (its archive clock starts), then retires it.
 function RetireProject({ project, onClose, notify }) {
   const [typed, setTyped] = useState('');
   const { m, error, setError } = useSave((p) => api.retireProject(p.project_id, {
@@ -403,7 +391,6 @@ function CompanyCodeLists() {
 const TABS = [['admin.users', Users], ['admin.clients', Clients], ['admin.programs', Programs], ['admin.projects', Projects],
   ['admin.codeLists', CompanyCodeLists], ['control.house.tab', ControlDefaultsTab], ['removals.tab', RemovalsTab]];
 
-// 0079 (Ben 2026-10-24): while this installation lets one admin approve alone, every admin page says so.
 function SingleOwnerBanner() {
   const overview = useQuery({ queryKey: keys.archiveOverview(), queryFn: api.archiveOverview });
   if (overview.data?.approvers_required !== 1) return null;

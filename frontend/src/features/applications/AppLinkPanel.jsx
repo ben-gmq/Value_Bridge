@@ -43,12 +43,6 @@ function NoteDialog({ row, save, onClose, onDone, onStale }) {
   );
 }
 
-/**
- * Applications linked to one owner — a Solution (to-be allocation) or a process step (as-is
- * support). `api` = { list, link(applicationId, note), edit(row, note), unlink(row) } over the
- * owner's routes; `rowId` names the link id field; `allow(app)` filters the picker; `ruleHint`
- * explains what the filter leaves out.
- */
 export function AppLinkPanel({ projectId, title, empty, ownerKey, api, rowId, allow = () => true, ruleHint,
   disabled }) {
   const qc = useQueryClient();
@@ -68,7 +62,7 @@ export function AppLinkPanel({ projectId, title, empty, ownerKey, api, rowId, al
   const options = (appsQ.data ?? []).filter((a) => a.is_active && !linked.has(a.application_id) && allow(a));
   const refresh = () => {
     qc.invalidateQueries({ queryKey: keys.appLinks() });
-    qc.invalidateQueries({ queryKey: keys.applications(projectId) });     // the register's counts
+    qc.invalidateQueries({ queryKey: keys.applications(projectId) });
     refreshScope(qc, projectId);
   };
   const stale = () => { refresh(); setError(t('applications.links.stale')); };

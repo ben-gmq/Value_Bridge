@@ -14,12 +14,6 @@ import { pillBox } from './reqKit';
 
 const BR_SINGLE = ['ACCOUNTABLE'];                      // services/raci.py SINGLE[BrOrgRole]
 
-/**
- * RACI for one requirement, drawn as the mockup's R/A/C/I pill toggle (D-51). Same calls as the
- * shared RaciPanel: each pill links or unlinks one br_org_role row; a role may hold several codes.
- * Pills come from RACI_TYPE (code_master), never a fixed letter list; which behaviours are "one
- * only" is the server's rule (services/raci.py SINGLE), named here by behaviour code.
- */
 export function BrRaci({ projectId, br, disabled }) {
   const qc = useQueryClient();
   const queryKey = [...keys.br(br.br_id), 'roles'];
@@ -82,7 +76,6 @@ export function BrRaci({ projectId, br, disabled }) {
                 '& .MuiToggleButton-root': { border: 0, borderRadius: '999px !important', minWidth: 30, height: 26, px: 0.75,
                   fontSize: 12.5, fontWeight: 700, color: th.vars.palette.brand.muted },
                 '& .Mui-selected': { bgcolor: `${th.vars.palette.brand.ftcViolet} !important`, color: `${th.vars.palette.brand.onFtc} !important` } })}>
-              {/* A role sees the codes not hidden plus any it already holds (wave 1g), so it can still unlink one. */}
               {codes.filter((c) => !c.is_hidden || held.includes(c.code)).map((c) => (
                 <ToggleButton key={c.code} value={c.code} aria-label={c.label} title={c.label}
                   disabled={disabled || toggle.isPending}

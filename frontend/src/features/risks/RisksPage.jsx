@@ -23,7 +23,6 @@ const EMPTY = { title: '', description: '', probability_code: '', impact_code: '
   raised_date: '', target_date: '', phase_id: '', solution_id: '', bfc_node_id: '', mitigation: '' };
 const DAY = 86400000;
 
-// Raise a risk (§4.10 raise_risk): the number and the score come from the server at save (law 6).
 function RaiseDialog({ projectId, refs, onClose, onDone }) {
   const [f, setF] = useState(EMPTY);
   const [error, setError] = useState('');
@@ -53,7 +52,6 @@ function RaiseDialog({ projectId, refs, onClose, onDone }) {
   );
 }
 
-// The risk register (§4.10 risk_register): open first, highest exposure, oldest raised.
 export default function RisksPage() {
   const { projectId } = useParams();
   const navigate = useNavigate();

@@ -42,7 +42,7 @@ export default function FrPage() {
   const form = useEditForm(fr, pickFr);
   const [notice, setNotice] = useState('');
   const [warnings, setWarnings] = useState([]);
-  const [effortChange, setEffortChange] = useState(null);     // DR6c-P2: a type change re-priced the FR
+  const [effortChange, setEffortChange] = useState(null);
   const [actionError, setActionError] = useState('');
   const [confirmRetire, setConfirmRetire] = useState(false);
   const [leave, setLeave] = useLeaveGuard(() => (form.dirty ? { count: form.changed.length, name: fr.fr_number } : null));
@@ -51,13 +51,12 @@ export default function FrPage() {
     qc.invalidateQueries({ queryKey: keys.fr(frId) });
     qc.invalidateQueries({ queryKey: keys.frs(projectId) });
     qc.invalidateQueries({ queryKey: keys.frTrace() });
-    qc.invalidateQueries({ queryKey: keys.appLinks() });                 // the systems' pages and counts
+    qc.invalidateQueries({ queryKey: keys.appLinks() });
     qc.invalidateQueries({ queryKey: keys.applications(projectId) });
     refreshScope(qc, projectId);
   };
   const save = useFormSave({
     save: () => {
-      // Only what the user changed: an untouched field never reverts someone else's edit.
       const body = { row_version: form.version };
       for (const k of form.changed) {
         if (k === 'application_id') body.application_id = form.values.application_id === '' ? null : form.values.application_id;
@@ -81,7 +80,6 @@ export default function FrPage() {
       save.setConflict(false);
     }
   };
-  // A retire refused while BRs still link the FR (Q-13, S10b-2) shows the server's detail, which names them.
   const actionFail = (err) => {
     refreshAll();
     setActionError(isStale(err) ? t('frs.staleAction') : errorText(err, t('common.saveFailed')));
@@ -107,7 +105,6 @@ export default function FrPage() {
   const busy = save.m.isPending || retire.isPending || restore.isPending;
   const system = (appsQ.data ?? []).find((a) => a.application_id === fr.application_id);
   const sysOpts = systemOptions(appsQ.data, fr.application_id ? { ...system, application_id: fr.application_id } : null);
-  // UF-3: an interface has a source and a target instead. The picker stays while a system is set, so it can be cleared.
   const becomes = types.find((c) => c.code === v.fr_type_code)?.behaviour_code ?? fr.fr_type_behaviour;
   const showSystem = v.application_id !== '' || (becomes !== INTERFACE && isOn('APPLICATION')) || form.changed.includes('application_id');
   const labels = { fr_name: t('frs.name'), fr_type_code: t('frs.type'), fulfilment_status_code: t('frs.status'),
@@ -159,13 +156,12 @@ export default function FrPage() {
             ) : <Box><Tag tone="navy">{typeLabel(v.fr_type_code)}</Tag></Box>}
           </Box>
           {!isHidden('EFFORT') && <FrEffort key={`${fr.row_version}-${fr.complexity_code}`} projectId={projectId} fr={fr}
-            onRated={(row) => { qc.setQueryData(keys.fr(frId), row); form.rebase(row); refreshAll();   // keeps typed edits (sara M-1)
+            onRated={(row) => { qc.setQueryData(keys.fr(frId), row); form.rebase(row); refreshAll();
               setNotice(row.effort_days != null ? t('effort.fr.rated', { days: row.effort_days }) : t('frs.saved')); }} />}
         </Box>
         {text('description', 3)}
         {text('acceptance_note', 3)}
       </Card>
-      {/* D-27: only an FR whose type behaves as an interface carries interface detail (never a code test) */}
       {fr.fr_type_behaviour === INTERFACE && <InterfaceCard projectId={projectId} fr={fr} onNotice={setNotice} />}
     </>
   );
@@ -194,7 +190,7 @@ export default function FrPage() {
         busy={retire.isPending} onClose={() => setConfirmRetire(false)} onConfirm={() => retire.mutate()} />
       <LeaveDialog pending={leave} saving={save.m.isPending} onStay={() => setLeave(null)}
         onDiscard={() => { const go = leave.go; form.discard(); setLeave(null); go(); }}
-        onSave={() => { const go = leave.go; save.setError('');       // a refusal keeps the page, the edits and its message
+        onSave={() => { const go = leave.go; save.setError('');
           save.m.mutate(undefined, { onSuccess: go, onSettled: () => setLeave(null) }); }} />
       <Snackbar open={Boolean(notice)} autoHideDuration={3000} onClose={() => setNotice('')} message={notice} />
     </Page>

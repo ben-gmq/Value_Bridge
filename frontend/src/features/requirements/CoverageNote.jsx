@@ -7,7 +7,6 @@ import { t } from '../../i18n/t';
 const NOTE_MAX = 4000;
 const ERR_SX = { whiteSpace: 'pre-wrap' };
 
-/** The note on a requirement ↔ function requirement link: how much of the requirement the FR covers. */
 export function NoteField({ value, onChange, autoFocus }) {
   return (
     <TextField id="brfr-note" label={t('requirements.frs.note')} helperText={t('requirements.frs.noteHint')}

@@ -35,15 +35,11 @@ import { BrStatusTag, OFFER_RETIRE_BR } from '../requirements/reqKit';
 const pickNode = (n) => ({ node_name: n.node_name ?? '', purpose_desc: n.purpose_desc ?? '',
   data_processing_desc: n.data_processing_desc ?? '' });
 
-// "Restore these first: A; B" → ['A', 'B'] — the names are the server's, shown as text.
 const restoreFirstList = (err) => {
   const detail = errorText(err, '');
   return detail.slice(detail.indexOf(':') + 1).split(';').map((s) => s.trim()).filter(Boolean);
 };
 
-/** A panel text: a static 13/600 label above the box (no floating label in the panel, D-63), bullets at its right (HR-3).
- * The box opens at `rows` lines, grows with its text and never scrolls inside; it fills its column, so it ends level
- * with the Input and Output boxes beside it (L5-2). */
 function TextBox({ id, label, info, value, onChange, rows, size = 14, maxLength, placeholder, readOnly }) {
   const bullets = useBullets(readOnly);
   return (
@@ -62,11 +58,6 @@ function TextBox({ id, label, info, value, onChange, rows, size = 14, maxLength,
   );
 }
 
-/**
- * D-57: what a box that is not a process is, in plain words, and the way on — make this box a process (only where the
- * switch is allowed: level 3 or deeper, nothing below it). "Make this a process" opens the confirmation that says what
- * it creates (DR10c-P2). Viewers read the text only. The processes below it are the chart's table (UF-1).
- */
 function FunctionGuide({ name, level, below, canSwitch, canEdit, busy, onMakeProcess }) {
   const lines = [t('processes.guide.what', { name })];
   if (below) lines.push(t('processes.guide.below', { n: below }));
@@ -84,12 +75,6 @@ function FunctionGuide({ name, level, below, canSwitch, canEdit, busy, onMakePro
   );
 }
 
-/**
- * One function of the chart, ranked (D-63): the sticky header names it; input, description and output lead (UF-1);
- * trigger, external parties and performer follow as tiles in one row (HR-2); the rest sits in collapsed sections. Text fields
- * (the name, the requirement, purpose) wait for one Save; everything else saves as it is changed.
- * `guardRef` lets the chart ask before a switch would drop unsaved text (DR 10d-1); `onClose` goes back to the table.
- */
 export function NodePanel({ projectId, nodeId, path, br, dfd, hasChildren, processesBelow = 0, showRetired, wide,
   guardRef, onNext, onNotice, onGone, onClose }) {
   const { isOn } = useComponents(projectId);
@@ -98,35 +83,31 @@ export function NodePanel({ projectId, nodeId, path, br, dfd, hasChildren, proce
   const nodeQ = useQuery({ queryKey: keys.node(nodeId), queryFn: () => bfcApi.get(nodeId) });
   const node = nodeQ.data;
   const form = useEditForm(node, pickNode);
-  // D-53: the process's requirement is edited in this panel, and one Save covers both (Ben, 2026-10-12).
   const brEd = useBrEditor({ projectId, brId: br?.br_id, onNotice, embedded: true });
-  const volEd = useVolumeEditor({ nodeId, enabled: Boolean(node?.is_process && node?.is_active) && !isHidden('VOLUME') });   // D-67; PS-12: no fetch while hidden
-  const dfdOn = isOn(node?.bfc_set_code === 'AS_IS' ? 'AS_IS' : 'TO_BE_DFD');      // the chart's DFD component (D-37, D-47)
-  const afterEd = useAfterEditor({ projectId, nodeId, enabled: Boolean(node?.is_process && node?.is_active) && dfdOn });   // CS-1
+  const volEd = useVolumeEditor({ nodeId, enabled: Boolean(node?.is_process && node?.is_active) && !isHidden('VOLUME') });
+  const dfdOn = isOn(node?.bfc_set_code === 'AS_IS' ? 'AS_IS' : 'TO_BE_DFD');
+  const afterEd = useAfterEditor({ projectId, nodeId, enabled: Boolean(node?.is_process && node?.is_active) && dfdOn });
   const sections = useOpenSections();
   const [actionError, setActionError] = useState('');
   const [confirmRetire, setConfirmRetire] = useState(false);
-  const [confirmSwitch, setConfirmSwitch] = useState(null);     // true = make a process, false = stop
+  const [confirmSwitch, setConfirmSwitch] = useState(null);
   const [nodeRefused, setNodeRefused] = useState(false);
   const [retiringStep, setRetiringStep] = useState(false);
   const [menuAt, setMenuAt] = useState(null);
-  const [draft, setDraft] = useState(false);                     // a half-filled performer or trigger form
+  const [draft, setDraft] = useState(false);
   const [saveNote, setSaveNote] = useState('');
-  // Which restore fits a retired step is the server's call (SR-1): a step is offered the
-  // with-dependents restore until a 409 says it was retired on its own.
   const [plainFor, setPlainFor] = useState(null);
-  const [restoreNote, setRestoreNote] = useState(null);       // { nodeId, hint?, first? }
+  const [restoreNote, setRestoreNote] = useState(null);
 
   const refreshAll = () => {
     qc.invalidateQueries({ queryKey: keys.tree(projectId) });
     qc.invalidateQueries({ queryKey: keys.node(nodeId) });
     qc.invalidateQueries({ queryKey: keys.brs(projectId) });
-    qc.invalidateQueries({ queryKey: keys.flows(projectId) });      // every DFD and its gaps
+    qc.invalidateQueries({ queryKey: keys.flows(projectId) });
   };
 
   const save = useFormSave({
     save: () => {
-      // Only what the user changed: an untouched field never reverts someone else's edit.
       const body = { row_version: form.version };
       for (const k of form.changed) {
         if (k === 'data_processing_desc' && !node.is_process) continue;
@@ -158,7 +139,7 @@ export function NodePanel({ projectId, nodeId, path, br, dfd, hasChildren, proce
     onSuccess: (res) => {
       setActionError(''); setConfirmSwitch(null);
       qc.setQueryData(keys.node(nodeId), res.node);
-      form.rebase(res.node);                       // our own click is not someone else's edit
+      form.rebase(res.node);
       refreshAll();
       onNotice(res.business_requirement
         ? t('processes.promoted', { br: res.business_requirement.br_number }) : t('processes.demoted'));
@@ -197,7 +178,7 @@ export function NodePanel({ projectId, nodeId, path, br, dfd, hasChildren, proce
 
   const ready = Boolean(node && form.values);
   const live = node?.is_active;
-  const editable = Boolean(live && canEdit);      // a read-only user sees the panel, not its controls (sara LOW-3)
+  const editable = Boolean(live && canEdit);
   const v = form.values;
   const showBr = Boolean(node?.is_process && br && brEd.br);
   const nodeSavable = Boolean(ready && live && form.dirty && v.node_name.trim() !== '');
@@ -208,18 +189,14 @@ export function NodePanel({ projectId, nodeId, path, br, dfd, hasChildren, proce
     + (afterEd.dirty ? 1 : 0);
   const nothingToSave = !nodeSavable && !brSavable && !volSavable && !afterEd.dirty;
 
-  // One Save: only what is dirty, the function first, then its requirement. Each keeps its own row_version
-  // check; a refusal leaves the other saved, keeps the refused edits and shows its own conflict dialog or
-  // error. Resolves true only when every dirty part saved (DR 10d-1: Save & next and the leave guard rely on it).
   const saveAll = async () => {
     save.setError(''); setSaveNote('');
     if (nothingToSave) return dirtyCount === 0;
     const nodeOk = nodeSavable ? await save.m.mutateAsync().then(() => true, () => false) : true;
     if (nodeSavable) setNodeRefused(!nodeOk);
     const brOk = brSavable ? await brEd.saveNow() : true;
-    // D-67: the volume figures last, on their own route and row_version check; a refusal keeps them typed
     const volOk = volSavable ? await volEd.saveNow() : true;
-    const afterOk = afterEd.dirty ? await afterEd.saveNow() : true;      // CS-1: last, as it shares the function's version
+    const afterOk = afterEd.dirty ? await afterEd.saveNow() : true;
     if (nodeOk && brOk && volOk && afterOk) {
       onNotice(t(brSavable ? (nodeSavable ? 'processes.savedBoth' : 'requirements.saved')
         : nodeSavable ? 'processes.saved' : volSavable ? 'processes.volume.saved' : 'processes.after.saved'));
@@ -232,7 +209,6 @@ export function NodePanel({ projectId, nodeId, path, br, dfd, hasChildren, proce
     if (await saveAll()) onNext?.();
   };
 
-  // The chart reads this before it switches node, so a switch never drops typed text (DR 10d-1).
   const latest = useRef({});
   latest.current = { count: dirtyCount, draft, name: node ? `${node.hier_code} ${form.values?.node_name ?? node.node_name}` : '',
     saveAll, discardAll };
@@ -242,7 +218,6 @@ export function NodePanel({ projectId, nodeId, path, br, dfd, hasChildren, proce
     return () => { guardRef.current = null; };
   }, [guardRef]);
 
-  // Closing the tab with unsaved text asks the browser's own question.
   const unsavedAny = dirtyCount > 0 || draft;
   useEffect(() => {
     if (!unsavedAny) return undefined;
@@ -251,7 +226,6 @@ export function NodePanel({ projectId, nodeId, path, br, dfd, hasChildren, proce
     return () => window.removeEventListener('beforeunload', warn);
   }, [unsavedAny]);
 
-  // Ctrl/Cmd+S saves the text form — never the browser's "save page".
   const onKey = useCallback((e) => {
     if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== 's' || e.altKey || e.shiftKey) return;
     e.preventDefault();
@@ -264,7 +238,7 @@ export function NodePanel({ projectId, nodeId, path, br, dfd, hasChildren, proce
   }, [canEdit, onKey]);
 
   const asIs = node?.bfc_set_code === 'AS_IS';
-  const brSystemsOn = isOn('APPLICATION');                     // UF-3: a requirement names its systems
+  const brSystemsOn = isOn('APPLICATION');
   const frsOn = isOn('FUNCTION_REQUIREMENT');
   const systemsOn = asIs && isOn('APPLICATION', 'AS_IS');
   const liveDfd = node?.is_process && live && dfdOn && dfd?.light ? dfd : null;
@@ -296,13 +270,11 @@ export function NodePanel({ projectId, nodeId, path, br, dfd, hasChildren, proce
     br && { key: 'open', label: t('processes.panel.openBrPage'), to: links.requirement(projectId, br.br_id) },
   ].filter(Boolean);
 
-  // Mockups 01/03: who last saved this, and when — the later of the function and its requirement.
   const stampOf = [node, showBr ? brEd.br : null].filter((r) => r?.updated_at)
     .sort((a, b) => new Date(b.updated_at) - new Date(a.updated_at))[0];
   const stamp = stampOf && t('processes.panel.saved', { v: stampOf.row_version, who: stampOf.updated_by_name ?? '',
     when: fmtDate(stampOf.updated_at) });
 
-  // ── header ────────────────────────────────────────────────────────────────────────────────
   const header = (
     <Box sx={(th) => ({ position: 'sticky', top: 0, zIndex: 3, bgcolor: th.vars.palette.background.paper,
       borderBottom: `1px solid ${th.vars.palette.divider}`, px: 2.5, pt: 2, pb: 1.5, display: 'flex', flexDirection: 'column', gap: 0.75 })}>
@@ -324,7 +296,6 @@ export function NodePanel({ projectId, nodeId, path, br, dfd, hasChildren, proce
               '&.Mui-focused': { bgcolor: th.vars.palette.background.field, outline: `1px solid ${th.vars.palette.brand.ftcViolet}` } } : {}),
             ...(editable && v.node_name.trim() === '' ? { outline: `1px solid ${th.vars.palette.status.escalate}` } : {}) })} />
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap', ml: 'auto' }}>
-          {/* D-68: the process's DFD light, from the tree row the chart already holds (null when the rule is off) */}
           {liveDfd && <DfdLight light={liveDfd.light} missing={liveDfd.missing} advised={liveDfd.advised ?? []} />}
           {showBr && (
             <Tooltip title={t('processes.panel.openBr', { br: brEd.br.br_number })}>
@@ -349,7 +320,6 @@ export function NodePanel({ projectId, nodeId, path, br, dfd, hasChildren, proce
     </Box>
   );
 
-  // ── primary ───────────────────────────────────────────────────────────────────────────────
   const nodeText = (name, label, rows, info) => (
     <TextBox key={`${nodeId}-${name}`} id={`node-${name}`} label={label} info={info} rows={rows} value={v[name]} maxLength={4000}
       readOnly={!editable} onChange={(s) => form.set(name, s)} />
@@ -375,7 +345,7 @@ export function NodePanel({ projectId, nodeId, path, br, dfd, hasChildren, proce
   } else if (br && !brEd.error) {
     primary = <Typography sx={{ color: 'text.secondary' }}>{t('processes.loading')}</Typography>;
   } else {
-    primary = describe;     // an as-is step carries no requirement: what it is for leads
+    primary = describe;
   }
 
   return (
@@ -423,7 +393,6 @@ export function NodePanel({ projectId, nodeId, path, br, dfd, hasChildren, proce
 
         {node.is_process && (
           <Box>
-            {/* D-66: the delivery items lead the collapsed sections — Systems, then Function requirements */}
             {showBr && brSystemsOn && (
               <PanelSection id="brsystems" sections={sections} title={t('requirements.systems.title')}
                 count={facts.brSystems.count} summary={facts.brSystems.summary}>
@@ -431,7 +400,6 @@ export function NodePanel({ projectId, nodeId, path, br, dfd, hasChildren, proce
                   onBr={brEd.onBrRow} bare />
               </PanelSection>
             )}
-            {/* D-52: the BR maps to FRs directly; linking needs FUNCTION_REQUIREMENT only, the system picker APPLICATION too */}
             {showBr && frsOn && (
               <PanelSection id="frs" sections={sections} title={t('processes.sec.frs')}
                 count={facts.frs.count} summary={facts.frs.summary}>
@@ -439,14 +407,11 @@ export function NodePanel({ projectId, nodeId, path, br, dfd, hasChildren, proce
                   warnings={brEd.frWarnings} setWarnings={brEd.setFrWarnings} onNotice={onNotice} />
               </PanelSection>
             )}
-            {/* D-61: the data this requirement copies between systems; needs APPLICATION */}
             {showBr && isOn('APPLICATION') && !isHidden('SYSTEM_FLOWS') && (
               <PanelSection id="sysflows" sections={sections} title={t('requirements.flows.title')}>
                 <BrFlows projectId={projectId} br={brEd.br} disabled={!brEd.editable} frOn={frsOn} bare />
               </PanelSection>
             )}
-            {/* Outside parties are a tile above (Ben 2026-11-17), between trigger and performer (HR-2) */}
-            {/* D-67 (13c): volume and FTE, on either chart; no component of its own (Q-10) */}
             {live && volEd.data && !isHidden('VOLUME') && (
               <PanelSection id="volume" sections={sections} title={t('processes.volume.title')}
                 summary={volumeSummary(volEd.data)}>
@@ -459,7 +424,6 @@ export function NodePanel({ projectId, nodeId, path, br, dfd, hasChildren, proce
                 {describe}
               </PanelSection>
             )}
-            {/* Supporting systems of an as-is step (Q-23): a to-be step's are its requirement's. */}
             {systemsOn && (
               <PanelSection id="systems" sections={sections} title={t('processes.sec.systems')}
                 count={facts.systems.count} summary={facts.systems.summary}>

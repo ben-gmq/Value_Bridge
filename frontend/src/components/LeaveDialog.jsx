@@ -1,7 +1,6 @@
 import { Button, Dialog, DialogActions, DialogContent, DialogTitle, Typography } from '@mui/material';
 import { t } from '../i18n/t';
 
-// Leaving with unsaved text asks first (DR 10d-1): what is unsaved, then Save / Discard / Keep editing.
 export function LeaveDialog({ pending, onStay, onDiscard, onSave, saving }) {
   if (!pending) return null;
   const { count, draft, name } = pending.state;

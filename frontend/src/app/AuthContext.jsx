@@ -29,7 +29,6 @@ export function AuthProvider({ children }) {
     window.location.assign('/login');
   }, [qc]);
 
-  // G1: a password change ends every other session; this one carries on with the token the server hands back.
   const changePassword = useCallback(async (currentPassword, newPassword) => {
     const res = await api.changePassword({ current_password: currentPassword, new_password: newPassword });
     if (!tokenStore.set(res.access_token)) throw new StorageBlockedError();

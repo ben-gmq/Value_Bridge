@@ -7,8 +7,6 @@ import { Card, Code, PurpleTile } from '../../components/kit';
 import { t } from '../../i18n/t';
 import { Generated, Loading, Off } from './reportKit';
 
-// Where change lands (docs/slice_control_c_spec.md §2.1, CC-1): per top-level area, the process steps carrying a
-// change against all its steps. Every changed step weighs the same. The server works out every figure; the screen lays them out in chart order.
 const cellSx = { px: 1.25, py: 1, fontSize: 13.5, borderBottom: 1, borderColor: 'divider', textAlign: 'left' };
 const numSx = { ...cellSx, textAlign: 'right', fontVariantNumeric: 'tabular-nums' };
 const headSx = { fontSize: 12, fontWeight: 600, color: 'text.secondary' };

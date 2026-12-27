@@ -2,17 +2,14 @@ import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { Box, Tooltip } from '@mui/material';
 import { t } from '../../i18n/t';
 
-// L5-5: the function tree's width is the person's own choice, kept in this browser for every project.
 const STORE_KEY = 'vb.chartTree.width';
-const HANDLE = 16;                             // the handle stands in the gap between tree and right side
+const HANDLE = 16;
 const TREE_MIN = 280;
 const RIGHT_MIN = 520;
-const STEP = 16;                               // one arrow key press
+const STEP = 16;
 
 const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
 
-// `room` is the width both sides share. The standard width is always allowed, also where the right side then has
-// less than RIGHT_MIN (a window just over 1100px).
 function limits(room) {
   const standard = Math.round(clamp(room * 0.32, 340, 440));
   return { standard, min: TREE_MIN, max: Math.max(standard, Math.floor(room - HANDLE - RIGHT_MIN)) };
@@ -25,11 +22,10 @@ function readWidth() {
   } catch { return null; }
 }
 
-/** The grid that holds tree | handle | right side: spread `gridProps` on it and `handleProps` on TreeHandle. */
 export function useTreeWidth(wide) {
   const gridRef = useRef(null);
   const [room, setRoom] = useState(0);
-  const [chosen, setChosen] = useState(readWidth);         // null = the standard width
+  const [chosen, setChosen] = useState(readWidth);
   useLayoutEffect(() => {
     const el = gridRef.current;
     if (!el) return undefined;
@@ -41,7 +37,7 @@ export function useTreeWidth(wide) {
   }, []);
 
   const { standard, min, max } = limits(room);
-  const width = clamp(chosen ?? standard, min, max);       // a smaller window narrows the tree; the choice is kept
+  const width = clamp(chosen ?? standard, min, max);
   const choose = useCallback((v) => {
     setChosen(v);
     try {
@@ -59,9 +55,8 @@ export function useTreeWidth(wide) {
   };
 }
 
-/** Drag, arrow keys (Home / End = narrowest / widest), double-click or Enter for the standard width. */
 export function TreeHandle({ width, min, max, onPreview, onChoose, sx }) {
-  const drag = useRef(null);                               // { x, from, to }
+  const drag = useRef(null);
   const [dragging, setDragging] = useState(false);
   const end = () => {
     const d = drag.current;

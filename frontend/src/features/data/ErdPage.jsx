@@ -1,6 +1,3 @@
-// The logical ERD of the project or one subject area (spec §7 3b, design §7.4 / §7.14 / §14.6),
-// at /p/:projectId/data/diagram?area={nodeId}. Read-only (A-S3-6): positions and collapse are
-// the only things saved, through the Slice 2 diagram-layout routes with type ERD.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link as RouterLink, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -28,10 +25,9 @@ import { arrange, buildEdges, buildNodes, entityNodeId, ghostNodeId, initialColl
 import { entityLabel } from './fieldRules';
 
 const DIM = 'erd-dim';
-const WHOLE = 'project';                     // the picker's "Whole project" (the layout scope key)
+const WHOLE = 'project';
 const NOWRAP = { whiteSpace: 'nowrap' };
 
-/** Search-to-focus: it needs the React Flow instance, so it renders inside the canvas. */
 function FocusOn({ request }) {
   const rf = useReactFlow();
   useEffect(() => {
@@ -105,7 +101,7 @@ export default function ErdPage() {
   const [focusId, setFocusId] = useState(null);
   const [focusRequest, setFocusRequest] = useState(null);
   const [layoutError, setLayoutError] = useState('');
-  const pictureRef = useRef(null);                     // function 41: the canvas and its marker defs, saved as shown
+  const pictureRef = useRef(null);
   const [confirmReset, setConfirmReset] = useState(false);
   const [arrangeTick, setArrangeTick] = useState(0);
   const [resetTick, setResetTick] = useState(0);
@@ -131,7 +127,6 @@ export default function ErdPage() {
   focusRef.current = near;
   const focusIdRef = useRef(focusId);
   focusIdRef.current = focusId;
-  // Dimmed outside the focus; the focused card's own lines in violet (the shared line look).
   const edges = useMemo(() => (near ? baseEdges.map((e) => (near.has(e.source) && near.has(e.target)
     ? (e.source === focusId || e.target === focusId ? { ...e, data: { ...e.data, hot: true } } : e)
     : { ...e, className: DIM })) : baseEdges), [baseEdges, near, focusId]);
@@ -150,7 +145,7 @@ export default function ErdPage() {
     let live = true;
     arrange(cur, collapsedRef.current, baseEdges).then((positions) => {
       if (!live) return;
-      const hot = focusRef.current;         // a highlight survives a re-arrange
+      const hot = focusRef.current;
       setNodes(buildNodes(cur, collapsedRef.current, positions)
         .map((n) => ({ ...n, className: hot && !hot.has(n.id) ? DIM : undefined, selected: n.id === focusIdRef.current })));
       setLaidScope(cur.scope_key);
@@ -201,8 +196,6 @@ export default function ErdPage() {
     onError: (err) => { setConfirmReset(false); setLayoutError(errorText(err, t('common.saveFailed'))); },
   });
 
-  // Collapsing a card that was never dragged saves its current place, which pins it (the
-  // tooltip says so). A read-only user may fold a card on their own screen; nothing is saved.
   const onToggle = useCallback((deId) => {
     const next = !collapsedRef.current.get(deId);
     collapsedRef.current = new Map(collapsedRef.current).set(deId, next);
@@ -213,7 +206,6 @@ export default function ErdPage() {
   const ctx = useMemo(() => ({ getLabel, onToggle, canEdit }), [getLabel, onToggle, canEdit]);
 
   const onNodeClick = useCallback((_, n) => setFocusId((cur) => (cur === n.id ? null : n.id)), []);
-  // The inspector focuses a card by its relationships, and pans to it, as the search does.
   const focusFromPanel = useCallback((id) => {
     setFocusId(id);
     if (id) setFocusRequest({ id, at: Date.now() });
@@ -260,7 +252,6 @@ export default function ErdPage() {
         <TextField select size="small" id="erd-area" label={t('data.erd.area')} value={area ?? WHOLE} sx={{ minWidth: 260, maxWidth: '100%' }}
           onChange={(e) => navigate(links.erd(projectId, e.target.value === WHOLE ? null : e.target.value))}>
           <MenuItem value={WHOLE}>{t('data.erd.areaAll')}</MenuItem>
-          {/* Until the chart has loaded (or for a node no longer live), the address still names a valid value. */}
           {area && !areaNode && <MenuItem value={area} sx={{ display: 'none' }}>{area}</MenuItem>}
           {areaNodes.map((n) => (
             <MenuItem key={n.bfc_node_id} value={String(n.bfc_node_id)} sx={{ pl: 1 + n.level_no * 1.5 }}>

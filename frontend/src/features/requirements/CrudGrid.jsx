@@ -19,17 +19,10 @@ import { LoadError } from '../processes/StepSections';
 import { requiredText } from '../data/fieldRules';
 
 const CRUD = ['C', 'R', 'U', 'D'];
-const ATTR_CRUD = ['C', 'R', 'U'];                     // D-60b: Delete stays on the entity
+const ATTR_CRUD = ['C', 'R', 'U'];
 export const brDataKey = (brId) => [...keys.br(brId), 'data'];
 const brGridKey = (brId) => [...keys.br(brId), 'grid'];
 
-/**
- * D-60(a/b): one entity's live attributes under its grid row, in field order — the same query the entity page reads,
- * fetched on first expand — each with C / R / U ticks (D-60b). An attribute action can be ticked only where the entity
- * row has that action ticked; unticking the entity's action takes its attribute ticks with it in the same save.
- * Under KEYS_ONLY (D-39) only keys are expected, so keys alone raise nothing; under FULL an entity whose fields are
- * all keys says so, as the consistency report does (entities_keys_only).
- */
 function Attributes({ projectId, deId, depth, entityCruds, ticked, disabled, onTick }) {
   const q = useQuery({ queryKey: [...keys.entity(deId), 'fields'], queryFn: () => dataApi.fields(deId) });
   const { getLabel } = useCodes(projectId, 'FIELD_DATA_TYPE');
@@ -66,14 +59,6 @@ function Attributes({ projectId, deId, depth, entityCruds, ticked, disabled, onT
   );
 }
 
-/**
- * Data usage · CRUD for one requirement (br_data_entity, D-24), with the attributes each action uses (br_data_field,
- * D-60b). One row per entity; the In/Out column is the server's derived `direction` of the live links — never sent.
- * Every tick saves the whole grid in one request (entity and attribute ticks together, with the rows this screen was
- * showing, so a change someone else made meanwhile is refused, not overwritten). Ticking a CRUD also creates the
- * step's data in/out on the server, so the node is refreshed. `emptyText` lets the process panel say why an empty
- * grid sits over rows recorded on the DFD only (10e).
- */
 export function CrudGrid({ projectId, br, disabled, mark, emptyText }) {
   const qc = useQueryClient();
   const qk = brGridKey(br.br_id);
@@ -81,9 +66,9 @@ export function CrudGrid({ projectId, br, disabled, mark, emptyText }) {
   const entQ = useQuery({ queryKey: keys.entities(projectId), queryFn: () => dataApi.list(projectId) });
   const byId = useMemo(() => new Map((entQ.data ?? []).map((e) => [e.data_entity_id, e])), [entQ.data]);
   const projQ = useQuery({ queryKey: keys.project(projectId), queryFn: () => api.project(projectId) });
-  const [open, setOpen] = useState(() => new Set());   // entities whose attributes are shown (D-60a)
+  const [open, setOpen] = useState(() => new Set());
   const flip = (deId) => setOpen((o) => { const n = new Set(o); if (n.has(deId)) n.delete(deId); else n.add(deId); return n; });
-  const [added, setAdded] = useState([]);          // entities picked but not yet ticked
+  const [added, setAdded] = useState([]);
   const [adding, setAdding] = useState(false);
   const [error, setError] = useState('');
   const linksList = useMemo(() => q.data?.entities ?? [], [q.data]);
@@ -96,11 +81,10 @@ export function CrudGrid({ projectId, br, disabled, mark, emptyText }) {
     qc.invalidateQueries({ queryKey: qk });
     qc.invalidateQueries({ queryKey: brDataKey(br.br_id) });
     qc.invalidateQueries({ queryKey: keys.node(br.bfc_node_id) });
-    qc.invalidateQueries({ queryKey: keys.tree(projectId) });          // DR13-D2: CRUD writes step I/O → the light
-    qc.invalidateQueries({ queryKey: keys.flows(projectId) });         // …and the DFD graph and gaps draw it (sara L1)
+    qc.invalidateQueries({ queryKey: keys.tree(projectId) });
+    qc.invalidateQueries({ queryKey: keys.flows(projectId) });
     if (deId) qc.invalidateQueries({ queryKey: keys.entity(deId) });
   };
-  // The whole grid as the screen will leave it: entity ticks "deId:C", attribute ticks "fieldId:C" → { deId, note }.
   const save = useMutation({
     mutationFn: ({ ents, ats }) => brApi.saveGrid(br.br_id, {
       entity_ticks: [...ents].map((k) => { const [de, c] = k.split(':'); return { data_entity_id: Number(de), crud_code: c }; }),
@@ -123,7 +107,7 @@ export function CrudGrid({ projectId, br, disabled, mark, emptyText }) {
     const k = `${deId}:${c}`;
     if (ents.has(k)) {
       ents.delete(k);
-      for (const [ak, v] of ats) if (v.deId === deId && ak.endsWith(`:${c}`)) ats.delete(ak);   // its attributes go too
+      for (const [ak, v] of ats) if (v.deId === deId && ak.endsWith(`:${c}`)) ats.delete(ak);
     } else ents.add(k);
     save.mutate({ ents, ats, deId });
   };

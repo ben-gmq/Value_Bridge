@@ -20,17 +20,12 @@ const toForm = (d) => ({
   carried: (d.carried ?? []).map((c) => ({ data_entity_id: c.data_entity_id, label: `${c.de_number} ${c.de_name}`, note: c.note ?? '' })),
 });
 
-/**
- * Interface detail of one FR (D-27). Shown only when the FR's type *behaves* as INTERFACE
- * (fr_type_behaviour — never the code, DR6b2-S2). One PUT saves the whole detail and the carried
- * set, with the detail's row_version (DR6b2-P1/P2).
- */
 export function InterfaceCard({ projectId, fr, onNotice }) {
   const qc = useQueryClient();
   const canEdit = useCanEdit() && fr.is_active;
   const q = useQuery({ queryKey: keys.iface(fr.fr_id), queryFn: () => ifaceApi.get(fr.fr_id) });
   const d = q.data;
-  const [form, setForm] = useState(null);                 // non-null while editing
+  const [form, setForm] = useState(null);
   const [error, setError] = useState('');
   const [confirmRemove, setConfirmRemove] = useState(false);
   const editing = form !== null;
