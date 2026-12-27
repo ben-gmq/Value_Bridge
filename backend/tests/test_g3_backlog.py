@@ -1,5 +1,3 @@
-"""Go-live G3, the review backlog Ben sent to be fixed (history SB-4): B2 password guesses, B6 hostile uploads, B12
-scripts and a pending removal, B17 oversized numbers, B22 links under an off component, B24 the 90-day clean-up."""
 import pytest
 from sqlalchemy import create_engine, select, text
 
@@ -33,7 +31,6 @@ def events(db, kind) -> list[AuditEvent]:
 
 
 def make_older(owner, kind: str) -> None:
-    """The clock moves on 16 minutes: the audit log is append-only, so its guard is lifted for this one change."""
     with owner.begin() as c:
         c.execute(text("ALTER TABLE audit_event DISABLE TRIGGER USER"))
         c.execute(text("UPDATE audit_event SET occurred_at = occurred_at - interval '16 minutes' "
@@ -41,15 +38,13 @@ def make_older(owner, kind: str) -> None:
         c.execute(text("ALTER TABLE audit_event ENABLE TRIGGER USER"))
 
 
-# ---- B2 ------------------------------------------------------------------------------------------------------------
-
 def test_the_sixth_sign_in_is_refused_even_with_the_right_password(client, world, db, owner):
     for _ in range(5):
         assert sign_in(client, EDITOR, "wrong-password").status_code == 401
-    r = sign_in(client, "  EDITOR@example.test ", PW)                        # the same address, typed another way
+    r = sign_in(client, "  EDITOR@example.test ", PW)
     assert r.status_code == 429 and "15 minutes" in r.json()["detail"]
     assert [e.detail["email"] for e in events(db, "LOGIN_REFUSED")] == [EDITOR]
-    assert sign_in(client, "reviewer@example.test", PW).status_code == 200   # nobody else is held up
+    assert sign_in(client, "reviewer@example.test", PW).status_code == 200
     make_older(owner, "LOGIN_FAILED")
     assert sign_in(client, EDITOR, PW).status_code == 200
 
@@ -82,8 +77,6 @@ def test_change_password_stops_after_five_wrong_guesses(client, world, owner):
     assert change(client, h, PW, new).status_code == 200
 
 
-# ---- B6 ------------------------------------------------------------------------------------------------------------
-
 @pytest.mark.parametrize("what", ["validate", "check"])
 def test_a_hostile_workbook_is_refused_and_recorded(client, ed, db, what):
     def send(body):
@@ -103,8 +96,6 @@ def test_an_ordinary_mistake_is_not_recorded_as_an_attack(client, ed, db):
     assert events(db, "IMPORT_VALIDATE_REFUSED") == []
 
 
-# ---- B12 -----------------------------------------------------------------------------------------------------------
-
 def test_every_all_project_script_leaves_a_project_awaiting_removal_alone(client, two, db):
     pid = two["p_solo"]
     assert ask(client, two["admin"], pid).status_code == 201
@@ -116,12 +107,10 @@ def test_every_all_project_script_leaves_a_project_awaiting_removal_alone(client
     for name, rows in runs.items():
         skipped = [r["project_id"] for r in rows if r.get("skipped")]
         assert skipped == [pid], name
-        assert len(rows) > 1, name                                          # the others were still worked through
+        assert len(rows) > 1, name
     assert db.scalar(text("SELECT count(*) FROM audit_event WHERE audit_event_id > :b AND project_id = :p"),
                      {"b": before, "p": pid}) == 0
 
-
-# ---- B17 -----------------------------------------------------------------------------------------------------------
 
 def test_a_number_past_the_database_is_422_not_500(client, ed):
     c = client.__class__(client.app, raise_server_exceptions=False)
@@ -130,7 +119,7 @@ def test_a_number_past_the_database_is_422_not_500(client, ed):
     assert r.status_code == 201, r.text
     row = r.json()
     r = c.delete(f"{API}/solutions/{row['solution_id']}", headers=ed["h"], params={"row_version": HUGE})
-    assert r.status_code in (409, 422), r.text                              # refused, never a crash
+    assert r.status_code in (409, 422), r.text
     r = c.get(f"{API}/projects/{HUGE}", headers=ed["h"])
     assert r.status_code in (404, 422), r.text
     r = c.post(f"{API}/projects/{ed['p']}/issues", headers=ed["h"], json={
@@ -146,10 +135,7 @@ def test_the_shared_handler_names_an_out_of_range_number(client, monkeypatch):
     assert r.status_code == 422 and r.json()["detail"] == "A number is too large."
 
 
-# ---- B22 -----------------------------------------------------------------------------------------------------------
-
 def test_every_gated_table_is_probed_or_exempt_by_name():
-    """A new frozen table behind a component gate must be probed here, or a freeze could leave its rows out silently."""
     probed_itself = {"process_trigger", "application", "solution", "function_requirement", "issue", "phase",
                      "benefit"}
     gated = {t for t, g in components.FREEZE_GATES.items() if g.all_of or g.any_of}
@@ -163,7 +149,7 @@ def test_a_live_link_under_an_off_component_blocks_the_freeze(client, ed, db, ow
     br = two_brs(client, ed)[0]
     assert link(client, ed, br["br_id"], sol(client, ed)["solution_id"]).status_code == 201
     assert components.rows_in_off_component(db, ed["p"]) == []
-    with owner.begin() as c:                                                # what no screen does: the switch alone
+    with owner.begin() as c:
         c.execute(text("UPDATE project_component SET is_active = false WHERE project_id = :p AND component_code_id IN "
                        "(SELECT code_id FROM code_master WHERE category = 'PROJECT_COMPONENT' AND code = 'SOLUTION')"),
                   {"p": ed["p"]})
@@ -171,8 +157,6 @@ def test_a_live_link_under_an_off_component_blocks_the_freeze(client, ed, db, ow
     lines = components.rows_in_off_component(db, ed["p"])
     assert any(x["component"] == "SOLUTION" and x["sample"][0].startswith("br_solution ") for x in lines)
 
-
-# ---- B24 -----------------------------------------------------------------------------------------------------------
 
 def test_the_clean_up_command_fails_while_anything_is_overdue(client, ed, db, owner, capsys):
     held = age(owner, staged(client, ed, book([{"de_name": "Customer"}])), 91)
@@ -182,5 +166,5 @@ def test_the_clean_up_command_fails_while_anything_is_overdue(client, ed, db, ow
             cli.main()
         assert e.value.code == 1 and f"batches {held}" in capsys.readouterr().out
         other.rollback()
-    cli.main()                                                              # the next run clears it and succeeds
+    cli.main()
     assert row_count(db, held) == 0

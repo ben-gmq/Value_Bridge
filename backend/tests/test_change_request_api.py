@@ -1,12 +1,3 @@
-"""Slice Change requests through the API (docs/slice_change_requests_spec.md §7 criteria 1–12; design criteria 63–66,
-190, 192). Grade 2: a wrong price or a gate that lets an uncovered increase through puts wrong figures in front of a
-steering meeting and into the decision log; it is recoverable (a new change request corrects it).
-
-Rate card (FTC default): FORM SIMPLE 2 / MEDIUM 4 · INTERFACE SIMPLE 3 · BATCH MEDIUM 5 / COMPLEX 10 days.
-
-Deliberately uncovered (plan §4): a trace over thousands of links (no performance test); a target frozen before hash
-spec 2; the D2-2 midnight edge; a true two-connection race on the seed overlap (the FOR UPDATE lock is exercised
-sequentially; the cut race is proven at the database's unique index)."""
 from decimal import Decimal
 
 import pytest
@@ -26,9 +17,7 @@ from tests.test_scope_api import API, ed  # noqa: F401 — ed is a fixture
 from tests.test_solution_api import link as link_solution, sol
 
 
-# ---- helpers ---------------------------------------------------------------------------------------------------------
 def without(client, world, ed, *off):
-    """Every component on except `off` (the admin's confirmed switch)."""
     return switch(client, world, ed["p"], [c for c in ALL_COMPONENTS if c not in off])
 
 
@@ -53,7 +42,6 @@ def get(client, ed, cr, headers=None):
 
 
 def seeds(client, ed, cr, items, expect=200, headers=None):
-    """items: [(obj, 'ADD'|'MODIFY'|'REMOVE')] where obj is a BR (br_id) or an FR (fr_id)."""
     body = [{("fr_id" if "fr_id" in o else "br_id"): o.get("fr_id", o.get("br_id")), "impact_type_code": t}
             for o, t in items]
     r = client.put(f"{API}/change-requests/{cr['change_request_id']}/seeds", headers=headers or ed["h"],
@@ -84,8 +72,6 @@ def rated(client, ed, name, fr_type, cx, solution=None):
 
 
 def cr_world(client, ed, approved=True):
-    """v1.0 holds BR1 (linked to SOL-0001, which carries KEEP FORM 2 d, GONE INTERFACE 3 d and TRACED BATCH 10 d, all
-    three linked to BR1). Approved by the client unless asked otherwise."""
     sc = scope(client, ed)
     s = sol(client, ed, "Order portal", "TECHNOLOGY")
     assert link_solution(client, ed, sc["br1"]["br_id"], s["solution_id"]).status_code == 201
@@ -101,7 +87,6 @@ def cr_world(client, ed, approved=True):
 
 
 def priced_cr_world(client, ed):
-    """Criterion 5's change: ADD 5 d + REMOVE 3 d (agreed) + MODIFY 2 → 4 d = +4.00; BR1 seeded MODIFY."""
     w = cr_world(client, ed)
     new = rated(client, ed, "Credit check", "BATCH", "MEDIUM", w["sol"])
     assert rate(client, ed, w["keep"], "MEDIUM").status_code == 200
@@ -111,7 +96,6 @@ def priced_cr_world(client, ed):
 
 
 def decrease(client, ed, w, f, approved=True):
-    """An approved −n d change on the same target: REMOVE one FR."""
     cut = raise_cr(client, ed, w["v10"], title="Drop the feed")
     seeds(client, ed, cut, [(f, "REMOVE")])
     cut = analyse(client, ed, cut)
@@ -120,21 +104,20 @@ def decrease(client, ed, w, f, approved=True):
     return cut
 
 
-# ---- raise (criteria 1, 2) -------------------------------------------------------------------------------------------
 def test_raise_mints_numbers_against_frozen_approved_or_the_agreed_superseded_baseline(client, ed, db):
     w = cr_world(client, ed)
     a = raise_cr(client, ed, w["v10"], created_by=999, cr_number="CR-9999", status_code="APPROVED")
     assert (a["cr_number"], a["status_code"], a["status_behaviour"]) == ("CR-0001", "DRAFT", "OPEN")
     assert a["against_label"] == "v1.0" and a["raised_by_name"] == "Editor"
-    v11 = bid(freeze(client, ed))                                 # v1.0 (approved) is now the agreed SUPERSEDED one
+    v11 = bid(freeze(client, ed))
     assert raise_cr(client, ed, w["v10"])["cr_number"] == "CR-0002"
-    assert raise_cr(client, ed, v11)["cr_number"] == "CR-0003"   # FROZEN
-    bid(freeze(client, ed))                                       # v1.1 superseded, never agreed
+    assert raise_cr(client, ed, v11)["cr_number"] == "CR-0003"
+    bid(freeze(client, ed))
     r = raise_cr(client, ed, v11, expect=422)
     assert "never agreed" in r["detail"]
     ev = db.scalars(select(AuditEvent).where(AuditEvent.event_type == "CR_RAISED")
                     .order_by(AuditEvent.audit_event_id)).first()          # no ORDER BY = any row (order-dependent)
-    assert ev.detail["cr_number"] == "CR-0001" and "credit" not in str(ev.detail).lower()          # R7
+    assert ev.detail["cr_number"] == "CR-0001" and "credit" not in str(ev.detail).lower()
 
 
 def test_raise_against_a_baseline_not_in_this_project_is_404(client, ed):
@@ -155,7 +138,7 @@ def test_every_write_is_409_component_off_when_change_requests_are_off(client, e
     w = cr_world(client, ed)
     cr = raise_cr(client, ed, w["v10"])
     rv = get(client, ed, cr)["row_version"]
-    blocked = without(client, world, ed, "CHANGE_REQUEST")          # an undecided change keeps it on
+    blocked = without(client, world, ed, "CHANGE_REQUEST")
     assert blocked.status_code == 409 and "CR-0001" in blocked.text
     rv_r = client.delete(f"{API}/change-requests/{cr['change_request_id']}", headers=ed["h"], params={"row_version": rv})
     assert rv_r.status_code == 204
@@ -171,7 +154,6 @@ def test_every_write_is_409_component_off_when_change_requests_are_off(client, e
         assert r.status_code == 409 and r.headers.get("X-VB-Error") == "COMPONENT_OFF", (path, r.text)
 
 
-# ---- seeds (criterion 3) ---------------------------------------------------------------------------------------------
 def test_seed_types_must_match_the_target(client, ed):
     w = cr_world(client, ed)
     new = rated(client, ed, "Credit check", "BATCH", "MEDIUM", w["sol"])
@@ -202,7 +184,6 @@ def test_one_fr_is_a_seed_of_one_open_change_at_a_time(client, ed):
     assert "FR-0001 is already a seed of CR-0001" in r["detail"]
 
 
-# ---- trace (criterion 4) ---------------------------------------------------------------------------------------------
 def test_analyse_traces_frs_solutions_apps_entities_waves_and_benefits(client, ed):
     w = cr_world(client, ed)
     owner = role(client, ed)
@@ -219,13 +200,12 @@ def test_analyse_traces_frs_solutions_apps_entities_waves_and_benefits(client, e
     assert {("FR", "FR-0001", "BR_FR"), ("FR", "FR-0003", "BR_FR"), ("SOLUTION", "SOL-0001", "BR_SOLUTION"),
             ("APPLICATION", "ERP", "SOLUTION_APP"), ("BENEFIT", b["benefit_number"], "SOLUTION_BENEFIT")} <= kinds
     assert {k for k, _, via in kinds if via == "BR_ENTITY"} == {"DATA_ENTITY"}
-    # unlinking the solution retires its rows; relinking restores them (same rows)
     links = client.get(f"{API}/business-requirements/{w['br1']['br_id']}/solutions", headers=ed["h"]).json()
     before = {i["number"]: i["cr_impact_id"] for i in out["impacts"]}
     for ln in links:
         client.delete(f"{API}/business-requirements/{w['br1']['br_id']}/solutions/{ln['br_solution_id']}",
                       headers=ed["h"], params={"row_version": ln["row_version"]})
-    for f in (w["keep"], w["gone"], w["traced"]):                       # FR → solution reaches it too
+    for f in (w["keep"], w["gone"], w["traced"]):
         cur = client.get(f"{API}/function-requirements/{f['fr_id']}", headers=ed["h"]).json()
         assert client.patch(f"{API}/function-requirements/{f['fr_id']}", headers=ed["h"],
                             json={"row_version": cur["row_version"], "solution_id": None}).status_code == 200
@@ -236,7 +216,6 @@ def test_analyse_traces_frs_solutions_apps_entities_waves_and_benefits(client, e
     assert {i["number"]: i["cr_impact_id"] for i in third["impacts"]}["SOL-0001"] == before["SOL-0001"]
 
 
-# ---- price (criterion 5) ---------------------------------------------------------------------------------------------
 def test_price_is_working_set_minus_agreed_over_seed_frs_with_exposure_beside(client, ed, db):
     w, new, out = priced_cr_world(client, ed)
     assert (out["status_code"], out["effort_delta_days"], out["effort_exposed_days"]) == ("PRICED", "4.00", "10.00")
@@ -270,7 +249,6 @@ def test_price_columns_are_all_or_none_and_derived_values_never_come_in(client, 
     db.rollback()
 
 
-# ---- benefit value (criterion 6) -------------------------------------------------------------------------------------
 def test_benefit_value_is_per_unit_never_one_total(client, ed):
     w = cr_world(client, ed, approved=False)
     owner = role(client, ed)
@@ -303,7 +281,6 @@ def test_a_spec_6_target_measures_value_at_stake_but_not_value_change(client, ed
     assert [(u["unit"], u["value_at_stake"], u["value_change"]) for u in out["value_by_unit"]] == [("THB", "30.00", None)]
 
 
-# ---- decide and cover (criteria 7, 8) --------------------------------------------------------------------------------
 def test_an_uncovered_increase_is_422_and_writes_nothing(client, ed, db):
     w, new, cr = priced_cr_world(client, ed)
     r = decide(client, ed, cr, expect=422)
@@ -313,19 +290,18 @@ def test_an_uncovered_increase_is_422_and_writes_nothing(client, ed, db):
 
 def test_cut_and_budget_cover_an_increase(client, ed, db):
     w = cr_world(client, ed)
-    cut = decrease(client, ed, w, w["gone"])                # −3.00, approved, needs no cover
+    cut = decrease(client, ed, w, w["gone"])
     assert (cut["status_code"], cut["effort_delta_days"]) == ("APPROVED", "-3.00")
     new = rated(client, ed, "Credit check", "BATCH", "MEDIUM", w["sol"])
     inc = raise_cr(client, ed, w["v10"])
     seeds(client, ed, inc, [(new, "ADD")])
-    inc = analyse(client, ed, inc)                         # +5.00
+    inc = analyse(client, ed, inc)
     r = decide(client, ed, inc, expect=422, displaces_cr_id=cut["change_request_id"])
     assert "CR-0001 covers 3.00 days; 2.00 days need a budget record" in r["detail"]
     out = decide(client, ed, inc, displaces_cr_id=cut["change_request_id"], budget_reference="PO-77",
                  budget_approved_by="Client CFO")
     assert (out["status_code"], out["displaces_cr_number"], out["budget_increase_days"]) == ("APPROVED", "CR-0001",
                                                                                               "2.00")
-    # the same cut on a second increase → 409
     new2 = rated(client, ed, "Credit report", "FORM", "SIMPLE", w["sol"])
     inc2 = raise_cr(client, ed, w["v10"], title="Report")
     seeds(client, ed, inc2, [(new2, "ADD")])
@@ -336,7 +312,7 @@ def test_cut_and_budget_cover_an_increase(client, ed, db):
 
 def test_a_cut_that_covers_the_whole_increase_needs_no_budget_and_rejection_needs_neither(client, ed):
     w = cr_world(client, ed)
-    cut = decrease(client, ed, w, w["traced"])             # −10.00
+    cut = decrease(client, ed, w, w["traced"])
     new = rated(client, ed, "Credit check", "BATCH", "MEDIUM", w["sol"])
     inc = raise_cr(client, ed, w["v10"])
     seeds(client, ed, inc, [(new, "ADD")])
@@ -376,9 +352,8 @@ def test_the_database_refuses_a_cut_pointing_at_itself(client, ed, db):
 
 
 def test_the_database_refuses_a_cut_used_twice(client, ed, db):
-    """sara M2: the race guard is the partial unique index, proven past the service's own pre-check."""
     w = cr_world(client, ed)
-    cut = decrease(client, ed, w, w["traced"])             # −10.00
+    cut = decrease(client, ed, w, w["traced"])
     incs = []
     for name in ("Credit check", "Credit report"):
         f = rated(client, ed, name, "FORM", "SIMPLE", w["sol"])
@@ -407,7 +382,6 @@ def test_every_decision_writes_one_decision_and_deferred_then_approved_supersede
                                                                             ("DEC-0002", decs[0].decision_id)]
     assert decs[1].dimension_code == "SCOPE" and decs[1].analysis_code == "priced_diff"
     assert decs[1].alternative_rejected == "Defer to wave 2" and decs[1].title.startswith("CR-0001 Approved:")
-    # final: no more decisions, seeds or analyse
     assert "final" in decide(client, ed, cr, "REJECTED", expect=409)["detail"]
     assert "final" in seeds(client, ed, cr, [], expect=409)["detail"]
     assert "final" in analyse(client, ed, cr, expect=409)["detail"]
@@ -428,7 +402,6 @@ def test_a_crs_decision_is_corrected_only_through_the_cr(client, ed, db):
     assert out["decision_number"] == "DEC-0002" and out["status_code"] == "REJECTED"
     new = db.scalars(select(Decision).where(Decision.decision_number == "DEC-0002")).one()
     assert new.supersedes_decision_id == cr["decision_id"] and new.title.startswith("CR-0001 Rejected:")
-    # criterion 13: the log names the CR its latest decision records; the corrected one no longer does
     log = {d["decision_number"]: d for d in client.get(f"{API}/projects/{ed['p']}/decisions", headers=ed["h"]).json()}
     assert (log["DEC-0002"]["cr_number"], log["DEC-0002"]["change_request_id"]) == ("CR-0001", cr["change_request_id"])
     assert log["DEC-0001"]["cr_number"] is None
@@ -436,10 +409,9 @@ def test_a_crs_decision_is_corrected_only_through_the_cr(client, ed, db):
     assert one["cr_number"] == "CR-0001"
 
 
-# ---- stale price (criterion 9) ---------------------------------------------------------------------------------------
 def test_a_seed_rerated_after_pricing_blocks_approval_and_writes_nothing(client, ed, db):
     w, new, cr = priced_cr_world(client, ed)
-    assert rate(client, ed, new, "COMPLEX").status_code == 200        # 5 → 10
+    assert rate(client, ed, new, "COMPLEX").status_code == 200
     r = decide(client, ed, cr, expect=409, budget_reference="PO-1", budget_approved_by="CFO")
     assert "has moved (4.00 → 9.00 days)" in r["detail"]
     assert db.scalar(select(Decision.decision_id)) is None
@@ -459,7 +431,7 @@ def test_a_seed_retired_after_pricing_refuses_approval(client, ed):
     w, new, cr = priced_cr_world(client, ed)
     cur = client.get(f"{API}/function-requirements/{new['fr_id']}", headers=ed["h"]).json()
     assert client.delete(f"{API}/function-requirements/{new['fr_id']}", headers=ed["h"],
-                         params={"row_version": cur["row_version"]}).status_code == 204   # cr_impact never blocks
+                         params={"row_version": cur["row_version"]}).status_code == 204
     r = decide(client, ed, cr, expect=409, budget_reference="PO-1", budget_approved_by="CFO")
     assert "FR-0004 retired since pricing" in r["detail"]
 
@@ -475,7 +447,6 @@ def test_a_deferred_cr_reseeded_keeps_its_decision_and_the_next_one_supersedes(c
     assert later.supersedes_decision_id == cr["decision_id"]
 
 
-# ---- access (criterion 10) -------------------------------------------------------------------------------------------
 def test_an_editor_decides_a_viewer_is_403_and_an_outsider_404(client, ed):
     w = cr_world(client, ed)
     cr = decrease(client, ed, w, w["gone"], approved=False)
@@ -486,7 +457,6 @@ def test_an_editor_decides_a_viewer_is_403_and_an_outsider_404(client, ed):
     decide(client, ed, cr)
 
 
-# ---- retire / restore (criterion 11) ---------------------------------------------------------------------------------
 def test_an_open_cr_retires_and_restores_a_decided_one_stays(client, ed):
     w = cr_world(client, ed)
     cr = raise_cr(client, ed, w["v10"])
@@ -502,7 +472,6 @@ def test_an_open_cr_retires_and_restores_a_decided_one_stays(client, ed):
 
 
 def test_restoring_a_cr_re_checks_its_seeds_overlap(client, ed):
-    """sara H1: a retired CR's seeds stop blocking; restoring it while another open CR seeds the FR is refused."""
     w = cr_world(client, ed)
     first = raise_cr(client, ed, w["v10"], title="First")
     seeds(client, ed, first, [(w["keep"], "MODIFY")])
@@ -511,28 +480,26 @@ def test_restoring_a_cr_re_checks_its_seeds_overlap(client, ed):
     assert client.delete(f"{API}/change-requests/{fid}", headers=ed["h"],
                          params={"row_version": first["row_version"]}).status_code == 204
     second = raise_cr(client, ed, w["v10"], title="Second")
-    seeds(client, ed, second, [(w["keep"], "MODIFY")])      # allowed: the first one is retired
+    seeds(client, ed, second, [(w["keep"], "MODIFY")])
     r = client.patch(f"{API}/change-requests/{fid}/restore", headers=ed["h"])
     assert r.status_code == 409 and "already a seed of CR-0002" in r.json()["detail"]
 
 
-# ---- unagreed edits (criterion 12) -----------------------------------------------------------------------------------
 def test_a_rejected_edit_still_in_the_working_set_is_warned_at_freeze(client, ed):
     w = cr_world(client, ed)
-    assert rate(client, ed, w["keep"], "MEDIUM").status_code == 200        # the drafted change: 2 → 4 d
+    assert rate(client, ed, w["keep"], "MEDIUM").status_code == 200
     new = rated(client, ed, "Credit check", "BATCH", "MEDIUM", w["sol"])
     cr = raise_cr(client, ed, w["v10"])
     seeds(client, ed, cr, [(w["keep"], "MODIFY"), (new, "ADD"), (w["br1"], "MODIFY")])
     decide(client, ed, analyse(client, ed, cr), "REJECTED")
     lines = client.get(f"{API}/projects/{ed['p']}/change-requests/unagreed-edits", headers=ed["h"]).json()
-    assert sorted(ln["number"] for ln in lines) == ["FR-0001", "FR-0004"]       # BR1 itself was not edited
+    assert sorted(ln["number"] for ln in lines) == ["FR-0001", "FR-0004"]
     assert lines[0]["message"].startswith("CR-0001 is rejected;")
     p = preview(client, ed)
     assert {x["number"] for x in p["warnings"]["unagreed_cr_edits"]} == {"FR-0001", "FR-0004"}
-    assert rate(client, ed, w["keep"], "SIMPLE").status_code == 200        # the team undoes the modify
+    assert rate(client, ed, w["keep"], "SIMPLE").status_code == 200
     left = client.get(f"{API}/projects/{ed['p']}/change-requests/unagreed-edits", headers=ed["h"]).json()
     assert [ln["number"] for ln in left] == ["FR-0004"]
-    # sara M3: a later change that adds FR-0004 and is approved carries the edit — the rejected one stops warning
     again = raise_cr(client, ed, w["v10"], title="Credit check, agreed")
     seeds(client, ed, again, [(new, "ADD")])
     decide(client, ed, analyse(client, ed, again), budget_reference="PO-9", budget_approved_by="Client CFO")

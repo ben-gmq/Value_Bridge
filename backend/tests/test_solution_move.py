@@ -1,9 +1,3 @@
-"""UF-3 — scripts.move_solutions: the systems of the old solutions move onto requirements and FRs, then solutions retire.
-
-Grade 1: it runs once, on real project data, and has no undo. What a wrong run would do is what is tested: guess where only
-a person can decide, leave a project half moved, lose a note, or leave a step or an FR that can never be restored.
-
-Deliberately uncovered: a writer working while the script runs (the instructions stop the server first)."""
 import pytest
 from sqlalchemy import func, select, text
 from sqlalchemy.exc import IntegrityError
@@ -55,7 +49,6 @@ def events(db, p):
 
 
 def everything(db, p):
-    """Every row the script may touch, with its version: equal before and after means nothing was written."""
     db.expire_all()
     tables = ("solution", "br_solution", "application_solution", "solution_phase", "solution_dependency",
               "benefit_solution", "function_requirement", "risk", "br_application", "project_component", "audit_event")
@@ -65,7 +58,6 @@ def everything(db, p):
 
 @pytest.fixture
 def one(client, ed):
-    """One requirement answered by one solution on one system, with an FR on it."""
     br, br2, step = two_brs(client, ed)
     s, erp = sol(client, ed, "Order portal", "TECHNOLOGY"), app(client, ed, "ERP", "New ERP")
     ok(link(client, ed, br["br_id"], s["solution_id"], "Covers approval"))
@@ -75,7 +67,7 @@ def one(client, ed):
 
 def test_systems_move_with_their_notes_everything_on_a_solution_retires_and_a_rerun_writes_nothing(client, ed, one, db):
     p, s = ed["p"], one["s"]
-    other = sol(client, ed, "Second answer", "TECHNOLOGY")                     # two solutions, one system: one row
+    other = sol(client, ed, "Second answer", "TECHNOLOGY")
     ok(link(client, ed, one["br"]["br_id"], other["solution_id"]))
     ok(allocate(client, ed, other, one["erp"], "Reporting"))
     lead = role(client, ed)
@@ -87,9 +79,9 @@ def test_systems_move_with_their_notes_everything_on_a_solution_retires_and_a_re
 
     before = everything(db, p)
     checked = move(db, ed, check=True)
-    assert everything(db, p) == before                                          # --check writes nothing …
+    assert everything(db, p) == before
     out = move(db, ed)
-    assert out == checked and out["refused"] is None                            # … and says what the run then does
+    assert out == checked and out["refused"] is None
     assert out["counts"] == {"requirement_systems": 1, "fr_systems": 1, "frs_cleared": 1, "risks_cleared": 1,
                              "benefit_solution": 1, "solution_phase": 1, "solution_dependency": 1, "br_solution": 2,
                              "application_solution": 2, "solution": 2}
@@ -113,7 +105,7 @@ def test_systems_move_with_their_notes_everything_on_a_solution_retires_and_a_re
     for br in (one["br"], one["br2"]):
         for direction in "IO":
             io(client, ed, br, order, direction)
-    freeze(client, ed)                                                          # nothing left behind blocks a freeze
+    freeze(client, ed)
 
     after = everything(db, p)
     again = move(db, ed)
@@ -139,7 +131,7 @@ def test_what_only_a_person_can_decide_is_listed_and_left_open(client, ed, one, 
         "no_system": [f"SOL-0003: requirements {br2}; function requirements {f2}"],
         "rejected": [f"SOL-0004: systems OLD; requirements {br2}; function requirements {f3}"],
         "interface_incomplete": [face["fr_number"]]}
-    assert set(listed(client, ed, one["br2"])) == {"CRM", "ERP"}                # not the rejected solution's
+    assert set(listed(client, ed, one["br2"])) == {"CRM", "ERP"}
     for f in (*open_frs, face):
         row = db.get(FunctionRequirement, f["fr_id"])
         assert (row.application_id, row.solution_id) == (None, None)
@@ -203,8 +195,8 @@ def test_a_step_and_an_fr_retired_before_the_move_can_still_be_restored(client, 
 
     ok(restore(client, ed, sid), 200)
     db.expire_all()
-    assert set(listed(client, ed, one["br"])) == {"ERP"}                        # its system came back with it
-    assert not db.get(BrSolution, link_id).is_active                            # its solution did not
+    assert set(listed(client, ed, one["br"])) == {"ERP"}
+    assert not db.get(BrSolution, link_id).is_active
     ev = db.scalars(select(AuditEvent).where(AuditEvent.event_type == "STEP_RESTORED_WITH_DEPENDENTS")).one()
     assert ev.detail["left_retired"] == [["br_solution", link_id]]
     ok(client.patch(f"{API}/function-requirements/{one['f']['fr_id']}/restore", headers=ed["h"]), 200)

@@ -1,14 +1,3 @@
-"""Slice 15 — waves, a solution's split, dependencies and the wave plan (docs/slice15_phasing_spec.md §6).
-
-Grade 2 (spec §2): the split and the plan are figures a client decides from, and the no-cycle rule rests on one
-advisory lock, so criterion 3 is proven with a second session holding that lock. Criteria covered here: 1 (the split
-rule, T1–T3), 2 (waves + UNPHASED + UNASSIGNED = the headline, exact and as displayed, R3 / R6), 3 (cycles, the
-concurrent pair), 4 (self-dependency refused by the database), 5 (order warnings, Q-61), 6 (retire refusals, Q-60),
-8 (component off), 9 (outsiders and cross-solution ids, T2, R7), 10 (statuses company-only, W-4). Criterion 7 is in
-test_baseline_phasing.py; 11 (no "phase" on screen) is the frontend's.
-
-Left uncovered on purpose: relabelling a wave status (the existing code-list suite covers relabels; one assertion
-here proves PHASE_STATUS is company-only)."""
 import threading
 from decimal import Decimal
 
@@ -33,7 +22,6 @@ def get_split(client, ed, s):
 
 
 def put_split(client, ed, s, rows, based_on=None, headers=None):
-    """rows: [(wave, pct)]. based_on defaults to the live split as it reads now."""
     if based_on is None:
         based_on = [{"solution_phase_id": r["solution_phase_id"], "row_version": r["row_version"]}
                     for r in get_split(client, ed, s)["rows"]]
@@ -59,15 +47,14 @@ def rated_fr(client, ed, s, cx="MEDIUM", name="Order entry form"):
     return f
 
 
-# ---- waves -----------------------------------------------------------------------------------------------------------
 def test_waves_take_the_next_place_codes_are_unique_and_a_reorder_sends_every_wave(client, ed):
     a, b = wave(client, ed, "W1"), wave(client, ed, "W2", "Manufacturing")
     assert (a["seq_no"], b["seq_no"], a["status_code"]) == (1, 2, "PLANNED")
-    wave(client, ed, " w1 ", expect=409)                                     # the live index normalises the code
+    wave(client, ed, " w1 ", expect=409)
     wave(client, ed, "W3", start_date="2027-03-01", end_date="2027-01-01", expect=422)
     r = client.post(f"{API}/projects/{ed['p']}/phases/reorder", headers=ed["h"],
                     json={"order": [{"id": b["phase_id"], "row_version": b["row_version"]}]})
-    assert r.status_code == 422                                              # not every live wave
+    assert r.status_code == 422
     r = client.post(f"{API}/projects/{ed['p']}/phases/reorder", headers=ed["h"],
                     json={"order": [{"id": b["phase_id"], "row_version": b["row_version"]},
                                     {"id": a["phase_id"], "row_version": a["row_version"]}]})
@@ -81,7 +68,7 @@ def test_a_retired_wave_restores_to_the_end_unless_its_code_is_taken(client, ed)
                          params={"row_version": a["row_version"]}).status_code == 204
     wave(client, ed, "W3")
     r = client.patch(f"{API}/phases/{a['phase_id']}/restore", headers=ed["h"])
-    assert r.status_code == 200 and r.json()["seq_no"] == 4                   # after W2 (2) and W3 (3)
+    assert r.status_code == 200 and r.json()["seq_no"] == 4
     assert client.delete(f"{API}/phases/{b['phase_id']}", headers=ed["h"],
                          params={"row_version": b["row_version"]}).status_code == 204
     wave(client, ed, "w2")
@@ -89,27 +76,25 @@ def test_a_retired_wave_restores_to_the_end_unless_its_code_is_taken(client, ed)
 
 
 def test_wave_statuses_are_company_only(client, ed, db):
-    """Criterion 10 (W-4): a project cannot add, override or hide a wave status."""
     from services import code_lists
     assert "PHASE_STATUS" in code_lists.COMPANY_ONLY
     assert {("PHASE_STATUS", "IN_DELIVERY"), ("PHASE_STATUS", "CANCELLED")} <= code_lists.PINNED
-    wave(client, ed, "W1", status="NOT_A_STATUS", expect=400)               # an unknown code, as everywhere
+    wave(client, ed, "W1", status="NOT_A_STATUS", expect=400)
 
 
-# ---- criterion 1: the split rule -------------------------------------------------------------------------------------
 def test_a_split_is_exactly_100_or_empty_and_saved_whole(client, ed):
     s = sol(client, ed)
     w1, w2 = wave(client, ed, "W1"), wave(client, ed, "W2")
-    assert put_split(client, ed, s, [(w1, 60), (w2, 30)]).status_code == 422          # 90
-    assert put_split(client, ed, s, [(w1, 60), (w2, 40.5)]).status_code == 422        # 100.5
-    assert put_split(client, ed, s, [(w1, "33.333"), (w2, "66.667")]).status_code == 422   # T3: three decimals
-    assert put_split(client, ed, s, [(w1, 0), (w2, 100)]).status_code == 422          # a 0 % row
-    assert put_split(client, ed, s, [(w1, 50), (w1, 50)]).status_code == 422          # T1: a wave named twice
+    assert put_split(client, ed, s, [(w1, 60), (w2, 30)]).status_code == 422
+    assert put_split(client, ed, s, [(w1, 60), (w2, 40.5)]).status_code == 422
+    assert put_split(client, ed, s, [(w1, "33.333"), (w2, "66.667")]).status_code == 422
+    assert put_split(client, ed, s, [(w1, 0), (w2, 100)]).status_code == 422
+    assert put_split(client, ed, s, [(w1, 50), (w1, 50)]).status_code == 422
     r = put_split(client, ed, s, [(w1, "33.33"), (w2, "66.67")])
     assert r.status_code == 200, r.text
     assert [(x["phase_code"], Decimal(x["portion_pct"])) for x in r.json()["rows"]] == \
         [("W1", Decimal("33.33")), ("W2", Decimal("66.67"))]
-    assert put_split(client, ed, s, []).status_code == 200                           # empty: wholly unphased
+    assert put_split(client, ed, s, []).status_code == 200
     assert get_split(client, ed, s)["rows"] == []
 
 
@@ -118,49 +103,45 @@ def test_a_stale_or_partial_basis_is_409_and_a_named_wave_restores_its_row(clien
     w1, w2 = wave(client, ed, "W1"), wave(client, ed, "W2")
     first = put_split(client, ed, s, [(w1, 40), (w2, 60)]).json()["rows"]
     stale = [{"solution_phase_id": r["solution_phase_id"], "row_version": r["row_version"]} for r in first]
-    assert put_split(client, ed, s, [(w1, 50), (w2, 50)]).status_code == 200        # someone else saved
-    assert put_split(client, ed, s, [(w1, 100)], based_on=stale).status_code == 409  # built from stale rows
-    assert put_split(client, ed, s, [(w1, 100)], based_on=stale[:1]).status_code == 409   # a live row missing
-    assert put_split(client, ed, s, [(w1, 100)]).status_code == 200                 # W2's row retires
+    assert put_split(client, ed, s, [(w1, 50), (w2, 50)]).status_code == 200
+    assert put_split(client, ed, s, [(w1, 100)], based_on=stale).status_code == 409
+    assert put_split(client, ed, s, [(w1, 100)], based_on=stale[:1]).status_code == 409
+    assert put_split(client, ed, s, [(w1, 100)]).status_code == 200
     again = put_split(client, ed, s, [(w1, 70), (w2, 30)]).json()["rows"]
     assert {r["phase_code"]: r["solution_phase_id"] for r in again} == \
-        {r["phase_code"]: r["solution_phase_id"] for r in first}                    # S1-7: the same rows
+        {r["phase_code"]: r["solution_phase_id"] for r in first}
 
 
 def test_a_cancelled_wave_keeps_or_lowers_its_share_and_takes_no_new_one(client, ed):
-    """T4: a row in a CANCELLED wave may stay at the same or a lower percent; it is never inserted or raised."""
     s, other = sol(client, ed), sol(client, ed, "Workflow")
     w1, w2 = wave(client, ed, "W1"), wave(client, ed, "W2")
     assert put_split(client, ed, s, [(w1, 40), (w2, 60)]).status_code == 200
     cur = client.get(f"{API}/phases/{w1['phase_id']}", headers=ed["h"]).json()
     assert client.patch(f"{API}/phases/{w1['phase_id']}", headers=ed["h"],
                         json={"row_version": cur["row_version"], "status_code": "CANCELLED"}).status_code == 200
-    assert put_split(client, ed, s, [(w1, 50), (w2, 50)]).status_code == 422          # raised
-    assert put_split(client, ed, s, [(w1, 40), (w2, 60)]).status_code == 200          # kept
-    assert put_split(client, ed, s, [(w1, 10), (w2, 90)]).status_code == 200          # lowered
-    assert put_split(client, ed, other, [(w1, 50), (w2, 50)]).status_code == 422      # inserted
+    assert put_split(client, ed, s, [(w1, 50), (w2, 50)]).status_code == 422
+    assert put_split(client, ed, s, [(w1, 40), (w2, 60)]).status_code == 200
+    assert put_split(client, ed, s, [(w1, 10), (w2, 90)]).status_code == 200
+    assert put_split(client, ed, other, [(w1, 50), (w2, 50)]).status_code == 422
 
 
-# ---- criterion 2: the plan adds up -----------------------------------------------------------------------------------
 def test_waves_unphased_and_unassigned_add_up_to_the_headline(client, ed):
-    """R3 / R6: a rejected-but-split solution and an unrated FR are in the world; the displayed lines add up to the
-    displayed headline, each wave's solutions to the wave, and the exact figures to the headline."""
     a, b, c, rej = sol(client, ed, "ERP"), sol(client, ed, "Workflow"), sol(client, ed, "Portal"), sol(client, ed, "Old")
     w1, w2, w3 = wave(client, ed, "W1"), wave(client, ed, "W2"), wave(client, ed, "W3")
-    rated_fr(client, ed, a, "MEDIUM", "A1")                                   # 4 days
-    rated_fr(client, ed, a, "SIMPLE", "A2")                                   # 2 days → ERP 6
-    rated_fr(client, ed, b, "COMPLEX", "B1")                                  # 8 → Workflow 8
-    rated_fr(client, ed, c, "SIMPLE", "C1")                                   # 2 → Portal 2, unphased
-    rated_fr(client, ed, None, "MEDIUM", "U1")                                # 4 → unassigned
-    fr(client, ed, "Unrated", solution_id=a["solution_id"])                   # counted, never given days
-    rated_fr(client, ed, rej, "VERY_COMPLEX", "R1")                           # outside the headline
+    rated_fr(client, ed, a, "MEDIUM", "A1")
+    rated_fr(client, ed, a, "SIMPLE", "A2")
+    rated_fr(client, ed, b, "COMPLEX", "B1")
+    rated_fr(client, ed, c, "SIMPLE", "C1")
+    rated_fr(client, ed, None, "MEDIUM", "U1")
+    fr(client, ed, "Unrated", solution_id=a["solution_id"])
+    rated_fr(client, ed, rej, "VERY_COMPLEX", "R1")
     assert put_split(client, ed, a, [(w1, "33.33"), (w2, "33.33"), (w3, "33.34")]).status_code == 200
     assert put_split(client, ed, b, [(w2, 100)]).status_code == 200
     assert put_split(client, ed, rej, [(w3, 100)]).status_code == 200
     cur = client.get(f"{API}/solutions/{rej['solution_id']}", headers=ed["h"]).json()
     assert client.patch(f"{API}/solutions/{rej['solution_id']}", headers=ed["h"],
                         json={"row_version": cur["row_version"], "status_code": "REJECTED"}).status_code == 200
-    headline = Decimal("20")                                                  # effort.solution_basis: R1 left out
+    headline = Decimal("20")
     p = plan(client, ed)
     assert Decimal(p["total_days"]) == headline
     lines = {(x["kind"], x.get("phase_code")): x for x in p["lines"]}
@@ -168,17 +149,16 @@ def test_waves_unphased_and_unassigned_add_up_to_the_headline(client, ed):
     for x in p["lines"]:
         if x["solutions"]:
             assert sum(Decimal(s["days"]) for s in x["solutions"]) == Decimal(x["days"])
-    assert Decimal(lines[("WAVE", "W1")]["days"]) == Decimal("2.00")          # 6 × 33.33 % = 1.9998
-    assert Decimal(lines[("WAVE", "W2")]["days"]) == Decimal("10.00")         # 1.9998 + 8
-    assert Decimal(lines[("WAVE", "W3")]["days"]) == Decimal("2.00")          # 2.0004, the rejected one left out
+    assert Decimal(lines[("WAVE", "W1")]["days"]) == Decimal("2.00")
+    assert Decimal(lines[("WAVE", "W2")]["days"]) == Decimal("10.00")
+    assert Decimal(lines[("WAVE", "W3")]["days"]) == Decimal("2.00")
     assert [s["solution_number"] for s in lines[("UNPHASED", None)]["solutions"]] == [c["solution_number"]]
     assert Decimal(lines[("UNASSIGNED", None)]["days"]) == Decimal("4.00")
     assert p["unrated_count"] == 1
     assert {"kind": "REJECTED_WITH_SPLIT", "solution_number": rej["solution_number"],
-            "depends_on_solution_number": None} in p["warnings"]                # Q-65: warns, does not block
+            "depends_on_solution_number": None} in p["warnings"]
 
 
-# ---- criteria 3 and 4: no cycles -------------------------------------------------------------------------------------
 def test_a_dependency_cycle_is_refused_naming_the_path(client, ed):
     a, b, c = sol(client, ed, "A"), sol(client, ed, "B"), sol(client, ed, "C")
     assert depend(client, ed, a, b).status_code == 201
@@ -187,12 +167,11 @@ def test_a_dependency_cycle_is_refused_naming_the_path(client, ed):
     assert r.status_code == 422
     assert r.json()["detail"] == (f"Dependency cycle: {c['solution_number']} → {a['solution_number']} → "
                                   f"{b['solution_number']} → {c['solution_number']}")
-    assert depend(client, ed, a, b).status_code == 409                        # already linked
+    assert depend(client, ed, a, b).status_code == 409
     assert depend(client, ed, a, a).status_code == 422
 
 
 def test_the_database_refuses_a_self_dependency(client, ed):
-    """Criterion 4: the CHECK holds even if the service were bypassed."""
     import pytest
     a = sol(client, ed, "A")
     eng = create_engine(OWNER_URL)
@@ -207,8 +186,6 @@ def test_the_database_refuses_a_self_dependency(client, ed):
 
 
 def test_two_links_that_would_close_a_cycle_serialise_and_the_second_is_refused(client, ed):
-    """Criterion 3, the concurrent pair: another session holds the project's dependency lock and inserts B → A. The
-    link A → B waits on the lock; once B → A commits, its walk (a new snapshot) sees it and refuses."""
     from services.phasing import DEPENDENCY_LOCK
     a, b = sol(client, ed, "A"), sol(client, ed, "B")
     eng = create_engine(OWNER_URL)
@@ -233,8 +210,6 @@ def test_two_links_that_would_close_a_cycle_serialise_and_the_second_is_refused(
 
 
 def test_a_long_transitive_chain_links_and_checks_fast(client, ed, db):
-    """Sara M1: each of 25 solutions depends on every earlier one (2^23 paths). The walk keeps reached nodes, not
-    paths, so the closing link is refused and the freeze proof runs in well under a few seconds."""
     import time
     from services import phasing
     sols = [sol(client, ed, f"S{i:02d}") for i in range(25)]
@@ -257,7 +232,6 @@ def test_a_long_transitive_chain_links_and_checks_fast(client, ed, db):
 
 
 def test_the_seed_refuses_while_a_project_holds_its_own_wave_status(client, ed, db):
-    """Sara M2 (R8): PHASE_STATUS became company-only; a project row made before that stops the deploy seed."""
     import pytest
     from seeds.seed_code_master import company_only_breaches, seed
     assert company_only_breaches(db) == []
@@ -285,19 +259,18 @@ def test_a_dependency_can_be_removed_and_relinked_as_the_same_row(client, ed, db
     assert again["solution_dependency_id"] == d["solution_dependency_id"]
     detail = db.execute(text("SELECT detail FROM audit_event WHERE event_type = 'RECORD_RESTORED' AND target_table = "
                              "'solution_dependency' AND target_id = :i"), {"i": d["solution_dependency_id"]}).scalar()
-    assert detail["previous_note"] == "first note"                            # sara L3: the old note is kept
+    assert detail["previous_note"] == "first note"
     deps = client.get(f"{API}/solutions/{b['solution_id']}/dependencies", headers=ed["h"]).json()
     assert [x["solution_number"] for x in deps["needed_by"]] == [a["solution_number"]]
 
 
-# ---- criterion 5: order warnings (Q-61) ------------------------------------------------------------------------------
 def test_a_prerequisite_in_a_later_or_the_same_wave_or_none_warns(client, ed):
     a, b, c, d = sol(client, ed, "A"), sol(client, ed, "B"), sol(client, ed, "C"), sol(client, ed, "D")
     w1, w2 = wave(client, ed, "W1"), wave(client, ed, "W2")
     put_split(client, ed, a, [(w1, 100)])
     put_split(client, ed, b, [(w2, 100)])
     put_split(client, ed, c, [(w1, 100)])
-    for need, pre in ((a, b), (c, a), (a, d)):                                 # later, same, unscheduled
+    for need, pre in ((a, b), (c, a), (a, d)):
         assert depend(client, ed, need, pre).status_code == 201
     kinds = {(x["solution_number"], x["depends_on_solution_number"]): x["kind"] for x in plan(client, ed)["warnings"]}
     assert kinds == {(a["solution_number"], b["solution_number"]): "PREREQ_LATER",
@@ -305,7 +278,6 @@ def test_a_prerequisite_in_a_later_or_the_same_wave_or_none_warns(client, ed):
                      (a["solution_number"], d["solution_number"]): "PREREQ_UNSCHEDULED"}
 
 
-# ---- criterion 6: retire refusals (Q-60) -----------------------------------------------------------------------------
 def test_a_split_wave_or_a_split_or_linked_solution_cannot_be_retired(client, ed):
     a, b = sol(client, ed, "A"), sol(client, ed, "B")
     w1 = wave(client, ed, "W1")
@@ -321,7 +293,6 @@ def test_a_split_wave_or_a_split_or_linked_solution_cannot_be_retired(client, ed
         assert r.status_code == 409 and needle in r.json()["detail"], r.text
 
 
-# ---- criteria 8 and 9: component and visibility ----------------------------------------------------------------------
 def test_component_off_refuses_every_write(client, ed, world):
     from tests.conftest import ALL_COMPONENTS
     from tests.test_components import switch
@@ -331,7 +302,7 @@ def test_component_off_refuses_every_write(client, ed, world):
                     json={"phase_code": "W1", "phase_name": "One", "status_code": "PLANNED"})
     assert r.status_code == 409 and r.headers.get("X-VB-Error") == "COMPONENT_OFF"
     assert put_split(client, ed, s, []).status_code == 409
-    assert client.get(f"{API}/projects/{ed['p']}/phase-plan", headers=ed["h"]).status_code == 200   # reads stay
+    assert client.get(f"{API}/projects/{ed['p']}/phase-plan", headers=ed["h"]).status_code == 200
 
 
 def test_outsiders_and_cross_solution_ids_get_404(client, ed):
@@ -344,11 +315,10 @@ def test_outsiders_and_cross_solution_ids_get_404(client, ed):
                  f"/solutions/{a['solution_id']}/phase-split", f"/solutions/{a['solution_id']}/dependencies"):
         assert client.get(f"{API}{path}", headers=out).status_code == 404, path
     wave(client, ed, "W9", headers=out, expect=404)
-    # T2: another solution's row in based_on; R7: a wave of no project of ours; another solution's link
     basis = [{"solution_phase_id": rows[0]["solution_phase_id"], "row_version": rows[0]["row_version"]}]
     assert put_split(client, ed, b, [(w1, 100)], based_on=basis).status_code == 404
     assert put_split(client, ed, b, [({"phase_id": 999999}, 100)]).status_code == 404
     assert client.delete(f"{API}/solutions/{b['solution_id']}/dependencies/{d['solution_dependency_id']}",
                          headers=ed["h"], params={"row_version": d["row_version"]}).status_code == 404
     assert client.put(f"{API}/solutions/{a['solution_id']}/phase-split", headers=ed["rv"],
-                      json={"based_on": [], "rows": []}).status_code == 403              # a viewer reads only
+                      json={"based_on": [], "rows": []}).status_code == 403

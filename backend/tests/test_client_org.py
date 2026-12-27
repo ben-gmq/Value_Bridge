@@ -1,4 +1,3 @@
-"""Client organisation — the declarative rules the database carries (§5.3 ORG_UNIT, S1-1…S1-6)."""
 import pytest
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
@@ -27,7 +26,6 @@ def _refused(db, fn):
 
 
 def test_l1_units_cannot_share_a_position(db, world):
-    """S1-1: NULL parent is one shared parent — the original (parent, seq_no) key let this in."""
     _unit(db, world, seq=1, code="A")
     _refused(db, lambda: _unit(db, world, seq=1, code="B"))
 
@@ -39,7 +37,6 @@ def test_same_position_is_fine_in_another_project(db, world):
 
 
 def test_retired_code_can_be_reused_but_live_code_cannot(db, world):
-    """S1-6: unique among live units, normalised."""
     first = _unit(db, world, seq=1, code="FIN")
     db.commit()
     _refused(db, lambda: _unit(db, world, seq=2, code=" fin "))
@@ -49,7 +46,6 @@ def test_retired_code_can_be_reused_but_live_code_cannot(db, world):
 
 
 def test_level_code_must_be_an_org_unit_level(db, world):
-    """S1-4: a code from another category is refused by the database, not only the service."""
     wrong = _code(db, "BR_STATUS", "DRAFT")
     _refused(db, lambda: _unit(db, world, level_code=wrong))
 
@@ -68,7 +64,6 @@ def test_root_iff_level_one_and_depth_capped(db, world):
 
 
 def test_seq_range_allows_reorder_phase_but_not_zero_or_hundred(db, world):
-    """S1-3: negatives exist mid-reorder; 0 and ±100 never."""
     _unit(db, world, seq=-5, code="NEG")
     db.commit()
     for bad in (0, 100, -100):

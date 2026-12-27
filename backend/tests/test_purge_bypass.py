@@ -1,7 +1,3 @@
-"""Slice 16, migration 0074: the scoped purge bypass (schema §4, §12.4; AR-4, Q-75). Grade 1 — a fault here deletes a
-client's frozen record or another project's, so every condition is proven at the database, for both roles:
-the owner deletes one project's frozen rows only inside an approved request at least 24 hours old, in a transaction
-that names that project, row by row; nobody ever updates a frozen row; the app role never deletes one."""
 import pytest
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
@@ -17,7 +13,6 @@ SHADOW = "baseline_business_requirement"
 
 
 def purge_tx(eng, p, sql, commit=False, **kw) -> int:
-    """One transaction as a purge runs it: the setting names project `p`, then `sql`. Rolled back unless `commit`."""
     with eng.connect() as c:
         tx = c.begin()
         try:
@@ -37,14 +32,13 @@ def purge_refused(eng, p, sql, **kw) -> str:
 
 @pytest.fixture
 def frozen(client, world, ed, owner):
-    """Two projects with a frozen, written-file baseline each; two platform admins (a2's grant 31 days old)."""
     scope(client, ed)
     b = bid(freeze(client, ed))
     other = {"h": world["admin"], "p": world["p_sales"]}
     scope(client, other)
     b_other = bid(freeze(client, other))
     admins = run(owner, "SELECT app_user_id FROM app_user WHERE is_platform_admin ORDER BY 1")
-    a2 = owner_user(owner, "a2.purge@example.test")                # not made by a1 (AR-24)
+    a2 = owner_user(owner, "a2.purge@example.test")
     promote(owner, a2)
     return {"p": ed["p"], "b": b, "other": world["p_sales"], "b_other": b_other, "a1": admins[0], "a2": a2,
             "c": world["client_id"]}
@@ -65,22 +59,21 @@ def rows_of(t) -> str:
 
 def test_nothing_is_deleted_before_an_approval_24_hours_old(frozen, owner):
     pp = request(frozen)
-    assert "immutable" in purge_refused(owner, frozen["p"], rows_of(frozen))            # open, not approved
+    assert "immutable" in purge_refused(owner, frozen["p"], rows_of(frozen))
     approve(frozen, pp)
-    assert "immutable" in purge_refused(owner, frozen["p"], rows_of(frozen))            # approved just now
+    assert "immutable" in purge_refused(owner, frozen["p"], rows_of(frozen))
     backdate(owner, pp, hours=23.98)
-    assert "immutable" in purge_refused(owner, frozen["p"], rows_of(frozen))            # 23 h 59 min
+    assert "immutable" in purge_refused(owner, frozen["p"], rows_of(frozen))
     backdate(owner, pp, hours=24.02)
-    assert purge_tx(owner, frozen["p"], rows_of(frozen)) > 0                            # 24 h 1 min
+    assert purge_tx(owner, frozen["p"], rows_of(frozen)) > 0
 
 
 def test_the_transaction_must_name_the_project_and_every_row_is_tested(frozen, owner):
     pp = request(frozen)
     approve(frozen, pp)
     backdate(owner, pp)
-    assert "immutable" in purge_refused(owner, None, rows_of(frozen))                   # no setting
-    assert "immutable" in purge_refused(owner, frozen["other"], rows_of(frozen))        # names another project
-    # A predicate that reaches another project's rows hits a raise, never a deletion — the whole statement fails.
+    assert "immutable" in purge_refused(owner, None, rows_of(frozen))
+    assert "immutable" in purge_refused(owner, frozen["other"], rows_of(frozen))
     assert "immutable" in purge_refused(owner, frozen["p"], f"DELETE FROM {SHADOW}")
     other = f"SELECT count(*) FROM {SHADOW} WHERE baseline_id = {frozen['b_other']}"
     assert run(owner, other)[0] > 0
@@ -120,7 +113,7 @@ def test_a_cancelled_request_or_one_for_another_project_lends_nothing(frozen, ow
     pp2 = run(app_engine, INSERT, k="DELETE", p=frozen["other"], c=frozen["c"], r=frozen["a1"], a=None)[0]
     approve(frozen, pp2)
     backdate(owner, pp2)
-    assert "immutable" in purge_refused(owner, frozen["p"], rows_of(frozen))            # the other project's request
+    assert "immutable" in purge_refused(owner, frozen["p"], rows_of(frozen))
 
 
 def test_an_archive_lends_the_bypass_only_once_its_project_file_is_recorded(frozen, owner):
@@ -146,7 +139,7 @@ def test_header_and_archive_records_go_in_order_under_the_bypass_only(frozen, ow
     sql = "; ".join([f"DELETE FROM baseline_archive WHERE project_id = {frozen['p']}"]
                     + [f"DELETE FROM {s} WHERE baseline_id = {frozen['b']}" for s in shadows]
                     + [f"DELETE FROM baseline WHERE project_id = {frozen['p']}"])
-    purge_tx(owner, frozen["p"], sql)                                                   # all of it, then rolled back
+    purge_tx(owner, frozen["p"], sql)
 
 
 def run_all(eng, sql, **kw):
@@ -155,7 +148,6 @@ def run_all(eng, sql, **kw):
 
 
 def test_every_frozen_shadow_asks_the_rule_and_nothing_else_does(owner):
-    """A shadow made with the old helper would make a purge fail loudly (schema §4); this pins that none exists."""
     rows = run_all(owner, "SELECT c.relname, f.proname FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid "
                           "JOIN pg_proc f ON f.oid = t.tgfoid WHERE NOT t.tgisinternal AND (t.tgtype & 8) <> 0 "
                           "AND c.relnamespace = 'public'::regnamespace")
@@ -168,8 +160,6 @@ def test_every_frozen_shadow_asks_the_rule_and_nothing_else_does(owner):
 
 
 def test_the_rule_answers_false_never_unknown_when_no_project_is_named(frozen, owner):
-    """Found by the full suite: an unset setting reads as NULL; a NULL answer, negated in the key guard, let a key row
-    through. The rule must say exactly false, on a fresh connection that never set it."""
     pp = request(frozen)
     approve(frozen, pp)
     backdate(owner, pp)
@@ -198,8 +188,6 @@ def test_the_key_record_follows_the_same_rule(frozen, owner):
 
 
 def test_an_owner_function_cannot_lend_the_bypass_to_an_app_session(frozen, owner):
-    """sara M1: session_user is checked, not only current_user — a SECURITY DEFINER function owned by vb_owner runs
-    with current_user = vb_owner, and must still say no to a session the app opened."""
     pp = request(frozen)
     approve(frozen, pp)
     backdate(owner, pp)
@@ -210,7 +198,7 @@ def test_an_owner_function_cannot_lend_the_bypass_to_an_app_session(frozen, owne
         with app_engine.connect() as c, c.begin():
             c.execute(text("SELECT set_config('vb.purge_project_id', :p, true)"), {"p": str(frozen["p"])})
             assert c.scalar(text("SELECT test_lend(:p)"), {"p": frozen["p"]}) is False
-        with owner.connect() as c, c.begin():                                           # the same call as the owner
+        with owner.connect() as c, c.begin():
             c.execute(text("SELECT set_config('vb.purge_project_id', :p, true)"), {"p": str(frozen["p"])})
             assert c.scalar(text("SELECT test_lend(:p)"), {"p": frozen["p"]}) is True
     finally:
@@ -218,22 +206,20 @@ def test_an_owner_function_cannot_lend_the_bypass_to_an_app_session(frozen, owne
 
 
 def test_a_recorded_re_purge_waives_the_24_hours_but_never_the_approval(frozen, owner):
-    """sara M2, Q-85: a re-purge of a removal a restore undid needs a second admin's approval, not the wait."""
     old = request(frozen)
     run(app_engine, "UPDATE project_purge SET cancelled_at = now(), cancelled_by_user_id = :u "
                     "WHERE project_purge_id = :pp", u=frozen["a1"], pp=old)
     pp = request(frozen)
     run(owner, "UPDATE project_purge SET repurge_of_purge_id = :o WHERE project_purge_id = :pp", o=old, pp=pp)
-    assert "immutable" in purge_refused(owner, frozen["p"], rows_of(frozen))            # no approval yet
+    assert "immutable" in purge_refused(owner, frozen["p"], rows_of(frozen))
     approve(frozen, pp)
-    assert purge_tx(owner, frozen["p"], rows_of(frozen)) > 0                            # approved just now
+    assert purge_tx(owner, frozen["p"], rows_of(frozen)) > 0
     run(app_engine, "UPDATE project_purge SET cancelled_at = now(), cancelled_by_user_id = :u "
                     "WHERE project_purge_id = :pp", u=frozen["a1"], pp=pp)
     assert "immutable" in purge_refused(owner, frozen["p"], rows_of(frozen))
 
 
 def _forced(owner, sql, **kw):
-    """Test-only: a request state the guard would not let the test reach directly."""
     run(owner, "ALTER TABLE project_purge DISABLE TRIGGER trg_project_purge_guard")
     try:
         return run(owner, sql, **kw)
@@ -242,14 +228,12 @@ def _forced(owner, sql, **kw):
 
 
 def test_a_delete_archive_or_an_executed_request_never_lends_the_bypass(frozen, owner):
-    """sara M3, schema §12.4: only an open ARCHIVE or DELETE counts."""
     pp = request(frozen)
     approve(frozen, pp)
     backdate(owner, pp)
     _forced(owner, "UPDATE project_purge SET executed_at = now(), executed_by_user_id = :u, "
                    "backups_age_out_on = current_date WHERE project_purge_id = :pp", u=frozen["a1"], pp=pp)
-    assert "immutable" in purge_refused(owner, frozen["p"], rows_of(frozen))            # executed
-    # Re-shape it into an executed ARCHIVE, then open an approved, aged DELETE_ARCHIVE of it for the live project.
+    assert "immutable" in purge_refused(owner, frozen["p"], rows_of(frozen))
     _forced(owner, "UPDATE project_purge SET purge_kind = 'ARCHIVE', archive_object_name = 't/1/project-1.json.enc', "
                    "archive_sha256 = repeat('a', 64), archive_byte_size = 10, archive_key_ref = 'k@1' "
                    "WHERE project_purge_id = :pp", pp=pp)
@@ -260,12 +244,10 @@ def test_a_delete_archive_or_an_executed_request_never_lends_the_bypass(frozen, 
                    u=frozen["a2"])[0]
     assert run(owner, "SELECT purge_kind, executed_at IS NULL FROM project_purge WHERE project_purge_id = :d",
                d=dela) == ("DELETE_ARCHIVE", True)
-    assert "immutable" in purge_refused(owner, frozen["p"], rows_of(frozen))            # open, approved, aged
+    assert "immutable" in purge_refused(owner, frozen["p"], rows_of(frozen))
 
 
 def test_the_archive_record_is_tested_row_by_row(frozen, owner):
-    """sara L1: under this project's setting, another project's archive records are refused, and a whole-table
-    delete fails rather than reaching them."""
     pp = request(frozen)
     approve(frozen, pp)
     backdate(owner, pp)
@@ -284,7 +266,6 @@ def test_the_archive_record_is_tested_row_by_row(frozen, owner):
 
 
 def test_a_key_is_recorded_only_under_the_open_request_itself(frozen, owner):
-    """sara L2: a cancelled request of the project cannot take key rows, even while a later one is open and aged."""
     old = request(frozen)
     run(app_engine, "UPDATE project_purge SET cancelled_at = now(), cancelled_by_user_id = :u "
                     "WHERE project_purge_id = :pp", u=frozen["a1"], pp=old)

@@ -1,10 +1,3 @@
-"""Slice 12 — the Scope dashboard's remaining tiles S7–S10 (docs/slice12_kpis.md, S12-1). S11 (the area filter) is
-presentation over the same per-area rows and is checked in the browser.
-
-Grade 2: a figure someone decides from. Each tile is proven to agree with the screen or report it summarises — the
-chart's own lights (S7), the consistency report (S8) and the freeze preview (S10) — rather than with a hand count,
-so a tile can never quietly disagree with what the person sees when they click through. Left uncovered on purpose:
-the as-is chart (S7 counts the to-be chart only, as the spec says) and very large projects (timing)."""
 from tests.test_baseline import preview, scope
 from tests.test_components import editor_on, new_project
 from tests.test_erd_api import field
@@ -28,10 +21,10 @@ def lights_by_area(client, ed):
 
 def test_s7_not_ready_counts_agree_with_the_charts_own_lights_per_area(client, ed):
     w = scope(client, ed)
-    node(client, ed, "Approve credit", w["group"]["bfc_node_id"], is_process=True)       # nothing yet: red
+    node(client, ed, "Approve credit", w["group"]["bfc_node_id"], is_process=True)
     other = node(client, ed, "Finance")
     g = node(client, ed, "Billing", other["bfc_node_id"])
-    node(client, ed, "Raise invoice", g["bfc_node_id"], is_process=True)                  # a second area
+    node(client, ed, "Raise invoice", g["bfc_node_id"], is_process=True)
     s = summary(client, ed)
     seen = {}
     for a in s["areas"]:
@@ -52,9 +45,9 @@ def test_s7_has_no_figure_when_the_to_be_dfd_is_off(client, world):
 
 
 def test_s8_counts_agree_with_the_consistency_report(client, ed):
-    bare = entity(client, ed, "Customer")                      # no fields
+    bare = entity(client, ed, "Customer")
     keys = entity(client, ed, "Order line")
-    field(client, ed, keys, "line_id", is_primary_key=True, pk_ordinal=1)                 # keys only (FULL depth)
+    field(client, ed, keys, "line_id", is_primary_key=True, pk_ordinal=1)
     t = summary(client, ed)["totals"]
     assert (t["entities_without_fields"], t["entities_keys_only"]) == (1, 1)
     assert bare["de_number"] != keys["de_number"]
@@ -62,8 +55,8 @@ def test_s8_counts_agree_with_the_consistency_report(client, ed):
 
 def test_s10_counts_agree_with_the_freeze_preview(client, ed):
     w = scope(client, ed)
-    node(client, ed, "Approve credit", w["group"]["bfc_node_id"], is_process=True)       # blocks the freeze
-    entity(client, ed, "Customer")                                                       # a warning only
+    node(client, ed, "Approve credit", w["group"]["bfc_node_id"], is_process=True)
+    entity(client, ed, "Customer")
     t = summary(client, ed)["totals"]
     p = preview(client, ed)
     count = lambda d: sum(len(v) for v in d.values())                                     # noqa: E731

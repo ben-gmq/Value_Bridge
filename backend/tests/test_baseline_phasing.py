@@ -1,10 +1,3 @@
-"""Slice 15 — waves in the baseline (hash spec 6; criterion 7; Q-58). Grade 1: a mistake here changes the digest of
-every signed baseline or leaves a spec-6 one unverifiable, so each claim is proven on stored digests.
-
-Proven: a baseline frozen at spec 5 keeps its digest and verifies after waves exist, and its comparison with a spec-6
-one lists the wave tables as new structure; a spec-6 freeze holds every live wave, split and dependency and verifies;
-a reorder shows as MOVED, a status change not at all, a changed split as CHANGED; a frozen wave cannot be altered;
-with PHASING off and nothing live, the three tables freeze no rows."""
 import pytest
 from sqlalchemy import text
 
@@ -42,18 +35,18 @@ def test_a_spec_5_baseline_keeps_its_digest_and_reads_waves_as_new_structure(cli
     a, b = sol(client, ed, "ERP"), sol(client, ed, "Workflow")
     w1 = wave(client, ed, "W1")
     put_split(client, ed, a, [(w1, 100)])
-    depend(client, ed, b, a)                                                  # waves now exist in the project
+    depend(client, ed, b, a)
     detail = client.get(f"{API}/baselines/{v5}", headers=ed["h"]).json()
-    assert detail["intact"] is True                                           # still verifies
+    assert detail["intact"] is True
     for t in ("phase", "solution_phase", "solution_dependency"):
-        assert detail["counts"][t] is None, t                                 # never frozen, not 0
+        assert detail["counts"][t] is None, t
     assert freeze_set.digest(db, ed["p"], frozenset(), v5, 5) == before.content_digest
     v6 = bid(freeze(client, ed))
-    assert _stored(db, v6).hash_spec_version >= 6                            # 7 since Benefits (BN-5)
+    assert _stored(db, v6).hash_spec_version >= 6
     assert client.get(f"{API}/baselines/{v6}", headers=ed["h"]).json()["intact"] is True
     d = diff(client, ed, v5, v6)
     assert d["entities"]["phase"]["not_frozen_in"] == "a" and d["entities"]["phase"]["joined_at_spec"] == 6
-    assert _stored(db, v5).content_digest == before.content_digest            # and the old digest never moved
+    assert _stored(db, v5).content_digest == before.content_digest
 
 
 def test_a_spec_6_freeze_holds_waves_splits_and_dependencies_with_the_status_copied_not_hashed(client, ed, db):
@@ -67,7 +60,7 @@ def test_a_spec_6_freeze_holds_waves_splits_and_dependencies_with_the_status_cop
                           "WHERE baseline_id = :b AND source_id = :s"), {"b": v, "s": w1["phase_id"]}).one()
     assert (row.phase_code, row.seq_no, row.status_code) == ("W1", 1, "PLANNED")
     hashed = freeze_set.BY_TABLE["phase"].hash_columns[6]
-    assert hashed == ("phase_code", "phase_name", "start_date", "end_date")   # Q-58
+    assert hashed == ("phase_code", "phase_name", "start_date", "end_date")
     assert freeze_set.BY_TABLE["phase"].position_columns == ("seq_no",)
     assert "portion_pct" in freeze_set.BY_TABLE["solution_phase"].hash_columns[6]
 
@@ -114,8 +107,6 @@ def test_with_phasing_off_and_nothing_live_the_three_tables_freeze_no_rows(clien
 
 
 def test_waves_freeze_without_solutions_and_a_live_split_left_behind_is_reported(client, ed, world, db):
-    """UF-3: a wave is live while Solutions is off, so it must reach the baseline; a split or a dependency that is still
-    live under the off component would be missing from it, so the freeze check names it."""
     from services import components
     from tests.conftest import ALL_COMPONENTS
     from tests.test_components import switch

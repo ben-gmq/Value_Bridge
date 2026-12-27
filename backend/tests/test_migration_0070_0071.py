@@ -1,6 +1,3 @@
-"""Migrations 0070 (PROJECT_STATUS behaviour) and 0071 (project.closed_on) on real data (slice16 schema §12.3, §12.8;
-AR-10, AR-12). Grade 2: a project that never comes due is a missed archive, so the backfill, the CHECK that ties the
-clock to a closed status, and the downgrade that refuses to lose a clock are proven directly."""
 import pytest
 from alembic import command
 from sqlalchemy.exc import DBAPIError
@@ -26,7 +23,7 @@ def test_the_backfill_starts_the_clock_today_and_closes_retired_projects(client,
                                                f"ON c.code_id = p.status_code_id"))
     assert got[open_] == ("PLANNING", "OPEN", None)
     assert got[closed] == ("CLOSED", "CLOSED", True)
-    assert got[retired] == ("CLOSED", "CLOSED", True)                         # AR-10: retiring closes first
+    assert got[retired] == ("CLOSED", "CLOSED", True)
 
 
 def test_the_database_ties_the_clock_to_a_closed_status(client, world, owner):
@@ -49,10 +46,10 @@ def test_any_running_clock_refuses_the_downgrade(client, world, owner):
     with pytest.raises(Exception, match="archive clock that would be lost"):
         command.downgrade(_cfg(), "0070")
     x(owner, f"UPDATE project SET closed_on = {TODAY} WHERE project_id = :p", p=p)
-    with pytest.raises(Exception, match="archive clock that would be lost"):     # the backfill day too
+    with pytest.raises(Exception, match="archive clock that would be lost"):
         command.downgrade(_cfg(), "0070")
     x(owner, f"UPDATE project SET status_code_id = ({STATUS.replace(':c', repr('PLANNING'))}), "
              "status_behaviour = 'OPEN', closed_on = NULL WHERE project_id = :p", p=p)
-    command.downgrade(_cfg(), "0069")                                           # no clock left: it may go
+    command.downgrade(_cfg(), "0069")
     assert q(owner, "SELECT count(*) FROM information_schema.columns WHERE table_name = 'project' "
                     "AND column_name IN ('closed_on', 'status_behaviour', 'status_category')")[0][0] == 0

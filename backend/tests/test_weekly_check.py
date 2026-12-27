@@ -1,7 +1,3 @@
-"""The weekly archive check (services/weekly_check, scripts/weekly_check; slice16 §1a, R14, S5, U1, U5; VB-012).
-Grade 2, with U1 at the edge of Grade 1: a held project archive is the only copy of a removed project, so a lost file or
-key must be reported, not missed. Each check is proven on a real stored file in a throwaway folder, tampered with,
-removed, or its key destroyed; every report line is made non-empty by the event it names."""
 import base64
 import json
 import os
@@ -30,7 +26,6 @@ def owner():
 
 @pytest.fixture
 def frozen(client, world, ed, arch, db):
-    """One frozen baseline with its SCOPE file written to this test's own folder."""
     scope(client, ed)
     b = bid(freeze(client, ed))
     archive.write_pending(*arch, limit=10)
@@ -62,7 +57,6 @@ def overwrite(f, name: str, data: bytes) -> None:
 
 
 def test_an_intact_file_passes_and_every_run_records_its_line(frozen, db, client):
-    """R14, U5: nothing to report is still reported, and the Removals card shows when it ran."""
     rep = run(db, frozen)
     assert rep["failed_files"] == [] and rep["summary"]["failed_files"] == 0
     card = client.get(f"{API}/admin/weekly-check", headers=frozen["world"]["admin"]).json()
@@ -73,8 +67,6 @@ def test_an_intact_file_passes_and_every_run_records_its_line(frozen, db, client
 
 @pytest.mark.parametrize("damage, why", [("tamper", weekly_check.DIFFERS), ("remove", weekly_check.MISSING)])
 def test_a_damaged_file_is_marked_and_its_replacement_owed_then_written(frozen, db, damage, why):
-    """S5: the failure goes on the row, file n + 1 is owed in the same transaction, the writer writes it, and the
-    next run is clean."""
     row = scope_row(db, frozen)
     if damage == "tamper":
         overwrite(frozen, row.object_name, b"x" + frozen["store"].get(row.object_name)[1:])
@@ -85,16 +77,15 @@ def test_a_damaged_file_is_marked_and_its_replacement_owed_then_written(frozen, 
         [(frozen["b"], why, 2)]
     assert events(db, "ARCHIVE_CHECK_FAILED") == [(frozen["b"], why)]
     assert scope_row(db, frozen).check_failed_at is not None and scope_row(db, frozen).last_check_error == why
-    assert scope_row(db, frozen, 2).written_at is None                                 # owed
+    assert scope_row(db, frozen, 2).written_at is None
     again = run(db, frozen)
-    assert again["failed_files"] == [] and again["summary"]["owed_files"] == 1          # reported, not re-flagged
+    assert again["failed_files"] == [] and again["summary"]["owed_files"] == 1
     archive.write_pending(frozen["store"], frozen["keys"], limit=10)
     assert scope_row(db, frozen, 2).written_at is not None
     assert run(db, frozen)["summary"]["owed_files"] == 0
 
 
 def _held_archive(owner, f, pid=999):
-    """Test-only: an executed ARCHIVE whose project file is stored and recorded (the ARCHIVE run is not built)."""
     ref = f["keys"].current_ref("test-a", pid, create=True)
     blob = json.dumps({"key_ref": ref, "wrapped_data_key":
                        base64.b64encode(f["keys"].wrap(ref, os.urandom(32))).decode()}).encode()
@@ -120,7 +111,6 @@ def _held_archive(owner, f, pid=999):
 
 
 def test_a_held_project_archive_is_checked_and_a_lost_key_or_file_reported(frozen, db, owner, client):
-    """U1, criterion 26: the only copy of an archived project — object, size, sha256 and key — every week."""
     pp, name, ref = _held_archive(owner, frozen)
     held = run(db, frozen)["held_archives"]
     assert held == [{"project_purge_id": pp, "project_code": "GONE", "ok": True, "error": None}]
@@ -131,13 +121,12 @@ def test_a_held_project_archive_is_checked_and_a_lost_key_or_file_reported(froze
     assert rep["held_archives"][0]["error"] == weekly_check.KEY_GONE and rep["summary"]["held_failing"] == 1
     card = client.get(f"{API}/admin/weekly-check", headers=frozen["world"]["admin"]).json()
     assert [h["error"] for h in card["held_failing"]] == [weekly_check.KEY_GONE]
-    assert events(db, "ARCHIVE_HELD_CHECK_FAILED") == [(pp, weekly_check.KEY_GONE)]     # kept past a later pass
+    assert events(db, "ARCHIVE_HELD_CHECK_FAILED") == [(pp, weekly_check.KEY_GONE)]
     overwrite(frozen, name, b"tampered")
     assert run(db, frozen)["held_archives"][0]["error"] == weekly_check.DIFFERS
 
 
 def test_an_archive_being_deleted_is_not_reported_failing(frozen, db, owner):
-    """Sara L2: once an approved DELETE_ARCHIVE starts destroying keys, the lost key is the deletion, not a failure."""
     pp, _, ref = _held_archive(owner, frozen)
     with owner.begin() as c:
         c.execute(text("ALTER TABLE project_purge DISABLE TRIGGER trg_project_purge_guard"))
@@ -159,10 +148,9 @@ def test_an_archive_being_deleted_is_not_reported_failing(frozen, db, owner):
 
 
 def test_a_mis_set_folder_checks_nothing(frozen, db, tmp_path):
-    """Sara M1: a wrong, empty or unreadable folder stops the run before any file is marked failed for good."""
     from services.archive_store import LocalKeys, LocalStore
     instance = scope_row(db, frozen).object_name.split("/")[0]
-    weekly_check.check_reachable(db, frozen["store"], frozen["keys"], instance)          # the right folders pass
+    weekly_check.check_reachable(db, frozen["store"], frozen["keys"], instance)
     (tmp_path / "empty").mkdir()
     for store, keys in [(LocalStore(tmp_path / "typo"), frozen["keys"]), (frozen["store"], LocalKeys(tmp_path / "x")),
                         (LocalStore(tmp_path / "empty"), frozen["keys"])]:
@@ -180,13 +168,12 @@ def test_a_mis_set_folder_checks_nothing(frozen, db, tmp_path):
 
 
 def test_the_report_names_due_reopened_and_unfinished_projects(frozen, db, owner, client):
-    """§1a: due for archiving (two years after closing), reopened since the LAST run only, unfinished removals."""
     h, p = frozen["world"]["admin"], frozen["world"]["p_sales"]
 
     def rv():
         return client.get(f"{API}/projects/{p}", headers=h).json()["row_version"]
     client.patch(f"{API}/projects/{p}/status", headers=h, json={"status_code": "CLOSED", "row_version": rv()})
-    with owner.begin() as c:                                                            # test-only: closed long ago
+    with owner.begin() as c:
         c.execute(text("UPDATE project SET closed_on = :d WHERE project_id = :p"),
                   {"d": local_today() - timedelta(days=800), "p": p})
     first = run(db, frozen)
@@ -195,7 +182,7 @@ def test_the_report_names_due_reopened_and_unfinished_projects(frozen, db, owner
     second = run(db, frozen)
     assert [r["project_code"] for r in second["reopened_since_last_run"]] == ["SALES"]
     assert second["due_for_archiving"] == []
-    assert run(db, frozen)["reopened_since_last_run"] == []                            # not reported twice
+    assert run(db, frozen)["reopened_since_last_run"] == []
     from tests.admin_team import owner_user
     from tests.test_project_purge_record import promote
     promote(owner, owner_user(owner, "a2.purge@example.test"))
@@ -205,9 +192,8 @@ def test_the_report_names_due_reopened_and_unfinished_projects(frozen, db, owner
 
 
 def test_a_run_over_eight_days_old_reads_as_stale(frozen, db, owner, client):
-    """U5: the card warns when the check has not run for 8 days."""
     assert client.get(f"{API}/admin/weekly-check", headers=frozen["world"]["admin"]).json()["last_run"]["stale"] is True
-    with owner.begin() as c:                                                            # a run nine days ago
+    with owner.begin() as c:
         c.execute(text("INSERT INTO audit_event (event_type, target_table, detail, occurred_at) VALUES "
                        "('WEEKLY_CHECK_RAN', 'weekly_check', '{\"summary\": {}}', now() - interval '9 days')"))
     assert weekly_check.last_run(db)["stale"] is True
@@ -216,7 +202,6 @@ def test_a_run_over_eight_days_old_reads_as_stale(frozen, db, owner, client):
 
 
 def test_the_script_exits_1_only_when_a_file_or_held_archive_failed(frozen, db, monkeypatch, capsys):
-    """VB-005 (sara L5): IS schedules the script and alerts on its exit code — 0 when all is well, 1 on a failure."""
     from scripts import weekly_check as script
 
     def main_exit():
@@ -239,7 +224,6 @@ def test_the_operator_report_prints_every_section(frozen, db, owner):
 
 
 def test_the_report_lists_rejected_and_failed_imports_without_failing_the_run(frozen, db, owner, monkeypatch, capsys):
-    """Slice 1e P8 / N7: per target, the last 7 days' rejected batches and failed commits; information only."""
     from scripts import weekly_check as script
     with owner.begin() as c:
         p = frozen["p"]
@@ -258,5 +242,5 @@ def test_the_report_lists_rejected_and_failed_imports_without_failing_the_run(fr
     monkeypatch.setattr("sys.argv", ["weekly_check", "--actor-email", "admin@example.test", "--operator", "IS"])
     with pytest.raises(SystemExit) as out:
         script.main()
-    assert out.value.code == 0                                                        # N7: never the exit code
+    assert out.value.code == 0
     assert "IMPORTS  ISSUE: 2 rejected, 1 failed commit(s)" in capsys.readouterr().out

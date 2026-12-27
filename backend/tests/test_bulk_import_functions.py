@@ -1,6 +1,3 @@
-"""BU-1: the business-function upload — add, change and delete chart rows from one sheet (design §7.11, Ben 2026-12-23).
-Grade 2: one file can retire many processes with their requirements, so every refusal the screen makes is proven here at
-the preview, before anything is written, and the commit is proven all or nothing."""
 import io
 import threading
 
@@ -22,10 +19,7 @@ TAG = "sheet:BFC_NODE"
 CODES = bulk.BFC_NODE.codes
 
 
-# ---- helpers ------------------------------------------------------------------------------
-
 def book(rows) -> bytes:
-    """A filled template: each row a dict by column code."""
     wb = openpyxl.Workbook()
     ws = wb.active
     ws.append([TAG, *CODES])
@@ -86,8 +80,6 @@ def new(code, name, process=None, **kw) -> dict:
     return {"hier_code": code, "node_name": name, "is_process": process, **kw}
 
 
-# ---- the file ------------------------------------------------------------------------------
-
 def test_the_template_keeps_codes_as_text_and_locks_the_token(client, ed):
     r = client.get(URL.format(p=ed["p"], what="templates/business-functions"), headers=ed["h"])
     ws = openpyxl.load_workbook(io.BytesIO(r.content)).worksheets[0]
@@ -117,10 +109,7 @@ def test_a_numeric_or_date_code_is_a_row_error(client, ed):
     assert "format the cell as Text" in pv["rows"][0]["errors"][0]["message"]
 
 
-# ---- add -----------------------------------------------------------------------------------
-
 def test_a_whole_chart_is_added_from_a_template_with_a_requirement_per_process(client, ed, db):
-    """Rows in any order; a parent may be new in the same file; level 5 is a process without saying so."""
     pv = staged(client, ed, [
         new("01.01.01", "Take order", "Y", purpose_desc="Why", data_processing_desc="Check the credit"),
         new("01", "Sales"), new("01.01", "Order to cash"), new("01.01.02", "Deliver"),
@@ -142,7 +131,7 @@ def test_the_same_list_cannot_be_loaded_twice(client, ed):
     apply(client, ed, staged(client, ed, rows))
     again = staged(client, ed, rows)
     assert [codes_of(r) for r in again["rows"]] == [["CODE_EXISTS"], ["CODE_EXISTS"]]
-    shifted = staged(client, ed, [new("05", "sales "), new("05.01", "Order to cash")])       # other codes, same names
+    shifted = staged(client, ed, [new("05", "sales "), new("05.01", "Order to cash")])
     assert codes_of(by_key(shifted)["05"]) == ["SIBLING_NAME"]
 
 
@@ -176,8 +165,6 @@ def test_a_parent_with_its_own_error_gives_its_children_no_false_code(client, ed
     assert not any(r["warnings"] for r in pv["rows"]) and pv["batch"]["error_count"] == 1
 
 
-# ---- change --------------------------------------------------------------------------------
-
 def test_an_unchanged_export_is_all_match(client, ed, full):  # noqa: F811
     pv = staged(client, ed, export(client, ed))
     assert counts(pv) == (0, 0, 0, 4, 0)
@@ -203,7 +190,6 @@ def test_name_purpose_data_processing_and_process_yes_are_changed(client, ed, db
 
 
 def test_a_process_stops_being_one_only_when_nothing_hangs_on_it(client, ed, db):
-    """The screen's rule (D-23): its requirement is retired first; then the file may clear its text and add below it."""
     a = node(client, ed, "Sales")
     b = node(client, ed, "Order to cash", a["bfc_node_id"])
     s = node(client, ed, "Take order", b["bfc_node_id"], is_process=True)
@@ -255,13 +241,10 @@ def test_names_may_reuse_a_deleted_one_but_not_swap(client, ed):
     pv = staged(client, ed, [*x.values(), new("04", "A")])
     assert counts(pv) == (1, 1, 1, 1, 0)
     apply(client, ed, pv)
-    assert names(client, ed) == {"01": "C", "02": "B", "03": "A"}             # the freed place is the next free one
+    assert names(client, ed) == {"01": "C", "02": "B", "03": "A"}
 
-
-# ---- delete --------------------------------------------------------------------------------
 
 def test_a_delete_retires_the_process_with_its_requirement_and_can_be_restored(client, ed, full, db):  # noqa: F811
-    """The preview lists exactly what the screen's own preview lists; the screen's restore undoes it."""
     sid = full["s"]["bfc_node_id"]
     x = exported(client, ed)
     x["01.01.01"]["delete"] = "Y"
@@ -303,7 +286,7 @@ def test_a_row_left_out_of_the_file_is_never_deleted(client, ed, full):  # noqa:
     x = exported(client, ed)
     pv = staged(client, ed, [x["01"]])
     assert counts(pv) == (0, 0, 0, 1, 0)
-    x["01.01"]["delete"] = "Y"                                      # its processes are not in the file at all
+    x["01.01"]["delete"] = "Y"
     assert codes_of(staged(client, ed, [x["01.01"]])["rows"][0]) == ["HAS_CHILDREN"]
 
 
@@ -316,10 +299,9 @@ def test_anything_else_still_using_the_process_blocks_the_delete_and_is_named(cl
 
 
 def test_a_process_a_case_leads_to_is_neither_deleted_nor_unmarked_by_the_file(client, ed, db):
-    """CS-1: the refusal names the case and the process that decides. Once the condition is gone, the file may."""
     area = node(client, ed, "Orders", node(client, ed, "Sales")["bfc_node_id"])["bfc_node_id"]
     s1, s2, s3 = (node(client, ed, n, area, is_process=True) for n in ("Check credit", "Create order", "Reject request"))
-    retire_br(client, ed, s2["bfc_node_id"])                        # only the case is left to hold it
+    retire_br(client, ed, s2["bfc_node_id"])
     put(client, ed, s1, "Credit OK?", ("Yes", s2), ("No", s3))
     for change, code in (({"delete": "Y"}, "STILL_USED"), ({"is_process": "N"}, "PROCESS_IN_USE")):
         x = exported(client, ed)
@@ -342,8 +324,6 @@ def test_nothing_is_added_under_a_deleted_parent_and_other_edits_are_ignored_alo
     assert codes_of(by_key(pv)["01.01"]) == ["PARENT_DELETED"]
     assert [w["code"] for w in by_key(pv)["01"]["warnings"]] == ["EDITS_IGNORED"]
 
-
-# ---- commit --------------------------------------------------------------------------------
 
 def _mixed(client, ed) -> dict:
     x = exported(client, ed)
@@ -368,7 +348,7 @@ def test_each_count_must_be_confirmed(client, ed, full, wrong):  # noqa: F811
     before = _state(ed["p"])
     apply(client, ed, pv, expect=422, **wrong)
     assert _state(ed["p"]) == before
-    apply(client, ed, pv)                                           # still there to be confirmed properly
+    apply(client, ed, pv)
 
 
 def test_something_linked_to_a_process_since_the_preview_stops_the_whole_file(client, ed, full):  # noqa: F811
@@ -383,7 +363,7 @@ def test_something_linked_to_a_process_since_the_preview_stops_the_whole_file(cl
 
 def test_a_function_added_on_screen_since_the_preview_stops_the_file(client, ed, full):  # noqa: F811
     pv = _mixed(client, ed)
-    node(client, ed, "Human resources")                             # takes 02
+    node(client, ed, "Human resources")
     before = _state(ed["p"])
     apply(client, ed, pv, expect=422)
     assert _state(ed["p"]) == before
@@ -391,7 +371,6 @@ def test_a_function_added_on_screen_since_the_preview_stops_the_file(client, ed,
 
 
 def test_a_failure_on_the_last_row_undoes_the_deletes_and_changes_before_it(client, ed, full, monkeypatch):  # noqa: F811
-    """All or nothing: the deletes, the changes and the adds are one transaction."""
     pv = _mixed(client, ed)
     before = _state(ed["p"])
 
@@ -429,8 +408,6 @@ def test_the_as_is_chart_is_not_in_the_file(client, ed):
     assert [v["node_name"] for v in exported(client, ed).values()] == ["Sales"]
 
 
-# ---- Sara's review, 2026-12-23 ---------------------------------------------------------------
-
 def _reorder(client, ed, n, to):
     r = client.patch(f"{API}/bfc-nodes/{n['bfc_node_id']}/reorder", headers=ed["h"],
                     json={"new_seq_no": to, "row_version": n["row_version"]})
@@ -438,7 +415,6 @@ def _reorder(client, ed, n, to):
 
 
 def test_a_reorder_since_the_preview_never_puts_a_new_function_under_another_parent(client, ed):
-    """B1: the typed code still resolves, to another function; the pinned parent stops the commit."""
     node(client, ed, "Sales")
     fin = node(client, ed, "Finance")
     pv = staged(client, ed, [new("02.01", "Invoicing"), new("02.01.01", "Send invoice", "Y")])
@@ -515,7 +491,6 @@ def test_only_an_editor_commits(client, ed, full):  # noqa: F811
 
 
 def test_a_child_added_while_its_parent_is_being_retired_is_refused(client, ed):
-    """S2: create_node waits for the retire's lock, then sees the parent gone."""
     a = node(client, ed, "Sales")
     out = {}
 
@@ -528,7 +503,7 @@ def test_a_child_added_while_its_parent_is_being_retired_is_refused(client, ed):
         th = threading.Thread(target=add)
         th.start()
         th.join(1.0)
-        assert th.is_alive()                                       # waiting on the lock
+        assert th.is_alive()
         s.commit()
     th.join(20)
     assert out["r"].status_code == 422, out["r"].text
@@ -536,7 +511,6 @@ def test_a_child_added_while_its_parent_is_being_retired_is_refused(client, ed):
 
 
 def test_a_reorder_waits_for_an_add_and_re_codes_the_new_child(client, ed):
-    """R1: the child added while the reorder waits takes its parent's new code."""
     a = node(client, ed, "Sales")
     fin = node(client, ed, "Finance")
     node(client, ed, "Order to cash", a["bfc_node_id"])
@@ -551,7 +525,7 @@ def test_a_reorder_waits_for_an_add_and_re_codes_the_new_child(client, ed):
         th = threading.Thread(target=move)
         th.start()
         th.join(1.0)
-        assert th.is_alive()                                       # waiting on the lock
+        assert th.is_alive()
         s.commit()
     th.join(20)
     assert out["r"].status_code == 200, out["r"].text

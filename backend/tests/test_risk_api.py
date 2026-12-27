@@ -1,9 +1,3 @@
-"""Slice Risks — the register and promote to an issue through the API (docs/slice_risks_spec.md §9 criteria 1–6, 9;
-design criteria 61–62). Grade 2: a wrong score or a half-done promote reaches a steering meeting and is corrected once
-noticed.
-
-Deliberately uncovered: a true two-connection race between an owner-role retire and a risk save (the FOR SHARE read
-carries it, as for issues); ageing beyond "days since raised"; more than 500 risks per project."""
 from datetime import timedelta
 
 from sqlalchemy import select, text
@@ -60,7 +54,6 @@ def retire(client, ed, r):
     return client.delete(f"{API}/risks/{r['risk_id']}", headers=ed["h"], params={"row_version": rv})
 
 
-# ---- 1, 2. the score (criterion 61, RK-1) ----------------------------------------------------------------------------
 def test_score_is_weight_times_weight_and_never_taken_from_the_body(client, ed):
     owner = role(client, ed)
     high = risk(client, ed, owner, p="LIKELY", i="MAJOR", exposure_score=1)
@@ -73,18 +66,17 @@ def test_score_is_weight_times_weight_and_never_taken_from_the_body(client, ed):
 
 def test_a_renamed_or_added_level_scores_by_its_weight(client, cl, db):
     owner = role(client, {"p": cl["p"], "h": cl["h"]})
-    add_project(client, cl, "RISK_PROBABILITY", "LIKELY", "Probable")                # a project rename keeps W4
+    add_project(client, cl, "RISK_PROBABILITY", "LIKELY", "Probable")
     add_project(client, cl, "RISK_IMPACT", "CRIPPLING", "Crippling", behaviour_code="W5")
     add_project(client, cl, "RISK_IMPACT", "ODD", "Odd", behaviour_code="W9", expect=422)
     r = risk(client, {"p": cl["p"], "h": cl["h"]}, owner, p="LIKELY", i="CRIPPLING")
     assert (r["probability_weight"], r["impact_weight"], r["exposure_score"]) == ("W4", "W5", 20)
 
 
-# ---- 3. promote (criterion 62, RK-4, R1-1) ---------------------------------------------------------------------------
 def test_promote_creates_and_links_the_issue_and_the_risk_stays(client, ed, db):
     owner, raiser = role(client, ed), stakeholder(client, ed)
     r = risk(client, ed, owner, description="Only two key users", raised_date=str(local_today() - timedelta(days=30)),
-             target_date=str(local_today() - timedelta(days=5)))                       # overdue still promotes (R1-1)
+             target_date=str(local_today() - timedelta(days=5)))
     out = promote(client, ed, r, raiser)
     issue, after = out["issue"], out["risk"]
     assert (issue["title"], issue["description"], issue["target_date"]) == (r["title"], "Only two key users", None)
@@ -94,11 +86,10 @@ def test_promote_creates_and_links_the_issue_and_the_risk_stays(client, ed, db):
     assert [x["risk_id"] for x in register(client, ed, issue_id=issue["issue_id"])] == [r["risk_id"]]
     ev = db.scalars(select(AuditEvent).where(AuditEvent.event_type == "RISK_MATERIALISED")).one()
     assert ev.detail["issue_number"] == issue["issue_number"] and "title" not in str(ev.detail)
-    promote(client, ed, r, raiser, expect=409)                                         # twice
+    promote(client, ed, r, raiser, expect=409)
 
 
 def retire_stk_ok(client, ed, s) -> bool:
-    """ISSUE cannot switch off under a live stakeholder (slice14 R10); the raiser is retired first."""
     from tests.test_issue_api import retire_stk
     return retire_stk(client, ed, s).status_code == 204
 
@@ -106,7 +97,7 @@ def retire_stk_ok(client, ed, s) -> bool:
 def test_promote_with_issue_off_or_a_bad_raiser_writes_nothing(client, ed, world, db):
     owner, raiser = role(client, ed), stakeholder(client, ed)
     r = risk(client, ed, owner)
-    promote(client, ed, r, {"stakeholder_id": 999999}, expect=422)                     # fails inside raise_issue
+    promote(client, ed, r, {"stakeholder_id": 999999}, expect=422)
     assert retire_stk_ok(client, ed, raiser)
     switch(client, world, ed["p"], [c for c in ALL_COMPONENTS if c != "ISSUE"])
     out = promote(client, ed, r, {"stakeholder_id": raiser["stakeholder_id"]}, expect=409)
@@ -115,7 +106,6 @@ def test_promote_with_issue_off_or_a_bad_raiser_writes_nothing(client, ed, world
     assert get(client, ed, r)["status_code"] == "OPEN" and get(client, ed, r)["materialised_issue_id"] is None
 
 
-# ---- 4. a materialised risk is the record (R1-2, R2 NEW-1) -----------------------------------------------------------
 def test_a_materialised_risk_keeps_its_evidence_but_can_be_repointed(client, ed):
     owner, other, raiser = role(client, ed), role(client, ed, code="CFO"), stakeholder(client, ed)
     r = risk(client, ed, owner)
@@ -148,7 +138,6 @@ def test_the_score_change_is_audited_with_codes_only(client, ed, db):
     assert "Back-up" not in str(ev.detail) and r["title"] not in str(ev.detail)
 
 
-# ---- 4a. the risk lists' behaviours are fixed (R1-4, apple L1) -------------------------------------------------------
 def test_risk_status_behaviours_are_fixed_and_a_retired_risk_keeps_its_weight(client, cl, db):
     for code in ("OPEN", "MITIGATING", "CLOSED", "MATERIALISED"):
         cid = code_id(db, "RISK_STATUS", code)
@@ -156,7 +145,7 @@ def test_risk_status_behaviours_are_fixed_and_a_retired_risk_keeps_its_weight(cl
         r = client.patch(f"{API}/code-master/{cid}", headers=cl["admin"],
                          json={"row_version": rv, "behaviour_code": "CLOSED" if code != "CLOSED" else "OPEN"})
         assert r.status_code == 409, (code, r.text)
-    add_project(client, cl, "RISK_STATUS", "WATCHING", "Watching", behaviour_code="OPEN", expect=409)  # company-only
+    add_project(client, cl, "RISK_STATUS", "WATCHING", "Watching", behaviour_code="OPEN", expect=409)
     added = add_company(client, cl, "RISK_IMPACT", "TOTAL", "Total", behaviour_code="W5")
     owner = role(client, {"p": cl["p"], "h": cl["h"]})
     r = risk(client, {"p": cl["p"], "h": cl["h"]}, owner, i="TOTAL")
@@ -164,17 +153,16 @@ def test_risk_status_behaviours_are_fixed_and_a_retired_risk_keeps_its_weight(cl
     rv = db.execute(text(f"SELECT row_version FROM code_master WHERE code_id = {added['code_id']}")).scalar()
     out = client.patch(f"{API}/code-master/{added['code_id']}", headers=cl["admin"],
                        json={"row_version": rv, "behaviour_code": "W1"})
-    assert out.status_code == 409, out.text                                          # not the FK's 500
+    assert out.status_code == 409, out.text
 
 
-# ---- 5. checks -------------------------------------------------------------------------------------------------------
 def test_stale_component_off_and_foreign_or_retired_links(client, ed, world):
     owner = role(client, ed)
     r = risk(client, ed, owner)
     out = client.patch(f"{API}/risks/{r['risk_id']}", headers=ed["h"], json={"row_version": 99, "title": "x"})
     assert out.status_code == 409
     foreign = role(client, {"p": world["p_sales"], "h": world["admin"]}, code="EXT")
-    risk(client, ed, foreign, expect=422)                                           # another project's role
+    risk(client, ed, foreign, expect=422)
     risk(client, ed, {"org_role_id": 999999}, expect=422)
     gone = role(client, ed, code="OLD")
     assert client.delete(f"{API}/org-roles/{gone['org_role_id']}", headers=ed["h"],
@@ -183,9 +171,9 @@ def test_stale_component_off_and_foreign_or_retired_links(client, ed, world):
     risk(client, ed, owner, bfc_node_id=999999, expect=422)
     risk(client, ed, owner, raised_date=str(local_today() + timedelta(days=1)), expect=422)
     risk(client, ed, owner, raised_date="2026-10-01", target_date="2026-09-30", expect=422)
-    edit(client, ed, r, expect=422, raised_date="2026-01-01", target_date="2025-12-31")   # NEW-2: a 422, never a 500
+    edit(client, ed, r, expect=422, raised_date="2026-01-01", target_date="2025-12-31")
     blocked = switch(client, world, ed["p"], [c for c in ALL_COMPONENTS if c != "RISK"])
-    assert blocked.status_code == 409 and r["risk_number"] in blocked.json()["detail"]    # live risks keep it on
+    assert blocked.status_code == 409 and r["risk_number"] in blocked.json()["detail"]
     assert retire(client, ed, r).status_code == 204
     switch(client, world, ed["p"], [c for c in ALL_COMPONENTS if c != "RISK"])
     out = client.post(f"{API}/projects/{ed['p']}/risks", headers=ed["h"],
@@ -204,7 +192,6 @@ def test_readers_and_outsiders(client, ed):
     assert client.get(f"{API}/projects/{ed['p']}/risks", headers=ed["out"]).status_code == 404
 
 
-# ---- 6. the register -------------------------------------------------------------------------------------------------
 def test_register_order_filters_and_retired(client, ed):
     owner, cfo = role(client, ed), role(client, ed, code="CFO")
     w = wave(client, ed)
@@ -223,7 +210,6 @@ def test_register_order_filters_and_retired(client, ed):
     assert old["risk_number"] < new["risk_number"]
 
 
-# ---- 9. nothing cascades -----------------------------------------------------------------------------------------------
 def test_a_live_risk_blocks_retiring_what_it_points_at_and_restore_needs_them(client, ed):
     owner = role(client, ed)
     s = sol(client, ed)

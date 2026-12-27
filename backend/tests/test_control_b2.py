@@ -1,8 +1,3 @@
-"""Control-B2: organisation impact and stakeholder engagement, their panel rows (docs/slice_control_b_spec.md §7 tests 2,
-3; CB-2, CB-3; acceptance 73). Grade 2: a silent GREEN reaches a steering decision and is corrected once noticed.
-
-Deliberately uncovered: weighting changes (assumption B2 — every change weighs the same); the
-as-is RACI column beyond one case, as it is context and never counted."""
 from models.control import REGISTRY
 from services import components, control
 from tests.test_application_api import app
@@ -28,7 +23,6 @@ def engagement(client, ed, headers=None, expect=200):
 
 
 def changes(client, ed, n):
-    """n process steps under one area, one system doing each BR: n changes. Returns the BR ids."""
     group = node(client, ed, "Orders", node(client, ed, "Sales")["bfc_node_id"])["bfc_node_id"]
     steps = {node(client, ed, f"Step {i:02}", group, is_process=True)["bfc_node_id"] for i in range(n)}
     brs = [b["br_id"] for b in client.get(f"{API}/projects/{ed['p']}/business-requirements", headers=ed["h"]).json()
@@ -51,7 +45,6 @@ def unit(client, ed, code, parent=None):
 
 
 def speak(client, ed, u, name=None):
-    """A stakeholder in the unit raises one issue."""
     s = client.post(f"{API}/projects/{ed['p']}/stakeholders", headers=ed["h"],
                     json={"stakeholder_name": name or f"Person {u['org_unit_code']}", "org_unit_id": u["org_unit_id"]})
     assert s.status_code == 201, s.text
@@ -66,7 +59,6 @@ def units_by_code(out):
     return {u["org_unit_code"]: u for u in out["units"]}
 
 
-# ---- 2. organisation impact ------------------------------------------------------------------------------------------
 def test_responsible_or_accountable_counts_consulted_and_informed_do_not_and_the_40_60_boundaries(client, ed):
     brs = changes(client, ed, 5)
     fin, ops = unit(client, ed, "FIN"), unit(client, ed, "OPS")
@@ -81,10 +73,10 @@ def test_responsible_or_accountable_counts_consulted_and_informed_do_not_and_the
     assert (got["OPS"]["changes"], got["OPS"]["share"], got["OPS"]["heard_only"]) == (1, "20.00", 2)
     assert out["headline"] == {"measured": "40.00", "reason": None, "top_unit": "Unit FIN", "changes": 5,
                                "changes_without_ra": 3, "units_on": 2}
-    assert row(panel(client, ed), "org_impact_heatmap")["verdict"] == "GREEN"      # equal to the threshold
+    assert row(panel(client, ed), "org_impact_heatmap")["verdict"] == "GREEN"
     br_role(client, ed, brs[2], fin["role"], "R")
     r = row(panel(client, ed), "org_impact_heatmap")
-    assert (r["measured"], r["verdict"]) == ("60.00", "FLAG")                     # equal to escalate: FLAG
+    assert (r["measured"], r["verdict"]) == ("60.00", "FLAG")
     br_role(client, ed, brs[3], fin["role"], "A")
     assert row(panel(client, ed), "org_impact_heatmap")["verdict"] == "ESCALATE"
     impact(client, ed, headers=ed["out"], expect=404)
@@ -104,7 +96,7 @@ def test_a_ruled_out_system_is_not_a_change_an_fr_is_and_a_unit_on_every_change_
     out = impact(client, ed)
     assert (out["headline"]["changes"], out["headline"]["measured"]) == (2, "100.00")
     assert units_by_code(out)["FIN"]["changes"] == 2
-    link_fr(client, ed, {"br_id": br3}, fr(client, ed, "Billing form"))         # an FR alone is a change too
+    link_fr(client, ed, {"br_id": br3}, fr(client, ed, "Billing form"))
     assert impact(client, ed)["headline"]["changes"] == 3
 
 
@@ -120,8 +112,8 @@ def test_org_impact_is_not_measured_without_components_changes_raci_or_two_units
     assert impact(client, ed)["headline"]["reason"] == "NO_RA_ON_CHANGES"
     br_role(client, ed, brs[0], fin["role"], "R")
     h = impact(client, ed)["headline"]
-    assert (h["reason"], h["measured"]) == ("FEWER_THAN_TWO_UNITS", None)    # a one-unit chart always reads 100 %
-    unit(client, ed, "OPS")                                                  # holds a role, on nothing
+    assert (h["reason"], h["measured"]) == ("FEWER_THAN_TWO_UNITS", None)
+    unit(client, ed, "OPS")
     assert impact(client, ed)["headline"]["measured"] == "50.00"
 
 
@@ -133,7 +125,7 @@ def test_the_as_is_raci_is_shown_as_context_and_never_counted(client, ed, db):
     url = f"{API}/projects/{ed['p']}/bfc-sets/AS_IS/copy-from/TO_BE"
     prev = client.post(url, headers=ed["h"], json={}).json()
     assert client.post(url, headers=ed["h"], json={"confirm_hash": prev["confirm_hash"]}).status_code == 200
-    got = units_by_code(impact(client, ed))                                  # the copy carried the RACI over
+    got = units_by_code(impact(client, ed))
     assert (got["FIN"]["as_is_steps"], got["OPS"]["as_is_steps"]) == (1, 1)
     step_role(client, ed, _as_is(db, ed, "Step 01"), fin["role"], "A")
     out = impact(client, ed)
@@ -142,7 +134,6 @@ def test_the_as_is_raci_is_shown_as_context_and_never_counted(client, ed, db):
     assert out["headline"]["measured"] == "50.00"
 
 
-# ---- 3. stakeholder engagement ---------------------------------------------------------------------------------------
 def test_a_direct_parent_gives_voice_and_a_grandparent_does_not(client, ed):
     brs = changes(client, ed, 4)
     hq = unit(client, ed, "HQ")
@@ -151,16 +142,16 @@ def test_a_direct_parent_gives_voice_and_a_grandparent_does_not(client, ed):
     br_role(client, ed, brs[0], sales["role"], "R")
     br_role(client, ed, brs[1], team["role"], "R")
     br_role(client, ed, brs[2], hq["role"], "A")
-    assert engagement(client, ed)["headline"]["reason"] == "NO_ISSUES"       # an unused log is not silence
+    assert engagement(client, ed)["headline"]["reason"] == "NO_ISSUES"
     assert row(panel(client, ed), "stakeholder_engagement")["verdict"] == "NOT_MEASURED"
     speak(client, ed, hq, "Head office sponsor")
     out = engagement(client, ed)
     got = units_by_code(out)
     assert (got["HQ"]["voice"], got["HQ"]["speakers"][0]["stakeholder_name"]) == ("OWN", "Head office sponsor")
     assert (got["SALES"]["voice"], got["SALES"]["parent_issues_raised"]) == ("PARENT", 1)
-    assert got["TEAM"]["voice"] is None                                      # the grandparent does not speak for it
+    assert got["TEAM"]["voice"] is None
     assert out["headline"] == {"measured": "25.00", "reason": None, "top_unit": "Unit TEAM", "issues": 1,
-                               "affected_units": 3, "silent_units": 1, "changes_without_ra": 1}   # sara M1
+                               "affected_units": 3, "silent_units": 1, "changes_without_ra": 1}
     assert row(panel(client, ed), "stakeholder_engagement")["verdict"] == "FLAG"
     speak(client, ed, team)
     out = engagement(client, ed)
@@ -170,10 +161,9 @@ def test_a_direct_parent_gives_voice_and_a_grandparent_does_not(client, ed):
 
 
 def test_acceptance_73_on_a_chart_of_twelve_units_and_the_10_25_boundaries(client, ed):
-    """Twenty changes over twelve roughly equal units; every unit speaks except the ones under test."""
     brs = changes(client, ed, 20)
     us = [unit(client, ed, f"U{i:02}") for i in range(12)]
-    loads = [2, 2, 2, 2, 2, 2, 2, 2, 1, 1, 1, 1]                            # 20 changes, one unit each
+    loads = [2, 2, 2, 2, 2, 2, 2, 2, 1, 1, 1, 1]
     i = 0
     for u, n in zip(us, loads):
         for _ in range(n):
@@ -182,13 +172,13 @@ def test_acceptance_73_on_a_chart_of_twelve_units_and_the_10_25_boundaries(clien
     for u in us[1:]:
         speak(client, ed, u)
     r = row(panel(client, ed), "stakeholder_engagement")
-    assert (r["measured"], r["verdict"]) == ("10.00", "GREEN")              # silent U00 on 2 of 20: equal to 10
-    assert row(panel(client, ed), "org_impact_heatmap")["verdict"] == "GREEN"   # nothing concentrated
-    for br in brs[8:11]:                                                    # U00 on 5 of 20 = 25 %
+    assert (r["measured"], r["verdict"]) == ("10.00", "GREEN")
+    assert row(panel(client, ed), "org_impact_heatmap")["verdict"] == "GREEN"
+    for br in brs[8:11]:
         br_role(client, ed, br, us[0]["role"], "A")
     r = row(panel(client, ed), "stakeholder_engagement")
     assert (r["measured"], r["verdict"], r["figures"]["top_unit"]) == ("25.00", "FLAG", "Unit U00")
-    br_role(client, ed, brs[11], us[0]["role"], "A")                        # 6 of 20 = 30 %: acceptance 73
+    br_role(client, ed, brs[11], us[0]["role"], "A")
     assert row(panel(client, ed), "stakeholder_engagement")["verdict"] == "ESCALATE"
     edit(client, ed, "stakeholder_engagement", escalate_value="35")
     assert row(panel(client, ed), "stakeholder_engagement")["verdict"] == "FLAG"
@@ -205,14 +195,13 @@ def test_stakeholder_engagement_needs_issues_and_something_that_changes_and_org_
     fin = unit(client, ed, "FIN")
     br_role(client, ed, brs[0], fin["role"], "R")
     speak(client, ed, fin)
-    assert engagement(client, ed)["headline"]["reason"] == "FEWER_THAN_TWO_UNITS"   # org impact's own reason
+    assert engagement(client, ed)["headline"]["reason"] == "FEWER_THAN_TWO_UNITS"
 
 
-# ---- acceptance 74 ---------------------------------------------------------------------------------------------------
 def test_every_registry_analysis_returns_a_headline_and_every_house_rule_is_built(ed, db):
     on = frozenset(components.enabled(db, ed["p"]))
     for code in REGISTRY:
         h = control.headline(db, ed["p"], code, on)
         assert set(h) == {"measured", "reason", "figures"}
         assert (h["reason"] == "NOT_BUILT") == (code not in control.ORDER), code
-    assert len(control.ORDER) == 13                        # Control-C C1 (CC-1, CC-2), C3 (CC-3); slice Risks
+    assert len(control.ORDER) == 13

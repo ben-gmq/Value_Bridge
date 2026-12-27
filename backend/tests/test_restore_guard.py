@@ -1,9 +1,3 @@
-"""G3 piece 2: after a restore to before a removal (slice16 spec §17 R4, §18 S3, Q-83, Q-85). Grade 1: a client whose data
-was destroyed under contract is in the database again, so the server must not start, and the second removal must hold
-every rule of the first except the 24-hour wait.
-
-The restore is a real one in miniature: the project is removed with its keys, then conftest.restore_state puts every
-row and id counter back as they were before the request, while the archive folders keep what they learned."""
 import json
 import logging
 from types import SimpleNamespace
@@ -26,7 +20,6 @@ A1, A2 = "admin@example.test", "a2.purge@example.test"
 
 @pytest.fixture
 def restored(rich, vault, owner):  # noqa: F811
-    """Removed (request 1), keys destroyed, then the database restored to before the request."""
     pp = request(rich)
     remove(rich, vault, pp)
     restore_state("rich")
@@ -41,12 +34,11 @@ def declare_shared(eng):
 
 
 def find(v):
-    with app_engine.connect() as c:                                             # as the app's login, as the server does
+    with app_engine.connect() as c:
         return restore_guard.find(c, v["store"], v["keys"], ["test-a"])
 
 
 def go(monkeypatch, *argv, passwords=(PW, PW), typed="KAITO/CSR27") -> int:
-    """scripts.repurge as an operator runs it; returns its exit code."""
     answers = iter(passwords)
     monkeypatch.setattr(script, "owner_url", lambda: OWNER_URL)
     monkeypatch.setattr(script.getpass, "getpass", lambda prompt="": next(answers))
@@ -60,12 +52,10 @@ def go(monkeypatch, *argv, passwords=(PW, PW), typed="KAITO/CSR27") -> int:
 FULL = ("--operator", "IS test", "--requester-email", A1, "--approver-email", A2)
 
 
-# ---- the guard -----------------------------------------------------------------------------------------------------
-
 def test_a_database_that_was_never_restored_starts(rich, vault, owner, db):  # noqa: F811
     declare_shared(owner)
     restore_guard.check_startup(db, get_settings())
-    remove(rich, vault, request(rich))                                          # and after an ordinary removal
+    remove(rich, vault, request(rich))
     db.rollback()
     restore_guard.check_startup(db, get_settings())
 
@@ -74,7 +64,7 @@ def test_a_restore_to_before_a_removal_stops_the_server(restored, vault, db):  #
     with pytest.raises(restore_guard.RestoreNotFinished, match="scripts.repurge") as e:
         restore_guard.check_startup(db, get_settings())
     assert f"project {restored['p']} was removed (request {restored['first']}" in str(e.value)
-    assert "CSR27" not in str(e.value) and "KAITO" not in str(e.value)          # ids only: no client name in a log
+    assert "CSR27" not in str(e.value) and "KAITO" not in str(e.value)
 
 
 def test_a_restamped_copy_still_answers_for_the_names_of_its_first_life(restored, vault, db, owner):  # noqa: F811
@@ -87,7 +77,6 @@ def test_a_restamped_copy_still_answers_for_the_names_of_its_first_life(restored
 @pytest.mark.parametrize("case, table", [("project folder", "project"), ("key only", "project"),
                                          ("baseline file", "baseline")])
 def test_an_id_the_store_has_seen_is_never_given_out_again(rich, vault, db, case, table):  # noqa: F811
-    """S3: nothing was removed, but the restore put a counter back below a name already in the store."""
     if case == "project folder":
         vault["store"].put_once("test-a/900/901.json.enc", b"x")
     elif case == "key only":
@@ -118,7 +107,7 @@ def test_without_its_archive_store_a_shared_server_refuses_and_a_local_one_warns
         (tmp_path / "empty").mkdir()
         monkeypatch.setattr(s, "vb_archive_dir", str(tmp_path / "empty"))
     with caplog.at_level(logging.WARNING, logger="services.restore_guard"):
-        restore_guard.check_startup(db, s)                                      # undeclared: local or dev
+        restore_guard.check_startup(db, s)
     assert "would not be noticed" in caplog.text
     db.rollback()
     declare_shared(owner)
@@ -127,39 +116,36 @@ def test_without_its_archive_store_a_shared_server_refuses_and_a_local_one_warns
 
 
 def test_archive_folders_inside_the_code_or_inside_each_other_are_refused(tmp_path):
-    """B9: client archives must never reach a repository, nor the keys the files' backup."""
     def at(files, keys):
         return archive_store.from_settings(SimpleNamespace(vb_archive_dir=str(files), vb_archive_key_dir=str(keys)))
     out = tmp_path / "keys"
-    for inside in ("files", "../archive", archive_store.__file__):              # relative paths start in backend/
+    for inside in ("files", "../archive", archive_store.__file__):
         with pytest.raises(archive_store.Misplaced, match="VB_ARCHIVE_DIR is inside a code folder"):
             at(inside, out)
     (tmp_path / "repo" / ".git").mkdir(parents=True)
     with pytest.raises(archive_store.Misplaced, match="VB_ARCHIVE_KEY_DIR is inside a code folder"):
-        at(tmp_path / "files", tmp_path / "repo" / "keys")                      # any other checkout too
+        at(tmp_path / "files", tmp_path / "repo" / "keys")
     for files, keys in ((out, out), (tmp_path, out), (out / "files", out)):
         with pytest.raises(archive_store.Misplaced, match="two separate folders"):
             at(files, keys)
     assert at(tmp_path / "files", out) is not None
 
 
-# ---- scripts.repurge -------------------------------------------------------------------------------------------------
-
 def test_the_tool_removes_the_project_again_and_the_server_starts(restored, vault, db, owner, monkeypatch):  # noqa: F811
     before = snapshot(owner)
     assert go(monkeypatch, "--check") == 1
-    assert snapshot(owner) == before                                            # --check changes nothing
+    assert snapshot(owner) == before
     assert go(monkeypatch, *FULL) == 0
     pp = run(owner, "SELECT project_purge_id, repurge_of_purge_id, requested_by_user_id, approved_by_user_id, "
                     "executed_by_user_id, executed_at IS NOT NULL FROM project_purge")
-    assert pp[0] > restored["first"]                                            # never the number a tombstone names
+    assert pp[0] > restored["first"]
     assert tuple(pp)[1:] == (restored["first"], restored["a1"], restored["a2"], restored["a2"], True)
     for (t,) in run_all(owner, "SELECT table_name FROM information_schema.columns WHERE table_schema = 'public' "
                                "AND column_name = 'project_id'"):
         if t not in purge_run.KEEP:
             assert run(owner, f"SELECT count(*) FROM {t} WHERE project_id = :p", p=restored["p"])[0] == 0, t
-    assert all(verifies(vault, f) is None for f in vault["theirs"])             # the other projects' files still read
-    assert run(owner, "SELECT was_present FROM project_purge_key")[0] is False  # the key went the first time
+    assert all(verifies(vault, f) is None for f in vault["theirs"])
+    assert run(owner, "SELECT was_present FROM project_purge_key")[0] is False
     events = {e: d for e, d in run_all(owner, "SELECT event_type, detail FROM audit_event WHERE event_type LIKE "
                                               "'PURGE%%' OR event_type LIKE 'RESTORE%%' OR event_type LIKE 'PROJECT_P%%'")}
     assert {"RESTORE_COUNTERS_ADVANCED", "PURGE_REQUESTED", "PURGE_APPROVED", "PROJECT_PURGED",
@@ -168,13 +154,12 @@ def test_the_tool_removes_the_project_again_and_the_server_starts(restored, vaul
     assert events["PURGE_APPROVED"]["operator"] == "IS test"
     assert events["PURGE_APPROVED"]["repurge_of_purge_id"] == restored["first"]
     tomb = json.loads(vault["store"].get(f"test-a/purged/{restored['p']}"))
-    assert tomb["project_purge_id"] == restored["first"]                        # write-once: the first one stands
+    assert tomb["project_purge_id"] == restored["first"]
     restore_guard.check_startup(db, get_settings())
-    assert go(monkeypatch, *FULL) == 0                                          # again: nothing to do
+    assert go(monkeypatch, *FULL) == 0
 
 
 def test_removed_again_with_no_key_at_all_in_the_folder_leaves_the_key_outstanding(restored, vault, owner, monkeypatch):  # noqa: F811
-    """VB-005: another key in the folder is what shows it is mounted; an empty one proves nothing."""
     monkeypatch.setattr(restore_guard, "keys_not_there", lambda *a: None)
     for f in (vault["root"] / "keys").iterdir():
         f.unlink()
@@ -186,7 +171,7 @@ def test_a_restore_to_between_approval_and_removal_replaces_the_old_request(rich
     pp = request(rich)
     remove(rich, vault, pp)
     restore_state("rich")
-    assert request(rich) == pp                                                  # as restored: the same open request
+    assert request(rich) == pp
     assert go(monkeypatch, *FULL) == 0
     got = run_all(owner, "SELECT cancelled_at IS NOT NULL, executed_at IS NOT NULL, repurge_of_purge_id "
                          "FROM project_purge ORDER BY project_purge_id")
@@ -225,15 +210,14 @@ def test_every_rule_refuses_and_nothing_is_removed(restored, vault, owner, monke
     assert why in str(code) and "Refused" in str(code), code
     after = snapshot(owner)
     changed = {t for t in after if after[t] != before[t]}
-    assert changed <= {"audit_event"}                                           # the counters' event, a refused password
+    assert changed <= {"audit_event"}
     assert run(owner, "SELECT count(*) FROM project_purge")[0] == 0
     refused = run(owner, "SELECT count(*) FROM audit_event WHERE event_type = 'REPURGE_PASSWORD_REFUSED'")[0]
     assert refused == (1 if "password" in case and "another" not in case else 0)
-    assert restored["p"] in [t.project_id for t in find(vault).undone]          # the server still will not start
+    assert restored["p"] in [t.project_id for t in find(vault).undone]
 
 
 def test_a_new_project_that_took_an_old_number_is_never_removed(restored, vault, owner, monkeypatch):  # noqa: F811
-    """The tombstone knows a number, not a project: one created after the removal is somebody else's."""
     run(owner, "ALTER TABLE project DISABLE TRIGGER USER; "
                f"UPDATE project SET created_at = now() + interval '1 minute' WHERE project_id = {restored['p']}; "
                "ALTER TABLE project ENABLE TRIGGER USER")
@@ -242,7 +226,6 @@ def test_a_new_project_that_took_an_old_number_is_never_removed(restored, vault,
 
 
 def test_an_archive_removal_is_not_done_again_as_a_delete(rich, vault, owner, monkeypatch):  # noqa: F811
-    """An ARCHIVE keeps its keys on purpose; its re-removal is not built, so the tool stops and says so."""
     vault["store"].put_once(f"test-a/purged/{rich['p']}", json.dumps(
         {"project_purge_id": 7, "purge_kind": "ARCHIVE", "executed_at": "2999-01-01T00:00:00+00:00"}).encode())
     assert "removed as ARCHIVE" in go(monkeypatch, *FULL)
@@ -252,7 +235,7 @@ def test_an_archive_removal_is_not_done_again_as_a_delete(rich, vault, owner, mo
 def test_the_counters_only_ever_move_forward_and_the_move_is_recorded(rich, vault, owner, monkeypatch):  # noqa: F811
     vault["store"].put_once("test-a/900/950.json.enc", b"x")
     was = run(owner, "SELECT nextval(pg_get_serial_sequence('project', 'project_id'))")[0] + 1
-    assert go(monkeypatch, "--operator", "IS test") == 0                        # no project to remove: no passwords
+    assert go(monkeypatch, "--operator", "IS test") == 0
     with owner.connect() as c:
         assert (restore_guard.next_id(c, "project"), restore_guard.next_id(c, "baseline")) == (901, 951)
     ev = run(owner, "SELECT detail FROM audit_event WHERE event_type = 'RESTORE_COUNTERS_ADVANCED'")[0]

@@ -1,7 +1,3 @@
-"""Slice 16 step 1: baseline_archive, the outbox of archive files a baseline owes (slice16 schema §3.1, §12.3;
-spec §3, §10 criteria 1 and 4 — the owed half; Q-79). Grade 2 for the writer to come; the guard on the record is
-proven at the database, for the app role and the owner, because a written file's record that can change or
-vanish is no evidence at all."""
 import pytest
 from sqlalchemy import create_engine, text
 from sqlalchemy.exc import DBAPIError
@@ -35,8 +31,6 @@ def refused(eng, sql, **params):
 
 
 def test_a_freeze_owes_its_scope_file_and_an_approval_its_signoff_file(client, ed, db):
-    """Criterion 1 (owed half), Q-79: one owed SCOPE row in the freeze transaction, one owed SIGNOFF row with the
-    approval — by the people who did them."""
     scope(client, ed)
     b = bid(freeze(client, ed))
     me = db.scalar(text("SELECT frozen_by_user_id FROM baseline WHERE baseline_id = :b"), {"b": b})
@@ -48,7 +42,6 @@ def test_a_freeze_owes_its_scope_file_and_an_approval_its_signoff_file(client, e
 
 
 def test_a_refused_freeze_or_approval_owes_nothing(client, ed, db):
-    """The owed row lives and dies with its transaction: a refused freeze leaves none, a refused approval none."""
     scope(client, ed)
     freeze(client, ed, expect=422, confirm_text="wrong")
     assert db.scalar(text("SELECT count(*) FROM baseline_archive")) == 0
@@ -59,8 +52,6 @@ def test_a_refused_freeze_or_approval_owes_nothing(client, ed, db):
 
 
 def test_the_guard_holds_a_written_file_record_for_every_role(client, ed, owner):
-    """Schema §3.1 / §12.3: nobody deletes the record; the file columns are set together once; a written row then
-    accepts only its check result, once; the key never changes."""
     scope(client, ed)
     b = bid(freeze(client, ed))
     assert "permission denied" in refused(create_engine_app(), "DELETE FROM baseline_archive WHERE baseline_id = :b",
@@ -82,8 +73,6 @@ def test_the_guard_holds_a_written_file_record_for_every_role(client, ed, owner)
 
 
 def test_a_signoff_or_replacement_is_owed_only_when_its_condition_holds(client, ed, owner):
-    """Q-79: no SIGNOFF before the approval; §18 S5: no replacement unless the file before it was written and
-    failed its check."""
     scope(client, ed)
     b = bid(freeze(client, ed))
     ins = ("INSERT INTO baseline_archive (baseline_id, archive_part, file_seq, project_id, format_version, created_by) "
@@ -100,18 +89,15 @@ def test_a_signoff_or_replacement_is_owed_only_when_its_condition_holds(client, 
     with owner.begin() as c:
         c.execute(text("UPDATE baseline_archive SET check_failed_at = now(), last_check_error = 'Missing' "
                        "WHERE baseline_id = :b"), {"b": b})
-    # sara M1: seq 2 is now legal, so only the born-written rule can refuse a row inserted as already written
     assert "recorded as owed" in refused(owner, born_written, b=b)
     with owner.begin() as c:
         c.execute(text(ins), {"b": b, "p": "SCOPE", "s": 2})
         assert c.scalar(text("SELECT count(*) FROM baseline_archive WHERE baseline_id = :b AND written_at IS NULL"),
                         {"b": b}) == 1
-    # a second replacement while the first is still owed: its predecessor is not written, so it is refused
     assert "failed its check" in refused(owner, ins.replace(":s", "3"), b=b, p="SCOPE")
 
 
 def test_the_app_role_updates_only_the_writer_columns(db):
-    """§6.6: vb_app's column grant on baseline_archive is exactly the writer's and the check's columns; no DELETE."""
     cols = {r[0] for r in db.execute(text(
         "SELECT column_name FROM information_schema.column_privileges WHERE grantee = 'vb_app' "
         "AND table_name = 'baseline_archive' AND privilege_type = 'UPDATE'"))}

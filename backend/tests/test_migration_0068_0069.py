@@ -1,7 +1,3 @@
-"""Migration 0068 on real data (slice16 schema §3.1 / §12.3, Q-77; sara M2): the backfill owes one SCOPE file per
-existing baseline, authored by its freezer, and one SIGNOFF file per approved one, authored by its approver; the
-downgrade refuses once any file is written, and a clean downgrade and re-upgrade owes exactly the same files.
-Migration 0069 (vb_instance): its downgrade refuses once the database is stamped."""
 import pytest
 from alembic import command
 
@@ -22,7 +18,7 @@ WRITE = ("UPDATE baseline_archive SET object_name = 't/x.json.enc', file_sha256 
 def test_the_backfill_owes_every_existing_baseline_its_files(client, ed, owner, monkeypatch):
     scope(client, ed)
     monkeypatch.setattr(freeze_set, "CURRENT_HASH_SPEC", 6)                  # frozen as before Benefits: a spec-7
-    monkeypatch.setattr("services.baseline.CURRENT_HASH_SPEC", 6)             # baseline refuses 0085's downgrade
+    monkeypatch.setattr("services.baseline.CURRENT_HASH_SPEC", 6)
     try:
         b1 = bid(freeze(client, ed))
         approve(client, ed, b1)
@@ -47,7 +43,6 @@ def test_a_written_file_refuses_the_downgrade(client, ed, owner):
 
 
 def test_a_stamped_database_refuses_the_0069_downgrade(owner):
-    """0069: the restore identity is never dropped with a stamp on it."""
     stamp(OWNER_URL, "test-a", restamp=False, operator="IS test")
     with pytest.raises(Exception, match="stamped: downgrade refused"):
         command.downgrade(_cfg(), "0068")

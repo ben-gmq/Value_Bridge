@@ -1,12 +1,3 @@
-"""G2 — input / output replaces CRUD on the server (history PS-8, PS-14, PS-6; docs/VB_remaining_work.md G2).
-
-Grade 2: a wrong figure reaches a scope review or a control panel and is corrected once someone checks it. Each reader
-is proven on step I/O written with no CRUD tick at all; the one-off script is proven to retire every tick, audited, to
-be idempotent, and to free a removal the ticks used to refuse.
-
-Deliberately uncovered: a CRUD tick written through the still-open write routes after the script has run (the routes
-stay open by decision; the screens hide them); the master-data and used-by readers are covered in test_control_c and
-test_scope_api."""
 import pytest
 from sqlalchemy import func, select
 
@@ -31,17 +22,16 @@ def _area_step(client, ed, area, name):
     return node(client, ed, name, group["bfc_node_id"], is_process=True)
 
 
-# ---- the readers ---------------------------------------------------------------------------------------------------
 def test_coverage_reads_the_step_output_and_counts_an_entity_used_on_either_chart(client, ed):
     take = _area_step(client, ed, "Sales", "Take order")
     br = _br(client, ed, take["bfc_node_id"])
     order, old, spare = (entity(client, ed, n) for n in ("Sales order", "Old ledger", "Spare"))
     io(client, ed, take, order, "I")
     out = lines(client, ed)
-    assert br["br_number"] in nums(out["br_without_output_de"], "br_number")      # an input alone is no output
+    assert br["br_number"] in nums(out["br_without_output_de"], "br_number")
     io(client, ed, take, order, "O")
     key_in, _ = as_is_steps(client, ed)
-    io(client, ed, key_in, old, "I")                                               # apple #1: as-is use counts
+    io(client, ed, key_in, old, "I")
     out = lines(client, ed)
     assert br["br_number"] not in nums(out["br_without_output_de"], "br_number")
     assert nums(out["de_unreferenced"], "de_number") == [spare["de_number"]]
@@ -58,14 +48,14 @@ def test_migration_map_reads_to_be_step_io_and_targets_come_from_the_requirement
     assert support(client, ed, key_in["bfc_node_id"], ecc).status_code == 201
     br = _br(client, ed, take["bfc_node_id"])
     name(client, ed, br, new, "FIT")
-    name(client, ed, br, ecc)                                                      # as-is only: never a future system
+    name(client, ed, br, ecc)
     name(client, ed, br, app(client, ed, "CRM", "CRM", "TO_BE"), "NOT_USED", "Too costly")
     out = mig(client, ed)
     assert out["headline"]["in_scope"] == 2
     assert [e["de_name"] for e in out["new_data"]] == ["Promotion"]
     (row,) = out["entities"]
     assert (row["de_name"], [a["application_code"] for a in row["sources"]],
-            [a["application_code"] for a in row["targets"]]) == ("Customer", ["ECC"], ["NEW"])   # apple #4
+            [a["application_code"] for a in row["targets"]]) == ("Customer", ["ECC"], ["NEW"])
 
 
 def test_a_flow_of_an_entity_the_step_takes_in_is_not_flagged(client, ed):
@@ -78,7 +68,6 @@ def test_a_flow_of_an_entity_the_step_takes_in_is_not_flagged(client, ed):
     assert "flow_entity_not_used_by_br" in flow(client, ed, br, other, a, b)["info"]
 
 
-# ---- the one-off script --------------------------------------------------------------------------------------------
 def _live(db, model):
     db.expire_all()
     return db.scalar(select(func.count()).select_from(model).where(model.is_active))
@@ -112,13 +101,12 @@ def test_the_script_retires_every_tick_audited_switches_the_hidden_rules_off_and
     assert rules and all(not r.is_enabled and r.change_rationale == launch_scope.RULES_OFF[r.analysis_code] for r in rules)
     changed = db.scalar(select(func.count()).select_from(AuditEvent).where(
         AuditEvent.event_type == "CONTROL_RULE_CHANGED", AuditEvent.project_id == ed["p"]))
-    assert changed == len(launch_scope.RULES_OFF) == 3                # the solution matrix too (UF-3)
+    assert changed == len(launch_scope.RULES_OFF) == 3
     house = db.scalars(select(AuditEvent).where(AuditEvent.event_type == "CONTROL_RULE_CHANGED",
                                                 AuditEvent.project_id.is_(None))).all()
     assert len(house) == 3 and all(e.detail.get("house") and e.detail.get("operator") == "Test operator"
                                    for e in house)
     assert all(r.row_version > 1 for r in rules if r.project_id is None)
-    # the step I/O stays (it is the record now), and the removal the ticks refused goes through
     assert client.get(f"{API}/data-entities/{w['invoice']['data_entity_id']}/business-requirements",
                       headers=ed["h"]).json()
     assert client.delete(url, headers=ed["h"], params={"row_version": held["row_version"]}).status_code == 204

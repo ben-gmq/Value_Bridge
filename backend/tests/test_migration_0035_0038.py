@@ -1,8 +1,3 @@
-"""The D-40 data steps on real grant data (sara 7b M1): 0035 user kinds, 0037 the grant copy, 0038 the
-soft revoke with its audit rows and the revoked privilege. The suite's schema fixture migrates an empty
-database, so without this the one-way change of who sees what would run on live data untested.
-
-Steps the test database back to 0034, seeds grants as the owner, upgrades to head, and asserts."""
 import os
 
 import pytest
@@ -87,7 +82,6 @@ def test_0035_to_0038_turn_live_grants_into_kinds_members_and_revoked_history(mi
         assert [r.target_id for r in revoked] == sorted(g.values())
         assert {r.detail["role"] for r in revoked} == {"OWNER", "REVIEWER"}
         assert all(r.detail["migration"] == "0038" for r in revoked)
-    # the app role can no longer write the history (0038)
     for sql in ("UPDATE user_access_grant SET updated_at = now()",
                 "INSERT INTO user_access_grant (app_user_id, project_id, project_role_code_id, granted_by_user_id, "
                 "created_by) VALUES (1, 1, 1, 1, 1)"):

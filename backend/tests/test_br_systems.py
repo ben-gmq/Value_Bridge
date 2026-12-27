@@ -1,9 +1,3 @@
-"""The systems a business requirement names, the verdict on each, "no system needed", and a function requirement's own
-system (UF-3, UF-4; migrations 0095-0097). Grade 1 for the freeze (a signed baseline must not change) and for the rules
-the database holds alone; grade 2 for the messages.
-
-Deliberately uncovered: two editors racing on one requirement for real (the lock order is reasoned; the database guard
-is proven directly instead)."""
 import pytest
 from alembic import command
 from sqlalchemy import create_engine, select, text
@@ -34,15 +28,13 @@ def lines(db, ed):
     return consistency.consistency_check(ed["p"], db)
 
 
-# ---- naming a system and judging it --------------------------------------------------------------------------------
-
 def test_a_named_system_starts_not_judged_and_takes_each_verdict(client, ed, db):
     br, _, _ = two_brs(client, ed)
     row = name(client, ed, br, app(client, ed))
     assert (row["fit_code"], row["fit_behaviour"], row["warnings"]) == ("NOT_JUDGED", "NOT_JUDGED", [])
     row = judge(client, ed, row, fit_code="GAP", fit_reason="  No credit check  ")
     assert (row["fit_code"], row["fit_reason"]) == ("GAP", "No credit check")
-    row = judge(client, ed, row, fit_code="FIT")                      # the reason was not sent, so it stays
+    row = judge(client, ed, row, fit_code="FIT")
     assert row["fit_reason"] == "No credit check"
     assert listed(client, ed, br)["SAP-ECC"]["fit_code"] == "FIT"
     ev = db.scalars(select(AuditEvent).where(AuditEvent.target_table == "br_application",
@@ -57,7 +49,7 @@ def test_not_used_needs_a_reason_and_keeps_it(client, ed):
     name(client, ed, br, a, "NOT_USED", "   ", expect=422)
     row = name(client, ed, br, a, "NOT_USED", "Too costly")
     judge(client, ed, row, expect=422, fit_reason=None)
-    name(client, ed, br, a, expect=409)                                # already named
+    name(client, ed, br, a, expect=409)
 
 
 def test_a_stale_version_a_reader_an_unknown_verdict_and_another_projects_system_are_refused(client, ed, world):
@@ -67,10 +59,10 @@ def test_a_stale_version_a_reader_an_unknown_verdict_and_another_projects_system
     name(client, ed, br, a, "PERFECT", expect=400)
     row = name(client, ed, br, a)
     judge(client, ed, row, fit_code="FIT")
-    judge(client, ed, row, expect=409, fit_code="GAP")                # row_version is stale now
+    judge(client, ed, row, expect=409, fit_code="GAP")
     r = client.patch(f"{API}/business-requirements/{other['br_id']}/applications/{row['br_application_id']}",
                      headers=ed["h"], json={"row_version": 2, "fit_code": "GAP"})
-    assert r.status_code == 404                                        # the other requirement's path
+    assert r.status_code == 404
     foreign = app(client, ed, "ALIEN", "Alien", headers=world["admin"], project=world["p_beta"])
     name(client, ed, br, foreign, expect=404)
     fr(client, ed, application_id=foreign["application_id"], expect=404)
@@ -91,7 +83,7 @@ def test_an_as_is_only_system_takes_no_fit_or_gap_and_no_fr(client, ed, db):
     br, _, _ = two_brs(client, ed)
     old = app(client, ed, "OLD", "Old billing", "AS_IS")
     assert "as-is only" in name(client, ed, br, old, "FIT", expect=422)["detail"]
-    row = name(client, ed, br, old)                                    # not judged, and not used, are both allowed
+    row = name(client, ed, br, old)
     judge(client, ed, row, expect=422, fit_code="GAP")
     judge(client, ed, row, fit_code="NOT_USED", fit_reason="Retiring")
     fr(client, ed, application_id=old["application_id"], expect=422)
@@ -118,8 +110,6 @@ def test_a_retired_or_named_system_is_guarded_both_ways(client, ed):
     fr(client, ed, "Late", application_id=b["application_id"], expect=409)
 
 
-# ---- "no system needed" --------------------------------------------------------------------------------------------
-
 def test_no_system_needed_and_a_system_in_use_exclude_each_other(client, ed):
     br, other, _ = two_brs(client, ed)
     assert br["no_system_needed"] is False
@@ -127,9 +117,9 @@ def test_no_system_needed_and_a_system_in_use_exclude_each_other(client, ed):
     row = name(client, ed, br, a)
     name(client, ed, br, b, "NOT_USED", "Too costly")
     refused = none_needed(client, ed, br, expect=409)["detail"]
-    assert "SAP-ECC" in refused and "CRM" not in refused               # names only what stands in the way
+    assert "SAP-ECC" in refused and "CRM" not in refused
     judge(client, ed, row, fit_code="NOT_USED", fit_reason="Done by phone")
-    assert none_needed(client, ed, br)["no_system_needed"] is True     # what was ruled out stays on record
+    assert none_needed(client, ed, br)["no_system_needed"] is True
     assert set(listed(client, ed, br)) == {"SAP-ECC", "CRM"}
     now = listed(client, ed, br)["CRM"]
     judge(client, ed, now, expect=409, fit_code="FIT")
@@ -138,8 +128,6 @@ def test_no_system_needed_and_a_system_in_use_exclude_each_other(client, ed):
     judge(client, ed, now, fit_code="FIT")
     assert other["br_id"] != br["br_id"]
 
-
-# ---- a function requirement's system -------------------------------------------------------------------------------
 
 def test_an_fr_names_one_system_and_an_interface_names_none(client, ed):
     a = app(client, ed)
@@ -165,25 +153,23 @@ def test_an_fr_whose_system_its_requirements_do_not_use_is_warned_never_changed(
     assert row["warnings"] == [{"code": "fr_on_unused_system", "frs": [f["fr_number"]]}]
     link_fr(client, ed, other, f)
     second = name(client, ed, other, a, "FIT")
-    assert second["warnings"] == [] and lines(db, ed)["fr_on_unused_system"] == []       # one requirement uses it
+    assert second["warnings"] == [] and lines(db, ed)["fr_on_unused_system"] == []
     assert drop(client, ed, second)["warnings"][0]["code"] == "fr_on_unused_system"
     now = client.get(f"{API}/function-requirements/{f['fr_id']}", headers=ed["h"]).json()
     assert now["application_id"] == a["application_id"]
 
 
-# ---- components, retire and restore --------------------------------------------------------------------------------
-
 def test_with_systems_switched_off_nothing_about_systems_can_be_written(client, ed, world):
     br, other, _ = two_brs(client, ed)
     none_needed(client, ed, br)
-    a = {"application_id": 1}                                           # a project with a live system cannot switch it off
+    a = {"application_id": 1}
     r = switch(client, world, ed["p"], ["FUNCTION_REQUIREMENT"])
     assert r.status_code == 200, r.text
     name(client, ed, br, a, expect=409)
     none_needed(client, ed, other, expect=409)
-    assert none_needed(client, ed, br, False)["no_system_needed"] is False                # clearing stays possible
+    assert none_needed(client, ed, br, False)["no_system_needed"] is False
     fr(client, ed, application_id=a["application_id"], expect=409)
-    fr(client, ed, "No system")                                        # an FR without one still saves
+    fr(client, ed, "No system")
 
 
 def test_a_step_retires_and_restores_with_its_requirements_systems(client, ed, db):
@@ -191,7 +177,7 @@ def test_a_step_retires_and_restores_with_its_requirements_systems(client, ed, d
     a = app(client, ed)
     name(client, ed, br, a, "GAP", "Missing")
     assert retire(client, ed, st["bfc_node_id"]).status_code == 204
-    r = patch_app(client, ed, a, lifecycle_code="AS_IS")               # nothing live holds it to the to-be
+    r = patch_app(client, ed, a, lifecycle_code="AS_IS")
     assert r.status_code == 200, r.text
     r = restore(client, ed, st["bfc_node_id"])
     assert r.status_code == 409 and "SAP-ECC" in r.json()["detail"]
@@ -213,8 +199,6 @@ def test_a_retired_fr_does_not_come_back_on_a_system_now_as_is_only(client, ed):
     assert patch_app(client, ed, a, lifecycle_code="BOTH").status_code == 200
     assert client.patch(f"{url}/restore", headers=ed["h"]).status_code == 200
 
-
-# ---- what the database refuses by itself ---------------------------------------------------------------------------
 
 def test_the_database_holds_the_rules_without_the_services(client, ed, db, world):
     br, other, _ = two_brs(client, ed)
@@ -249,8 +233,6 @@ def test_the_database_holds_the_rules_without_the_services(client, ed, db, world
             db.execute(text(sql), {n: v for n, v in k.items() if f":{n}" in sql})
     db.rollback()
 
-
-# ---- the freeze ----------------------------------------------------------------------------------------------------
 
 def test_a_freeze_holds_the_systems_and_the_next_one_names_what_changed(client, ed, db, arch):  # noqa: F811
     s = scope(client, ed)
@@ -288,8 +270,6 @@ def test_frozen_systems_cannot_be_changed_or_deleted_even_by_the_owner(client, e
             x(owner, sql)
 
 
-# ---- the migrations ------------------------------------------------------------------------------------------------
-
 DIGEST = ("SELECT content_digest, (SELECT string_agg(content_hash, ',' ORDER BY source_id) FROM "
           "baseline_business_requirement) FROM baseline")
 
@@ -312,14 +292,12 @@ def test_a_baseline_signed_before_the_change_keeps_every_hash_through_down_and_u
     assert {r[0] for r in q(owner, "SELECT no_system_needed FROM baseline_business_requirement")} == {None}
     assert baseline.verify(db, db.get(Baseline, b))
     db.rollback()
-    # …and nothing reads as changed only because the columns arrived: "nobody had said" is not "false" (0095)
     d = diff(client, ed, b, bid(freeze(client, ed)))
     assert changes(d, "business_requirement") == set() and changes(d, "function_requirement") == set()
 
 
 def test_archive_files_of_a_spec_7_baseline_verify_after_the_columns_arrive(client, ed, db, owner, arch,  # noqa: F811
                                                                             monkeypatch):
-    """One file written before the upgrade, one still owed and written after it: both recompute (plan §9)."""
     store, keys = arch
     at_spec_7(monkeypatch)
     scope(client, ed)
@@ -357,7 +335,6 @@ def test_the_downgrade_refuses_while_it_would_lose_something(client, ed, owner, 
 
 
 def test_the_new_table_has_its_own_owner_login_free_of_delete(client, ed):
-    """Law 1: the app role reads and writes br_application and can never delete from it or from its shadow."""
     eng = create_engine(OWNER_URL)
     try:
         for t in ("br_application", "baseline_br_application"):
@@ -366,8 +343,6 @@ def test_the_new_table_has_its_own_owner_login_free_of_delete(client, ed):
     finally:
         eng.dispose()
 
-
-# ---- the pages that read it (piece 2) ------------------------------------------------------------------------------
 
 def test_the_system_page_lists_its_requirements_with_their_verdict_and_its_frs(client, ed):
     br, other, _ = two_brs(client, ed)
@@ -385,7 +360,7 @@ def test_the_system_page_lists_its_requirements_with_their_verdict_and_its_frs(c
     assert [(x["fr_number"], x["br_count"]) for x in frs] == [(f["fr_number"], 1)]
     listed_app = next(x for x in client.get(f"{API}/projects/{ed['p']}/applications", headers=ed["h"]).json()
                       if x["application_id"] == a["application_id"])
-    assert (listed_app["live_br_count"], listed_app["live_fr_count"]) == (1, 1)      # ruled out is not a use
+    assert (listed_app["live_br_count"], listed_app["live_fr_count"]) == (1, 1)
 
 
 def test_a_requirements_fr_rows_carry_the_system_and_this_requirements_verdict_on_it(client, ed):
@@ -417,7 +392,7 @@ def test_the_retire_preview_names_frs_left_on_a_system_nothing_uses(client, ed):
         r = client.get(f"{API}/bfc-nodes/{step['bfc_node_id']}/retire-preview", headers=ed["h"])
         assert r.status_code == 200, r.text
         return r.json()["system_drift"]
-    assert drift() == [f["fr_number"]]                       # "Alone" keeps no requirement to disagree with
+    assert drift() == [f["fr_number"]]
     name(client, ed, other, a)
     assert drift() == []
 

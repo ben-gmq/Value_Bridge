@@ -1,9 +1,3 @@
-"""Slice 4a-2 — Data Fields through the one import pipeline, and the one-workbook data model
-(docs/slice4a_spec.md §3, §4 `validate data_field`, §10 criteria 9, 10, 17, 19, 20; rules 4a-R1,
-R2, R10, R12…R17, R19). Grade 1 for the commit path: each rule is proven against the database.
-
-A data-model workbook runs as two batches (S4-12): the entities sheet through `data-entities`,
-then the fields sheet through `data-fields`, posting the same bytes both times."""
 from contextlib import contextmanager
 import io
 from urllib.parse import quote
@@ -28,8 +22,6 @@ DE_TAG, DF_TAG = "sheet:DATA_ENTITY", "sheet:DATA_FIELD"
 BULK = API + "/projects/{p}/bulk/{what}"
 
 
-# ---- workbooks ----------------------------------------------------------------------------
-
 def _sheet(wb, title, tag, codes, rows):
     ws = wb.create_sheet(title)
     ws.cell(1, 1).value = tag
@@ -43,7 +35,6 @@ def _sheet(wb, title, tag, codes, rows):
 
 
 def model(entities=None, fields=()) -> bytes:
-    """A data-model workbook: an entities sheet (when `entities` is not None) and a fields sheet."""
     wb = openpyxl.Workbook()
     wb.remove(wb.active)
     if entities is not None:
@@ -65,10 +56,8 @@ def edit_fields(body: bytes, fn) -> bytes:
 
 
 def setc(ws, col, sheet_row, code, value):
-    ws.cell(sheet_row, col[code]).value = value          # ws.cell(r, c, None) would not clear it
+    ws.cell(sheet_row, col[code]).value = value
 
-
-# ---- the API ------------------------------------------------------------------------------
 
 def post(client, ed, what, body, p=None, name="model.xlsx"):
     return client.post(BULK.format(p=p or ed["p"], what=what), content=body,
@@ -99,7 +88,6 @@ def ok_commit(client, ed, pv):
 
 
 def fields_of(db, p) -> dict[str, DataField]:
-    """Live fields by 'DE-nnnn/name'."""
     db.expire_all()
     rows = db.execute(select(DataField, DataEntity.de_number)
                       .join(DataEntity, DataEntity.data_entity_id == DataField.data_entity_id)
@@ -111,23 +99,16 @@ def by_row(pv) -> dict[int, dict]:
     return {r["sheet_row_no"]: r for r in pv["rows"]}
 
 
-# ---- criterion 9 (S4-12, 4a-R12, 4a-R19): a whole model in one workbook ---------------------
-
 WHOLE = [
-    # Customer: a two-part key, named by name.
     {"de_name": "Customer", "field_name": "cust_id", "data_type": "STRING", "length": 10, "pk_position": 1},
     {"de_name": "customer ", "field_name": "region", "data_type": "STRING", "pk_position": 2},
-    # Order: named by number on one row and by name on another — one parent (4a-R12).
     {"de_number": "DE-0002", "field_name": "order_id", "data_type": "INTEGER", "pk_position": 1},
-    # A composite FK: label a, its target named by ref_de_name (4a-R19).
     {"de_name": "Order", "field_name": "cust_id", "ref_de_name": "Customer", "ref_field_name": "cust_id",
      "fk_group": "a", "mandatory": "Y"},
     {"de_name": "Order", "field_name": "cust_region", "ref_de_name": "CUSTOMER", "ref_field_name": "Region",
      "fk_group": "a"},
-    # A self-reference.
     {"de_name": "Employee", "field_name": "emp_id", "pk_position": 1},
     {"de_name": "Employee", "field_name": "manager_id", "ref_de_name": "Employee", "ref_field_name": "emp_id"},
-    # The same label a under another parent: a second relationship, not the first one's.
     {"de_name": "Invoice", "field_name": "billed_cust", "ref_de_number": "DE-0001", "ref_field_name": "cust_id",
      "fk_group": "a"},
     {"de_name": "Invoice", "field_name": "billed_region", "ref_de_number": "DE-0001",
@@ -139,20 +120,18 @@ def test_criterion_9_a_whole_model_in_one_workbook_commits_in_two_steps(client, 
     body = model(["Customer", "Order", "Employee", "Invoice"], WHOLE)
 
     step1 = stage(client, ed, "data-entities", body)
-    assert [w["code"] for w in step1["batch"]["file_warnings"]] == ["SHEET_NOT_READ"]   # the fields sheet
+    assert [w["code"] for w in step1["batch"]["file_warnings"]] == ["SHEET_NOT_READ"]
     ok_commit(client, ed, step1)
     assert sorted(live(db, ed["p"])) == ["DE-0001", "DE-0002", "DE-0003", "DE-0004"]
 
     step2 = stage(client, ed, "data-fields", body)
     b = step2["batch"]
     assert (b["error_count"], b["insert_count"], b["sheet_name"]) == (0, 9, "Data fields"), step2["rows"]
-    assert [w["code"] for w in b["file_warnings"]] == ["SHEET_NOT_READ"]               # 4a-R17
+    assert [w["code"] for w in b["file_warnings"]] == ["SHEET_NOT_READ"]
     rows = by_row(step2)
     assert rows[4]["business_key"] == "DE-0001/region"
-    # 4a-R13: a row named by name shows the number and name it resolved to.
     assert rows[3]["resolved"]["parent"] == {"de_number": "DE-0001", "de_name": "Customer", "by_name": True}
     assert rows[5]["resolved"]["parent"]["by_name"] is False
-    # 4a-R1: the preview names the relationship each new FK row joins.
     assert rows[6]["resolved"]["relationship"] == {"kind": "new", "label": "a", "to": "DE-0001",
                                                    "with": ["cust_region"]}
     assert rows[6]["resolved"]["ref"] == {"de_number": "DE-0001", "de_name": "Customer", "by_name": True}
@@ -164,13 +143,13 @@ def test_criterion_9_a_whole_model_in_one_workbook_commits_in_two_steps(client, 
     assert (cust.pk_ordinal, region.pk_ordinal, cust.length_val) == (1, 2, 10)
     o1, o2 = f["DE-0002/cust_id"], f["DE-0002/cust_region"]
     assert (o1.ref_data_field_id, o2.ref_data_field_id) == (cust.data_field_id, region.data_field_id)
-    assert o1.fk_group_no == o2.fk_group_no == 1 and o1.is_mandatory is True     # one relationship per label
+    assert o1.fk_group_no == o2.fk_group_no == 1 and o1.is_mandatory is True
     me = f["DE-0003/manager_id"]
     assert (me.ref_data_entity_id, me.ref_data_field_id) == (f["DE-0003/emp_id"].data_entity_id,
                                                              f["DE-0003/emp_id"].data_field_id)
     i1, i2 = f["DE-0004/billed_cust"], f["DE-0004/billed_region"]
     assert i1.fk_group_no == i2.fk_group_no == 1 and i1.data_entity_id != o1.data_entity_id
-    assert [x.seq_no for x in (o1, o2)] == [2, 3]                                  # sheet order
+    assert [x.seq_no for x in (o1, o2)] == [2, 3]
     erd = client.get(f"{API}/projects/{ed['p']}/erd", headers=ed["h"]).json()
     rels = sorted((r["child_data_entity_id"], r["parent_data_entity_id"], r["fk_group_no"], r["label"])
                   for r in erd["relationships"])
@@ -201,7 +180,6 @@ def three(client, ed):
 
 
 def test_4a_r12_keys_use_the_resolved_parent_never_the_raw_cell(client, ed, three):
-    """One parent by number and by name is one parent: the same field twice is a duplicate."""
     pv = stage(client, ed, "data-fields", model(None, [
         {"de_number": "DE-0002", "field_name": "Order ID"},
         {"de_name": " order", "field_name": "order id "},
@@ -210,8 +188,6 @@ def test_4a_r12_keys_use_the_resolved_parent_never_the_raw_cell(client, ed, thre
     assert rows[0]["business_key"] == "DE-0002/order id" and rows[0]["errors"] == []
     assert codes_of(rows[1]) == ["DUPLICATE_KEY"] and rows[1]["errors"][0]["params"]["first_row"] == 3
 
-
-# ---- criterion 10: swaps are validation errors, never a mid-commit crash -------------------
 
 def test_criterion_10_a_swap_of_two_field_names_or_two_pk_positions_is_a_validation_error(client, ed, db, three):
     de = three[0]
@@ -245,8 +221,6 @@ def test_4a_r2_a_new_pk_position_a_live_field_holds_is_an_error(client, ed, thre
     assert [codes_of(r) for r in pv["rows"]] == [["PK_TAKEN"], [], ["DUPLICATE_PK"], ["PK_OPTIONAL"]]
 
 
-# ---- criterion 20 (S4-12, 4a-R10): a fields step that fails after its entities committed --
-
 def test_criterion_20_entities_stay_live_and_the_corrected_file_goes_to_the_fields_step_alone(client, ed, db):
     broken = model(["Customer", "Order"], [
         {"de_name": "Customer", "field_name": "id", "data_type": "NOT_A_TYPE"},
@@ -266,7 +240,7 @@ def test_criterion_20_entities_stay_live_and_the_corrected_file_goes_to_the_fiel
         {"de_name": "Customer", "field_name": "id", "data_type": "STRING"},
         {"de_name": "Order", "field_name": "id"}])
     pv = stage(client, ed, "data-fields", corrected)
-    assert pv["batch"]["error_count"] == 0                     # no "name already exists": not re-read
+    assert pv["batch"]["error_count"] == 0
     assert [w["code"] for w in pv["batch"]["file_warnings"]] == ["SHEET_NOT_READ"]
     ok_commit(client, ed, pv)
     assert sorted(fields_of(db, ed["p"])) == ["DE-0001/id", "DE-0002/id"]
@@ -284,8 +258,6 @@ def test_entities_without_fields_lists_live_entities_with_no_live_field(client, 
         {"data_entity_id": three[0]["data_entity_id"], "de_number": "DE-0001", "de_name": "Customer"},
         {"data_entity_id": three[2]["data_entity_id"], "de_number": "DE-0003", "de_name": "Product"}]
 
-
-# ---- criterion 5, for fields: a token whose field was renamed, moved or retired ------------
 
 def test_a_token_whose_field_was_renamed_or_retired_is_an_error_never_an_insert(client, ed, db, three):
     a = field(client, ed, three[0], "a")
@@ -330,8 +302,6 @@ def test_a_field_row_going_stale_between_validate_and_commit_applies_nothing(cli
     assert sorted(f) == ["DE-0001/a"] and f["DE-0001/a"].description == "theirs"
 
 
-# ---- criterion 8 and 17, for fields: a round trip; before-values ---------------------------
-
 def test_export_then_reimport_unchanged_is_all_match_and_bumps_nothing(client, ed, db, three):
     cid = pk(client, ed, three[0], "id", 1, data_type_code="DECIMAL", precision_val=10, scale_val=2,
              description="-1 minus first")
@@ -364,21 +334,19 @@ def test_commit_stores_before_values_for_each_update_row(client, ed, db, three):
     assert (f.description, f.length_val, f.is_mandatory) == (None, 8, True)
 
 
-# ---- 4a-R1: a numeric fk_group is a stored relationship; anything else is a label ----------
-
 def test_4a_r1_numeric_groups_must_exist_and_join_labels_start_new_ones(client, ed, db, three):
     cust, order = three[0], three[1]
     k1 = pk(client, ed, cust, "id", 1)
     k2 = pk(client, ed, cust, "region", 2)
     field(client, ed, order, "cust_id", ref_data_entity_id=cust["data_entity_id"],
-          ref_data_field_id=k1["data_field_id"])                                  # relationship 1
+          ref_data_field_id=k1["data_field_id"])
 
     pv = stage(client, ed, "data-fields", model(None, [
         {"de_number": "DE-0002", "field_name": "bad", "ref_de_number": "DE-0001", "fk_group": "7"}]))
     assert codes_of(pv["rows"][0]) == ["FK_GROUP_NOT_FOUND"]
 
     def add(ws, col):
-        for i, (name, ref_field, group) in enumerate((("cust_region", "region", 1),       # joins rel 1
+        for i, (name, ref_field, group) in enumerate((("cust_region", "region", 1),
                                                        ("alt_id", "id", "b"), ("alt_region", "region", "b"))):
             for k, v in {"de_number": "DE-0002", "field_name": name, "ref_de_number": "DE-0001",
                          "ref_field_name": ref_field, "fk_group": group}.items():
@@ -419,8 +387,6 @@ def test_a_blank_reference_removes_the_foreign_key(client, ed, db, three):
     assert (f.is_foreign_key, f.ref_data_entity_id, f.fk_group_no) == (False, None, None)
 
 
-# ---- 4a-R13: the resolved parent is pinned at staging --------------------------------------
-
 def test_4a_r13_a_rename_between_validate_and_commit_is_an_error_never_a_write_elsewhere(client, ed, db):
     a, b = entity(client, ed, "Customer"), entity(client, ed, "Client")
     pv = stage(client, ed, "data-fields", model(None, [{"de_name": "Customer", "field_name": "id"}]))
@@ -447,12 +413,10 @@ def test_a_parent_retired_after_validate_rejects_the_batch(client, ed, db, three
     assert fields_of(db, ed["p"]) == {}
 
 
-# ---- 4a-R14: names are bound to the batch's project ----------------------------------------
-
 def test_4a_r14_a_name_live_only_in_another_project_is_not_found_and_never_leaks(client, ed, world):
     other = {"h": world["admin"], "p": world["p_beta"]}
     for n in ("Ledger", "Journal", "Customer"):
-        entity(client, other, n)                                   # Customer is DE-0003 over there
+        entity(client, other, n)
     r = post(client, ed, "data-fields/validate", model(None, [
         {"de_name": "Customer", "field_name": "id"},
         {"de_name": "Order", "field_name": "x", "ref_de_name": "Customer "}]))
@@ -469,21 +433,19 @@ def test_4a_r15_a_name_that_differs_only_in_spaces_is_named_in_the_error(client,
     assert pv["rows"][1]["errors"][0]["params"]["near"] == "DE-0004 Sales Order"
 
 
-# ---- the data-model template and export (S4-12) --------------------------------------------
-
 def test_the_data_model_template_has_both_sheets_and_one_lookup_sheet(client, ed, db):
     from tests.test_bulk_import import _with_types
     _with_types(db, ed["p"], [f"LONG_TYPE_CODE_NUMBER_{i:02d}" for i in range(14)])
     wb = openpyxl.load_workbook(io.BytesIO(get(client, ed, "templates/data-model")))
     assert [ws.cell(1, 1).value for ws in wb.worksheets[:2]] == [DE_TAG, DF_TAG]
-    assert [ws.title for ws in wb.worksheets[2:]] == [xlsx.LOOKUP_SHEET]          # one, shared
+    assert [ws.title for ws in wb.worksheets[2:]] == [xlsx.LOOKUP_SHEET]
     assert wb.worksheets[2].sheet_state == "hidden"
     fields_ws = wb.worksheets[1]
     assert [fields_ws.cell(1, i).value for i in range(2, 2 + len(DF_CODES))] == list(DF_CODES)
     lists = {str(dv.sqref)[0]: dv.formula1 for dv in fields_ws.data_validations.dataValidation}
     assert lists["I"] == '"Y,N"' and lists["E"].startswith(f"'{xlsx.LOOKUP_SHEET}'!")
     r = post(client, ed, "data-model/validate", get(client, ed, "templates/data-model"))
-    assert r.status_code == 404                                   # validate stays per target
+    assert r.status_code == 404
 
 
 def test_the_data_model_export_round_trips_through_both_steps_as_all_match(client, ed, db, three):
@@ -491,7 +453,7 @@ def test_the_data_model_export_round_trips_through_both_steps_as_all_match(clien
     field(client, ed, three[1], "cust", ref_data_entity_id=three[0]["data_entity_id"],
           ref_data_field_id=k["data_field_id"], is_mandatory=True)
     field(client, ed, three[1], "parent_order", ref_data_entity_id=three[1]["data_entity_id"])
-    exported = get(client, ed, "data-model/export", headers=ed["rv"])           # a REVIEWER may export
+    exported = get(client, ed, "data-model/export", headers=ed["rv"])
     wb = openpyxl.load_workbook(io.BytesIO(exported))
     assert [ws.cell(1, 1).value for ws in wb.worksheets] == [DE_TAG, DF_TAG]
 
@@ -512,7 +474,7 @@ def test_the_check_route_runs_the_file_checks_and_stages_nothing(client, ed, db)
     assert {k: v for k, v in out.items() if k != "file_warnings"} == {
         "target": "data-fields", "sheet_name": "Data fields", "row_count": 1,
         "other_sheets": [{"sheet": "Data entities", "target": "data-entities"}]}
-    assert [w["code"] for w in out["file_warnings"]] == ["SHEET_NOT_READ"]          # sara L-8
+    assert [w["code"] for w in out["file_warnings"]] == ["SHEET_NOT_READ"]
     assert db.scalar(select(ImportBatch.import_batch_id).limit(1)) is None
     no_fields = edit_fields(body, lambda ws, col: setc(ws, col, 1, "ref_field_name", None))
     r = post(client, ed, "data-fields/check", no_fields)
@@ -523,8 +485,6 @@ def test_the_check_route_runs_the_file_checks_and_stages_nothing(client, ed, db)
                     headers={**ed["rv"], "Content-Type": xlsx.XLSX_MEDIA_TYPE})
     assert r.status_code == 403
 
-
-# ---- values ---------------------------------------------------------------------------------
 
 def test_sizes_types_and_yes_no_are_checked(client, ed, three):
     pv = stage(client, ed, "data-fields", model(None, [
@@ -537,8 +497,6 @@ def test_sizes_types_and_yes_no_are_checked(client, ed, three):
                                                  ["INVALID", "INVALID"], []]
 
 
-# ---- the no-commit forms leave the existing field routes as they were ----------------------
-
 def test_the_existing_field_routes_still_commit(client, ed, db, three):
     a = field(client, ed, three[0], "a")
     r = client.patch(f"{API}/data-fields/{a['data_field_id']}", headers=ed["h"],
@@ -548,7 +506,6 @@ def test_the_existing_field_routes_still_commit(client, ed, db, three):
 
 
 def test_the_check_route_is_401_without_a_bearer_header_before_its_body_is_read(client, ed, monkeypatch):
-    """sara L-8: as the validate route (test_bulk_import), an anonymous upload is refused unread."""
     reached = []
     monkeypatch.setattr(bulk, "check_file", lambda *a, **k: reached.append(1))
     r = client.post(
@@ -558,8 +515,6 @@ def test_the_check_route_is_401_without_a_bearer_header_before_its_body_is_read(
                  "X-VB-File-Name": quote("model.xlsx")})
     assert r.status_code == 401 and reached == []
 
-
-# ---- sara M-1: swapping referenced fields inside one relationship -------------------------
 
 def test_m1_a_swap_of_referenced_fields_in_one_relationship_is_a_validation_error(client, ed, db, three):
     cust, order = three[0], three[1]
@@ -583,14 +538,8 @@ def test_m1_a_swap_of_referenced_fields_in_one_relationship_is_a_validation_erro
         (k1["data_field_id"], k2["data_field_id"])
 
 
-# ---- sara H-1/H-2: the import and the screen take turns on an entity -----------------------
-
 @contextmanager
 def _timed_session(ms: int = 200):
-    """A session that gives up on a row lock after `ms` (55P03) instead of waiting for it. Bound to ONE
-    connection: a pooled session may check out a different connection after each commit (the pool is
-    FIFO), and the SET would then be on a connection the session no longer uses (slice 8: once more
-    sessions had run, the test waited forever)."""
     conn = engine.connect()
     conn.exec_driver_sql(f"SET lock_timeout = '{ms}ms'")
     conn.commit()                               # a SET inside a rolled-back transaction would vanish
@@ -607,7 +556,6 @@ def _timed_session(ms: int = 200):
 
 @contextmanager
 def _holding(sql: str, **params):
-    """A side transaction holding a row lock until the block ends."""
     side = SessionLocal()
     try:
         side.execute(text(sql), params)
@@ -619,13 +567,10 @@ def _holding(sql: str, **params):
 
 @pytest.mark.parametrize("held", ["parent", "referenced"])
 def test_h2_the_imports_commit_waits_for_a_lock_on_an_entity_it_names(client, ed, db, world, three, held):
-    """The commit holds every entity the sheet names (parent and FK target) FOR NO KEY UPDATE.
-    A conflicting lock held elsewhere makes it wait; under lock_timeout that is an operational
-    failure (503) that applies nothing and leaves the batch VALIDATED for a retry."""
     cust, order = three[0], three[1]
     k = pk(client, ed, cust, "id", 1)
     fk_ = field(client, ed, order, "cust_id", ref_data_entity_id=cust["data_entity_id"],
-                ref_data_field_id=k["data_field_id"])                               # relationship 1
+                ref_data_field_id=k["data_field_id"])
     pv = stage(client, ed, "data-fields", edit_fields(
         get(client, ed, "data-fields/export"), lambda ws, col: setc(ws, col, 4, "fk_group", "b")))
     assert [r["verdict"] for r in pv["rows"]] == ["MATCH", "UPDATE"], pv["rows"]
@@ -645,8 +590,6 @@ def test_h2_the_imports_commit_waits_for_a_lock_on_an_entity_it_names(client, ed
 
 @pytest.mark.parametrize("route", ["add", "change"])
 def test_h1_a_screen_field_write_waits_while_an_import_holds_the_entity(client, ed, db, world, three, route):
-    """sara H-1: seq_no and fk_group_no are max+1 reads; the screen must not write between an
-    import's read and its write. With the import's lock held, the screen's write waits for it."""
     order = three[1]
     a = field(client, ed, order, "a")
     with _holding("SELECT 1 FROM data_entity WHERE data_entity_id = :i FOR NO KEY UPDATE",

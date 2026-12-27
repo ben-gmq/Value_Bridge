@@ -1,9 +1,3 @@
-"""Control-B1: requirement volatility and the data migration map, their panel rows, and switched-off rules
-(docs/slice_control_b_spec.md §7 tests 1, 4, 5, 6; CB-1, CB-4, CB-5). Grade 2: a silent GREEN reaches a steering
-decision and is corrected once noticed.
-
-Deliberately uncovered (spec §7): volatility's speed with many baselines (measured once, not tested); a half-done as-is
-mapping under-counting "no source" (visible through not_seen_on_as_is, closed by a later "confirmed new data" marker)."""
 from decimal import Decimal
 
 from sqlalchemy import select, text
@@ -35,7 +29,6 @@ def area(out, name):
     return next(a for a in out["areas"] if a["area_name"] == name)
 
 
-# ---- 1. requirement volatility ---------------------------------------------------------------------------------------
 def test_an_area_changed_at_two_freezes_running_flags_and_three_escalates(client, ed):
     s = scope(client, ed)
     assert vol(client, ed)["headline"]["reason"] == "NO_BASELINE_PAIR"
@@ -47,7 +40,7 @@ def test_an_area_changed_at_two_freezes_running_flags_and_three_escalates(client
     r = row(panel(client, ed), "requirement_volatility")
     assert (r["measured"], r["verdict"]) == ("3.00", "ESCALATE")
     assert area(vol(client, ed), "Sales")["churned"] == [True, True, True]
-    freeze(client, ed)                                          # a quiet generation resets the current run
+    freeze(client, ed)
     out = vol(client, ed)
     assert (out["headline"]["measured"], area(out, "Sales")["current_run"]) == ("0", 0)
     assert row(panel(client, ed), "requirement_volatility")["verdict"] == "GREEN"
@@ -55,7 +48,6 @@ def test_an_area_changed_at_two_freezes_running_flags_and_three_escalates(client
 
 
 def test_two_freezes_running_is_flag_and_the_area_keeps_its_run_when_renumbered(client, ed):
-    """CB-1 at its boundary; R1-D1: an area inserted above Sales renumbers it and is new (all ADDED): not churn."""
     s = scope(client, ed)
     freeze(client, ed)
     patch_br(client, ed, s["br1"], br_statement="Take the order by phone")
@@ -101,7 +93,6 @@ def test_a_damaged_baseline_anywhere_in_the_chain_is_not_measured_on_tab_and_pan
 
 
 def _side(nodes, brs):
-    """A hand-built frozen side: nodes {id: parent}, brs {br_id: node id}."""
     n = {i: {"parent_bfc_node_id": p} for i, p in nodes.items()}
     b = {i: {"bfc_node_id": s} for i, s in brs.items()}
     members = {}
@@ -111,21 +102,19 @@ def _side(nodes, brs):
 
 
 def test_a_moved_sub_tree_churns_both_areas_and_a_brand_new_one_does_not():
-    """Round 2 N1 and R1-D2: no BR row changed, only the set of BRs under each area."""
     a = _side({1: None, 2: None, 10: 1, 11: 1, 20: 2}, {100: 10, 101: 11, 200: 20})
     b = _side({1: None, 2: None, 3: None, 10: 1, 11: 3, 20: 2}, {100: 10, 101: 11, 200: 20})
-    assert control_reports._churning(a, b, touched=set()) == {1, 3}       # 3 is new but its BR moved in
+    assert control_reports._churning(a, b, touched=set()) == {1, 3}
     c = _side({1: None, 2: None, 4: None, 10: 1, 20: 2, 40: 4}, {100: 10, 200: 20, 400: 40})
     a2 = _side({1: None, 2: None, 10: 1, 20: 2}, {100: 10, 200: 20})
-    assert control_reports._churning(a2, c, touched={400}) == set()        # a new area, every BR ADDED
+    assert control_reports._churning(a2, c, touched={400}) == set()
     assert control_reports._churning(a2, c, touched={100}) == {1}
-    empty = _side({1: None, 5: None, 10: 1, 50: 5}, {100: 10})               # area 5 frozen with no BR yet
+    empty = _side({1: None, 5: None, 10: 1, 50: 5}, {100: 10})
     gains = _side({1: None, 5: None, 10: 1, 50: 5}, {100: 10, 500: 50})
-    assert control_reports._churning(empty, gains, touched={500}) == {5}    # sara B1 L4: an existing area
+    assert control_reports._churning(empty, gains, touched={500}) == {5}
 
 
 def test_two_sides_that_cannot_be_compared_are_not_measured(client, ed, monkeypatch):
-    """sara B1 M1: a schema-version mismatch on the BR entry is never read as no churn."""
     scope(client, ed)
     freeze(client, ed)
     freeze(client, ed)
@@ -140,7 +129,6 @@ def test_two_sides_that_cannot_be_compared_are_not_measured(client, ed, monkeypa
     assert vol(client, ed)["headline"]["reason"] == "SCHEMA_VERSION_MISMATCH"
 
 
-# ---- 4. data migration map -------------------------------------------------------------------------------------------
 def _as_is(db, ed, name):
     db.expire_all()
     n = db.scalar(select(BfcNode).where(BfcNode.project_id == ed["p"], BfcNode.bfc_set_code == "AS_IS",
@@ -171,7 +159,7 @@ def _migration_world(client, ed, db):
 def test_sources_conflicts_new_data_and_retiring(client, ed, db):
     w = _migration_world(client, ed, db)
     h = mig(client, ed)["headline"]
-    assert (h["reason"], h["not_seen_on_as_is"], h["in_scope"]) == ("AS_IS_NOT_MAPPED", 4, 4)   # R1-S2
+    assert (h["reason"], h["not_seen_on_as_is"], h["in_scope"]) == ("AS_IS_NOT_MAPPED", 4, 4)
     assert row(panel(client, ed), "data_migration_map")["verdict"] == "NOT_MEASURED"
     for step, name, d in (("old_take", "Customer", "I"), ("old_take", "Sales order", "O"),
                           ("old_bill", "Invoice", "O"), ("old_bill", "Ledger", "O")):
@@ -183,7 +171,7 @@ def test_sources_conflicts_new_data_and_retiring(client, ed, db):
     out = mig(client, ed)
     assert {e["de_name"]: (e["state"], [s["application_code"] for s in e["sources"]]) for e in out["entities"]} == {
         "Customer": ("CONFLICTING", ["CRM", "ECC"]), "Sales order": ("CONFLICTING", ["CRM", "ECC"]),
-        "Invoice": ("NO_SOURCE", [])}                       # a TO_BE system is never today's source
+        "Invoice": ("NO_SOURCE", [])}
     assert [e["de_name"] for e in out["new_data"]] == ["Promotion"]
     assert [e["de_name"] for e in out["retiring"]] == ["Ledger"]
     assert out["headline"] == {"measured": "3", "reason": None, "in_scope": 4, "no_source": 1, "conflicting": 2,
@@ -200,9 +188,8 @@ def test_data_migration_needs_as_is_and_applications(client, ed, world):
     mig(client, ed, headers=ed["out"], expect=404)
 
 
-# ---- 5. switched-off rules (CB-5) ------------------------------------------------------------------------------------
 def test_a_backfilled_rule_arrives_off_measured_and_not_yet_agreed_until_switched_on(client, ed, db):
-    with owner_engine().begin() as c:                            # the app role cannot delete: stage a running project
+    with owner_engine().begin() as c:
         c.execute(text(f"DELETE FROM control_rule WHERE project_id = {ed['p']} "
                        "AND analysis_code = 'requirement_volatility'"))
     control.backfill(db, "admin@example.test")
@@ -211,7 +198,7 @@ def test_a_backfilled_rule_arrives_off_measured_and_not_yet_agreed_until_switche
                                                                             "NOT_YET_AGREED")
     assert row(panel(client, ed), "coverage")["off_state"] is None
     pmo = role(client, ed)
-    edit(client, ed, "requirement_volatility", owner_org_role_id=pmo["org_role_id"])   # round 2 N2
+    edit(client, ed, "requirement_volatility", owner_org_role_id=pmo["org_role_id"])
     assert row(panel(client, ed), "requirement_volatility")["off_state"] == "NOT_YET_AGREED"
     edit(client, ed, "requirement_volatility", is_enabled=True, change_rationale="Client agreed at steering")
     on = row(panel(client, ed), "requirement_volatility")

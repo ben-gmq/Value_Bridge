@@ -1,5 +1,3 @@
-"""Migration 0084 (decision; docs/slice_decisions_spec.md §5, §9 criterion 10). Down refuses while a decision exists
-(evidential); up refuses a project's own PM_DIMENSION code (the list becomes company-only)."""
 import pytest
 from alembic import command
 
@@ -40,4 +38,4 @@ def test_a_project_dimension_code_refuses_the_upgrade_by_name(client, ed, owner)
         command.upgrade(_cfg(), "0084")
     assert not table_exists(owner)
     x(owner, "UPDATE code_master SET is_active = false, category = 'ISSUE_TYPE' WHERE code = 'LOCAL' "
-             "AND category = 'PM_DIMENSION'")                                          # resolved by hand: it re-runs
+             "AND category = 'PM_DIMENSION'")

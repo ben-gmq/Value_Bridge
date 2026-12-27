@@ -1,5 +1,3 @@
-"""Acceptance criterion 49 (R2-S1, sara H2): every route declares exactly one guard, the guard
-is really attached, and it fits the path. Walks the RUNNING app — no hand-kept list."""
 import re
 
 import pytest
@@ -80,7 +78,6 @@ def test_unguarded_route_via_add_api_route_is_refused():
 
 
 def test_spoofed_marker_without_the_dependency_is_caught(monkeypatch):
-    """A route that copies the marker but not the Depends must fail the attached-guard test."""
     from main import app
     from routers.guards import GUARD_KEY as K
     router = GuardedRouter()
@@ -88,7 +85,7 @@ def test_spoofed_marker_without_the_dependency_is_caught(monkeypatch):
                          openapi_extra={K: {"kind": "PROJECT_CTX", "min_level": "VIEW", "model": None}})
     spoof = [r for r in router.routes if isinstance(r, APIRoute)][0]
     attached = [GUARD_DEPS.get(id(d.dependency)) for d in spoof.dependencies]
-    assert all(a is None for a in attached)   # nothing real is attached → the check above fails it
+    assert all(a is None for a in attached)
     assert app is not None
 
 
@@ -98,21 +95,21 @@ def test_spoofed_marker_without_the_dependency_is_caught(monkeypatch):
 ROUTE_COMPONENTS = (
     ("/solutions", "SOLUTION"),
     ("/function-requirements", "FUNCTION_REQUIREMENT"),
-    ("/business-requirements/{id}/function-requirements", "FUNCTION_REQUIREMENT"),   # D-52 link writes (Q-11)
-    ("/business-requirements/{id}/flows", "APPLICATION"),                    # D-61 flows (slice11_schema §4)
-    ("/business-requirements/{id}/flows/interface-fr", "FUNCTION_REQUIREMENT"),  # …and seeding an FR from them
+    ("/business-requirements/{id}/function-requirements", "FUNCTION_REQUIREMENT"),
+    ("/business-requirements/{id}/flows", "APPLICATION"),
+    ("/business-requirements/{id}/flows/interface-fr", "FUNCTION_REQUIREMENT"),
     ("/applications", "APPLICATION"),
     ("/rate-card", "EFFORT"),
     ("/complexity", "EFFORT"),
     ("/interface", "APPLICATION"),
     ("/bfc-nodes/{id}/applications", "AS_IS"),
     ("/copy-from/", "AS_IS"),
-    ("/stakeholders", "ISSUE"),                                              # slice 14, I-9
+    ("/stakeholders", "ISSUE"),
     ("/issues", "ISSUE"),
-    ("/risks", "RISK"),                                           # slice Risks
-    ("/benefits", "BENEFIT"),                                                # slice Benefits
-    ("/change-requests", "CHANGE_REQUEST"),                                  # slice Change requests
-    ("/phases", "PHASING"),                                                  # slice 15, W-3
+    ("/risks", "RISK"),
+    ("/benefits", "BENEFIT"),
+    ("/change-requests", "CHANGE_REQUEST"),
+    ("/phases", "PHASING"),
     ("/phase-split", "PHASING"),
     ("/solutions/{id}/dependencies", "PHASING"),
 )
@@ -120,8 +117,8 @@ ROUTE_COMPONENTS = (
 # declares only its chart's own resolver, whatever the DFD setting (S10c-2, Ben 2026-10-14).
 ROUTE_RESOLVERS = (("/external-flows", "<node_dfd_component>"), ("/performer", "<node_set_component>"),
                    ("/bfc-nodes/{id}/triggers", "<node_dfd_component>"),
-                   ("/hand-offs", "<node_dfd_component>"),                      # D-65 (13d)
-                   ("/volume", "<node_set_component>"))                        # D-67 (13c): no component of its own
+                   ("/hand-offs", "<node_dfd_component>"),
+                   ("/volume", "<node_set_component>"))
 
 
 def test_every_component_write_declares_its_component():
@@ -141,10 +138,9 @@ def test_every_component_write_declares_its_component():
 
 
 def test_the_performer_write_is_not_gated_by_the_dfd():
-    """S10c-2 (Ben 2026-10-14): the performer is recorded whatever the DFD setting; trigger links stay with it."""
     from types import SimpleNamespace
     from services import components
-    assert components.node_set_component(SimpleNamespace(bfc_set_code="AS_IS")) == "AS_IS"     # as-is still needs its chart
+    assert components.node_set_component(SimpleNamespace(bfc_set_code="AS_IS")) == "AS_IS"
     assert components.node_set_component(SimpleNamespace(bfc_set_code="TO_BE")) is None
     perf = trig = 0
     for r in _routes():
@@ -162,8 +158,6 @@ def test_the_performer_write_is_not_gated_by_the_dfd():
 
 
 def test_br_fr_link_writes_do_not_need_solution():
-    """slice10b Q-11: the link is FR scope, so a project with SOLUTION off can map BR → FR. The tag route
-    checks SOLUTION in the body only when a solution is set."""
     found = 0
     for r in _routes():
         if "/business-requirements/{id}/function-requirements" in r.path and not r.methods <= {"GET", "HEAD"}:

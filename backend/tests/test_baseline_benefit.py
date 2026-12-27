@@ -1,11 +1,3 @@
-"""Slice Benefits — benefits in the baseline (hash spec 7; docs/slice_benefits_spec.md §7, criteria 9–10; BN-5).
-Grade 1: a mistake here changes the digest of a signed baseline or lets a frozen benefit be altered unseen, so each
-claim is proven on stored digests.
-
-Proven: a spec-6 baseline frozen before benefits existed keeps its digest and reads them as new structure, outside
-every summary; a spec-7 freeze holds every live benefit and link and verifies; a changed target and a changed % count
-in benefit_summary, never in the scope summary; with BENEFIT off the two tables freeze no rows; a frozen benefit or
-link row cannot be altered or deleted, as the app or the owner."""
 import pytest
 from sqlalchemy import text
 
@@ -41,14 +33,14 @@ def test_a_spec_6_baseline_keeps_its_digest_and_reads_benefits_as_new_structure(
     put(client, ed, benefit(client, ed, role(client, ed)), sol(client, ed, "Billing"), 50)
     detail = client.get(f"{API}/baselines/{v6}", headers=ed["h"]).json()
     assert detail["intact"] is True
-    assert detail["counts"]["benefit"] is None and detail["counts"]["benefit_solution"] is None   # never frozen
+    assert detail["counts"]["benefit"] is None and detail["counts"]["benefit_solution"] is None
     assert freeze_set.digest(db, ed["p"], frozenset(), v6, 6) == before.content_digest
     v7 = freeze_at_spec(client, ed, monkeypatch, 7)
     assert _stored(db, v7).hash_spec_version == 7
     d = diff(client, ed, v6, v7)
     assert d["entities"]["benefit"]["not_frozen_in"] == "a" and d["entities"]["benefit"]["joined_at_spec"] == 7
     assert d["benefit_summary"]["ADDED"] == 0 and d["issue_summary"]["ADDED"] == 0
-    assert d["summary"]["ADDED"] == 3                   # org unit, org role, solution are scope; benefits are not
+    assert d["summary"]["ADDED"] == 3
     assert _stored(db, v6).content_digest == before.content_digest
 
 
@@ -67,7 +59,6 @@ def test_a_spec_7_freeze_holds_benefits_and_links_and_verifies(client, ed, db):
 
 
 def test_a_changed_target_and_percent_count_apart_from_scope(client, ed, db):
-    """Criterion 10 / BN-5: a re-forecast benefit or a changed % is not a scope change."""
     b, s, _ = _world(client, ed)
     v = bid(freeze(client, ed))
     edit(client, ed, b, target_value="200")

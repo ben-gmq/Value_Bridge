@@ -1,7 +1,3 @@
-"""Slice 1e-b piece (b): new outside parties and flows, and replace mode (design §7.2b rules 6 and 8; spec §4 rules 8–10,
-§10.1, §10.2, §10.5). Grade 2: replace soft-retires links of a client's flow, so every test here pins what is retired
-and — as much — what is not: steps, BRs, parties, flows, data entities, catalogue triggers, unstated lists and steps
-the file does not name. Every retirement is a soft delete and audited."""
 import copy
 import random
 
@@ -45,8 +41,6 @@ def retired(pv):
     return [r for r in pv["rows"] if r["verdict"] == "RETIRE"]
 
 
-# ---- §10.1: an unchanged export in replace mode retires nothing ---------------------------------------------------
-
 def test_an_export_reimported_in_replace_mode_changes_nothing(client, ed, db, flow):
     doc = export(client, ed, flow["parent"])
     pv = stage(client, ed, flow["parent"], replace(doc), mode="replace")
@@ -56,8 +50,6 @@ def test_an_export_reimported_in_replace_mode_changes_nothing(client, ed, db, fl
     assert commit(client, ed, pv)["status"] == "COMMITTED"
     assert export(client, ed, flow["parent"]) == doc
 
-
-# ---- §10.2 (FI-1): a list left out says nothing; only an explicit [] retires --------------------------------------
 
 def test_triggers_left_out_are_kept_and_an_empty_list_retires_them(client, ed, db, flow):
     s1 = flow["s1"]
@@ -75,7 +67,7 @@ def test_triggers_left_out_are_kept_and_an_empty_list_retires_them(client, ed, d
     assert pv["batch"]["retire_count"] == 3 and {r["row_kind"] for r in gone} == {"STEP_TRIGGER"}
     assert all(r["source_path"] is None and r["target_label"].endswith(t) for r, t in
                zip(gone, ("Customer calls", "Month end", "Order e-mail")))
-    assert "RETIRE 3" in commit(client, ed, pv, expect=422)["detail"]          # the count is acknowledged
+    assert "RETIRE 3" in commit(client, ed, pv, expect=422)["detail"]
     assert len(live_triggers(db, s1)) == 3
     done = commit(client, ed, pv, ret=3)
     db.expire_all()
@@ -85,13 +77,13 @@ def test_triggers_left_out_are_kept_and_an_empty_list_retires_them(client, ed, d
                        .order_by(AuditEvent.audit_event_id.desc())).first()
     assert event.detail["retire_count"] == 3 and event.detail["mode"] == "REPLACE"
     assert sorted(t["label"].rsplit("trigger ", 1)[1] for t in event.detail["retired"]) == \
-        ["Customer calls", "Month end", "Order e-mail"]                       # kept past the 90-day purge (sara L1)
+        ["Customer calls", "Month end", "Order e-mail"]
     me = db.scalar(select(AppUser.app_user_id).where(AppUser.email == "editor@example.test"))
     soft = list(db.scalars(select(BfcNodeTrigger).where(BfcNodeTrigger.bfc_node_id == s1["bfc_node_id"])))
     assert len(soft) == 3 and all(not x.is_active and x.deleted_at and x.deleted_by == me for x in soft)
     deleted = db.scalars(select(AuditEvent).where(AuditEvent.event_type == "RECORD_DELETED",
                                                   AuditEvent.target_table == "bfc_node_trigger")).all()
-    assert len(deleted) == 3 and {e.app_user_id for e in deleted} == {me}                   # sara L2
+    assert len(deleted) == 3 and {e.app_user_id for e in deleted} == {me}
     assert export(client, ed, flow["parent"])["steps"][0]["triggers"] == []
 
 
@@ -101,7 +93,7 @@ def test_inputs_and_outputs_retire_only_in_the_direction_the_file_states(client,
     io(client, ed, s1, extra, "I")
     before = live_io(db, s1)
     doc = replace(export(client, ed, flow["parent"]))
-    doc["steps"][0]["outputs"] = []                       # outputs stated empty, inputs not touched
+    doc["steps"][0]["outputs"] = []
     del doc["steps"][0]["inputs"]
     pv = stage(client, ed, flow["parent"], doc, mode="replace")
     assert [r["target_label"].split(" — ")[1] for r in retired(pv)] == \
@@ -109,10 +101,8 @@ def test_inputs_and_outputs_retire_only_in_the_direction_the_file_states(client,
     commit_all(client, ed, pv)
     db.expire_all()
     assert live_io(db, s1) == before - {("O", flow["order"]["data_entity_id"])}
-    assert db.get(DataEntity, flow["order"]["data_entity_id"]).is_active          # the entity itself stays
+    assert db.get(DataEntity, flow["order"]["data_entity_id"]).is_active
 
-
-# ---- §10.5 (FI-4) and the KEPT rule ---------------------------------------------------------------------------------
 
 def test_io_named_only_by_the_steps_own_external_flow_is_matched_not_retired(client, ed, db, flow):
     s1 = flow["s1"]
@@ -132,7 +122,7 @@ def test_io_an_external_flow_or_a_br_crud_needs_is_kept_with_a_warning(client, e
                     json={"data_entity_id": flow["order"]["data_entity_id"], "crud_code": "R"})
     assert r.status_code == 201, r.text
     doc = replace(export(client, ed, flow["parent"]))
-    doc["steps"][0]["inputs"], doc["steps"][0]["external_flows"] = [], []      # the flow stays: never retired
+    doc["steps"][0]["inputs"], doc["steps"][0]["external_flows"] = [], []
     doc["steps"][1]["inputs"] = []
     pv = stage(client, ed, flow["parent"], doc, mode="replace")
     kept = [r for r in pv["rows"] if r["verdict"] == "KEPT"]
@@ -147,8 +137,6 @@ def test_io_an_external_flow_or_a_br_crud_needs_is_kept_with_a_warning(client, e
     assert ("I", flow["order"]["data_entity_id"]) in live_io(db, s2)
 
 
-# ---- what replace never touches ------------------------------------------------------------------------------------
-
 def test_replace_never_touches_steps_the_file_leaves_out_or_other_anchors(client, ed, db, flow):
     s1, s2 = flow["s1"], flow["s2"]
     elsewhere = node(client, ed, "Invoicing", flow["l1"]["bfc_node_id"])
@@ -158,7 +146,7 @@ def test_replace_never_touches_steps_the_file_leaves_out_or_other_anchors(client
     starts(client, ed, s2, trigger(client, ed, "Daily run", "TIME"))
     keep = (live_io(db, s2), live_triggers(db, s2), live_io(db, far))
     doc = replace(export(client, ed, flow["parent"]))
-    doc["steps"] = [doc["steps"][0]]                                   # s2 left out of the file
+    doc["steps"] = [doc["steps"][0]]
     doc["steps"][0].update(inputs=[], outputs=[], triggers=[], external_flows=[])
     pv = stage(client, ed, flow["parent"], doc, mode="replace")
     assert {r["target_label"].split(" — ")[0] for r in retired(pv) + [r for r in pv["rows"] if r["verdict"] == "KEPT"]} \
@@ -169,15 +157,13 @@ def test_replace_never_touches_steps_the_file_leaves_out_or_other_anchors(client
     assert db.scalars(select(ExternalEntity)).first().is_active and len(live_flows(db, s1)) == 1
 
 
-# ---- acknowledgement and the re-check inside the lock --------------------------------------------------------------
-
 def test_a_change_to_the_retire_set_after_the_preview_is_409_and_nothing_is_written(client, ed, db, flow):
     s1 = flow["s1"]
     doc = replace(export(client, ed, flow["parent"]))
     doc["steps"][0]["outputs"] = []
     pv = stage(client, ed, flow["parent"], doc, mode="replace")
     assert pv["batch"]["retire_count"] == 1
-    io(client, ed, s1, entity(client, ed, "Packing slip"), "O")          # a colleague adds an output meanwhile
+    io(client, ed, s1, entity(client, ed, "Packing slip"), "O")
     before = live_io(db, s1)
     r = commit(client, ed, pv, ret=1, expect=409)
     assert "validate the file again" in r["detail"]
@@ -199,8 +185,6 @@ def test_a_retire_that_gains_a_dependent_after_the_preview_is_409(client, ed, db
     assert ("O", flow["order"]["data_entity_id"]) in live_io(db, s1)
 
 
-# ---- new parties and flows (rule 8, rule 10) -----------------------------------------------------------------------
-
 def test_a_new_party_and_flow_are_created_with_their_io_and_round_trip(client, ed, db, flow):
     s2 = flow["s2"]
     doc = export(client, ed, flow["parent"])
@@ -212,14 +196,14 @@ def test_a_new_party_and_flow_are_created_with_their_io_and_round_trip(client, e
     pv = stage(client, ed, flow["parent"], doc)
     assert pv["batch"]["error_count"] == 0, [r for r in pv["rows"] if r["errors"]]
     assert codes(at(pv, "EXTERNAL_FLOW", "/steps/1/external_flows/0"), "warnings") == ["REPEATED"]
-    assert len(rows(pv, "EXTERNAL_FLOW")) == 3                          # the repeat is one flow
+    assert len(rows(pv, "EXTERNAL_FLOW")) == 3
     commit_all(client, ed, pv)
     db.expire_all()
     bureau = db.scalar(select(ExternalEntity).where(ExternalEntity.ext_name == "Credit bureau"))
     assert bureau.is_active and bureau.ext_number.startswith("EXT-") and bureau.kind_code_row.code == "SUPPLIER"
     report = db.scalar(select(DataEntity).where(DataEntity.de_name == "Credit report"))
     assert [(f.direction, f.data_entity_id) for f in live_flows(db, s2)] == [("I", report.data_entity_id)]
-    assert ("I", report.data_entity_id) in live_io(db, s2)                    # R2-D13: the flow ensured its I/O
+    assert ("I", report.data_entity_id) in live_io(db, s2)
     assert at(preview(client, ed, pv), "EXTERNAL_ENTITY", "/external_entities/1")["ext_number"] == bureau.ext_number
     again = stage(client, ed, flow["parent"], export(client, ed, flow["parent"]))
     assert (again["batch"]["insert_count"], again["batch"]["update_count"]) == (0, 0)
@@ -231,7 +215,7 @@ def test_a_bad_new_party_is_an_error_on_its_row(client, ed, flow):
                                  {"key": "C", "name": "Courier"}, {"key": "D", "name": " courier "}]
     pv = stage(client, ed, flow["parent"], doc)
     assert codes(at(pv, "EXTERNAL_ENTITY", "/external_entities/1")) == ["KIND_UNKNOWN"]
-    assert at(pv, "EXTERNAL_ENTITY", "/external_entities/2")["errors"] == []      # a kind is optional
+    assert at(pv, "EXTERNAL_ENTITY", "/external_entities/2")["errors"] == []
     assert codes(at(pv, "EXTERNAL_ENTITY", "/external_entities/3")) == ["NAME_REPEATED"]
 
 
@@ -250,10 +234,8 @@ def test_a_retired_flow_is_restored_with_its_old_label(client, ed, db, flow):
     commit_all(client, ed, pv)
     db.expire_all()
     back = db.get(BfcNodeExternalFlow, made["bfc_node_external_flow_id"])
-    assert back.is_active and back.flow_label == "Decision letter"           # the same row, its label kept
+    assert back.is_active and back.flow_label == "Decision letter"
 
-
-# ---- every replace file that validates clean commits, and removes exactly what it staged --------------------------
 
 def test_every_replace_file_that_validates_clean_commits_and_removes_exactly_its_retire_rows(client, ed, db, flow):
     rng = random.Random(1029)
@@ -284,7 +266,7 @@ def test_every_replace_file_that_validates_clean_commits_and_removes_exactly_its
         before = {k: (live_io(db, s), live_triggers(db, s)) for k, s in steps.items()}
         pv = stage(client, ed, flow["parent"], copy.deepcopy(doc), mode="replace")
         assert not [r for r in pv["rows"] if r["errors"]]
-        assert pv["batch"]["insert_count"] == 0                     # replace removes, it never adds back here
+        assert pv["batch"]["insert_count"] == 0
         gone = {(r["row_kind"], r["target_label"]) for r in retired(pv)}
         commit_all(client, ed, pv)
         db.expire_all()
@@ -295,6 +277,6 @@ def test_every_replace_file_that_validates_clean_commits_and_removes_exactly_its
         assert all(after[k][0] <= before[k][0] and after[k][1] <= before[k][1] for k in steps)
         again = stage(client, ed, flow["parent"], replace(export(client, ed, flow["parent"])), mode="replace")
         assert again["batch"]["retire_count"] == 0
-    assert total >= 5, total                                          # the rounds did retire something
+    assert total >= 5, total
     assert batches(db) >= 8
     assert db.scalar(select(ImportBatch).where(ImportBatch.import_mode == "REPLACE")) is not None

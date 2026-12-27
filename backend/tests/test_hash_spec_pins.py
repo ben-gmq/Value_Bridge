@@ -1,9 +1,3 @@
-"""Hash specs 2-8 pinned as literals (sara slice 14 D M1; spec 5 added by slice 15). Spec 1 is pinned by
-SPEC_1_ENTITIES and the golden digest in test_hash_spec.py; these pin what every later signed baseline hashed:
-the entities frozen at each spec, in freeze order, with each one's hashed columns. Specs 2-4 copied from the
-code on main at ae22651, before slice 14 added spec 5; spec 5 from main at bc46897, before slice 15 added
-spec 6; specs 6 and 7 from main at 2fe6e7b, before UF-3 / UF-4 added spec 8;
-spec 8 with the merge that added it. Never edit a list here to make a change pass: a new hashed list is a new spec."""
 from services import freeze_set
 
 PINNED = {2: [('org_unit', ('org_unit_code', 'org_unit_name', 'level_code', 'description')),

@@ -1,6 +1,3 @@
-"""Migrations 0085 (benefit, BENEFIT_STATUS behaviours) and 0086 (benefit_solution; docs/slice_benefits_spec.md §5).
-Down clears the behaviours and up backfills them by code; a status code 0085 cannot map refuses the upgrade by name;
-a benefit or a link refuses the downgrade."""
 import pytest
 from alembic import command
 
@@ -37,7 +34,7 @@ def test_an_unknown_benefit_status_refuses_the_upgrade_by_name(client, ed, owner
     with pytest.raises(Exception, match="PARKED"):
         command.upgrade(_cfg(), "0085")
     assert not exists(owner, "benefit")
-    x(owner, "DELETE FROM code_master WHERE category = 'BENEFIT_STATUS' AND code = 'PARKED'")   # test row only
+    x(owner, "DELETE FROM code_master WHERE category = 'BENEFIT_STATUS' AND code = 'PARKED'")
 
 
 def test_a_benefit_or_a_link_refuses_the_downgrade(client, ed, owner):

@@ -1,10 +1,3 @@
-"""Slice 11c — system-to-system flows on a BR, their derived coverage, "Create interface FR from these flows" and the
-Data migration FR type (D-61, S11-3, S11-5, S11-7; docs/slice11_schema.md §3, §4, §5; criterion 188).
-
-Grade 2 (a wrong flow or coverage reaches a client's scope document and is correctable once seen), except the one
-concern Ren named for the slice: before slice 11 merges, a frozen baseline must hold every live requirement line,
-attribute tick and flow, hashed on the agreed columns — Grade 1, proven at the end against an independent hash.
-Left uncovered on purpose: flows across more than one page of applications (no paging exists)."""
 import pytest
 from sqlalchemy import text
 from services.freeze_set import CURRENT_HASH_SPEC
@@ -50,14 +43,12 @@ def w(client, ed):
     return s
 
 
-# ---- stating flows -------------------------------------------------------------------------------------------
-
 def test_a_flow_names_two_different_systems_from_the_list_and_restating_restores_it(client, ed, w):
     br = w["br1"]
     f = flow(client, ed, br, w["order"], w["crm"], w["erp"], "before every credit check")
-    assert (f["covered_by"], f["info"]) == ([], [])          # br1 creates the order: used, nothing to say
+    assert (f["covered_by"], f["info"]) == ([], [])
     flow(client, ed, br, w["order"], w["crm"], w["crm"], expect=422)
-    flow(client, ed, br, w["order"], w["crm"], w["erp"], expect=409)        # the same statement twice
+    flow(client, ed, br, w["order"], w["crm"], w["erp"], expect=409)
     r = client.delete(f"{API}/business-requirements/{br['br_id']}/flows/{f['br_system_flow_id']}", headers=ed["h"],
                       params={"row_version": f["row_version"]})
     assert r.status_code == 204, r.text
@@ -67,7 +58,7 @@ def test_a_flow_names_two_different_systems_from_the_list_and_restating_restores
 
 
 def test_information_lines_never_block(client, ed, w):
-    br = w["br2"]                                             # br2 reads the order and creates the invoice
+    br = w["br2"]
     cust = client.post(f"{API}/projects/{ed['p']}/data-entities", headers=ed["h"], json={"de_name": "Customer"}).json()
     f = flow(client, ed, br, cust, w["old"], w["erp"])
     assert set(f["info"]) == {"flow_entity_not_used_by_br", "flow_touches_as_is_only_application"}
@@ -82,7 +73,6 @@ def test_another_projects_system_is_refused_and_viewers_cannot_write(client, ed,
 
 
 def test_with_applications_off_a_flow_write_is_component_off(client, world):
-    """Criterion 188: APPLICATION off → 409 COMPONENT_OFF; reading still works."""
     p = new_project(client, world, "REQ11", ["ISSUE"])["project_id"]
     h = editor_on(client, world, p)
     ed2 = {"h": h, "p": p}
@@ -115,20 +105,18 @@ def test_flows_retire_and_restore_with_their_process(client, ed, w):
     assert len(flows(client, ed, br)) == 1
 
 
-# ---- coverage and the seeding action -------------------------------------------------------------------------
-
 def test_coverage_is_exactly_a_linked_interface_fr_with_the_same_ends_carrying_the_entity(client, ed, w):
     br = w["br1"]
     f = flow(client, ed, br, w["order"], w["crm"], w["erp"])
     i = fr(client, ed, "Order feed", "INTERFACE")
-    assert put_iface(client, ed, i, w["crm"], w["erp"], [w["invoice"]]).status_code == 200   # wrong entity
+    assert put_iface(client, ed, i, w["crm"], w["erp"], [w["invoice"]]).status_code == 200
     r = client.post(f"{API}/business-requirements/{br['br_id']}/function-requirements", headers=ed["h"],
                     json={"fr_id": i["fr_id"]})
     assert r.status_code == 201, r.text
     assert flows(client, ed, br)[0]["covered_by"] == []
     cur = client.get(f"{API}/function-requirements/{i['fr_id']}/interface", headers=ed["h"]).json()
     assert put_iface(client, ed, i, w["erp"], w["crm"], [w["order"]], row_version=cur["row_version"]).status_code == 200
-    assert flows(client, ed, br)[0]["covered_by"] == []       # the wrong direction
+    assert flows(client, ed, br)[0]["covered_by"] == []
     cur = client.get(f"{API}/function-requirements/{i['fr_id']}/interface", headers=ed["h"]).json()
     assert put_iface(client, ed, i, w["crm"], w["erp"], [w["order"]], row_version=cur["row_version"]).status_code == 200
     assert flows(client, ed, br)[0]["covered_by"] == [i["fr_number"]]
@@ -163,8 +151,6 @@ def test_seeding_refuses_mixed_pairs_and_non_interface_types_and_writes_nothing(
 
 
 def test_a_data_migration_fr_covers_a_flow_and_is_listed_among_interfaces_with_its_type(client, ed, w):
-    """S11-5, S11-7: Data migration has interface behaviour, covers a flow as an interface does, and the Interfaces
-    register names its type so the two can be told apart."""
     br = w["br1"]
     f = flow(client, ed, br, w["order"], w["old"], w["erp"], "one-off at go-live")
     made = to_fr(client, ed, br, [f["br_system_flow_id"]], fr_type="MIGRATION", name="Migrate open orders")
@@ -175,12 +161,10 @@ def test_a_data_migration_fr_covers_a_flow_and_is_listed_among_interfaces_with_i
 
 
 def test_seeding_refuses_a_flow_of_another_requirement_or_project(client, ed, w, world):
-    """sara 11c L5: a live flow id from another BR — or another project's BR — is 404, never an FR built from it."""
     mine = flow(client, ed, w["br1"], w["order"], w["crm"], w["erp"])
     theirs = flow(client, ed, w["br2"], w["invoice"], w["crm"], w["erp"])
     to_fr(client, ed, w["br1"], [mine["br_system_flow_id"], theirs["br_system_flow_id"]], expect=404)
     to_fr(client, ed, w["br2"], [mine["br_system_flow_id"]], expect=404)
-    # another project: the admin states a flow there; its id is refused on this project's BR
     adm = {"h": world["admin"], "p": world["p_sales"]}
     a = node(client, adm, "Sales")
     g = node(client, adm, "Order to cash", a["bfc_node_id"])
@@ -197,7 +181,6 @@ def test_seeding_refuses_a_flow_of_another_requirement_or_project(client, ed, w,
 
 
 def test_a_flow_note_edit_is_versioned_and_audited(client, ed, w, db):
-    """sara 11c L4: the note route has its API function, a stale version is 409, and the change is audited."""
     br = w["br1"]
     f = flow(client, ed, br, w["order"], w["crm"], w["erp"], "nightly")
     url = f"{API}/business-requirements/{br['br_id']}/flows/{f['br_system_flow_id']}"
@@ -208,8 +191,6 @@ def test_a_flow_note_edit_is_versioned_and_audited(client, ed, w, db):
                          "AND event_type = 'RECORD_UPDATED'")).scalars().all()
     assert [e["previous_flow_note"] for e in ev] == ["nightly"]
 
-
-# ---- the slice 11 freeze (grade 1, Ren's condition before slice 11 merges) ------------------------------------
 
 def test_one_baseline_holds_every_live_line_tick_and_flow_hashed_on_the_agreed_columns(client, ed, w, db):
     br = w["br1"]
@@ -222,7 +203,7 @@ def test_one_baseline_holds_every_live_line_tick_and_flow_hashed_on_the_agreed_c
                          headers=ed["h"], params={"row_version": gone["row_version"]}).status_code == 204
     b = freeze(client, ed)["baseline"]
     v = b["baseline_id"]
-    assert b["hash_spec_version"] == CURRENT_HASH_SPEC     # a fresh freeze: the current spec (5 since slice 14)
+    assert b["hash_spec_version"] == CURRENT_HASH_SPEC
     q = lambda sql: db.execute(text(sql), {"b": v}).mappings().all()     # noqa: E731
     ln = q("SELECT source_id, br_id, line_no, line_kind_code, priority_code, line_text, content_hash "
            "FROM baseline_br_requirement_line WHERE baseline_id = :b")
@@ -232,7 +213,7 @@ def test_one_baseline_holds_every_live_line_tick_and_flow_hashed_on_the_agreed_c
            "content_hash FROM baseline_br_system_flow WHERE baseline_id = :b")
     assert [r["source_id"] for r in ln] == [line["br_requirement_line_id"]]
     assert [r["data_field_id"] for r in tk] == [oid["data_field_id"]]
-    assert [r["source_id"] for r in fl] == [f["br_system_flow_id"]]          # the removed flow is not frozen
+    assert [r["source_id"] for r in fl] == [f["br_system_flow_id"]]
     for r, cols in ((ln[0], ("br_id", "line_no", "line_kind_code", "priority_code", "line_text")),
                     (tk[0], ("br_id", "data_entity_id", "data_field_id", "crud_code", "usage_note")),
                     (fl[0], ("br_id", "data_entity_id", "source_application_id", "target_application_id", "flow_note"))):

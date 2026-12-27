@@ -1,5 +1,3 @@
-"""Migration 0094 (BU-1): the staging tables take BFC_NODE and its file-marked deletes. A clean downgrade and re-upgrade
-round-trips; one function upload in the trail refuses the downgrade and nothing is deleted."""
 import pytest
 from alembic import command
 

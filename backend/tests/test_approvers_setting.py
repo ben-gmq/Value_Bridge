@@ -1,8 +1,3 @@
-"""Approvers required — a per-installation setting (migration 0079; docs/approvers_setting_spec.md; Ben 2026-10-24).
-Grade 1: it relaxes a permission gate and a data-destroying path, so every rule is proven at the database with its
-refusal seen — the setting fails closed to two, only the owner naming an operator moves it, a shared installation stays
-shared, every change is logged, an approval made alone is flagged and cannot run once the setting is back at two — and
-under two nothing changes (the slice 16 and 17 four-eyes suites run unchanged beside this file)."""
 import pytest
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
@@ -48,7 +43,6 @@ def single_owner(owner):
 
 
 def age_grant(owner, uid, days=31):
-    """Test-only: the admin's grant approved `days` ago (the guard forces the time on every approval)."""
     run(owner, "ALTER TABLE platform_admin_grant DISABLE TRIGGER trg_platform_admin_grant_guard")
     try:
         run(owner, f"UPDATE platform_admin_grant SET approved_at = now() - interval '{days} days' "
@@ -58,22 +52,20 @@ def age_grant(owner, uid, days=31):
 
 
 def test_the_setting_fails_closed_to_two_and_one_needs_a_declared_single_owner_installation(owner):
-    """Acceptance 1 and 7 (spec): no row, an undeclared kind and SHARED all read 2; 1 is refused on each; SHARED never
-    becomes LOCAL; only a LOCAL_SINGLE_OWNER installation set to 1 reads 1."""
-    assert quorum(owner) == 2                                                            # not even stamped
+    assert quorum(owner) == 2
     stamp(owner)
     assert quorum(owner) == 2
-    assert "ck_vi_approvers" in settings_refused(owner, n=1)                             # undeclared: the NULL-safe CHECK
+    assert "ck_vi_approvers" in settings_refused(owner, n=1)
     settings(owner, kind="SHARED")
     assert "ck_vi_approvers" in settings_refused(owner, n=1)
-    assert "stays shared" in settings_refused(owner, kind="LOCAL_SINGLE_OWNER")          # A-Q4: one-way
+    assert "stays shared" in settings_refused(owner, kind="LOCAL_SINGLE_OWNER")
     assert quorum(owner) == 2
 
 
 def test_a_local_installation_reads_one_only_once_set_and_going_shared_or_restamping_puts_it_back_to_two(owner):
     single_owner(owner)
     assert quorum(owner) == 1
-    settings(owner, kind="SHARED")                                                       # LOCAL → SHARED forces two
+    settings(owner, kind="SHARED")
     assert quorum(owner) == 2 and run(owner, "SELECT approvers_required FROM vb_instance")[0] == 2
     assert "stays shared" in settings_refused(owner, kind="LOCAL_SINGLE_OWNER")
     assert "never undeclared" in refused(owner, "SELECT set_config('vb.operator', 'IS test', true); "
@@ -88,7 +80,6 @@ def test_a_restamp_keeps_the_kind_and_resets_the_setting_to_two(owner):
 
 
 def test_only_the_owner_naming_an_operator_changes_it_and_every_change_is_one_log_row(owner):
-    """Acceptance 2: the app role cannot write it; the owner must name an operator; the log is append-only."""
     stamp(owner)
     assert "permission denied" in settings_refused(app_engine, kind="LOCAL_SINGLE_OWNER")
     assert "names its operator" in settings_refused(owner, kind="LOCAL_SINGLE_OWNER", operator=None)
@@ -109,8 +100,6 @@ def run_all(eng, sql, **kw):
 
 
 def test_under_two_the_requester_still_cannot_approve_even_on_a_local_installation(two, owner):
-    """Under 2 (beside acceptance 3, which the slice 16 and 17 suites prove unchanged): declaring LOCAL_SINGLE_OWNER
-    alone changes nothing — the setting must also be 1."""
     stamp(owner)
     settings(owner, kind="LOCAL_SINGLE_OWNER")
     seed_bootstrap(owner, two["a1"])
@@ -119,19 +108,16 @@ def test_under_two_the_requester_still_cannot_approve_even_on_a_local_installati
 
 
 def test_under_one_a_sole_admin_requests_and_approves_a_removal_flagged_and_the_30_days_still_apply(two, owner):
-    """Acceptance 4 (its run: the next test), A-Q1: one live admin asks and approves; the approval is flagged; rights
-    under 30 days old are refused as before — a purge (project removal) rule only (AR-20); a grant
-    approval never had it."""
     single_owner(owner)
-    seed_bootstrap(owner, two["a1"])                                                     # approved just now
+    seed_bootstrap(owner, two["a1"])
     pp = request(app_engine, two)
-    assert "single-owner setting the approver" in refused(app_engine, APPROVE, u=two["a1"], pp=pp)   # A-Q1 kept
+    assert "single-owner setting the approver" in refused(app_engine, APPROVE, u=two["a1"], pp=pp)
     age_grant(owner, two["a1"])
     run(app_engine, APPROVE, u=two["a1"], pp=pp)
     assert run(owner, "SELECT approved_by_user_id = requested_by_user_id, approved_single_owner FROM project_purge "
                       "WHERE project_purge_id = :pp", pp=pp) == (True, True)
     assert "never changes" in refused(owner, "UPDATE project_purge SET approved_single_owner = false "
-                                             "WHERE project_purge_id = :pp", pp=pp)          # not even the owner
+                                             "WHERE project_purge_id = :pp", pp=pp)
 
 
 def test_the_flag_is_never_the_app_s_to_write(two, owner):
@@ -141,19 +127,18 @@ def test_the_flag_is_never_the_app_s_to_write(two, owner):
     assert "permission denied" in refused(app_engine, "UPDATE project_purge SET approved_single_owner = true "
                                                       "WHERE project_purge_id = :pp", pp=pp)
     assert "never changes" in refused(owner, "UPDATE project_purge SET approved_single_owner = true "
-                                             "WHERE project_purge_id = :pp", pp=pp)          # not even the owner's to set
+                                             "WHERE project_purge_id = :pp", pp=pp)
     assert run(owner, "SELECT approved_single_owner FROM project_purge WHERE project_purge_id = :pp", pp=pp)[0] is False
 
 
 def test_an_approval_made_alone_runs_under_one_and_never_once_the_setting_is_back_at_two(two, owner):
-    """Acceptance 6, A-Q2, A-Q5: under 1 the sole admin may also run it; back at 2 the database and the run refuse."""
     single_owner(owner)
     seed_bootstrap(owner, two["a1"])
     age_grant(owner, two["a1"])
     pp = request(app_engine, two)
     run(app_engine, APPROVE, u=two["a1"], pp=pp)
     backdate(owner, pp)
-    with owner.begin() as c:                                                             # under 1: the run's own checks pass
+    with owner.begin() as c:
         assert purge_run._check_request(c, pp, two["a1"]).project_purge_id == pp
     allows = "SELECT set_config('vb.purge_project_id', :p, true), public.fn_purge_allows(:pi)"
     assert run(owner, allows, p=str(two["p"]), pi=two["p"])[1] is True
@@ -166,13 +151,12 @@ def test_an_approval_made_alone_runs_under_one_and_never_once_the_setting_is_bac
 
 
 def test_under_one_a_sole_admin_grants_admin_rights_to_an_account_they_created_flagged(client, world, owner):
-    """Acceptance 5: AR-24 and the independence check give way under 1; the grant and its audit are flagged."""
     a1 = run(owner, "SELECT app_user_id FROM app_user WHERE email = 'admin@example.test'")[0]
     seed_bootstrap(owner, a1)
-    target = world["users"]["editor"]                                                    # created by a1 (world)
+    target = world["users"]["editor"]
     with SessionLocal() as db:
         actor = db.get(AppUser, a1)
-        with pytest.raises(Exception, match="AR-24"):                                    # under 2: refused, as before
+        with pytest.raises(Exception, match="AR-24"):
             admin_grant.request(db, actor, target, "Second admin")
     single_owner(owner)
     with SessionLocal() as db:
@@ -185,7 +169,6 @@ def test_under_one_a_sole_admin_grants_admin_rights_to_an_account_they_created_f
 
 
 def test_the_server_refuses_to_start_when_the_host_does_not_agree_it_is_single_owner(owner):
-    """A-Q3: a LOCAL_SINGLE_OWNER database needs VB_INSTALLATION_KIND=LOCAL_SINGLE_OWNER on the host."""
     stamp(owner)
     settings(owner, kind="LOCAL_SINGLE_OWNER")
     with SessionLocal() as db:
@@ -195,17 +178,13 @@ def test_the_server_refuses_to_start_when_the_host_does_not_agree_it_is_single_o
 
 
 def test_the_admin_overview_carries_the_setting_for_the_banner(client, world, owner):
-    """Acceptance 8: the admin page's banner reads approvers_required from the overview."""
     h = world["admin"]
     assert client.get("/api/v1/admin/archive-overview", headers=h).json()["approvers_required"] == 2
     single_owner(owner)
     assert client.get("/api/v1/admin/archive-overview", headers=h).json()["approvers_required"] == 1
 
 
-# ---- sara round 1 (2026-10-28): H1, M2, M5 ---------------------------------------------------------------------------
-
 def test_under_two_on_a_local_installation_the_requester_still_cannot_approve(two, owner):
-    """M5: a stamped LOCAL row at 2 behaves exactly as before — not only the no-row path the older suites run on."""
     stamp(owner)
     settings(owner, kind="LOCAL_SINGLE_OWNER")
     promote(owner, two["a2"])
@@ -214,7 +193,6 @@ def test_under_two_on_a_local_installation_the_requester_still_cannot_approve(tw
 
 
 def test_the_app_cannot_insert_a_flagged_request_the_guard_forces_it_false(two, owner):
-    """M5: vb_app holds INSERT on the table; a request born flagged is born unflagged."""
     single_owner(owner)
     seed_bootstrap(owner, two["a1"])
     pp = run(app_engine, INSERT.replace("archive_purge_id)", "archive_purge_id, approved_single_owner)")
@@ -223,7 +201,6 @@ def test_the_app_cannot_insert_a_flagged_request_the_guard_forces_it_false(two, 
 
 
 def test_a_decided_grant_s_flag_never_changes(client, world, owner):
-    """M5: on the grant table the flag is fixed once decided — even for the owner."""
     a1 = run(owner, "SELECT app_user_id FROM app_user WHERE email = 'admin@example.test'")[0]
     seed_bootstrap(owner, a1)
     single_owner(owner)
@@ -237,7 +214,6 @@ def test_a_decided_grant_s_flag_never_changes(client, world, owner):
 
 
 def test_admins_made_alone_never_approve_for_each_other_once_back_at_two(client, world, owner):
-    """H1: one person's admins B and C count as independent of nobody, so back at 2 they cannot pair."""
     a1 = run(owner, "SELECT app_user_id FROM app_user WHERE email = 'admin@example.test'")[0]
     seed_bootstrap(owner, a1)
     single_owner(owner)
@@ -256,7 +232,6 @@ def test_admins_made_alone_never_approve_for_each_other_once_back_at_two(client,
 
 
 def test_the_removal_run_refuses_a_single_owner_database_the_host_does_not_declare(owner, monkeypatch):
-    """M2: the data-destroying script applies A-Q3 too, through the same rule as the server."""
     from config import get_settings
     stamp(owner)
     settings(owner, kind="LOCAL_SINGLE_OWNER")
@@ -269,16 +244,13 @@ def test_the_removal_run_refuses_a_single_owner_database_the_host_does_not_decla
         assert purge_run._instance(c) == "test-a"
 
 
-# ---- Ben 2026-10-28 (sara M3): single-owner only where the app is served to this computer ------------------------------
-
 @pytest.mark.parametrize("url, ok", [
     ("http://localhost:5180", True), ("http://127.0.0.1:5180", True), ("http://[::1]:5180", True),
     ("http://LOCALHOST:5180", True),
     ("https://vb.fortience.com", False), ("http://10.0.0.5:5180", False), ("http://localhost.evil.com", False),
     ("http://localhost@evil.com", False), ("http://0.0.0.0:5180", False), ("localhost:5180", False),
-    ("http://localhost.:5180", False)])                                  # sara L: what a "simplified" check would miss
+    ("http://localhost.:5180", False)])
 def test_single_owner_runs_only_where_the_app_is_served_to_this_computer(owner, monkeypatch, url, ok):
-    """A server with a real address never runs single-owner, even with the database and its .env both declaring it."""
     from config import get_settings
     stamp(owner)
     settings(owner, kind="LOCAL_SINGLE_OWNER")
@@ -299,7 +271,7 @@ def test_a_host_declaring_single_owner_on_a_server_address_is_refused_even_for_a
     with SessionLocal() as db:
         with pytest.raises(instance.NotStamped, match="only on this computer"):
             instance.check_startup(db, "test-a", "LOCAL_SINGLE_OWNER")
-        assert instance.check_startup(db, "test-a", None) == "test-a"          # a shared server as before
+        assert instance.check_startup(db, "test-a", None) == "test-a"
 
 
 def test_the_owner_command_will_not_declare_single_owner_from_a_server(owner, monkeypatch):
@@ -311,11 +283,10 @@ def test_the_owner_command_will_not_declare_single_owner_from_a_server(owner, mo
         monkeypatch.setattr("sys.argv", ["instance_settings", *argv, "--operator", "IS test"])
         with pytest.raises(SystemExit, match="only on this computer"):
             instance_settings.main()
-    assert run(owner, "SELECT installation_kind FROM vb_instance")[0] is None                # nothing changed
+    assert run(owner, "SELECT installation_kind FROM vb_instance")[0] is None
 
 
 def test_an_address_never_set_is_not_this_computer(owner, monkeypatch):
-    """sara M: FRONTEND_URL's built-in default (localhost) is not a host's declaration — unset refuses single-owner."""
     import config
     current = config.get_settings()
     monkeypatch.delenv("FRONTEND_URL", raising=False)
@@ -326,7 +297,6 @@ def test_an_address_never_set_is_not_this_computer(owner, monkeypatch):
 
 
 def test_the_removal_run_refuses_single_owner_on_a_server_address(owner, monkeypatch):
-    """sara L: the data-destroying script, not only the server, refuses single-owner on a server address."""
     from config import get_settings
     stamp(owner)
     settings(owner, kind="LOCAL_SINGLE_OWNER")

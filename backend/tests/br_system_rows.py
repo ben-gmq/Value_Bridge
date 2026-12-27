@@ -1,5 +1,3 @@
-"""Naming, judging and removing a requirement's systems through the API (UF-3) — shared by the tests that need them.
-Imports only test_scope_api, so any test module can use it without a circular import."""
 from tests.test_scope_api import API
 
 

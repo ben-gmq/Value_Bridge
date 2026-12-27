@@ -1,10 +1,3 @@
-"""Function requirements, first cut (docs/slice6a_spec.md §8). Grade 2: a wrong FR or a wrong
-Solution link puts a wrong vendor-scope line in front of a client, correctable once noticed.
-The riskiest concern — an FR under another project's Solution, or under a retired one — is
-proven directly, on create and on PATCH.
-
-Deliberately uncovered (spec §8): two editors relinking one FR at the same instant (row_version
-decides), and phone width."""
 from sqlalchemy import select, text
 
 from models import AuditEvent
@@ -32,21 +25,17 @@ def retire_solution(client, ed, s, headers=None):
                          params={"row_version": cur["row_version"]})
 
 
-# ---- create -------------------------------------------------------------------------------
-
 def test_create_mints_numbers_copies_behaviour_and_starts_specified(client, ed):
     s = sol(client, ed, "Order portal", "TECHNOLOGY")
     a = fr(client, ed, "Order entry form", "FORM", s["solution_id"])
     b = fr(client, ed, "Order feed to ERP", "INTERFACE", s["solution_id"])
     assert (a["fr_number"], b["fr_number"]) == ("FR-0001", "FR-0002")
     assert (b["fr_type_code"], b["fr_type_behaviour"]) == ("INTERFACE", "INTERFACE")
-    assert a["fulfilment_status_code"] == "SPECIFIED" and a["warnings"] == ["no_br"]     # D-52: untraced
-    assert (a["complexity_code"], a["effort_days"]) == (None, None)        # S6a-3
+    assert a["fulfilment_status_code"] == "SPECIFIED" and a["warnings"] == ["no_br"]
+    assert (a["complexity_code"], a["effort_days"]) == (None, None)
 
 
 def test_unlinked_fr_saves_with_a_warning_and_shows_in_the_unlinked_filter(client, ed):
-    """Criterion 105 (first half), D-28 re-based by D-52 (slice10b Q-17): `unlinked` = no BR link (no_br);
-    `unassigned` = no system (UF-3); an interface FR never names one, so it is not a gap."""
     from tests.test_application_api import app
     fr(client, ed, "Tagged", application_id=app(client, ed)["application_id"])
     loose = fr(client, ed, "Loose")
@@ -54,13 +43,12 @@ def test_unlinked_fr_saves_with_a_warning_and_shows_in_the_unlinked_filter(clien
     assert loose["warnings"] == ["no_br"] and loose["application_id"] is None
     url = f"{API}/projects/{ed['p']}/function-requirements"
     rows = client.get(url, headers=ed["rv"], params={"unlinked": True}).json()
-    assert [r["fr_name"] for r in rows] == ["Tagged", "Loose", "Feed"]          # by number
+    assert [r["fr_name"] for r in rows] == ["Tagged", "Loose", "Feed"]
     rows = client.get(url, headers=ed["rv"], params={"unassigned": True}).json()
     assert [r["fr_name"] for r in rows] == ["Loose"]
 
 
 def test_bad_type_is_refused(client, ed):
-    """Criterion 9."""
     fr(client, ed, fr_type="NOT_A_TYPE", expect=400)
 
 
@@ -72,7 +60,6 @@ def test_derived_values_in_the_body_are_ignored(client, ed):
 
 
 def test_a_forged_behaviour_copy_is_refused_by_the_database(client, ed, db):
-    """D-27: the 3-column FK proves the copy matches the type."""
     f = fr(client, ed)
     try:
         db.execute(text("UPDATE function_requirement SET fr_type_behaviour = 'INTERFACE' WHERE fr_id = :i"),
@@ -88,19 +75,15 @@ def test_warnings_for_non_technology_rejected_and_duplicate(client, ed):
     people = sol(client, ed, "Approval matrix", "PEOPLE")
     assert "non_technology_solution" in fr(client, ed, "Approve form", solution_id=people["solution_id"])["warnings"]
     again = fr(client, ed, " approve FORM ", solution_id=people["solution_id"])
-    assert "duplicate_name" in again["warnings"]                            # DR6a-P2, S6a-2
+    assert "duplicate_name" in again["warnings"]
     tech = sol(client, ed, "Portal", "TECHNOLOGY")
     client.patch(f"{API}/solutions/{tech['solution_id']}", headers=ed["h"],
                  json={"row_version": tech["row_version"], "status_code": "REJECTED"})
     assert fr(client, ed, "Search", solution_id=tech["solution_id"])["warnings"] == ["no_br", "rejected_solution"]
-    # the same name under a different solution is not a duplicate
     assert "duplicate_name" not in fr(client, ed, "Approve form", solution_id=tech["solution_id"])["warnings"]
 
 
-# ---- the solution link: scope and liveness ------------------------------------------------
-
 def test_another_projects_solution_is_404_on_create_and_patch_and_nothing_leaks(client, ed, world):
-    """DR6a-S1: live or retired, a foreign solution answers exactly like a missing id."""
     admin = world["admin"]
     live = sol(client, ed, "Beta secret plan", "TECHNOLOGY", headers=admin, project=world["p_beta"])
     gone = sol(client, ed, "Beta retired plan", "DATA", headers=admin, project=world["p_beta"])
@@ -117,7 +100,6 @@ def test_another_projects_solution_is_404_on_create_and_patch_and_nothing_leaks(
 
 
 def test_a_retired_solution_in_the_same_project_is_refused_on_create_and_patch(client, ed):
-    """DR6a-D1."""
     s = sol(client, ed, "Old portal", "TECHNOLOGY")
     assert retire_solution(client, ed, s).status_code == 204
     r = client.post(f"{API}/projects/{ed['p']}/function-requirements", headers=ed["h"],
@@ -137,8 +119,6 @@ def test_fr_under_inactive_solution_finds_a_planted_orphan(client, ed, db):
     assert [(x["fr_number"], x["solution_number"]) for x in found] == [(f["fr_number"], "SOL-0001")]
 
 
-# ---- update -------------------------------------------------------------------------------
-
 def test_patch_edits_retypes_moves_unlinks_and_audits_the_move(client, ed, db):
     a = sol(client, ed, "Portal", "TECHNOLOGY")
     b = sol(client, ed, "Data hub", "DATA")
@@ -154,7 +134,7 @@ def test_patch_edits_retypes_moves_unlinks_and_audits_the_move(client, ed, db):
     assert (ev.detail["previous_solution_number"], ev.detail["previous_fr_type_code"]) == ("SOL-0001", "FORM")
     u = patch(client, ed, g, solution_id=None)
     assert u.status_code == 200 and u.json()["solution_id"] is None and u.json()["warnings"] == ["no_br"]
-    assert patch(client, ed, f, description="stale").status_code == 409     # old row_version
+    assert patch(client, ed, f, description="stale").status_code == 409
 
 
 def test_patch_never_moves_derived_or_tenancy_columns(client, ed, world):
@@ -175,10 +155,7 @@ def test_reviewer_is_refused_and_outsider_sees_nothing(client, ed):
     assert client.get(f"{API}/projects/{ed['p']}/function-requirements", headers=ed["out"]).status_code == 404
 
 
-# ---- retire, restore, and the derived BR → FR ---------------------------------------------
-
 def test_a_solution_with_live_frs_cannot_be_retired_and_the_refusal_names_them(client, ed):
-    """Acceptance 5."""
     s = sol(client, ed, "Portal", "TECHNOLOGY")
     f = fr(client, ed, "Order entry form", solution_id=s["solution_id"])
     r = retire_solution(client, ed, s)
@@ -196,8 +173,6 @@ def test_an_fr_cannot_be_restored_under_a_retired_solution(client, ed):
 
 
 def test_a_solution_path_alone_is_no_longer_a_mapping(client, ed, db):
-    """Criterion 10a superseded by D-52 (slice10b Q-16): BR → FR is the stored link; a BR_SOLUTION → SOL → FR
-    path with no link maps nothing, and the view reads the links only."""
     br1, br2, a = two_brs(client, ed)
     s = sol(client, ed, "Portal", "TECHNOLOGY")
     for b in (br1, br2):
@@ -212,12 +187,10 @@ def test_a_solution_path_alone_is_no_longer_a_mapping(client, ed, db):
     assert [(r["fr_number"], r["solution_number"], r["tag_answers_this_br"]) for r in rows] == \
         [("FR-0001", "SOL-0001", True)]
     under = client.get(f"{API}/solutions/{s['solution_id']}/function-requirements", headers=ed["rv"]).json()
-    assert [r["fr_number"] for r in under] == ["FR-0001", "FR-0002"]     # the solution side is unchanged
+    assert [r["fr_number"] for r in under] == ["FR-0001", "FR-0002"]
 
 
 def test_the_link_stays_when_the_brs_solution_goes(client, ed):
-    """D-52 (slice10b §2.2): unlinking the BR_SOLUTION no longer drops the FR from the BR; the tag stays and
-    the response names the FR whose tag now answers none of its BRs."""
     br1, _, _ = two_brs(client, ed)
     s = sol(client, ed, "Portal", "TECHNOLOGY")
     row = link(client, ed, br1["br_id"], s["solution_id"]).json()
@@ -233,7 +206,6 @@ def test_the_link_stays_when_the_brs_solution_goes(client, ed):
 
 
 def test_the_view_is_read_only_to_the_app(db):
-    """0024 revokes the INSERT/UPDATE that 0001's default privileges grant on every new relation."""
     can = db.execute(text("SELECT has_table_privilege('v_br_function_requirement', 'SELECT'), "
                           "has_table_privilege('v_br_function_requirement', 'INSERT'), "
                           "has_table_privilege('v_br_function_requirement', 'UPDATE')")).one()

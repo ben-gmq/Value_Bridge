@@ -1,9 +1,3 @@
-"""Interface detail and the generated interface list (docs/slice6b2_spec.md §8). Grade 2: the list
-is a vendor-facing scope document; a wrong endpoint or a hidden incomplete interface misleads a build.
-The riskiest concerns — detail on a non-interface FR or across projects, a renamed type dropping out
-of the list, and a stale tab silently reverting the carried set — are proven directly.
-
-Deliberately uncovered (spec §8): `.xlsx` export; more than 200 carried entities."""
 from sqlalchemy import select, text
 
 from models import AuditEvent
@@ -29,7 +23,6 @@ def listing(client, ed, **q):
 
 
 def world_(client, ed):
-    """Two applications, two entities, one interface FR."""
     erp = app(client, ed, code="SAP-ECC", name="SAP ECC", lifecycle="BOTH")
     crm = app(client, ed, code="SF-CRM", name="Salesforce", lifecycle="TO_BE")
     order, cust = entity(client, ed, "Sales order"), entity(client, ed, "Customer")
@@ -38,13 +31,10 @@ def world_(client, ed):
 
 
 def add_api_type(db, project_id, code="API", label="API", behaviour="INTERFACE"):
-    """A project's own FR type with interface behaviour (criterion 101) — no maintenance route yet."""
     db.execute(text("INSERT INTO code_master (project_id, category, code, label, behaviour_code, sort_order, is_system) "
                     "VALUES (:p, 'FR_TYPE', :c, :l, :b, 99, false)"), {"p": project_id, "c": code, "l": label, "b": behaviour})
     db.commit()
 
-
-# ---- describe -----------------------------------------------------------------------------
 
 def test_describe_read_and_list_a_complete_interface(client, ed):
     erp, crm, order, cust, f = world_(client, ed)
@@ -61,7 +51,6 @@ def test_describe_read_and_list_a_complete_interface(client, ed):
 
 
 def test_detail_only_on_an_interface_behaviour_fr(client, ed):
-    """Criterion 102 (first half)."""
     erp, crm, *_ = world_(client, ed)
     form = fr(client, ed, "Order form", "FORM")
     r = put(client, ed, form, erp, crm)
@@ -69,7 +58,6 @@ def test_detail_only_on_an_interface_behaviour_fr(client, ed):
 
 
 def test_type_change_away_with_detail_is_409_and_to_another_interface_type_is_allowed(client, ed, db):
-    """Criteria 101 and 102: behaviour decides, never the code."""
     erp, crm, order, _, f = world_(client, ed)
     put(client, ed, f, erp, crm, [order], method_code="API")
     cur = client.get(f"{API}/function-requirements/{f['fr_id']}", headers=ed["h"]).json()
@@ -79,11 +67,10 @@ def test_type_change_away_with_detail_is_409_and_to_another_interface_type_is_al
     r = fr_patch(client, ed, cur, fr_type_code="API")
     assert r.status_code == 200 and r.json()["fr_type_behaviour"] == "INTERFACE"
     row = listing(client, ed)["rows"][0]
-    assert (row["interface_number"], row["fr_type_code"]) == (f["fr_number"], "API")       # still listed (101)
+    assert (row["interface_number"], row["fr_type_code"]) == (f["fr_number"], "API")
 
 
 def test_an_fr_of_a_new_interface_type_is_listed_and_describable(client, ed, db):
-    """Criterion 101: a renamed or added type with INTERFACE behaviour lists with no code change."""
     add_api_type(db, ed["p"], code="RENKEI", label="連携")
     erp = app(client, ed, code="A", name="A")
     crm = app(client, ed, code="B", name="B")
@@ -94,10 +81,9 @@ def test_an_fr_of_a_new_interface_type_is_listed_and_describable(client, ed, db)
 
 
 def test_incomplete_interfaces_list_with_what_is_missing(client, ed):
-    """Criterion 103 and S6b2-1: complete = endpoints, method and at least one entity."""
     erp, crm, order, _, f = world_(client, ed)
     bare = fr(client, ed, "Not yet described", "INTERFACE")
-    put(client, ed, f, erp, crm)                                         # endpoints only
+    put(client, ed, f, erp, crm)
     rows = {r["interface_number"]: r for r in listing(client, ed)["rows"]}
     assert rows[bare["fr_number"]]["missing"] == ["endpoints", "method", "data_entities"]
     assert rows[f["fr_number"]]["missing"] == ["method", "data_entities"]
@@ -110,27 +96,23 @@ def test_source_and_target_must_differ_and_codes_resolve(client, ed):
     assert put(client, ed, f, erp, crm, method_code="TELEPATHY").status_code == 400
 
 
-# ---- versions, the carried set, and one transaction ---------------------------------------
-
 def test_a_stale_tab_cannot_revert_a_carried_set_change(client, ed):
-    """DR6b2-P1: a set-only change moves the detail's version, so the second save is 409."""
     erp, crm, order, cust, f = world_(client, ed)
     v1 = put(client, ed, f, erp, crm, [order, cust]).json()["row_version"]
-    b = put(client, ed, f, erp, crm, [order], row_version=v1)                 # editor B drops Customer
+    b = put(client, ed, f, erp, crm, [order], row_version=v1)
     assert b.status_code == 200 and b.json()["row_version"] > v1
-    a = put(client, ed, f, erp, crm, [order, cust], row_version=v1, frequency_code="HOURLY")   # editor A, stale
+    a = put(client, ed, f, erp, crm, [order, cust], row_version=v1, frequency_code="HOURLY")
     assert a.status_code == 409
     assert [c["de_number"] for c in read(client, ed, f)["carried"]] == [order["de_number"]]
 
 
 def test_update_needs_the_version_and_insert_does_not(client, ed):
     erp, crm, order, _, f = world_(client, ed)
-    assert put(client, ed, f, erp, crm).status_code == 200                    # insert: no version
-    assert put(client, ed, f, erp, crm, [order]).status_code == 409           # update without one
+    assert put(client, ed, f, erp, crm).status_code == 200
+    assert put(client, ed, f, erp, crm, [order]).status_code == 409
 
 
 def test_a_retired_entity_in_the_list_changes_nothing(client, ed):
-    """DR6b2-P3: all checks before the first write."""
     erp, crm, order, cust, f = world_(client, ed)
     v = put(client, ed, f, erp, crm, [order], method_code="API").json()["row_version"]
     client.delete(f"{API}/data-entities/{cust['data_entity_id']}", headers=ed["h"], params={"row_version": cust["row_version"]})
@@ -142,7 +124,6 @@ def test_a_retired_entity_in_the_list_changes_nothing(client, ed):
 
 
 def test_carried_is_required_duplicates_refused_and_untouched_notes_kept(client, ed):
-    """DR6b2-D1, DR6b2-D2, S6b2-4."""
     erp, crm, order, cust, f = world_(client, ed)
     body = {"source_application_id": erp["application_id"], "target_application_id": crm["application_id"]}
     assert client.put(f"{API}/function-requirements/{f['fr_id']}/interface", headers=ed["h"], json=body).status_code == 422
@@ -157,7 +138,6 @@ def test_carried_is_required_duplicates_refused_and_untouched_notes_kept(client,
 
 
 def test_remove_then_put_again_restores_the_same_rows_with_the_retired_version(client, ed, db):
-    """DR6b2-P2 and S6b Q-5."""
     erp, crm, order, _, f = world_(client, ed)
     v = put(client, ed, f, erp, crm, [order], method_code="API").json()["row_version"]
     assert client.delete(f"{API}/function-requirements/{f['fr_id']}/interface", headers=ed["h"],
@@ -166,14 +146,13 @@ def test_remove_then_put_again_restores_the_same_rows_with_the_retired_version(c
     assert (gone["described"], gone["carried"]) == (False, [])
     assert db.scalar(text("SELECT count(*) FROM fr_interface_data_entity WHERE fr_id = :i AND is_active"), {"i": f["fr_id"]}) == 0
     assert listing(client, ed)["rows"][0]["missing"] == ["endpoints", "method", "data_entities"]
-    assert put(client, ed, f, erp, crm, [order], row_version=v).status_code == 409             # stale: removal moved it
+    assert put(client, ed, f, erp, crm, [order], row_version=v).status_code == 409
     back = put(client, ed, f, erp, crm, [order], row_version=gone["row_version"], method_code="API")
     assert back.status_code == 200 and back.json()["described"] is True
     assert db.scalar(text("SELECT count(*) FROM fr_interface_data_entity WHERE fr_id = :i"), {"i": f["fr_id"]}) == 1
 
 
 def test_endpoint_changes_are_audited_with_the_previous_values(client, ed, db):
-    """DR6b2-S1."""
     erp, crm, order, _, f = world_(client, ed)
     wms = app(client, ed, code="LEGACY-WMS", name="Legacy WMS")
     v = put(client, ed, f, erp, crm, [order], method_code="API").json()["row_version"]
@@ -183,10 +162,7 @@ def test_endpoint_changes_are_audited_with_the_previous_values(client, ed, db):
     assert (ev.detail["previous_target_application_code"], ev.detail["previous_method_code"]) == ("SF-CRM", "API")
 
 
-# ---- retired FRs, scope, and retire guards ------------------------------------------------
-
 def test_put_and_delete_on_a_retired_fr_are_refused(client, ed):
-    """DR6b2-P4."""
     erp, crm, *_, f = world_(client, ed)
     client.delete(f"{API}/function-requirements/{f['fr_id']}", headers=ed["h"], params={"row_version": f["row_version"]})
     assert put(client, ed, f, erp, crm).status_code == 409
@@ -208,7 +184,6 @@ def test_another_projects_application_or_entity_is_404_and_nothing_leaks(client,
 
 
 def test_retire_guards_fr_application_entity(client, ed):
-    """S6b-3 and the generic FK_LIVENESS blockers."""
     erp, crm, order, _, f = world_(client, ed)
     put(client, ed, f, erp, crm, [order])
     r = client.delete(f"{API}/function-requirements/{f['fr_id']}", headers=ed["h"], params={"row_version": f["row_version"]})
@@ -220,7 +195,6 @@ def test_retire_guards_fr_application_entity(client, ed):
 
 
 def test_one_link_per_fk_pair_so_blockers_are_not_double_counted(client, ed):
-    """GUARD_TARGET_COLUMNS gains fr_type_behaviour (schema §7)."""
     from models import FrInterface, FrInterfaceDataEntity, FunctionRequirement
     fr_links = [ln for ln in lifecycle.dependents_of(FunctionRequirement) if ln.child is FrInterface]
     fide_links = [ln for ln in lifecycle.dependents_of(FrInterface) if ln.child is FrInterfaceDataEntity]
@@ -234,17 +208,14 @@ def test_reviewer_is_refused_and_outsider_sees_nothing(client, ed):
     assert client.get(f"{API}/projects/{ed['p']}/interfaces", headers=ed["out"]).status_code == 404
 
 
-# ---- the pair filter ----------------------------------------------------------------------
-
 def test_pair_filter_direction_bidirectional_and_the_unfilterable_count(client, ed):
-    """S6b2-2, S6b2-3."""
     erp, crm, order, _, f = world_(client, ed)
     back = fr(client, ed, "Customer sync", "INTERFACE")
     other = fr(client, ed, "Reverse feed", "INTERFACE")
     fr(client, ed, "Not yet described", "INTERFACE")
-    put(client, ed, f, erp, crm, [order], method_code="API")                     # SAP → SF
-    put(client, ed, back, crm, erp, [order], pattern_code="BIDIRECTIONAL")       # SF ↔ SAP
-    put(client, ed, other, crm, erp, [order], pattern_code="PUSH")               # SF → SAP only
+    put(client, ed, f, erp, crm, [order], method_code="API")
+    put(client, ed, back, crm, erp, [order], pattern_code="BIDIRECTIONAL")
+    put(client, ed, other, crm, erp, [order], pattern_code="PUSH")
     got = listing(client, ed, source=erp["application_id"], target=crm["application_id"])
     assert sorted(r["interface_name"] for r in got["rows"]) == ["Customer sync", "Order feed"]
     assert got["unfilterable_incomplete"] == 1
@@ -257,8 +228,6 @@ def test_status_filter(client, ed):
     assert len(listing(client, ed, status="SPECIFIED")["rows"]) == 1
     assert listing(client, ed, status="BUILT")["rows"] == []
 
-
-# ---- consistency_check and the view -------------------------------------------------------
 
 def test_interface_under_inactive_finds_a_planted_orphan(client, ed, db):
     erp, crm, order, _, f = world_(client, ed)

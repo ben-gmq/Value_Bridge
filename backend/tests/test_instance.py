@@ -1,6 +1,3 @@
-"""Slice 16: this database's archive identity (schema §3.4, §12.7; spec §17 R8, §18 S6, S9). A wrong identity writes
-one environment's files under another's names, so the guard is proven at the database and the start-up check
-refuses every mismatch."""
 import pytest
 from sqlalchemy import create_engine, text
 from sqlalchemy.exc import DBAPIError

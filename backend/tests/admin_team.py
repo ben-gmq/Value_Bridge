@@ -21,7 +21,7 @@ def run(eng, sql, **kw):
 
 def seed_bootstrap(owner, uid: int) -> None:
     if run(owner, "SELECT count(*) FROM platform_admin_grant WHERE target_user_id = :u", u=uid)[0]:
-        return                                                        # 0078's trigger already wrote it
+        return
     run(owner, "ALTER TABLE platform_admin_grant DISABLE TRIGGER trg_platform_admin_grant_guard")
     try:                                     # three transactions: the deferred trigger holds the table until commit
         run(owner, "INSERT INTO platform_admin_grant (grant_origin, target_user_id, reason, operator_name, "
@@ -38,7 +38,6 @@ def owner_user(owner, email: str, kind: str = "USER") -> int:
 
 
 def legacy(owner, uid: int, asker: int, days: int = 0, operator: str = "IS test") -> int:
-    """The single fixture path (S3): the IS command's own function."""
     from seeds.owner_grant import legacy_grant
     with owner.begin() as c:
         return legacy_grant(c, uid, "IS grant for a test", operator, asker, days)

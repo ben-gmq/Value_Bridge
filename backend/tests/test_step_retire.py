@@ -1,9 +1,3 @@
-"""Retire a step with its requirement and flows, and undo it (docs/step_retire_spec.md, design
-§1a S3-SR). Grade 2: recoverable, but one click changes many rows — so each acceptance
-criterion 1–10 has a test here, plus the round-2 build rules SR-1 (both directions) and SR-2.
-
-Not covered here: criterion 11 (no baseline freeze exists yet, A-SR-7), and the on-screen
-confirmation itself (criterion 10 is proven here at the API the screens call, and in a browser)."""
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -26,8 +20,6 @@ PKS = {"bfc_node": "bfc_node_id", "business_requirement": "br_id",
        "bfc_node_data_entity": "bfc_node_data_entity_id", "bfc_node_org_role": "bfc_node_org_role_id",
        "bfc_node_external_flow": "bfc_node_external_flow_id", "bfc_node_trigger": "bfc_node_trigger_id"}
 
-
-# ---- helpers ------------------------------------------------------------------------------
 
 def _br(client, ed, node_id):
     return next(b for b in client.get(f"{API}/projects/{ed['p']}/business-requirements",
@@ -79,8 +71,6 @@ def br_data(client, ed, br, de, crud):
 
 
 def rows_of(project_id: int) -> dict:
-    """Every row of the owned tables in the project, plus the audit trail — the 'nothing changed'
-    snapshot for criteria 3, 4 and 7."""
     with SessionLocal() as s:
         out = {t: s.execute(text(f"SELECT {PKS[t]}, is_active, deleted_at, row_version FROM {t} "
                                  "WHERE project_id = :p ORDER BY 1"), {"p": project_id}).all()
@@ -103,27 +93,22 @@ def summary_events(step_id: int, kind=step_retire.RETIRED) -> list[AuditEvent]:
 
 @pytest.fixture
 def full(client, ed):
-    """Criterion 1's step: a BR with 2 data links and 2 roles (D-64: a to-be process's RACI is its BR's, so
-    the second role, once a step role, is on the BR now); 3 step I/O rows (two licensing the
-    BR's CRUD); 1 external flow licensed by an I/O row; 1 trigger link (D-49 — it
-    replaced the 2 arrows of before 7c). Plus a second live step that reads the sales order it writes, so the
-    DFD derives s → s2, under the same parent."""
     a = node(client, ed, "Sales")
     p = node(client, ed, "Order to cash", a["bfc_node_id"])
     s = node(client, ed, "Check credit", p["bfc_node_id"], is_process=True)
     s2 = node(client, ed, "Confirm order", p["bfc_node_id"], is_process=True)
     br = _br(client, ed, s["bfc_node_id"])
     cust, order, limit = entity(client, ed, "Customer"), entity(client, ed, "Sales order"), entity(client, ed, "Credit limit")
-    brde = [br_data(client, ed, br, cust, "R"), br_data(client, ed, br, order, "C")]   # → I/O (cust, I), (order, O)
+    brde = [br_data(client, ed, br, cust, "R"), br_data(client, ed, br, order, "C")]
     io(client, ed, s, limit, "I")
     bank = party(client, ed, "Credit bureau")
-    xf = ext_flow(client, ed, s, bank, "I", limit)                       # licensed by (limit, I)
+    xf = ext_flow(client, ed, s, bank, "I", limit)
     cfo, clerk = _org_role(client, ed, "CFO"), _org_role(client, ed, "CLERK")
     bror = br_role(client, ed, br, cfo)
     bror2 = br_role(client, ed, br, clerk, "R")
     month = trigger(client, ed, "Month-end close")
     link = starts(client, ed, s, month)
-    io(client, ed, s2, order, "I")                                       # derived order s → s2
+    io(client, ed, s2, order, "I")
     step_io = client.get(f"{API}/bfc-nodes/{s['bfc_node_id']}/data-entities", headers=ed["h"]).json()
     owned = ({("business_requirement", br["br_id"])}
              | {("br_data_entity", r["br_data_entity_id"]) for r in brde}
@@ -136,8 +121,6 @@ def full(client, ed):
             "bror2": bror2, "cfo": cfo, "limit": limit, "orders": order}
 
 
-# ---- criterion 1: the owned set, once each; one stamp; one event per row plus a summary ----------
-
 def test_preview_lists_exactly_the_owned_rows_and_retire_takes_them_with_one_stamp(client, ed, full):
     sid = full["s"]["bfc_node_id"]
     pv = preview(client, ed, sid).json()
@@ -148,7 +131,7 @@ def test_preview_lists_exactly_the_owned_rows_and_retire_takes_them_with_one_sta
     assert next(o["label"] for o in pv["owned"] if o["table"] == "bfc_node_trigger") == "Trigger: Month-end close"
 
     r = retire(client, ed, sid, pv["confirm_hash"])
-    assert r.status_code == 204, r.text                                 # the tier order held the licence FKs
+    assert r.status_code == 204, r.text
     everything = full["owned"] | {("bfc_node", sid)}
     with SessionLocal() as s:
         stamps = set()
@@ -157,7 +140,7 @@ def test_preview_lists_exactly_the_owned_rows_and_retire_takes_them_with_one_sta
                 f"SELECT is_active, deleted_at FROM {table} WHERE {PKS[table]} = :i"), {"i": pk}).one()
             assert is_active is False, (table, pk)
             stamps.add(deleted_at)
-        assert len(stamps) == 1                                          # one deleted_at for all
+        assert len(stamps) == 1
         (summary,) = summary_events(sid)
         per_row = list(s.scalars(select(AuditEvent).where(
             AuditEvent.event_type == "RECORD_DELETED",
@@ -167,8 +150,6 @@ def test_preview_lists_exactly_the_owned_rows_and_retire_takes_them_with_one_sta
     assert datetime.fromisoformat(summary.detail["deleted_at"]) == stamps.pop()
     assert summary.detail["confirm_hash"] == pv["confirm_hash"]
 
-
-# ---- criterion 2: no half state, and the chart hides the step --------------------------------------
 
 def test_after_retire_the_completeness_checks_are_clean_and_the_chart_hides_the_step(client, ed, full):
     sid = full["s"]["bfc_node_id"]
@@ -185,8 +166,6 @@ def test_after_retire_the_completeness_checks_are_clean_and_the_chart_hides_the_
 
 
 def test_step_without_br_is_a_warning_and_a_live_link_on_a_retired_step_is_named(client, ed, full, db):
-    """SR-3: retiring the BR alone (the first step of a demote) is legal and reported. A live
-    link on a retired step can only be forged below the service; the check names it."""
     s2 = full["s2"]
     retire_br(client, ed, s2["bfc_node_id"])
     url = f"{API}/projects/{ed['p']}/process-completeness"
@@ -194,14 +173,12 @@ def test_step_without_br_is_a_warning_and_a_live_link_on_a_retired_step_is_named
     assert [x["node_name"] for x in got["step_without_br"]] == ["Confirm order"]
     assert retire(client, ed, full["s"]["bfc_node_id"]).status_code == 204
     row = db.get(BfcNodeTrigger, full["link"]["bfc_node_trigger_id"])
-    lifecycle.relink(db, row.created_by, row)                  # forged: the step stays retired
+    lifecycle.relink(db, row.created_by, row)
     db.commit()
     got = client.get(url, headers=ed["h"]).json()
     assert got["live_link_on_retired_step"] == [
         {"table": "bfc_node_trigger", "id": full["link"]["bfc_node_trigger_id"]}]
 
-
-# ---- criterion 3: a stale preview -------------------------------------------------------------------
 
 def test_a_preview_taken_before_a_new_io_row_is_refused_and_nothing_is_retired(client, ed, full):
     sid = full["s"]["bfc_node_id"]
@@ -213,12 +190,8 @@ def test_a_preview_taken_before_a_new_io_row_is_refused_and_nothing_is_retired(c
     assert rows_of(ed["p"]) == snap
 
 
-# ---- criterion 4: a dependent outside the owned set blocks ----------------------------------------
-
 @pytest.fixture
 def probe_table():
-    """A test-only table hanging off the step, the BR and an owned link row. It is registered in
-    Base.metadata and lifecycle.LINKS is rebuilt, so the real derived rule sees it."""
     class StepRetireProbe(AuditMixin, Base):
         __tablename__ = "zz_step_retire_probe"
         probe_id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
@@ -259,28 +232,26 @@ def test_a_dependent_on_the_step_the_br_or_an_owned_link_blocks(client, ed, full
                                    "label": "zz_step_retire_probe"}], col
         r = retire(client, ed, sid, pv["confirm_hash"])
         assert r.status_code == 409 and "zz_step_retire_probe" in r.json()["detail"], col
-        lifecycle.soft_delete(p, p.created_by)                  # out of the way for the next case
+        lifecycle.soft_delete(p, p.created_by)
         db.commit()
     assert rows_of(ed["p"]) == snap
 
-
-# ---- criterion 5: restore brings back exactly the listed rows --------------------------------------
 
 def test_restore_brings_back_exactly_the_listed_rows(client, ed, full, db):
     sid = full["s"]["bfc_node_id"]
     solo = br_role(client, ed, full["br"], _org_role(client, ed, "AUDIT"), "C")
     r = client.delete(f"{API}/business-requirements/{full['br']['br_id']}/org-roles/{solo['br_org_role_id']}",
                       headers=ed["h"], params={"row_version": solo["row_version"]})
-    assert r.status_code == 204                                 # retired on its own, "the day before"
+    assert r.status_code == 204
     assert retire(client, ed, sid).status_code == 204
 
     by_hand = db.get(BrOrgRole, full["bror2"]["br_org_role_id"])
-    lifecycle.relink(db, by_hand.created_by, by_hand)          # restored by hand in between
+    lifecycle.relink(db, by_hand.created_by, by_hand)
     again = db.get(BfcNodeTrigger, full["link"]["bfc_node_trigger_id"])
     lifecycle.relink(db, again.created_by, again)
     db.flush()
     lifecycle.soft_delete(again, again.created_by, at=datetime.now(UTC) + timedelta(seconds=1))
-    db.commit()                                                 # …and one re-retired since
+    db.commit()
 
     r = restore(client, ed, sid)
     assert r.status_code == 200 and r.json() == {"restored": 9}, r.text
@@ -295,14 +266,10 @@ def test_restore_brings_back_exactly_the_listed_rows(client, ed, full, db):
     assert done.detail["retire_action_id"] == summary_events(sid)[0].detail["action_id"]
 
 
-# ---- criterion 6: all or nothing, and nothing between two related steps is lost --------------------
-
 @pytest.mark.parametrize("retire_order,restore_order", [
     ("xy", "xy"), ("xy", "yx"), ("yx", "xy"), ("yx", "yx")])
 def test_two_related_steps_restore_in_either_order_and_the_derived_order_survives(client, ed, full,
                                                                                  retire_order, restore_order):
-    """Before 7c an arrow joined them and a restore could wait for the far end (RESTORE_FIRST). Order
-    is derived from data now (D-38): either step restores on its own, and s → s2 comes back with both."""
     x, y = full["s"]["bfc_node_id"], full["s2"]["bfc_node_id"]
     ids = {"x": x, "y": y}
     for k in retire_order:
@@ -326,7 +293,7 @@ def test_restore_refuses_while_a_data_entity_is_retired_then_succeeds(client, ed
     de = client.get(f"{API}/data-entities/{full['limit']['data_entity_id']}", headers=ed["h"]).json()
     r = client.delete(f"{API}/data-entities/{de['data_entity_id']}", headers=ed["h"],
                       params={"row_version": de["row_version"]})
-    assert r.status_code == 204, r.text                            # free once the step's I/O is retired
+    assert r.status_code == 204, r.text
     snap = rows_of(ed["p"])
     r = restore(client, ed, sid)
     assert r.status_code == 409 and de["de_number"] in r.json()["detail"]
@@ -335,8 +302,6 @@ def test_restore_refuses_while_a_data_entity_is_retired_then_succeeds(client, ed
     assert restore(client, ed, sid).status_code == 200
     assert all(live(t, pk) for t, pk in full["owned"])
 
-
-# ---- criterion 7: a failure on the last row changes nothing ---------------------------------------
 
 def _fail_on_call(monkeypatch, name: str, n: int):
     real, calls = getattr(step_retire, name), []
@@ -360,7 +325,7 @@ def test_a_failure_on_the_last_row_of_retire_or_restore_leaves_everything_as_it_
     with SessionLocal() as s:
         with pytest.raises(RuntimeError):
             step_retire.retire(s, actor, s.get(BfcNode, sid), h)
-    assert len(calls) == 11 and rows_of(ed["p"]) == snap          # the step was the last row
+    assert len(calls) == 11 and rows_of(ed["p"]) == snap
     monkeypatch.undo()
 
     assert retire(client, ed, sid).status_code == 204
@@ -369,12 +334,10 @@ def test_a_failure_on_the_last_row_of_retire_or_restore_leaves_everything_as_it_
     with SessionLocal() as s:
         with pytest.raises(RuntimeError):
             step_retire.restore(s, actor, s.get(BfcNode, sid))
-    assert len(calls) == 11 and rows_of(ed["p"]) == snap          # tier 1 came last, after the flushes
+    assert len(calls) == 11 and rows_of(ed["p"]) == snap
     monkeypatch.undo()
     assert restore(client, ed, sid).status_code == 200
 
-
-# ---- criterion 8: the plain restore refuses a with-dependents retire, and vice versa --------------
 
 def test_plain_restore_of_a_step_retired_with_dependents_is_refused(client, ed, full):
     sid = full["s"]["bfc_node_id"]
@@ -392,24 +355,20 @@ def test_plain_restore_of_a_step_retired_with_dependents_is_refused(client, ed, 
     assert plain_restore(client, ed, lone["bfc_node_id"]).status_code == 200
 
 
-# ---- SR-1: the stamp decides, in both directions ---------------------------------------------------
-
 def test_sr1_a_later_plain_retire_takes_the_plain_restore(client, ed, full):
-    """With-dependents first, then the plain way: the old summary event no longer matches."""
     lone = node(client, ed, "Lone step", full["parent"]["bfc_node_id"], is_process=True)
     lid = lone["bfc_node_id"]
     assert retire(client, ed, lid).status_code == 204
     assert restore(client, ed, lid).status_code == 200
     retire_br(client, ed, lid)
     assert plain_retire(client, ed, lid).status_code == 204
-    assert len(summary_events(lid)) == 1                          # the old event is still there
+    assert len(summary_events(lid)) == 1
     r = restore(client, ed, lid)
     assert r.status_code == 409 and r.headers["x-vb-error"] == "USE_PLAIN_RESTORE"
     assert plain_restore(client, ed, lid).status_code == 200
 
 
 def test_sr1_a_later_with_dependents_retire_takes_its_own_restore(client, ed, full):
-    """The plain way first, then with dependents: only the matching restore works."""
     lone = node(client, ed, "Lone step", full["parent"]["bfc_node_id"], is_process=True)
     lid = lone["bfc_node_id"]
     retire_br(client, ed, lid)
@@ -422,18 +381,16 @@ def test_sr1_a_later_with_dependents_retire_takes_its_own_restore(client, ed, fu
     assert r.status_code == 200 and r.json() == {"restored": 1}
 
 
-# ---- SR-2: the step comes back through restore_node's checks ---------------------------------------
-
 def test_sr2_a_step_restored_after_its_parent_moved_takes_the_new_code(client, ed, full):
     sid = full["s"]["bfc_node_id"]
     assert full["s"]["hier_code"] == "01.01.01"
     assert retire(client, ed, sid).status_code == 204
     top = client.get(f"{API}/bfc-nodes/{full['parent']['parent_bfc_node_id']}", headers=ed["h"]).json()
-    first = node(client, ed, "Quote", top["bfc_node_id"])       # 01.02
+    first = node(client, ed, "Quote", top["bfc_node_id"])
     moved = client.get(f"{API}/bfc-nodes/{first['bfc_node_id']}", headers=ed["h"]).json()
     r = client.patch(f"{API}/bfc-nodes/{moved['bfc_node_id']}/reorder", headers=ed["h"],
                      json={"row_version": moved["row_version"], "new_seq_no": 1})
-    assert r.status_code == 200, r.text                          # "Order to cash" is now 01.02
+    assert r.status_code == 200, r.text
     assert restore(client, ed, sid).status_code == 200
     back = client.get(f"{API}/bfc-nodes/{sid}", headers=ed["h"]).json()
     s2 = client.get(f"{API}/bfc-nodes/{full['s2']['bfc_node_id']}", headers=ed["h"]).json()
@@ -451,8 +408,6 @@ def test_sr2_a_name_taken_while_retired_refuses_the_whole_restore(client, ed, fu
     assert rows_of(ed["p"]) == snap
 
 
-# ---- criterion 9: guards --------------------------------------------------------------------------
-
 def test_reviewers_are_refused_outsiders_see_nothing_and_a_summary_node_is_422(client, ed, full):
     sid = full["s"]["bfc_node_id"]
     body = {"confirm_hash": "0" * 64}
@@ -468,11 +423,7 @@ def test_reviewers_are_refused_outsiders_see_nothing_and_a_summary_node_is_422(c
     assert live("bfc_node", sid) and live("bfc_node", pid)
 
 
-# ---- criterion 10: the calls the step pop-up and the node panel make --------------------------------
-
 def test_the_screens_sequence_preview_retire_then_restore(client, ed, full):
-    """The canvas pop-up and the node panel share one dialog: preview → confirm → retire; a
-    retired step then offers only the with-dependents restore (the plain one answers 409)."""
     sid = full["s"]["bfc_node_id"]
     pv = preview(client, ed, sid).json()
     counts = {}
@@ -482,19 +433,17 @@ def test_the_screens_sequence_preview_retire_then_restore(client, ed, full):
                       "bfc_node_data_entity": 3,
                       "bfc_node_external_flow": 1, "bfc_node_trigger": 1}
     assert retire(client, ed, sid, pv["confirm_hash"]).status_code == 204
-    assert retire(client, ed, sid, pv["confirm_hash"]).status_code in (409,)   # already retired
+    assert retire(client, ed, sid, pv["confirm_hash"]).status_code in (409,)
     assert plain_restore(client, ed, sid).headers["x-vb-error"] == "USE_RESTORE_WITH_DEPENDENTS"
     assert restore(client, ed, sid).json() == {"restored": 11}
-    assert restore(client, ed, sid).status_code == 409                          # not retired
+    assert restore(client, ed, sid).status_code == 409
 
 
 def test_restore_names_a_trigger_retired_meanwhile(client, ed, full):
-    """A trigger is free to retire once the step that named it is retired (R2-D2); the restore then
-    names it, refused as a whole, instead of a bare FK error."""
     sid, month = full["s"]["bfc_node_id"], full["trigger"]
     r = client.delete(f"{API}/process-triggers/{month['process_trigger_id']}", headers=ed["h"],
                       params={"row_version": month["row_version"]})
-    assert r.status_code == 409                                   # a live step names it
+    assert r.status_code == 409
     assert retire(client, ed, sid).status_code == 204
     r = client.delete(f"{API}/process-triggers/{month['process_trigger_id']}", headers=ed["h"],
                       params={"row_version": month["row_version"]})
@@ -511,7 +460,6 @@ def test_restore_names_a_trigger_retired_meanwhile(client, ed, full):
 
 
 def test_triggers_retire_with_their_step_and_arrows_no_longer_do():
-    """§9.6: bfc_node_flow left the owned set with D-38; bfc_node_trigger joined it with D-49."""
     assert BfcNodeTrigger in step_retire.OWNED_BY_STEP
     assert "bfc_node_flow" not in {m.__table__.name for m in step_retire.OWNED_BY_STEP}
     assert "bfc_node_flow" in step_retire.RETIRED_TABLES
@@ -519,20 +467,18 @@ def test_triggers_retire_with_their_step_and_arrows_no_longer_do():
 
 
 def test_a_restore_skips_the_arrows_an_older_retire_event_lists(client, ed, full, world):
-    """A step retired before 0045 lists its arrows in the summary event. The arrows stay retired
-    (SELECT-only for the app); the rest of the listed rows come back."""
     sid = full["s"]["bfc_node_id"]
     assert retire(client, ed, sid).status_code == 204
     (ev,) = summary_events(sid)
     eng = create_engine(OWNER_URL)
-    with eng.begin() as c:                                        # an arrow retired with the step, pre-7c
+    with eng.begin() as c:
         fid = c.execute(text(
             "INSERT INTO bfc_node_flow (project_id, from_bfc_node_id, to_bfc_node_id, flow_type, created_by, "
             "is_active, deleted_at) VALUES (:p, :a, :b, 'SEQUENCE', :u, false, :at) RETURNING bfc_node_flow_id"),
             {"p": ed["p"], "a": sid, "b": full["s2"]["bfc_node_id"], "u": world["users"]["editor"],
              "at": datetime.fromisoformat(ev.detail["deleted_at"])}).scalar()
     eng.dispose()
-    with SessionLocal() as s:                                     # the event as an old retire wrote it
+    with SessionLocal() as s:
         audit.record(s, step_retire.RETIRED, actor_id=world["users"]["editor"], project_id=ed["p"],
                      target_table="bfc_node", target_id=sid,
                      detail={**ev.detail, "rows": [*ev.detail["rows"], ["bfc_node_flow", fid]]})

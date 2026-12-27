@@ -1,6 +1,3 @@
-"""Migration 0055 (slice11_schema §7; sara H1): the downgrade refuses while a baseline was frozen at hash spec 4 —
-even one holding no lines, whose digest still includes the lines entry — and while a person wrote or changed a line.
-A clean downgrade and re-upgrade restores the table."""
 import pytest
 from alembic import command
 
@@ -36,7 +33,6 @@ def test_a_line_a_person_wrote_refuses_the_downgrade(client, ed, owner):
     add(client, ed, br)
     with pytest.raises(Exception, match="written or changed by people"):
         command.downgrade(_cfg(), "0054")
-    # a line the backfill wrote is not a person's: with its marker in place, the same row no longer blocks
     lid = q(owner, "SELECT br_requirement_line_id FROM br_requirement_line")[0][0]
     x(owner, "INSERT INTO audit_event (event_type, project_id, detail) VALUES ('BR_LINES_BACKFILLED', :p, "
              "jsonb_build_object('count', 1, 'line_ids', jsonb_build_array(CAST(:l AS bigint))))", p=ed["p"], l=lid)

@@ -1,5 +1,3 @@
-"""What happens after a process (CS-1…CS-4): a question and its cases. Grade 2 — a client reads the diamond, and a baseline
-freezes it. The canvas is not covered here (seen in a browser)."""
 import pytest
 from alembic import command
 from sqlalchemy.exc import DBAPIError
@@ -22,7 +20,6 @@ def get(client, ed, step):
 
 
 def put(client, ed, step, question, *cases, expect=200, version=None, headers=None):
-    """cases: (label, next step | None) or (label, next, id of the case renamed)."""
     body = {"row_version": version or get(client, ed, step)["row_version"], "question": question,
             "cases": [{"case_label": c[0], "next_bfc_node_id": c[1] and c[1]["bfc_node_id"],
                        **({"bfc_node_case_id": c[2]} if len(c) > 2 else {})} for c in cases]}
@@ -37,13 +34,10 @@ def told(d):
 
 @pytest.fixture
 def credit(client, ed, area):  # noqa: F811
-    """Order capture: Receive order, Check credit; plus Create order and Reject request."""
     p = area["parent"]["bfc_node_id"]
     return {**area, "ok": node(client, ed, "Create order", p, is_process=True),
             "no": node(client, ed, "Reject request", p, is_process=True)}
 
-
-# ---- saving ----------------------------------------------------------------------------------------------------------
 
 def test_a_condition_is_entered_on_the_process_that_decides_and_the_next_one_says_where_it_comes_from(client, ed, credit):
     s = credit
@@ -59,15 +53,15 @@ def test_cases_are_changed_reordered_renamed_swapped_and_removed_keeping_their_r
     s = credit
     d = put(client, ed, s["s2"], "Credit OK?", ("Yes", s["ok"]), ("No", s["no"]))
     yes, no = (c["bfc_node_case_id"] for c in d["cases"])
-    d = put(client, ed, s["s2"], "Credit OK?", ("No", s["no"], yes), ("Yes", s["ok"], no))       # two labels swapped
+    d = put(client, ed, s["s2"], "Credit OK?", ("No", s["no"], yes), ("Yes", s["ok"], no))
     assert [c["bfc_node_case_id"] for c in d["cases"]] == [no, yes]
     d = put(client, ed, s["s2"], "Credit OK?", ("Yes, in full", s["ok"], yes), ("No", None))
-    assert told(d) == [("Yes, in full", "Create order"), ("No", None)]                            # ends here
+    assert told(d) == [("Yes, in full", "Create order"), ("No", None)]
     assert [c["bfc_node_case_id"] for c in d["cases"]] == [yes, no]
     d = put(client, ed, s["s2"], None)
-    assert (d["question"], d["cases"]) == (None, [])                                              # always
-    d = put(client, ed, s["s2"], "Credit OK?", ("no", s["s1"]), ("Partly", s["ok"]))              # back to an earlier one
-    assert d["cases"][0]["bfc_node_case_id"] == no and told(d)[0] == ("no", "Receive order")      # S1-7: the same row
+    assert (d["question"], d["cases"]) == (None, [])
+    d = put(client, ed, s["s2"], "Credit OK?", ("no", s["s1"]), ("Partly", s["ok"]))
+    assert d["cases"][0]["bfc_node_case_id"] == no and told(d)[0] == ("no", "Receive order")
 
 
 def test_a_stale_version_is_refused_even_when_only_a_case_changed(client, ed, credit):
@@ -92,8 +86,6 @@ def test_what_a_condition_refuses(client, ed, credit):
     assert get(client, ed, s["s2"])["question"] is None
 
 
-# ---- the diagram -----------------------------------------------------------------------------------------------------
-
 def test_the_dfd_carries_the_decision_and_the_text_export_draws_a_diamond(client, ed, credit):
     s = credit
     other = node(client, ed, "Billing", s["l1"]["bfc_node_id"])
@@ -116,7 +108,6 @@ def test_the_dfd_carries_the_decision_and_the_text_export_draws_a_diamond(client
 
 
 def test_a_case_starts_a_process_and_puts_it_in_order_but_is_not_data_to_read(client, world, ed, credit):
-    """CS-4: STARTED and ORDER are met, DATA_IN is not — so it still blocks the freeze."""
     s = credit
     set_rule(client, world, ed["p"], ["STARTED", "DATA_IN", "DATA_OUT", "ORDER"])
     io(client, ed, s["s1"], entity(client, ed, "Order"), "O")
@@ -127,12 +118,10 @@ def test_a_case_starts_a_process_and_puts_it_in_order_but_is_not_data_to_read(cl
     assert not {"Create order", "Reject request"} & set(names(after["missing_input"]))
     assert not {"Create order", "Reject request", "Check credit"} & set(names(after["missing_order"]))
     assert {"Create order", "Reject request"} <= set(names(after["missing_data_in"]))
-    assert "Check credit" in names(after["missing_input"])                       # deciding does not start it
+    assert "Check credit" in names(after["missing_input"])
 
 
 def test_a_case_that_leads_back_does_not_pull_the_loop_into_one_column(client, ed, credit):
-    """Receive → Check → Create by data; a case of Create goes back to Receive. Reject is reached by a case alone, and its
-    own case leads back to Check."""
     s = credit
     first, second = entity(client, ed, "Request"), entity(client, ed, "Result")
     for step, de, way in ((s["s1"], first, "O"), (s["s2"], first, "I"), (s["s2"], second, "O"), (s["ok"], second, "I")):
@@ -142,8 +131,6 @@ def test_a_case_that_leads_back_does_not_pull_the_loop_into_one_column(client, e
     ranks = {p["node_name"]: p["rank"] for p in graph(client, ed, s["parent"])["processes"]}
     assert ranks == {"Receive order": 0, "Check credit": 1, "Create order": 2, "Reject request": 3}
 
-
-# ---- retire, restore, demote, copy -----------------------------------------------------------------------------------
 
 def test_a_case_retires_with_its_process_and_holds_the_one_it_leads_to(client, ed, db, credit):
     s = credit
@@ -156,7 +143,7 @@ def test_a_case_retires_with_its_process_and_holds_the_one_it_leads_to(client, e
     assert get(client, ed, s["ok"])["comes_from"] == []
     assert retire(client, ed, s["ok"]["bfc_node_id"]).status_code == 204
     r = restore(client, ed, s["s2"]["bfc_node_id"])
-    assert r.status_code == 409 and "Create order" in r.json()["detail"]         # its next process first
+    assert r.status_code == 409 and "Create order" in r.json()["detail"]
     assert restore(client, ed, s["ok"]["bfc_node_id"]).status_code == 200
     assert restore(client, ed, s["s2"]["bfc_node_id"]).status_code == 200
     assert told(get(client, ed, s["s2"])) == [("Yes", "Create order"), ("No", None)]
@@ -191,8 +178,6 @@ def test_a_copied_chart_keeps_its_conditions(client, ed, credit):
     assert d["cases"][0]["next_node"]["bfc_set_code"] == "AS_IS"
 
 
-# ---- the database, the freeze and the migrations ---------------------------------------------------------------------
-
 def test_the_database_holds_the_rules_itself(client, ed, owner, credit):  # noqa: F811
     s = credit
     d = put(client, ed, s["s2"], "Credit OK?", ("Yes", s["ok"]), ("No", s["no"]))
@@ -222,7 +207,7 @@ def test_a_freeze_holds_the_condition_and_a_comparison_names_the_change(client, 
     d = diff(client, ed, one, bid(freeze(client, ed)))
     assert [c for c, _ in changes(d, "bfc_node")] == ["CHANGED"]
     changed = next(c for c in d["entities"]["bfc_node_case"]["rows"] if c["change"] == "CHANGED")
-    assert b["node_name"] in str(changed["after"]["next_bfc_node_id"])           # named, never a bare id
+    assert b["node_name"] in str(changed["after"]["next_bfc_node_id"])
     for sql in ("UPDATE baseline_bfc_node_case SET case_label = 'x'", "DELETE FROM baseline_bfc_node_case"):
         with pytest.raises(DBAPIError):
             x(owner, sql)

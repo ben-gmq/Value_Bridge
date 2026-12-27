@@ -1,6 +1,3 @@
-"""Migration 0083 (risk; docs/slice_risks_spec.md §5, §9 criterion 8). The backfill gives each risk-list code its
-weight or behaviour by code and refuses one it cannot map; the downgrade refuses while a risk exists and lets the
-unedited GE rules go (as 0082 under CC-8)."""
 import pytest
 from alembic import command
 
@@ -37,7 +34,7 @@ def test_an_unknown_risk_code_refuses_the_upgrade_by_name(client, ed, owner):
     with pytest.raises(Exception, match=f"{ed['p']}:RISK_IMPACT.HUGE"):
         command.upgrade(_cfg(), "0083")
     assert not table_exists(owner)
-    x(owner, "UPDATE code_master SET code = 'SEVERE' WHERE code = 'HUGE'")       # mapped by hand: it re-runs
+    x(owner, "UPDATE code_master SET code = 'SEVERE' WHERE code = 'HUGE'")
 
 
 def test_a_risk_or_an_edited_ge_rule_refuses_the_downgrade(client, ed, owner):
@@ -47,4 +44,4 @@ def test_a_risk_or_an_edited_ge_rule_refuses_the_downgrade(client, ed, owner):
         command.downgrade(_cfg(), "0082")
     assert table_exists(owner) and q(owner, "SELECT version_num FROM alembic_version")[0][0] == head
     x(owner, "UPDATE risk SET is_active = false WHERE risk_id = :r", r=r["risk_id"])
-    assert q(owner, "SELECT count(*) FROM risk")[0][0] == 1                        # retired is still a risk
+    assert q(owner, "SELECT count(*) FROM risk")[0][0] == 1

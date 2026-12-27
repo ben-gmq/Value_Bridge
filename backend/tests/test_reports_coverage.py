@@ -1,8 +1,3 @@
-"""Coverage report (docs/slice1f_spec.md §3.2, function 56; design §4.3 br_coverage_report). Grade 2: a missed or
-false gap line reaches a client's scope review and is corrected once someone checks it. Each line is proven with one
-row it lists and one it leaves out.
-
-Deliberately uncovered (spec §5): very large projects (no performance test); the print layout (browser pass)."""
 from tests.test_application_api import app
 from tests.test_baseline import scope
 from tests.test_br_flows import flow
@@ -25,8 +20,7 @@ def nums(line, key):
 
 
 def test_br_and_data_entity_lines(client, ed):
-    """A BR with only a read, or nothing, has no output; an entity no live BR touches is the scope-gap list."""
-    s = scope(client, ed)                                   # br1, br2 each read one entity and create the other
+    s = scope(client, ed)
     b3, b4 = (_br(client, ed, node(client, ed, n, s["group"]["bfc_node_id"], is_process=True)["bfc_node_id"])
               for n in ("Check stock", "Ship order"))
     spare = entity(client, ed, "Customer")
@@ -39,19 +33,17 @@ def test_br_and_data_entity_lines(client, ed):
 
 
 def test_the_system_and_fr_lines(client, ed):
-    """A BR has a system only when one will do the work: ruled out and as-is only do not count, "no system needed" is an
-    answer. br_without_fr, fr_without_br (a warning) and fr_without_system each list one row and leave one out."""
     s = scope(client, ed)
     b3, b4, b5 = (_br(client, ed, node(client, ed, n, s["group"]["bfc_node_id"], is_process=True)["bfc_node_id"])
                   for n in ("Check stock", "Ship order", "Close order"))
     erp, old = app(client, ed, "ERP", "New ERP", "TO_BE"), app(client, ed, "OLD", "Old ERP", "AS_IS")
-    name(client, ed, s["br1"], erp)                                            # not judged yet is still a system
+    name(client, ed, s["br1"], erp)
     name(client, ed, s["br2"], erp, "NOT_USED", "Too costly")
     name(client, ed, b3, old)
     none_needed(client, ed, b4)
     on_erp = fr(client, ed, "Order form", application_id=erp["application_id"])
     loose = fr(client, ed, "Loose form")
-    feed = fr(client, ed, "Order feed", "INTERFACE")                           # never on fr_without_system
+    feed = fr(client, ed, "Order feed", "INTERFACE")
     for f in (on_erp, feed):
         lnk(client, ed, s["br1"], f)
     out = lines(client, ed)
@@ -79,13 +71,12 @@ def test_an_fr_on_a_system_its_requirements_do_not_use_is_on_one_warning_line(cl
     assert [(r["fr_number"], r["application_code"]) for r in out["fr_system_outside_its_brs"]["rows"]] == [
         (outside["fr_number"], "CCC")]
     assert {out[c]["severity"] for c in ("fr_on_unused_system", "fr_system_outside_its_brs")} == {"warning"}
-    name(client, ed, b2, b, "FIT")                                             # one of its requirements uses it: clear
+    name(client, ed, b2, b, "FIT")
     lnk(client, ed, b2, unused)
     assert lines(client, ed)["fr_on_unused_system"]["rows"] == []
 
 
 def test_flow_uncovered_lists_the_flow_no_interface_fr_covers(client, ed):
-    """br_flows.coverage: a flow with a linked interface FR on the same ends and entity drops out; the other stays."""
     s = scope(client, ed)
     crm = app(client, ed, code="SF-CRM", name="Salesforce", lifecycle="TO_BE")
     erp = app(client, ed, code="SAP-ECC", name="SAP ECC", lifecycle="BOTH")
@@ -101,19 +92,17 @@ def test_flow_uncovered_lists_the_flow_no_interface_fr_covers(client, ed):
 
 
 def test_components_off_are_null_and_an_outsider_gets_404(client, ed, world):
-    """A1: with only the base components on, every line that needs FR or APPLICATION is null, not empty;
-    flow_uncovered drops to information with FR off. A project you cannot see is 404."""
     two_brs(client, ed)
     set_components(client, world, ed["p"], ["APPLICATION"])
     out = lines(client, ed)
     for code in ("br_without_fr", "fr_without_br", "fr_without_system", "fr_on_unused_system",
                  "fr_system_outside_its_brs"):
         assert out[code]["rows"] is None, code
-    assert len(out["br_without_system"]["rows"]) == 2                          # its own component only
+    assert len(out["br_without_system"]["rows"]) == 2
     assert out["flow_uncovered"] == {"code": "flow_uncovered", "severity": "information", "rows": []}
     assert len(out["br_without_output_de"]["rows"]) == 2 and out["de_unreferenced"]["rows"] == []
     set_components(client, world, ed["p"], ["FUNCTION_REQUIREMENT", "SOLUTION"])
-    out = lines(client, ed)                                                    # solutions play no part any more
+    out = lines(client, ed)
     assert out["br_without_system"]["rows"] is None and out["fr_without_system"]["rows"] is None
     assert len(out["br_without_fr"]["rows"]) == 2 and not [c for c in out if "solution" in c]
     set_components(client, world, ed["p"], [])

@@ -1,7 +1,3 @@
-"""Migrations 0063 (issue + baseline_issue) and 0064 (issue_br + baseline_issue_br). A clean downgrade and re-upgrade
-round-trips; each downgrade refuses while a baseline frozen at hash spec 5 exists (its digest includes both entries,
-even with no issue rows) and while its own tables hold a row (sara C M1). 0064 always downgrades first, so its
-spec-5 guard is the one these reach; 0063's identical guard is defensive and not separately exercised (sara D L2)."""
 import pytest
 from alembic import command
 
@@ -24,7 +20,7 @@ def test_a_clean_downgrade_and_upgrade_round_trip(client, ed, owner):
 def test_a_spec_5_baseline_without_issues_refuses_both_downgrades(client, ed, owner, monkeypatch):
     from services import freeze_set
     scope(client, ed)
-    monkeypatch.setattr(freeze_set, "CURRENT_HASH_SPEC", 5)                 # slice 15 moved current to 6
+    monkeypatch.setattr(freeze_set, "CURRENT_HASH_SPEC", 5)
     monkeypatch.setattr("services.baseline.CURRENT_HASH_SPEC", 5)
     try:
         assert freeze(client, ed)["baseline"]["hash_spec_version"] == 5
@@ -46,7 +42,7 @@ def test_rows_refuse_the_downgrade(client, ed, owner, target, kind, message):
     if kind == "link":
         link(client, ed, i, w["br1"])
     else:
-        x(owner, "UPDATE issue SET is_active = false")                     # a retired row still blocks
+        x(owner, "UPDATE issue SET is_active = false")
     with pytest.raises(Exception, match=message):
         command.downgrade(_cfg(), target)
     assert q(owner, TABLES)[0][0] == 4

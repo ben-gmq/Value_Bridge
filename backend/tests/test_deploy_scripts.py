@@ -1,4 +1,3 @@
-"""The deploy scripts (docs/DEPLOY.md): what can be checked without a server. No database."""
 import subprocess
 import sys
 from pathlib import Path

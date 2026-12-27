@@ -1,5 +1,3 @@
-"""Test harness. Runs against vb_test_db: migrations as vb_owner, the app as vb_app — so a
-missing grant fails a test instead of hiding behind owner privileges."""
 import os
 import re
 from pathlib import Path
@@ -58,7 +56,6 @@ from database import SessionLocal  # noqa: E402
 
 BACKEND = Path(__file__).resolve().parents[1]
 OWNER_URL = os.environ["MIGRATION_DATABASE_URL"]
-# Every component on: a test project behaves as a pre-7a project did (D-37 backfill, Q-9).
 ALL_COMPONENTS = ["SOLUTION", "FUNCTION_REQUIREMENT", "APPLICATION", "EFFORT", "ISSUE", "TO_BE_DFD",
                   "AS_IS", "WBS", "BENEFIT", "RISK", "CHANGE_REQUEST", "PHASING"]
 # D-70 (slice13_schema §2.8 "fixture risk"): the test projects keep today's D-38 rule on both charts, as every project
@@ -127,7 +124,7 @@ def _crosses_0076(cfg, revision) -> bool:
         current = c.execute(text("SELECT version_num FROM alembic_version")).scalar()
     script = ScriptDirectory.from_config(cfg)
     target = {"-1": script.get_revision(current).down_revision, "base": None}.get(revision, revision)
-    removed = [s.revision for s in script.iterate_revisions(current, target)]       # current down to, not incl., target
+    removed = [s.revision for s in script.iterate_revisions(current, target)]
     return "0076" in removed
 
 
@@ -143,7 +140,6 @@ command.downgrade = _downgrade
 
 @pytest.fixture
 def keep_grants():
-    """For a test that proves 0076's downgrade refusal: grant records stay through the downgrade."""
     _KEEP_GRANTS["on"] = True
     yield
     _KEEP_GRANTS["on"] = False
@@ -156,9 +152,9 @@ def _step_through(cfg) -> None:
     step now commits, holding only its own table's locks. Same revisions, same order, same coverage."""
     import sys
     from alembic.script import ScriptDirectory
-    if str(BACKEND / "alembic") not in sys.path:                     # the revisions import vb_ops, as env.py allows
+    if str(BACKEND / "alembic") not in sys.path:
         sys.path.insert(0, str(BACKEND / "alembic"))
-    chain = [s.revision for s in ScriptDirectory.from_config(cfg).walk_revisions()]       # head first
+    chain = [s.revision for s in ScriptDirectory.from_config(cfg).walk_revisions()]
     with owner_engine().connect() as c:
         current = c.execute(text("SELECT to_regclass('public.alembic_version') IS NOT NULL")).scalar() and \
             c.execute(text("SELECT version_num FROM alembic_version")).scalar()
@@ -188,15 +184,12 @@ def _seed_library():
 
 
 def _fingerprint(c, schema_name: str, t: str) -> str:
-    """The library rows of `t` — for a PROJECT_ROWS table only its shared (house) rows: the copies every new project
-    takes are ordinary test data, wiped by _wipe without restoring the library (sara M2, Control-A)."""
     where = " WHERE x.project_id IS NULL" if t in PROJECT_ROWS else ""
     return c.execute(text(f"SELECT md5(coalesce(string_agg(x::text, '|' ORDER BY x::text), '')) "
                           f"FROM {schema_name}.{t} x{where}")).scalar()
 
 
 def _project_rows(c) -> set[str]:
-    """The PROJECT_ROWS tables holding any project's rows."""
     return {t for t in PROJECT_ROWS
             if c.execute(text(f"SELECT EXISTS (SELECT 1 FROM public.{t} WHERE project_id IS NOT NULL)")).scalar()}
 
@@ -220,7 +213,6 @@ def _dirty_tables(c) -> set[str]:
 
 
 def _restore_library(c) -> None:
-    """Copy the snapshot back with its ids, and leave each identity where the seed command left it (next = max + 1)."""
     for t in LIBRARY:
         cols = _cols(c, SNAPSHOT, t, t)
         c.execute(text(f"INSERT INTO {t} ({cols}) OVERRIDING SYSTEM VALUE SELECT {cols} FROM {SNAPSHOT}.{t}"))
@@ -234,15 +226,13 @@ CODE_CYCLE = ("code_master", "project")
 
 
 def _delete_order(c, tables: set[str]) -> list[str] | None:
-    """Children before parents among `tables` (FKs from the catalog, self-references and CODE_CYCLE's
-    code_master → project edge ignored); None on any other cycle."""
     edges = [e for e in c.execute(text(
         "SELECT conrelid::regclass::text, confrelid::regclass::text FROM pg_constraint "
         "WHERE contype = 'f' AND connamespace = 'public'::regnamespace")).all() if tuple(e) != CODE_CYCLE]
     parents = {t: {p for ch, p in edges if ch == t and p in tables and p != t} for t in tables}
     order, left = [], set(tables)
     while left:
-        leaves = sorted(t for t in left if not any(t in parents[o] for o in left if o != t))   # nothing left points here
+        leaves = sorted(t for t in left if not any(t in parents[o] for o in left if o != t))
         if not leaves:
             return None
         order += leaves
@@ -270,15 +260,14 @@ def clean():
 
 
 def _wipe(c) -> None:
-    """clean()'s wipe, inside the caller's owner transaction (restore_state uses it too)."""
     dirty = _dirty_tables(c)
-    owned = _project_rows(c)                             # sara M2: project copies of house rows, ordinary data
+    owned = _project_rows(c)
     if not dirty and not owned:
         return
     library = dirty & set(LIBRARY)
     tables = dirty | (set(LIBRARY) if library else set())
     order = _delete_order(c, tables | owned)
-    if order is None:                                    # an FK cycle among the touched tables: the full wipe
+    if order is None:
         c.execute(text(f"TRUNCATE {', '.join(sorted(tables | set(LIBRARY)))} RESTART IDENTITY CASCADE"))
         _restore_library(c)
     else:
@@ -290,7 +279,7 @@ def _wipe(c) -> None:
                 c.execute(text("DELETE FROM code_master WHERE project_id IS NOT NULL"))
             if t in tables:
                 c.execute(text(f"DELETE FROM {t}"))
-            else:                                                       # owned only: the house rows stay
+            else:
                 c.execute(text(f"DELETE FROM {t} WHERE project_id IS NOT NULL"))
         for t, g in guards:
             c.execute(text(f"ALTER TABLE {t} ENABLE TRIGGER {g}"))
@@ -302,14 +291,13 @@ def _wipe(c) -> None:
         if library:
             _restore_library(c)
         else:
-            _reset_library_ids(c)                        # sara L1: a rolled-back library insert used ids too
+            _reset_library_ids(c)
     left = _dirty_tables(c) | _project_rows(c)
     if left:
         raise RuntimeError(f"the wipe left rows or used ids in {sorted(left)}: the next test would not start fresh")
 
 
 def _own_triggers(c, tables, on_delete: bool = False) -> list[tuple[str, str]]:
-    """The tables' own (not FK) triggers — only those that fire on DELETE when `on_delete`."""
     return [tuple(r) for r in c.execute(text(
         "SELECT c.relname, t.tgname FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid "
         "WHERE c.relnamespace = 'public'::regnamespace AND NOT t.tgisinternal AND c.relname = ANY(:t) "
@@ -339,7 +327,6 @@ def drop_states(c) -> None:
 
 
 def _cols(c, schema_name: str, copy: str, t: str) -> str:
-    """The columns the copy `schema_name.copy` shares with public.t, generated ones left out."""
     return ", ".join(r[0] for r in c.execute(text(
         "SELECT s.column_name FROM information_schema.columns s JOIN information_schema.columns p "
         "ON p.table_schema = 'public' AND p.table_name = :t AND p.column_name = s.column_name "
@@ -352,7 +339,6 @@ def has_state(name: str) -> bool:
 
 
 def save_state(name: str) -> None:
-    """Save every non-library row (and the project-tier code overrides) and every id counter, once per worker."""
     s = f"{STATE_PREFIX}{name}"
     with owner_engine().begin() as c:
         # sara MEDIUM: a restore puts the library back to its snapshot, so a build that changed it cannot be saved.
@@ -376,8 +362,6 @@ def save_state(name: str) -> None:
 
 
 def _fingerprint_shared(c, schema_name: str, t: str) -> str:
-    """The library's shared rows only: a project's own rows (code overrides, control rules) are part of a saved state,
-    not the library."""
     where = " WHERE x.project_id IS NULL" if t in TWO_TIER else ""
     return c.execute(text(f"SELECT md5(coalesce(string_agg(x::text, '|' ORDER BY x::text), '')) "
                           f"FROM {schema_name}.{t} x{where}")).scalar()
@@ -410,7 +394,6 @@ def restore_state(name: str) -> None:
             c.execute(text(f"ALTER TABLE {t} ENABLE TRIGGER {g}"))
         for seq, last in c.execute(text(f"SELECT seq, last_value FROM {s}.s_sequences")).all():
             c.execute(text("SELECT setval(:q, :v, :called)"), {"q": seq, "v": last or 1, "called": last is not None})
-        # The proof.
         for t in tables + list(TWO_TIER):
             where = " WHERE project_id IS NOT NULL" if t in TWO_TIER else ""
             diff = c.execute(text(
@@ -433,7 +416,6 @@ def restore_state(name: str) -> None:
 
 
 def _reset_library_ids(c) -> None:
-    """Each library identity back to max + 1 (where the seed left it), whatever a test drew from it."""
     for t in LIBRARY:
         for col, seq in c.execute(text(
                 "SELECT a.attname, pg_get_serial_sequence(:t, a.attname) FROM pg_attribute a "
@@ -467,8 +449,6 @@ def client():
     return TestClient(app)
 
 
-# ---- world-building helpers ---------------------------------------------------------------
-
 PW = "correct-horse-battery"
 
 
@@ -491,9 +471,6 @@ def chose_own_password(user_ids) -> None:
 
 @pytest.fixture
 def world(client):
-    """An admin, a client with a program of two projects plus one standalone project, and four
-    staff users (D-40): owner, editor and outsider are USERs, reviewer a VIEWER. Every project is
-    unrestricted; a test that needs a wall restricts one (restrict())."""
     r = client.post("/auth/setup", json={"email": "admin@example.test", "display_name": "Admin",
                                          "password": PW})
     assert r.status_code == 201, r.text
@@ -532,7 +509,6 @@ def world(client):
 
 
 def restrict(client, admin, project_id, members: dict[int, str] | None = None) -> None:
-    """Make a project restricted (OR-6) with these members {user_id: EDIT|VIEW}: preview, confirm."""
     for uid, level in (members or {}).items():
         r = client.post(f"/api/v1/projects/{project_id}/members", headers=admin,
                         json={"user_id": uid, "access_level": level})

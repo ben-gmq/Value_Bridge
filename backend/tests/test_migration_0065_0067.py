@@ -1,8 +1,3 @@
-"""Migrations 0065 (phase), 0066 (solution_phase) and 0067 (solution_dependency), each with its shadow. A clean
-downgrade and re-upgrade round-trips; each downgrade refuses while a baseline frozen at hash spec 6 exists (its digest
-includes all three entries, even with no rows) and while its own tables hold a row, a retired one included. 0067
-always downgrades first, so its spec-6 guard is the one a spec-6 baseline reaches; the rows guards are reached per
-table by giving only that table a row."""
 import pytest
 from alembic import command
 
@@ -27,7 +22,7 @@ def test_a_clean_downgrade_and_upgrade_round_trip(client, ed, owner):
 def test_a_spec_6_baseline_without_waves_refuses_the_downgrade(client, ed, owner, monkeypatch):
     scope(client, ed)
     monkeypatch.setattr(freeze_set, "CURRENT_HASH_SPEC", 6)                  # frozen as before Benefits (spec 7),
-    monkeypatch.setattr("services.baseline.CURRENT_HASH_SPEC", 6)             # so 0086 / 0085 step down past it
+    monkeypatch.setattr("services.baseline.CURRENT_HASH_SPEC", 6)
     try:
         assert freeze(client, ed)["baseline"]["hash_spec_version"] == 6
     finally:
@@ -45,12 +40,12 @@ def test_rows_refuse_the_downgrade(client, ed, owner, target, kind, message):
     w = wave(client, ed, "W1")
     if kind == "dependency":
         assert depend(client, ed, a, b).status_code == 201
-        x(owner, "UPDATE solution_dependency SET is_active = false")        # a retired row still blocks
+        x(owner, "UPDATE solution_dependency SET is_active = false")
     elif kind == "split":
         assert put_split(client, ed, a, [(w, 100)]).status_code == 200
-        command.downgrade(_cfg(), "0066")                                    # nothing in 0067's tables
+        command.downgrade(_cfg(), "0066")
     else:
-        command.downgrade(_cfg(), "0065")                                    # nothing in 0066's or 0067's
+        command.downgrade(_cfg(), "0065")
     with pytest.raises(Exception, match=message):
         command.downgrade(_cfg(), target)
     command.upgrade(_cfg(), "head")

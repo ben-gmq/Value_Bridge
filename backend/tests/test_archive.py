@@ -1,6 +1,3 @@
-"""Slice 16: the baseline archive writer (spec §7, §10 criteria 1–4, 16–19; §17 R6/R9/R10/R18/R19; schema §6). Grade 2
-(spec §13): a missing file shows as owed, so the proof is that a written row always names a file that verifies, that
-the Python recompute is the SQL hash on every shadow column, and that a tampered or swapped file fails by name."""
 import json
 import os
 import threading
@@ -27,7 +24,6 @@ INSTANCE = "test-a"
 
 @pytest.fixture
 def arch(tmp_path, monkeypatch):
-    """A stamped database and this test's own archive and key folders (S9); the wipe un-stamps."""
     stamp(OWNER_URL, INSTANCE, restamp=False, operator="IS test")
     s = get_settings()
     monkeypatch.setattr(s, "vb_instance_id", INSTANCE)
@@ -42,7 +38,6 @@ def rows(db, b):
 
 
 def rich(client, ed):
-    """Scope, solutions with a link, an FR, a wave split and a dependency: rows in most shadows."""
     w = scope(client, ed)
     a, c = sol(client, ed, "A"), sol(client, ed, "C")
     link(client, ed, w["br1"]["br_id"], a["solution_id"])
@@ -58,8 +53,6 @@ def ids(r):
 
 
 def test_a_freeze_writes_its_file_and_an_approval_its_signoff(client, ed, db, arch):
-    """Criterion 1: after the freeze the SCOPE row is written and the file is stored under its ids-only name; the
-    approval writes the SIGNOFF file the same way."""
     store, _ = arch
     rich(client, ed)
     b = bid(freeze(client, ed))
@@ -77,8 +70,6 @@ def test_a_freeze_writes_its_file_and_an_approval_its_signoff(client, ed, db, ar
 
 
 def test_the_file_holds_every_frozen_row_and_recomputes_without_a_database(client, ed, db, arch):
-    """Criterion 2 / 155: decrypted, the file lists every table of the baseline's spec (empty ones too), holds each
-    frozen row once, and its row hashes and digest recompute in Python to the frozen values."""
     store, keys = arch
     rich(client, ed)
     b = bid(freeze(client, ed))
@@ -109,8 +100,6 @@ def _sample(type_) -> str:
 
 @pytest.mark.parametrize("e", FREEZE_SET, ids=lambda e: e.table)
 def test_the_python_hash_is_the_sql_hash_on_every_shadow_column(db, e):
-    """Spec §7: the Python recompute mirrors freeze_set.hash_sql — every hashed column of every shadow, at its own
-    type, with a value (multibyte text and the separators included) and with NULL."""
     st = SHADOW_TABLES[e.table]
     cols = columns_for(e, CURRENT_HASH_SPEC)
     for nulls in (False, True):
@@ -120,8 +109,6 @@ def test_the_python_hash_is_the_sql_hash_on_every_shadow_column(db, e):
 
 
 def test_a_changed_byte_a_resealed_edit_or_swapped_ids_fail_and_nothing_is_overwritten(client, ed, db, arch):
-    """Criteria 3 and 19: a flipped byte does not decrypt; an edit re-sealed under the right key names the table and
-    source id; ids swapped in the envelope or against the record fail; the store refuses a second write."""
     store, keys = arch
     rich(client, ed)
     b = bid(freeze(client, ed))
@@ -147,8 +134,6 @@ def test_a_changed_byte_a_resealed_edit_or_swapped_ids_fail_and_nothing_is_overw
 
 
 def test_a_writer_failure_never_fails_the_freeze_and_the_backlog_writes_it_later(client, ed, db, arch, monkeypatch):
-    """Criterion 4, R10, R19: the freeze stands; the row stays owed with a fixed message and one audit row; it waits
-    6 hours, then the backlog command writes it."""
     store, keys = arch
 
     def boom(*a, **k):
@@ -159,12 +144,12 @@ def test_a_writer_failure_never_fails_the_freeze_and_the_backlog_writes_it_later
     b = bid(freeze(client, ed))
     r = rows(db, b)["SCOPE"]
     assert r.written_at is None and r.attempt_count == 1 and r.last_error == "RuntimeError: unexpected error"
-    assert archive.write_pending(store, keys) == {"written": 0, "adopted": 0, "failed": 0}      # waits 6 h
+    assert archive.write_pending(store, keys) == {"written": 0, "adopted": 0, "failed": 0}
     with create_engine(OWNER_URL).begin() as c:
         c.execute(text("UPDATE baseline_archive SET last_attempt_at = now() - interval '7 hours'"))
     assert archive.write_pending(store, keys)["failed"] == 1
     assert db.scalar(select(func.count()).select_from(AuditEvent)
-                     .where(AuditEvent.event_type == "ARCHIVE_FAILED")) == 1                    # same error: once
+                     .where(AuditEvent.event_type == "ARCHIVE_FAILED")) == 1
     monkeypatch.setattr(archive, "seal", real_seal)
     with create_engine(OWNER_URL).begin() as c:
         c.execute(text("UPDATE baseline_archive SET last_attempt_at = now() - interval '7 hours'"))
@@ -174,20 +159,19 @@ def test_a_writer_failure_never_fails_the_freeze_and_the_backlog_writes_it_later
 
 
 def test_a_file_stored_but_not_recorded_is_verified_and_adopted(client, ed, db, arch, monkeypatch):
-    """Criterion 17 (R9): the store kept the file, the record did not commit; the next run adopts that file."""
     store, keys = arch
-    monkeypatch.setattr(get_settings(), "vb_archive_dir", None)            # the freeze leaves it owed
+    monkeypatch.setattr(get_settings(), "vb_archive_dir", None)
     scope(client, ed)
     b = bid(freeze(client, ed))
 
     real = archive.audit.record
 
-    def lost(db_, event_type, **k):                    # the record of the stored file fails to commit
+    def lost(db_, event_type, **k):
         if event_type == "ARCHIVE_WRITTEN":
             raise ConnectionError("the database went away")
         real(db_, event_type, **k)
     monkeypatch.setattr(archive.audit, "record", lost)
-    assert archive.write_pending(store, keys)["failed"] == 1                   # sara L1: recorded, not raised
+    assert archive.write_pending(store, keys)["failed"] == 1
     monkeypatch.setattr(archive.audit, "record", real)
     name = f"{INSTANCE}/{ed['p']}/{b}.json.enc"
     r = rows(db, b)["SCOPE"]
@@ -200,7 +184,6 @@ def test_a_file_stored_but_not_recorded_is_verified_and_adopted(client, ed, db, 
 
 
 def test_the_writer_refuses_a_database_stamped_for_another_instance(client, ed, db, arch, monkeypatch):
-    """sara H1 (R8, S9): a prod copy restored elsewhere writes nothing under prod's names, from any entry point."""
     store, keys = arch
     monkeypatch.setattr(get_settings(), "vb_archive_dir", None)
     scope(client, ed)
@@ -212,7 +195,6 @@ def test_the_writer_refuses_a_database_stamped_for_another_instance(client, ed, 
 
 
 def test_two_writers_create_one_key(arch):
-    """Criterion 18 (R16): racing first writes end up under one recorded version; a key is never replaced."""
     _, keys = arch
     refs, go = [], threading.Barrier(8)
 
@@ -229,7 +211,6 @@ def test_two_writers_create_one_key(arch):
 
 @pytest.mark.parametrize("under", ["current", "prior"])
 def test_a_tombstoned_project_gets_no_key_and_no_file(client, ed, db, arch, under, monkeypatch):
-    """Criterion 16 (R4, S6): a tombstone under this id or a prior one stops the writer before any key is made."""
     store, keys = arch
     if under == "prior":
         stamp(OWNER_URL, "test-b", restamp=True, operator="IS test")
@@ -243,7 +224,6 @@ def test_a_tombstoned_project_gets_no_key_and_no_file(client, ed, db, arch, unde
 
 
 def test_without_archive_folders_the_row_stays_owed(client, ed, db, monkeypatch):
-    """A host with no archive folders configured (a dev machine) freezes as before; the file stays owed, visibly."""
     monkeypatch.setattr(get_settings(), "vb_archive_dir", None)
     scope(client, ed)
     b = bid(freeze(client, ed))

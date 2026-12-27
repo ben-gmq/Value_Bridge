@@ -1,12 +1,3 @@
-"""System gap (docs/slice1f_spec.md §3.4, function 67; D-8, RP-1, criterion 10d). Grade 2: the report is the
-migration backlog a client plans from; a system missing from it is a system nobody plans to replace, noticed when
-someone checks a step. Proven on one built fixture: 10d, RP-1 (two systems on one area, only one allocated — the other
-is still listed), the net-new line, retiring (A7), a TO_BE system as today's support kept apart (S6b-5), a system
-marked not used, or as-is only, not counted as allocation, an unmatched area with its reason, the input counts on an empty project (D3), a
-component off (A1), level 2 and its bound, an outsider's 404, and the print stamp now accepting the report (N4).
-
-Deliberately uncovered (spec §5): very large charts; NAME_ELSEWHERE and CODE_SAME_NAME_DIFFERS here (the pairing is
-area_match, proven by test_process_volume)."""
 from sqlalchemy import select
 
 from models import BfcNode
@@ -31,7 +22,6 @@ def as_is_node(db, ed, name):
 
 
 def world_(client, ed, db):
-    """Sales and Finance copied to the as-is chart, then Procurement added to the to-be chart only."""
     sales = node(client, ed, "Sales")
     take = node(client, ed, "Take order", node(client, ed, "Orders", sales["bfc_node_id"])["bfc_node_id"], is_process=True)
     fin = node(client, ed, "Finance")
@@ -47,9 +37,9 @@ def world_(client, ed, db):
         assert support(client, ed, step_id, apps[c]).status_code == 201
     order, billing = _br(client, ed, take["bfc_node_id"]), _br(client, ed, bill["bfc_node_id"])
     judge_system(client, ed, order, apps["ECC"], "GAP")
-    judge_system(client, ed, order, apps["NEWAPP"])                              # not judged yet still counts
-    judge_system(client, ed, order, apps["LEGACY"])                              # as-is only: never a future system
-    judge_system(client, ed, billing, apps["CRM"], "NOT_USED", "Replaced")       # ruled out
+    judge_system(client, ed, order, apps["NEWAPP"])
+    judge_system(client, ed, order, apps["LEGACY"])
+    judge_system(client, ed, billing, apps["CRM"], "NOT_USED", "Replaced")
     return {"take": take, "bill": bill, "old_take": old_take}
 
 
@@ -61,12 +51,11 @@ def test_per_system_gaps_retiring_and_the_to_be_support_line(client, ed, db):
     world_(client, ed, db)
     g = gap(client, ed)
     assert g["level"] == 1 and g["counts"] == {"as_is_processes": 2, "support_links": 3, "to_be_allocations": 2}
-    # 10d (Bill order: CRM is marked not used) and RP-1 (Sales: ECC is allocated, LEGACY still listed)
     assert pairs(g["unallocated"]) == {("Sales", "Take order", "LEGACY"), ("Finance", "Bill order", "CRM")}
-    assert pairs(g["unsupported"]) == {("Sales", "Take order", "NEWAPP")}            # net-new: no as-is support
-    assert [a["application_code"] for a in g["retiring"]] == ["CRM", "LEGACY"]       # A7: ECC is allocated
+    assert pairs(g["unsupported"]) == {("Sales", "Take order", "NEWAPP")}
+    assert [a["application_code"] for a in g["retiring"]] == ["CRM", "LEGACY"]
     assert [(r["step"]["node_name"], r["application"]["application_code"])
-            for r in g["as_is_support_by_to_be"]] == [("Take order", "NEWAPP")]       # never counted as support
+            for r in g["as_is_support_by_to_be"]] == [("Take order", "NEWAPP")]
     assert [(u["chart"], u["name"], u["reason"]) for u in g["unmatched"]] == [("TO_BE", "Procurement", "ONLY_TO_BE")]
 
 
@@ -74,21 +63,21 @@ def test_level_two_pairs_the_sub_areas(client, ed, db):
     world_(client, ed, db)
     g = gap(client, ed, level=2)
     assert pairs(g["unallocated"]) == {("Orders", "Take order", "LEGACY"), ("Billing", "Bill order", "CRM")}
-    assert g["unmatched"] == []                                                      # Procurement has no L2
+    assert g["unmatched"] == []
     gap(client, ed, level=3, expect=422)
 
 
 def test_an_empty_project_returns_zero_inputs_and_an_outsider_gets_404(client, ed):
     g = gap(client, ed)
-    assert g["counts"] == {"as_is_processes": 0, "support_links": 0, "to_be_allocations": 0}     # D3
+    assert g["counts"] == {"as_is_processes": 0, "support_links": 0, "to_be_allocations": 0}
     assert g["unallocated"] == [] and g["retiring"] == []
     gap(client, ed, headers=ed["out"], expect=404)
-    stamp(client, ed, report="application_gap")                                      # N4: printable once built
+    stamp(client, ed, report="application_gap")
 
 
 def test_a_component_off_makes_every_part_null(client, ed, world):
-    set_components(client, world, ed["p"], ["FUNCTION_REQUIREMENT", "APPLICATION"])     # AS_IS off
+    set_components(client, world, ed["p"], ["FUNCTION_REQUIREMENT", "APPLICATION"])
     g = gap(client, ed)
     assert g["counts"] is None and g["unallocated"] is None and g["unmatched"] is None
-    set_components(client, world, ed["p"], ["APPLICATION", "AS_IS"])              # solutions are not needed
+    set_components(client, world, ed["p"], ["APPLICATION", "AS_IS"])
     assert gap(client, ed)["counts"] is not None

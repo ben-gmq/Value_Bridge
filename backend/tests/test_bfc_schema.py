@@ -1,6 +1,3 @@
-"""Slice 1 — the rules the database itself carries for the BFC, requirements, data entities and
-their links (§5.3, D-2, D-23, D-24, D-24a, S1-1…S1-7). Services come later; these prove the
-backstop holds even when a service is wrong."""
 import pytest
 from sqlalchemy import MetaData, text
 from sqlalchemy.exc import IntegrityError
@@ -21,8 +18,6 @@ def _refused(db, fn):
 
 
 class W:
-    """A tiny raw-SQL world: one project, one actor. Every insert goes in as vb_app."""
-
     def __init__(self, db, world, project="p_solo"):
         self.db, self.p, self.u = db, world[project], world["users"]["owner"]
 
@@ -40,7 +35,6 @@ class W:
                         node_name=name or f"n{level}{seq}{parent}", bfc_set_code=bfc_set)
 
     def step(self, seq=1, bfc_set="TO_BE"):
-        """L1 (at position `seq`) → L2 → L3 process step."""
         a = self.node(seq=seq, bfc_set=bfc_set)
         b = self.node(parent=a, level=2, bfc_set=bfc_set)
         return self.node(parent=b, level=3, process=True, bfc_set=bfc_set)
@@ -65,8 +59,6 @@ class W:
                         raci_code_id=_code(self.db, "RACI_TYPE", code), raci_behaviour=behaviour)
 
 
-# ---- bfc_node: D-23 and sibling order -------------------------------------------------------
-
 def test_l1_nodes_cannot_share_a_position(db, world):
     w = W(db, world)
     w.node(seq=1, code="01")
@@ -82,16 +74,15 @@ def test_a_process_has_no_children(db, world):
 def test_process_level_rules(db, world):
     w = W(db, world)
     a = w.node()
-    _refused(db, lambda: w.node(parent=a, level=2, process=True))      # a process is L3+
+    _refused(db, lambda: w.node(parent=a, level=2, process=True))
     a = w.node()
     b = w.node(parent=a, level=2)
     c = w.node(parent=b, level=3)
     d = w.node(parent=c, level=4)
-    _refused(db, lambda: w.node(parent=d, level=5, process=False))     # L5 is always a process
+    _refused(db, lambda: w.node(parent=d, level=5, process=False))
 
 
 def test_two_phase_reorder_swaps_siblings_and_codes(db, world):
-    """S1-2 / S1-3: negative seq phase, then a temporary code, then the final codes."""
     w = W(db, world)
     a = w.node(seq=1, code="01")
     b = w.node(seq=2, code="02")
@@ -112,8 +103,6 @@ def test_link_to_another_projects_node_is_refused(db, world):
     db.commit()
     _refused(db, lambda: w.io(foreign_step, de, "I"))
 
-
-# ---- business_requirement: D-2 -------------------------------------------------------------
 
 def test_br_only_on_a_live_process_and_one_per_node(db, world):
     w = W(db, world)
@@ -140,19 +129,17 @@ def test_br_status_must_be_a_br_status_code(db, world):
                                status_code_id=_code(db, "ISSUE_STATUS", "OPEN")))
 
 
-# ---- step I/O licences BR CRUD and external flows: D-24 ------------------------------------
-
 def test_crud_needs_step_io_in_the_matching_direction(db, world):
     w = W(db, world)
     step, de = w.step(), w.de()
     br = w.br(step)
     db.commit()
     crud = lambda c: w.ins("br_data_entity", br_id=br, bfc_node_id=step, data_entity_id=de, crud_code=c)
-    _refused(db, lambda: crud("R"))                  # no I/O yet
+    _refused(db, lambda: crud("R"))
     w.io(step, de, "O")
     db.commit()
-    _refused(db, lambda: crud("R"))                  # R reads: needs an input
-    crud("C")                                        # C writes: the output licenses it
+    _refused(db, lambda: crud("R"))
+    crud("C")
     db.commit()
 
 
@@ -187,14 +174,10 @@ def test_external_flow_named_de_needs_step_io_but_unnamed_does_not(db, world):
     _refused(db, lambda: flow(de))
     flow(None)
     db.commit()
-    _refused(db, lambda: flow(None))                 # grain is NULLS NOT DISTINCT: restore, never re-insert
+    _refused(db, lambda: flow(None))
 
-
-# ---- RACI keys on behaviour: VB law 5 ------------------------------------------------------
 
 def test_one_accountable_per_step_and_several_responsible_are_normal(db, world):
-    """D-46 / Q-26: the lane is the performer, so 0046 dropped the one-RESPONSIBLE index. D-64: step roles
-    are an as-is process's."""
     w = W(db, world)
     step, r1 = w.step(bfc_set="AS_IS"), w.unit_role()
     r2 = w.ins("org_role", org_unit_id=db.execute(text("SELECT org_unit_id FROM org_role WHERE "
@@ -207,16 +190,13 @@ def test_one_accountable_per_step_and_several_responsible_are_normal(db, world):
     _refused(db, lambda: w.raci("bfc_node_org_role", "bfc_node_id", step, r2, "A", "ACCOUNTABLE"))
 
 
-# ---- the two charts, the performer and triggers (7c, slice7_schema §9) ----------------------------
-
 def test_a_live_step_role_only_on_an_as_is_step(db, world):
-    """D-64 (0052): a to-be process's RACI is its BR's. fk_bnor_node_as_is checks live rows only."""
     w = W(db, world)
     to_be, r1 = w.step(), w.unit_role()
     db.commit()
     _refused(db, lambda: w.raci("bfc_node_org_role", "bfc_node_id", to_be, r1, "R", "RESPONSIBLE"))
     w.ins("bfc_node_org_role", bfc_node_id=to_be, org_role_id=r1, raci_code_id=_code(db, "RACI_TYPE", "R"),
-          raci_behaviour="RESPONSIBLE", is_active=False)                # history is not checked
+          raci_behaviour="RESPONSIBLE", is_active=False)
     db.commit()
 
 
@@ -238,7 +218,6 @@ def test_both_charts_have_their_own_01_and_l1_positions(db, world):
 
 
 def test_a_br_on_an_as_is_process_is_refused_by_the_database(db, world):
-    """S7-2: one BR per TO-BE process — as-is processes carry none (fk_br_node_to_be)."""
     w = W(db, world)
     a = w.node(code="01", bfc_set="AS_IS")
     b = w.node(parent=a, level=2, code="01.01", bfc_set="AS_IS")
@@ -264,7 +243,7 @@ def test_the_performer_is_one_typed_target_or_a_named_ai_on_a_process(db, world)
     db.commit()
     parent = db.execute(text("SELECT parent_bfc_node_id FROM bfc_node WHERE bfc_node_id = :n"), {"n": step}).scalar()
     _refused(db, lambda: db.execute(text("UPDATE bfc_node SET performer_kind = 'AI', performer_label = 'x' "
-                                         "WHERE bfc_node_id = :n"), {"n": parent}))      # not a process
+                                         "WHERE bfc_node_id = :n"), {"n": parent}))
 
 
 def test_trigger_kinds_and_a_schedule_only_on_time(db, world):
@@ -272,20 +251,17 @@ def test_trigger_kinds_and_a_schedule_only_on_time(db, world):
     w.ins("process_trigger", trigger_name="Month-end", trigger_kind="TIME", schedule_note="last day")
     db.commit()
     _refused(db, lambda: w.ins("process_trigger", trigger_name="Calls", trigger_kind="EVENT", schedule_note="9am"))
-    _refused(db, lambda: w.ins("process_trigger", trigger_name="month-END ", trigger_kind="TIME"))   # live name
+    _refused(db, lambda: w.ins("process_trigger", trigger_name="month-END ", trigger_kind="TIME"))
     _refused(db, lambda: w.ins("process_trigger", trigger_name="X", trigger_kind="WEEKLY"))
 
 
 def test_raci_behaviour_must_match_the_code(db, world):
-    """The service copies behaviour from the code; the FK refuses a copy that disagrees."""
     w = W(db, world)
     step, role = w.step(), w.unit_role()
     br = w.br(step)
     db.commit()
     _refused(db, lambda: w.raci("br_org_role", "br_id", br, role, "C", "ACCOUNTABLE"))
 
-
-# ---- data_field ----------------------------------------------------------------------------
 
 def test_fk_field_must_point_into_the_referenced_entity(db, world):
     w = W(db, world)
@@ -309,7 +285,6 @@ def test_data_type_must_be_a_field_data_type(db, world):
 
 
 def test_retired_field_name_can_be_reused(db, world):
-    """S1-6."""
     w = W(db, world)
     de = w.de()
     f = w.ins("data_field", data_entity_id=de, seq_no=1, field_name="Amount")
@@ -319,8 +294,6 @@ def test_retired_field_name_can_be_reused(db, world):
     w.ins("data_field", data_entity_id=de, seq_no=2, field_name="Amount")
     db.commit()
 
-
-# ---- S1-5: link tables keep their link in a baseline shadow ---------------------------------
 
 @pytest.mark.parametrize("model, link_cols", [
     (BfcNodeDataEntity, {"bfc_node_id", "data_entity_id", "direction"}),
@@ -332,8 +305,6 @@ def test_link_table_shadow_keeps_the_link(model, link_cols):
     shadow = shadow_table(model.__table__, MetaData(), baseline_fk=False, source_fk=False)
     assert link_cols <= {c.name for c in shadow.columns}
 
-
-# ---- sara L5: every hand-written guard FK is proven, not only two ---------------------------
 
 def _demote(db, node):
     db.execute(text("UPDATE bfc_node SET is_process = false WHERE bfc_node_id = :n"), {"n": node})
@@ -358,7 +329,7 @@ def test_process_with_a_live_step_link_cannot_be_demoted(db, world, dependent):
                                               ("br_org_role", "br_id")])
 def test_raci_to_another_projects_org_role_is_refused(db, world, table, owner_col):
     w, other = W(db, world), W(db, world, "p_fin")
-    step = w.step(bfc_set="AS_IS" if owner_col == "bfc_node_id" else "TO_BE")    # D-64: each RACI's home
+    step = w.step(bfc_set="AS_IS" if owner_col == "bfc_node_id" else "TO_BE")
     owner = step if owner_col == "bfc_node_id" else w.br(step)
     foreign_role = other.unit_role()
     db.commit()

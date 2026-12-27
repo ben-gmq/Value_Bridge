@@ -1,5 +1,3 @@
-"""Slice 1 through the API: the function chart, requirements, step data, roles and retire /
-restore (§7.2, §7.3, §7.12, D-2, D-23, D-24, S1-2)."""
 import pytest
 from sqlalchemy import text
 
@@ -10,8 +8,6 @@ API = "/api/v1"
 
 @pytest.fixture
 def ed(client, world):
-    """p_solo restricted (D-40, OR-6) with the editor (EDIT) and the reviewer (VIEW) as members, so the
-    outsider — a USER who is not a member — still cannot see it (404)."""
     restrict(client, world["admin"], world["p_solo"],
              {world["users"]["editor"]: "EDIT", world["users"]["reviewer"]: "VIEW"})
     return {"h": login(client, "editor@example.test"), "rv": login(client, "reviewer@example.test"),
@@ -50,8 +46,6 @@ def brs(client, ed):
             client.get(f"{API}/projects/{ed['p']}/business-requirements", headers=ed["h"]).json()}
 
 
-# ---- chart -------------------------------------------------------------------------------
-
 def test_codes_are_derived_and_a_process_step_gets_its_requirement(client, ed):
     s = step(client, ed)
     assert (s["level_no"], s["hier_code"], s["is_process"]) == (3, "01.01.01", True)
@@ -76,7 +70,6 @@ def test_sibling_names_are_unique_after_normalising(client, ed):
 
 
 def test_reorder_recodes_every_shifted_subtree(client, ed):
-    """S1-2: moving the third L1 node first re-codes all three subtrees without a collision."""
     tops = [node(client, ed, n) for n in ("A", "B", "C")]
     for t in tops:
         node(client, ed, f"{t['node_name']} child", t["bfc_node_id"])
@@ -99,8 +92,6 @@ def test_stale_row_version_is_409(client, ed):
     assert stale.status_code == 409
 
 
-# ---- D-23: promote / demote ---------------------------------------------------------------
-
 def test_demote_is_refused_while_the_requirement_lives_and_names_it(client, ed):
     s = step(client, ed)
     r = client.patch(f"{API}/bfc-nodes/{s['bfc_node_id']}/process", headers=ed["h"],
@@ -122,8 +113,6 @@ def test_retire_requirement_then_demote_then_promote_mints_a_new_one(client, ed)
                      json={"row_version": s["row_version"], "is_process": True})
     assert r.status_code == 200 and r.json()["business_requirement"]["br_number"] == "BR-0002"
 
-
-# ---- D-24: CRUD creates the step I/O that licenses it ---------------------------------------
 
 def test_crud_creates_step_io_and_step_io_cannot_go_while_crud_needs_it(client, ed):
     s, de = step(client, ed), entity(client, ed)
@@ -161,8 +150,6 @@ def test_relinking_a_removed_crud_restores_the_same_row(client, ed):
     assert again["br_data_entity_id"] == first["br_data_entity_id"]
 
 
-# ---- external flows, RACI -------------------------------------------------------------------
-
 def test_external_flow_with_data_creates_step_io(client, ed):
     s, de = step(client, ed), entity(client, ed)
     ext = client.post(f"{API}/projects/{ed['p']}/external-entities", headers=ed["h"],
@@ -195,7 +182,6 @@ def test_org_unit_level_code_defaults_from_level(client, ed):
 
 
 def as_is_step(client, ed, name="Take order", parent=None):
-    """D-64: step roles are an as-is process's RACI (a to-be process's are its BR's)."""
     if parent is None:
         a = client.post(f"{API}/projects/{ed['p']}/bfc-nodes", headers=ed["h"],
                         json={"node_name": "Sales", "parent_bfc_node_id": None, "bfc_set": "AS_IS"}).json()
@@ -211,14 +197,11 @@ def test_one_accountable_per_step_named_in_the_409(client, ed):
     assert r.status_code == 201 and r.json()["raci_behaviour"] == "ACCOUNTABLE"
     r = client.post(url, headers=ed["h"], json={"org_role_id": clerk["org_role_id"], "raci_code": "A"})
     assert r.status_code == 409 and "CFO" in r.json()["detail"]
-    # 7c (D-46, Q-26; 0046): the lane is the performer now, so several Responsible are normal RACI
     for code in ("CLERK", "AUDIT"):
         role = clerk if code == "CLERK" else _org_role(client, ed, code)
         r = client.post(url, headers=ed["h"], json={"org_role_id": role["org_role_id"], "raci_code": "R"})
         assert r.status_code == 201, r.text
 
-
-# ---- retire / restore (§7.12) --------------------------------------------------------------
 
 def test_retire_is_refused_with_dependents_named_and_nothing_cascades(client, ed):
     s = step(client, ed)
@@ -249,12 +232,10 @@ def test_restored_node_whose_code_is_taken_moves_to_the_end(client, ed):
     a = node(client, ed, "A")
     assert client.delete(f"{API}/bfc-nodes/{a['bfc_node_id']}", headers=ed["h"],
                          params={"row_version": a["row_version"]}).status_code == 204
-    node(client, ed, "B")                                  # takes position 1 / code 01
+    node(client, ed, "B")
     r = client.patch(f"{API}/bfc-nodes/{a['bfc_node_id']}/restore", headers=ed["h"])
     assert r.status_code == 200 and r.json()["hier_code"] == "02"
 
-
-# ---- access ------------------------------------------------------------------------------
 
 def test_reviewer_reads_but_cannot_write_and_outsider_sees_nothing(client, ed):
     s = step(client, ed)
@@ -282,8 +263,6 @@ def test_there_is_no_create_requirement_route(client, ed):
     assert r.status_code == 405
 
 
-# ---- data fields --------------------------------------------------------------------------
-
 def test_fk_field_group_is_assigned_not_sent(client, ed):
     order, cust = entity(client, ed, "Order"), entity(client, ed, "Customer")
     pk = client.post(f"{API}/data-entities/{cust['data_entity_id']}/fields", headers=ed["h"], json={
@@ -300,14 +279,11 @@ def test_fk_field_group_is_assigned_not_sent(client, ed):
     assert r.status_code == 422
 
 
-# ---- sara round 2: H1, M1, M2, M3, L7, L8 ---------------------------------------------------
-
 def _delete(client, ed, path, obj):
     return client.delete(f"{API}/{path}", headers=ed["h"], params={"row_version": obj["row_version"]})
 
 
 def test_restored_child_takes_its_parents_current_code(client, ed):
-    """H1: retire a child, move its parent, restore the child — the code follows the parent."""
     a = node(client, ed, "A")
     child = node(client, ed, "A child", a["bfc_node_id"])
     node(client, ed, "B")
@@ -333,7 +309,7 @@ def test_restored_field_whose_position_was_taken_comes_back_at_the_end(client, e
     url = f"{API}/data-entities/{de['data_entity_id']}/fields"
     f1 = client.post(url, headers=ed["h"], json={"field_name": "a"}).json()
     assert _delete(client, ed, f"data-fields/{f1['data_field_id']}", f1).status_code == 204
-    client.post(url, headers=ed["h"], json={"field_name": "b"})         # takes position 1
+    client.post(url, headers=ed["h"], json={"field_name": "b"})
     r = client.patch(f"{API}/data-fields/{f1['data_field_id']}/restore", headers=ed["h"])
     assert r.status_code == 200 and r.json()["seq_no"] == 2
 
@@ -366,7 +342,6 @@ def test_duplicate_step_data_is_409_and_removal_is_audited(client, ed, db):
 
 
 def test_baseline_statuses_are_system_set(client, ed):
-    """S1-8: an editor may choose Draft or Confirmed, never Baselined or Superseded."""
     step(client, ed)
     br = brs(client, ed)["BR-0001"]
     url = f"{API}/business-requirements/{br['br_id']}"
@@ -392,8 +367,6 @@ def test_changed_lookup_codes_come_back_in_the_response(client, ed):
 
 
 def test_entity_lists_the_process_steps_that_use_it(client, ed):
-    """PS-8: "Used by" is step I/O — one row per live process step, directions merged, to-be before as-is; a CRUD
-    tick alone is not a use."""
     s = step(client, ed)
     other = node(client, ed, "Bill customer", s["parent_bfc_node_id"], is_process=True)
     de = entity(client, ed)
@@ -407,13 +380,12 @@ def test_entity_lists_the_process_steps_that_use_it(client, ed):
          "directions": ["I", "O"]},
         {"bfc_node_id": other["bfc_node_id"], "bfc_set_code": "TO_BE", "hier_code": "01.01.02",
          "node_name": "Bill customer", "directions": ["I"]}]
-    with owner_engine().begin() as c:              # retired I/O lists nothing
+    with owner_engine().begin() as c:
         c.execute(text(f"UPDATE bfc_node_data_entity SET is_active = false WHERE data_entity_id = {de['data_entity_id']}"))
     assert client.get(url, headers=ed["rv"]).json() == []
 
 
 def test_lists_can_include_retired_rows(client, ed):
-    """Show retired → Restore needs the retired rows in every list."""
     de = entity(client, ed)
     unit = client.post(f"{API}/projects/{ed['p']}/org-units", headers=ed["h"],
                        json={"org_unit_code": "FIN", "org_unit_name": "Finance"}).json()
@@ -442,7 +414,6 @@ def test_a_stale_save_is_marked_and_other_conflicts_are_not(client, ed):
 
 
 def test_fk_field_keeps_its_own_relationship_number(client, ed):
-    """sara (data M2): changing only the target field must not renumber the relationship."""
     order, cust = entity(client, ed, "Order"), entity(client, ed, "Customer")
     url_c = f"{API}/data-entities/{cust['data_entity_id']}/fields"
     a = client.post(url_c, headers=ed["h"], json={"field_name": "id", "is_primary_key": True, "pk_ordinal": 1}).json()
@@ -453,7 +424,7 @@ def test_fk_field_keeps_its_own_relationship_number(client, ed):
            for n in ("f1", "f2", "f3")]
     assert [f["fk_group_no"] for f in fks] == [1, 2, 3]
     mid = fks[1]
-    for body in ({"fk_group": 2}, {}):                        # keep explicitly, and by default
+    for body in ({"fk_group": 2}, {}):
         r = client.patch(f"{API}/data-fields/{mid['data_field_id']}", headers=ed["h"], json={
             "row_version": mid["row_version"], "ref_data_entity_id": cust["data_entity_id"],
             "ref_data_field_id": b["data_field_id"], **body})

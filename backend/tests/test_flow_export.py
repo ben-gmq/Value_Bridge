@@ -1,6 +1,3 @@
-"""Slice 1e-b piece (a1): the process flow as a `vb-process-flow/2.0` file — the published format (schema, worked
-example, the Claude Enterprise prompt pack) and the export of one anchor's flow (design §7.2b, D-25; spec §4 rule 1,
-§7). Grade 2: a wrong file reaches a client's AI conversion or a re-import. The re-import is piece (a2)."""
 import pytest
 from pydantic import ValidationError
 
@@ -21,8 +18,6 @@ def current(client, ed, n):
     return client.get(f"{API}/bfc-nodes/{n['bfc_node_id']}", headers=ed["h"]).json()
 
 
-# ---- the export (spec §7) -------------------------------------------------------------------------
-
 def test_the_export_writes_every_field_and_every_list_empty_as_an_empty_list(client, ed, area):
     parent, s1, s2 = area["parent"], area["s1"], area["s2"]
     _org_role(client, ed, "CLERK")
@@ -34,10 +29,10 @@ def test_the_export_writes_every_field_and_every_list_empty_as_an_empty_list(cli
     starts(client, ed, s1, trigger(client, ed, "Customer calls", "EVENT"))
     customer = party(client, ed, "Customer")
     ext_flow(client, ed, s1, customer, "I", decision)
-    r = export(client, ed, parent, headers=ed["rv"])                       # a viewer may export
+    r = export(client, ed, parent, headers=ed["rv"])
     assert r.headers["content-disposition"] == f'attachment; filename="vb-flow-tobe-{parent["hier_code"]}.json"'
     doc = r.json()
-    FlowFile.model_validate(doc)                                           # the export meets its own format
+    FlowFile.model_validate(doc)
     assert doc["format"] == "vb-process-flow/2.0" and doc["mode"] == "merge"
     assert doc["parent"] == {"hier_code": parent["hier_code"], "name": "Order capture"}
     assert doc["external_entities"] == [{"key": "X1", "ext_number": customer["ext_number"], "name": "Customer",
@@ -55,7 +50,7 @@ def test_the_export_writes_every_field_and_every_list_empty_as_an_empty_list(cli
 
 def test_only_the_anchors_live_direct_process_children_are_steps(client, ed, area):
     parent, s1 = area["parent"], area["s1"]
-    node(client, ed, "Order sub-area", parent["bfc_node_id"])                     # not a process: not a step
+    node(client, ed, "Order sub-area", parent["bfc_node_id"])
     gone = node(client, ed, "Old step", parent["bfc_node_id"], is_process=True)
     url = f"{API}/bfc-nodes/{gone['bfc_node_id']}"
     prev = client.get(f"{url}/retire-preview", headers=ed["h"]).json()
@@ -63,7 +58,6 @@ def test_only_the_anchors_live_direct_process_children_are_steps(client, ed, are
                        json={"confirm_hash": prev["confirm_hash"]}).status_code == 204
     names = [s["name"] for s in export(client, ed, parent).json()["steps"]]
     assert names == ["Receive order", "Check credit"]
-    # A step's own parent area (one level up) is not an anchor of these steps (FI-9).
     assert export(client, ed, area["l1"], expect=422)
     assert export(client, ed, s1, expect=422).json()["detail"].startswith("A process step has no flow")
 
@@ -96,22 +90,20 @@ def test_no_steps_is_422_an_outsider_404_and_the_dfd_off_409(client, world, ed, 
     assert r.headers["X-VB-Error"] == "COMPONENT_OFF"
 
 
-# ---- the published format (criteria 95, 144; VB-013) --------------------------------------------------
-
 def test_the_schema_route_serves_the_schema_the_example_and_the_claude_enterprise_pack(client, ed):
     assert client.get(f"{API}/process-flow-json/schema").status_code == 401
-    out = client.get(f"{API}/process-flow-json/schema", headers=ed["out"]).json()     # any signed-in user
+    out = client.get(f"{API}/process-flow-json/schema", headers=ed["out"]).json()
     assert out["format"] == "vb-process-flow/2.0"
     assert out["schema"] == FlowFile.model_json_schema()
-    FlowFile.model_validate(out["example"])                                           # criterion 95
+    FlowFile.model_validate(out["example"])
     pack = out["prompt_pack"]
     assert out["approved_ai_service"].startswith("Claude Enterprise")
-    head = pack.split("## Prompt", 1)[0]                                             # what the consultant reads first
-    assert "Claude Enterprise under FTC's own account, and nothing else" in head      # FI-6, FI-10
-    assert "Remove personal data yourself before you paste anything" in head          # FI-6
-    assert "must not go into any other AI" in head                                    # VB-013
-    assert '`br_number`, `hier_code` and `row_version` as `null`' in pack             # spec rule 11
-    assert "Claude Enterprise under FTC's own account" in out["ai_rules"]             # a saved schema file keeps them
+    head = pack.split("## Prompt", 1)[0]
+    assert "Claude Enterprise under FTC's own account, and nothing else" in head
+    assert "Remove personal data yourself before you paste anything" in head
+    assert "must not go into any other AI" in head
+    assert '`br_number`, `hier_code` and `row_version` as `null`' in pack
+    assert "Claude Enterprise under FTC's own account" in out["ai_rules"]
     assert "## Prompt" not in out["ai_rules"]
 
 
@@ -121,18 +113,18 @@ def _file(**step):
 
 
 @pytest.mark.parametrize("doc", [
-    {**_file(), "edges": []},                                       # D-38: no edges
-    {**_file(), "lanes": []},                                       # D-38: no lanes
-    {**_file(), "format": "vb-process-flow/1.0"},                   # 1.0 → re-export
-    {**_file(), "steps": []},                                       # at least one step
+    {**_file(), "edges": []},
+    {**_file(), "lanes": []},
+    {**_file(), "format": "vb-process-flow/1.0"},
+    {**_file(), "steps": []},
     {**_file(), "mode": "append"},
-    _file(key="S 1"),                                               # key pattern
+    _file(key="S 1"),
     _file(name="x" * 201),
-    _file(performer={"kind": "ORG_ROLE", "label": "Clerk"}),        # a coded performer needs its code
-    _file(performer={"kind": "AI"}),                                # an AI needs its label
-    _file(triggers=[{"name": "Month end"}]),                        # a trigger's kind is required
+    _file(performer={"kind": "ORG_ROLE", "label": "Clerk"}),
+    _file(performer={"kind": "AI"}),
+    _file(triggers=[{"name": "Month end"}]),
     _file(external_flows=[{"external": "X1", "direction": "both"}]),
-    _file(colour="red"),                                            # unknown key on a step
+    _file(colour="red"),
 ])
 def test_the_format_refuses_what_spec_rule_1_refuses(doc):
     with pytest.raises(ValidationError):
@@ -140,7 +132,6 @@ def test_the_format_refuses_what_spec_rule_1_refuses(doc):
 
 
 def test_the_format_names_the_same_performer_and_trigger_kinds_as_the_screen():
-    """Sara L2: one vocabulary — a kind added on screen and missed here would refuse a valid export."""
     from typing import get_args
     from schemas.flow_file import AiPerformer, CodedPerformer, Trigger
     from services import bfc, trigger as trigger_service
@@ -151,7 +142,6 @@ def test_the_format_names_the_same_performer_and_trigger_kinds_as_the_screen():
 
 
 def test_the_format_tells_left_out_from_null_and_empty():
-    """FI-1, FI-2, FI-8: the import (a2) reads which keys a step carried, so the model must keep that apart."""
     left_out = FlowFile.model_validate(_file()).steps[0]
     stated = FlowFile.model_validate(_file(performer=None, triggers=[], description="")).steps[0]
     assert {"performer", "triggers", "description"} & left_out.model_fields_set == set()

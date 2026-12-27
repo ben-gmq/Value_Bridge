@@ -1,11 +1,3 @@
-"""Slice 13d (D-65; slice13_spec §4.4, §7.4, §10 D1–D7): connections drawn on the DFD canvas.
-
-Drawing writes through the writers the panel already uses — step I/O (`step_io.ensure_step_io`), the
-external-flow route and the trigger-link route — plus ONE new route, the process-to-process hand-off,
-which writes A's output and B's input in one transaction. Order stays derived (D-38). Drawing never
-writes BR CRUD (Q-11). Every drawn flow carries the one row behind it, so the canvas removes STORE,
-EXTERNAL and TRIGGER flows by that row's existing unlink route; a derived order arrow has no row and
-cannot be removed (DR13-P3). The canvas itself is seen in a browser."""
 from sqlalchemy import select
 
 from models import BfcNodeDataEntity, BrDataEntity
@@ -31,8 +23,6 @@ def live_io(db, step_ids, de_id):
         BfcNodeDataEntity.is_active))}
 
 
-# ---- D2: the hand-off ------------------------------------------------------------------------------
-
 def test_a_hand_off_writes_a_output_and_b_input_and_the_order_arrow_appears(client, ed, area, db):
     s1, s2 = area["s1"], area["s2"]
     de = entity(client, ed, "Customer order")
@@ -48,7 +38,6 @@ def test_a_hand_off_writes_a_output_and_b_input_and_the_order_arrow_appears(clie
 
 
 def test_the_same_hand_off_again_writes_nothing(client, ed, area, db):
-    """D1/D2: already on the diagram → 200, `already`, no row touched (row_version unchanged)."""
     de = entity(client, ed)
     first = hand_off(client, ed["h"], area["s1"], area["s2"], de)
     again = hand_off(client, ed["h"], area["s1"], area["s2"], de, expect=200)
@@ -58,7 +47,6 @@ def test_the_same_hand_off_again_writes_nothing(client, ed, area, db):
 
 
 def test_a_hand_off_completes_a_half_and_restores_a_removed_row(client, ed, area, db):
-    """A already writes the entity: only B's input is new. A removed row comes back (S1-7), never twice."""
     de = entity(client, ed)
     a_out = io(client, ed, area["s1"], de, "O")
     out = hand_off(client, ed["h"], area["s1"], area["s2"], de)
@@ -75,7 +63,6 @@ def test_a_hand_off_completes_a_half_and_restores_a_removed_row(client, ed, area
 
 
 def test_if_b_input_fails_a_output_is_not_written(client, ed, area, db, monkeypatch):
-    """D2: one transaction. A failure on B's side rolls A's output back."""
     de = entity(client, ed)
     real = step_io.ensure_step_io
 
@@ -92,25 +79,23 @@ def test_if_b_input_fails_a_output_is_not_written(client, ed, area, db, monkeypa
 
 def test_a_retired_or_non_process_target_writes_nothing(client, ed, area, db):
     de = entity(client, ed)
-    hand_off(client, ed["h"], area["s1"], area["parent"], de, expect=422)             # not a process
-    hand_off(client, ed["h"], area["s1"], area["s1"], de, expect=422)                 # to itself
+    hand_off(client, ed["h"], area["s1"], area["parent"], de, expect=422)
+    hand_off(client, ed["h"], area["s1"], area["s1"], de, expect=422)
     s2 = area["s2"]["bfc_node_id"]
     pv = client.get(f"{API}/bfc-nodes/{s2}/retire-preview", headers=ed["h"]).json()
     r = client.post(f"{API}/bfc-nodes/{s2}/retire-with-dependents", headers=ed["h"],
                     json={"confirm_hash": pv["confirm_hash"]})
     assert r.status_code == 204, r.text
-    hand_off(client, ed["h"], area["s1"], area["s2"], de, expect=422)                 # B retired
+    hand_off(client, ed["h"], area["s1"], area["s2"], de, expect=422)
     other = entity(client, ed, "Gone")
     r = client.delete(f"{API}/data-entities/{other['data_entity_id']}", headers=ed["h"],
                       params={"row_version": other["row_version"]})
     assert r.status_code == 204, r.text
     s3 = node(client, ed, "Ship", area["parent"]["bfc_node_id"], is_process=True)
-    hand_off(client, ed["h"], area["s1"], s3, other, expect=422)                      # retired entity
+    hand_off(client, ed["h"], area["s1"], s3, other, expect=422)
     assert live_io(db, [area["s1"]["bfc_node_id"], s3["bfc_node_id"]], de["data_entity_id"]) == {}
     assert live_io(db, [area["s1"]["bfc_node_id"], s3["bfc_node_id"]], other["data_entity_id"]) == {}
 
-
-# ---- D5: charts, projects, levels, components ---------------------------------------------------------
 
 def test_a_hand_off_across_charts_is_422(client, ed, area, db):
     a = node(client, ed, "Sales (as is)")
@@ -129,7 +114,6 @@ def test_a_hand_off_across_charts_is_422(client, ed, area, db):
 
 
 def test_a_target_in_another_project_is_404_seen_or_unseen(client, world, ed, area, db):
-    """A step of another project — even one the editor can see — is never a hand-off target, and is not named."""
     adm = world["admin"]
 
     def step_in(pid):
@@ -141,14 +125,14 @@ def test_a_target_in_another_project_is_404_seen_or_unseen(client, world, ed, ar
         x = mk("Area")
         return mk("Step", mk("Func", x["bfc_node_id"])["bfc_node_id"], True)
 
-    seen = step_in(world["p_sales"])                       # not restricted: the editor sees it
+    seen = step_in(world["p_sales"])
     assert client.get(f"{API}/bfc-nodes/{seen['bfc_node_id']}", headers=ed["h"]).status_code == 200
     de = entity(client, ed)
     r = client.post(f"{API}/bfc-nodes/{area['s1']['bfc_node_id']}/hand-offs", headers=ed["h"],
                     json={"to_bfc_node_id": seen["bfc_node_id"], "data_entity_id": de["data_entity_id"]})
     assert r.status_code == 404 and seen["node_name"] not in r.text
     hand_off(client, ed["h"], area["s1"], {"bfc_node_id": 99999999}, de, expect=404)
-    hand_off(client, ed["out"], area["s1"], area["s2"], de, expect=404)                # outsider: A unseen
+    hand_off(client, ed["out"], area["s1"], area["s2"], de, expect=404)
     assert live_io(db, [area["s1"]["bfc_node_id"], area["s2"]["bfc_node_id"], seen["bfc_node_id"]],
                    de["data_entity_id"]) == {}
 
@@ -162,13 +146,11 @@ def test_a_viewer_is_403_and_a_chart_with_its_dfd_off_is_409(client, world, ed, 
     assert r.status_code == 409 and r.headers["X-VB-Error"] == "COMPONENT_OFF"
 
 
-# ---- D6, Q-11, Q-12: the same rows as the panel; no CRUD; a new entity numbered on save ------------------
-
 def test_a_drawn_row_is_the_row_the_panel_writes_and_no_crud_is_written(client, ed, area, db):
     s3 = node(client, ed, "Invoice", area["parent"]["bfc_node_id"], is_process=True)
     de = entity(client, ed)
-    panel = io(client, ed, s3, de, "I")                                      # the panel's route
-    drawn = hand_off(client, ed["h"], area["s1"], area["s2"], de)["input"]   # the canvas's
+    panel = io(client, ed, s3, de, "I")
+    drawn = hand_off(client, ed["h"], area["s1"], area["s2"], de)["input"]
     strip = lambda r: {k: v for k, v in r.items() if k not in ("bfc_node_data_entity_id", "bfc_node_id")}  # noqa: E731
     assert strip(panel) == strip(drawn)
     db.expire_all()
@@ -178,7 +160,6 @@ def test_a_drawn_row_is_the_row_the_panel_writes_and_no_crud_is_written(client, 
 
 
 def test_drawing_to_an_empty_spot_may_create_a_numbered_entity(client, ed, area, db):
-    """Q-12: the canvas creates the entity through the data-entity route (numbered on save), then links it."""
     before = entity(client, ed, "Existing")
     r = client.post(f"{API}/projects/{ed['p']}/data-entities", headers=ed["h"],
                     json={"de_name": "Credit decision", "de_number": "DE-9999"})
@@ -189,8 +170,6 @@ def test_drawing_to_an_empty_spot_may_create_a_numbered_entity(client, ed, area,
     assert any(s["data_entity_id"] == new["data_entity_id"] for s in graph(client, ed, area["parent"])["stores"])
 
 
-# ---- D1: store → process by the existing route -------------------------------------------------------
-
 def test_store_to_process_writes_one_input_and_again_writes_nothing(client, ed, area, db):
     de = entity(client, ed)
     io(client, ed, area["s1"], de, "I")
@@ -199,8 +178,6 @@ def test_store_to_process_writes_one_input_and_again_writes_nothing(client, ed, 
     assert r.status_code == 409
     assert len(live_io(db, [area["s1"]["bfc_node_id"]], de["data_entity_id"])) == 1
 
-
-# ---- D3, D7: removing a flow ---------------------------------------------------------------------
 
 def test_every_drawn_flow_names_its_one_row_and_order_arrows_name_none(client, ed, area, db):
     de = entity(client, ed)
@@ -233,12 +210,10 @@ def test_removing_a_store_external_or_trigger_flow_soft_deletes_exactly_one_row(
         after = graph(client, ed, area["parent"])
         assert len(after["flows"]) == len(g["flows"]) - 1
         assert all(x["link_id"] != f["link_id"] or x["kind"] != kind for x in after["flows"])
-    # The STORE removed was one end of the hand-off: the derived order arrow went with its data.
     assert graph(client, ed, area["parent"])["order"] == []
 
 
 def test_removing_a_flow_a_requirement_depends_on_is_409_naming_it(client, ed, area, db):
-    """D3: a step I/O a BR's CRUD needs stays; the message names the BR."""
     de = entity(client, ed)
     br = next(n for n in client.get(f"{API}/projects/{ed['p']}/bfc-tree", headers=ed["h"]).json()
               if n["bfc_node_id"] == area["s1"]["bfc_node_id"])

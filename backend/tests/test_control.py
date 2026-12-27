@@ -1,8 +1,3 @@
-"""Control rules and the control panel (docs/slice_control_a_spec.md §6; D-19, CT-1…CT-4). Grade 2: a wrong verdict
-reaches a steering decision and is corrected once noticed; every threshold change is audited.
-
-Deliberately uncovered (spec §6): each headline is checked against its source report on one fixture only (the reports
-have their own tests); concurrent edits beyond the row_version 409."""
 from decimal import Decimal
 
 import pytest
@@ -21,8 +16,8 @@ from tests.test_solution_api import link, sol
 
 CODES = ["priced_diff", "coverage", "solution_matrix", "interface_load", "requirement_volatility", "org_impact_heatmap",
          "stakeholder_engagement", "data_migration_map", "process_change_intensity", "master_data_candidates",
-         "fr_unlinked", "risk_register",                                    # risk_register: slice Risks (RK-5)
-         "benefit_gap"]                                                     # slice Benefits (BN-4)
+         "fr_unlinked", "risk_register",
+         "benefit_gap"]
 
 
 def panel(client, ed, headers=None, expect=200):
@@ -60,9 +55,7 @@ def role(client, ed, project=None, code="PMO"):
     return r.json()
 
 
-# ---- 1. the table ----------------------------------------------------------------------------------------------------
 def test_the_tiers_are_enforced_by_the_database(client, ed, world):
-    """Two partial uniques, the house/owner/author CHECKs and the same-project owner FK (spec §2)."""
     other = role(client, {**ed, "p": world["p_sales"], "h": world["admin"]}, code="OTH")
     with owner_engine().connect() as c:
         def refused(sql):
@@ -71,22 +64,21 @@ def test_the_tiers_are_enforced_by_the_database(client, ed, world):
                 c.execute(text(sql))
             tx.rollback()
         refused("INSERT INTO control_rule (project_id, analysis_code, comparison, threshold_value, is_house_default) "
-                "VALUES (NULL, 'coverage', 'GT', 1, true)")                                   # second house row
+                "VALUES (NULL, 'coverage', 'GT', 1, true)")
         refused(f"INSERT INTO control_rule (project_id, analysis_code, comparison, threshold_value, is_house_default, "
-                f"created_by) VALUES ({ed['p']}, 'coverage', 'GT', 1, false, 1)")             # second project row
+                f"created_by) VALUES ({ed['p']}, 'coverage', 'GT', 1, false, 1)")
         refused(f"INSERT INTO control_rule (project_id, analysis_code, comparison, threshold_value, is_house_default) "
-                f"VALUES ({ed['p']}, 'risk_register', 'GT', 1, false)")                       # project row, no author
+                f"VALUES ({ed['p']}, 'risk_register', 'GT', 1, false)")
         refused("INSERT INTO control_rule (project_id, analysis_code, comparison, threshold_value, is_house_default) "
-                "VALUES (NULL, 'risk_register', 'GT', 1, false)")                             # house flag wrong
+                "VALUES (NULL, 'risk_register', 'GT', 1, false)")
         refused("INSERT INTO control_rule (project_id, analysis_code, comparison, threshold_value, is_house_default) "
                 "VALUES (NULL, 'no_such_analysis', 'GT', 1, true)")
         refused("INSERT INTO control_rule (project_id, analysis_code, comparison, threshold_value, is_house_default) "
-                "VALUES (NULL, 'coverage', 'GTE', 1, true)")                               # no such comparison
+                "VALUES (NULL, 'coverage', 'GTE', 1, true)")
         refused(f"UPDATE control_rule SET owner_org_role_id = {other['org_role_id']} "
-                f"WHERE project_id = {ed['p']} AND analysis_code = 'coverage'")              # another project's role
+                f"WHERE project_id = {ed['p']} AND analysis_code = 'coverage'")
 
 
-# ---- 2/3. seeding and create_project ---------------------------------------------------------------------------------
 def test_a_new_project_gets_the_four_house_rules_unowned_and_unedited(client, ed, db):
     got = rules(client, ed)
     assert list(got) == CODES
@@ -105,7 +97,7 @@ def test_the_house_tier_is_never_overwritten_and_the_backfill_adds_only_what_is_
     db.execute(text(f"UPDATE control_rule SET is_active = false WHERE project_id = {ed['p']} "
                     "AND analysis_code = 'interface_load'"))
     db.commit()
-    with owner_engine().begin() as c:                            # the app role cannot delete: stage a missing rule
+    with owner_engine().begin() as c:
         c.execute(text(f"DELETE FROM control_rule WHERE project_id = {world['p_fin']} AND analysis_code = 'coverage'"))
     assert control.seed_house(db) == []
     db.commit()
@@ -114,7 +106,7 @@ def test_the_house_tier_is_never_overwritten_and_the_backfill_adds_only_what_is_
     out = control.backfill(db, "admin@example.test")
     added = {r["project_id"]: r["added"] for r in out["projects"]}
     assert added[world["p_fin"]] == ["coverage"] and added[world["p_sales"]] == []
-    assert added[ed["p"]] == []                                  # a retired rule is still the project's own
+    assert added[ed["p"]] == []
     assert control.backfill(db, "admin@example.test")["projects"] == [
         {"project_id": p["project_id"], "added": []} for p in out["projects"]]
     seeded = db.scalars(select(AuditEvent).where(AuditEvent.event_type == "CONTROL_RULES_SEEDED")).all()
@@ -132,7 +124,6 @@ def test_create_project_is_refused_while_a_measurable_house_rule_is_missing(clie
     assert r.status_code == 409 and "seed_control_rules" in r.json()["detail"]
 
 
-# ---- 4. editing ------------------------------------------------------------------------------------------------------
 def test_an_edit_needs_a_reason_and_audits_numbers_not_text(client, ed, db):
     pmo = role(client, ed)
     edit(client, ed, "priced_diff", expect=422, change_rationale="  ")
@@ -145,8 +136,8 @@ def test_an_edit_needs_a_reason_and_audits_numbers_not_text(client, ed, db):
                          "from": {"threshold_value": "5", "owner_org_role_id": None},
                          "to": {"threshold_value": "7.5", "owner_org_role_id": pmo["org_role_id"]},
                          "text_changed": ["escalation_path"], "change_rationale": "Client asked for headroom"}
-    assert "Tanaka" not in str(ev.detail)                                    # CT-3
-    same = edit(client, ed, "priced_diff")                                    # nothing different: nothing written
+    assert "Tanaka" not in str(ev.detail)
+    same = edit(client, ed, "priced_diff")
     assert same["row_version"] == 2
     assert db.scalar(select(text("count(*)")).select_from(AuditEvent).where(
         AuditEvent.event_type == "CONTROL_RULE_CHANGED")) == 1
@@ -169,15 +160,15 @@ def test_edit_refusals(client, ed, world):
     r = client.patch(f"{API}/projects/{ed['p']}/control-rules/value_ranking", headers=ed["h"], json={
         **{f: None for f in control.EDITABLE}, "threshold_value": "1", "is_enabled": True,
         "change_rationale": "x", "row_version": 1})
-    assert r.status_code == 404                                               # in the registry, not on this project
+    assert r.status_code == 404
     other = role(client, {**ed, "p": world["p_sales"], "h": world["admin"]}, code="OTH")
     edit(client, ed, "solution_matrix", expect=422, owner_org_role_id=other["org_role_id"])
-    edit(client, ed, "solution_matrix", expect=422, escalate_value="70")     # equal to the threshold
-    edit(client, ed, "solution_matrix", expect=422, escalate_value="60")     # on the wrong side
+    edit(client, ed, "solution_matrix", expect=422, escalate_value="70")
+    edit(client, ed, "solution_matrix", expect=422, escalate_value="60")
     edit(client, ed, "solution_matrix", expect=422, threshold_value="-1")
-    edit(client, ed, "solution_matrix", expect=422, comparison="LT")         # server-set, not in the body
-    edit(client, ed, "solution_matrix", expect=403, headers=ed["rv"])        # VIEW member, VIEWER kind
-    edit(client, ed, "solution_matrix", expect=404, headers=ed["out"])       # restricted, not a member
+    edit(client, ed, "solution_matrix", expect=422, comparison="LT")
+    edit(client, ed, "solution_matrix", expect=403, headers=ed["rv"])
+    edit(client, ed, "solution_matrix", expect=404, headers=ed["out"])
 
 
 def test_a_role_that_owns_a_rule_cannot_retire_until_the_rule_is_repointed(client, ed):
@@ -193,7 +184,6 @@ def test_a_role_that_owns_a_rule_cannot_retire_until_the_rule_is_repointed(clien
     assert r.status_code in (200, 204), r.text
 
 
-# ---- 5/6. headlines and verdicts -------------------------------------------------------------------------------------
 def test_an_empty_project_measures_what_it_can(client, ed):
     out = panel(client, ed)
     assert [r["analysis_code"] for r in out["rows"]] == CODES
@@ -210,8 +200,8 @@ def test_an_empty_project_measures_what_it_can(client, ed):
     assert row(out, "master_data_candidates")["reason"] == "NO_ENTITIES_USED"
     assert row(out, "fr_unlinked")["reason"] == "NO_FRS"
     assert row(out, "risk_register")["reason"] == "NO_OPEN_RISKS"
-    assert out["coming"] == []                                              # slice Benefits: nothing left to come
-    panel(client, ed, headers=ed["rv"])                                      # VIEW reads it
+    assert out["coming"] == []
+    panel(client, ed, headers=ed["rv"])
     panel(client, ed, headers=ed["out"], expect=404)
 
 
@@ -231,36 +221,34 @@ def test_components_off_are_not_measured_never_zero(client, ed, world):
 def test_interface_share_and_technology_share_against_their_thresholds(client, ed):
     for i in range(3):
         fr(client, ed, f"Form {i}")
-    fr(client, ed, "Feed to ERP", "INTERFACE")                               # 1 of 4 = 25 %: equal is GREEN
+    fr(client, ed, "Feed to ERP", "INTERFACE")
     out = panel(client, ed)
     assert (row(out, "interface_load")["measured"], row(out, "interface_load")["verdict"]) == ("25.00", "GREEN")
     assert row(out, "interface_load")["figures"] == {"interface_count": 1, "fr_count": 4}
-    fr(client, ed, "Feed to bank", "INTERFACE")                              # 2 of 5 = 40 % > 35
+    fr(client, ed, "Feed to bank", "INTERFACE")
     assert row(panel(client, ed), "interface_load")["verdict"] == "ESCALATE"
-    edit(client, ed, "interface_load", escalate_value=None)                  # never escalates: FLAG
+    edit(client, ed, "interface_load", escalate_value=None)
     assert row(panel(client, ed), "interface_load")["verdict"] == "FLAG"
     edit(client, ed, "interface_load", is_enabled=False)
     off = row(panel(client, ed), "interface_load")
-    assert (off["verdict"], off["measured"], off["off_state"]) == (None, "40.00", "SWITCHED_OFF")   # CB-5
+    assert (off["verdict"], off["measured"], off["off_state"]) == (None, "40.00", "SWITCHED_OFF")
     for name in ("Portal", "Engine", "Mobile"):
         sol(client, ed, name, "TECHNOLOGY")
-    sol(client, ed, "Approval matrix", "PEOPLE")                             # 3 of 4 = 75 %
+    sol(client, ed, "Approval matrix", "PEOPLE")
     sm = row(panel(client, ed), "solution_matrix")
     assert (sm["measured"], sm["verdict"]) == ("75.00", "FLAG")
 
 
 def test_coverage_counts_warning_rows_only(client, ed):
-    b1, b2, _, _ = two_brs(client, ed)                                       # BRs with no FR: information only
+    b1, b2, _, _ = two_brs(client, ed)
     assert row(panel(client, ed), "coverage")["measured"] == "0.00"
-    fr(client, ed, "Untraced form")                                          # fr_without_br is a warning
+    fr(client, ed, "Untraced form")
     cov = row(panel(client, ed), "coverage")
     assert (cov["measured"], cov["verdict"]) == ("1.00", "FLAG")
 
 
 def test_priced_diff_from_the_agreed_baseline_and_uncosted_growth(client, ed):
-    """A1 net growth from the APPROVED baseline; CT-2 an unrated added FR lifts GREEN to FLAG; round 2 N1 a removed
-    unrated FR does not."""
-    b1 = scope(client, ed)["br1"]                                            # freeze-ready steps
+    b1 = scope(client, ed)["br1"]
     s = sol(client, ed, "Portal", "TECHNOLOGY")
     link(client, ed, b1["br_id"], s["solution_id"])
     rated = [fr(client, ed, f"Form {i}", solution_id=s["solution_id"]) for i in range(2)]
@@ -270,7 +258,7 @@ def test_priced_diff_from_the_agreed_baseline_and_uncosted_growth(client, ed):
     gone = fr(client, ed, "Unrated, later retired", solution_id=s["solution_id"])
     b = freeze(client, ed)
     out = panel(client, ed)
-    assert row(out, "priced_diff")["reason"] == "NO_AGREED_BASELINE"         # frozen is not agreed
+    assert row(out, "priced_diff")["reason"] == "NO_AGREED_BASELINE"
     approve(client, ed, bid(b))
     pd = row(panel(client, ed), "priced_diff")
     assert (pd["measured"], pd["verdict"], pd["figures"]["unrated_count"]) == ("0.00", "GREEN", 0)
@@ -280,15 +268,15 @@ def test_priced_diff_from_the_agreed_baseline_and_uncosted_growth(client, ed):
                       params={"row_version": retire["row_version"]})
     assert r.status_code in (200, 204), r.text
     pd = row(panel(client, ed), "priced_diff")
-    assert (pd["verdict"], pd["figures"]["unrated_count"]) == ("GREEN", 0)  # N1: removed unrated is not growth
+    assert (pd["verdict"], pd["figures"]["unrated_count"]) == ("GREEN", 0)
     fr(client, ed, "New, not yet rated", solution_id=s["solution_id"])
     pd = row(panel(client, ed), "priced_diff")
-    assert (pd["measured"], pd["verdict"], pd["figures"]["unrated_count"]) == ("0.00", "FLAG", 1)   # CT-2
+    assert (pd["measured"], pd["verdict"], pd["figures"]["unrated_count"]) == ("0.00", "FLAG", 1)
     extra = fr(client, ed, "New and rated", solution_id=s["solution_id"])
     assert rate(client, ed, extra, "MEDIUM").status_code == 200
     pd = row(panel(client, ed), "priced_diff")
     growth = Decimal(pd["figures"]["net_days"]) * 100 / Decimal(str(base))
-    assert Decimal(pd["measured"]) == growth.quantize(Decimal("0.01")) and pd["verdict"] == "ESCALATE"   # 50 %
+    assert Decimal(pd["measured"]) == growth.quantize(Decimal("0.01")) and pd["verdict"] == "ESCALATE"
 
 
 def test_a_damaged_agreed_baseline_blanks_its_own_row_only(client, ed, monkeypatch):

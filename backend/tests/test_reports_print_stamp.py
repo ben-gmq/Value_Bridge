@@ -1,11 +1,3 @@
-"""Print to PDF, the stamp (docs/slice1f_spec.md §3.6, function 143; D-42). Grade 2: the stamp is what a printed client
-report carries and the REPORT_PRINTED row is the only record that it went out; a missing row or a wrong stamp is
-noticed when someone checks the audit trail. Proven: one press writes one row with what was printed, every refusal
-the boundary owns (S2, N2, N4) writes nothing, and an outsider gets 404. The Excel stamp and the print stamp share
-one time format (VB-005 L2).
-
-Deliberately uncovered (spec §5): the print layout and its pagination (browser pass only); whether a PDF was saved
-(A3, unknowable)."""
 from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import select
@@ -30,7 +22,6 @@ def printed(db, project_id):
 
 
 def test_one_press_writes_one_row_and_returns_the_stamp(client, ed, db):
-    """A viewer may print (§11: PDF export at VIEW). The stamp carries the report's own time, not the press's (P3)."""
     at = datetime.now(UTC) - timedelta(minutes=5)
     s = stamp(client, ed, report="interfaces", filters="source SAP-ECC, target any", generated_at=at.isoformat())
     assert s["report"] == "interfaces" and s["is_live"] is True and s["generated_by"]
@@ -45,16 +36,16 @@ def test_one_press_writes_one_row_and_returns_the_stamp(client, ed, db):
 
 def test_every_refusal_writes_nothing(client, ed, db):
     now = datetime.now(UTC)
-    for q in ({"report": "bfc"}, {"report": "erd"},                                      # not in PRINTABLE
-              {"filters": "a\x00b"}, {"filters": "tab\there"}, {"filters": "x" * 201},  # S2
+    for q in ({"report": "bfc"}, {"report": "erd"},
+              {"filters": "a\x00b"}, {"filters": "tab\there"}, {"filters": "x" * 201},
               {"generated_at": "yesterday"},
-              {"generated_at": now.replace(tzinfo=None).isoformat()},               # N2: no zone
-              {"generated_at": (now - timedelta(minutes=31)).isoformat()},          # N2: older than the window
-              {"generated_at": (now + timedelta(minutes=2)).isoformat()}):          # N2: from the future
+              {"generated_at": now.replace(tzinfo=None).isoformat()},
+              {"generated_at": (now - timedelta(minutes=31)).isoformat()},
+              {"generated_at": (now + timedelta(minutes=2)).isoformat()}):
         stamp(client, ed, expect=422, **q)
-    stamp(client, ed, expect=422, generated_at=None)                                # required
+    stamp(client, ed, expect=422, generated_at=None)
     assert printed(db, ed["p"]) == []
-    stamp(client, ed, filters="x" * 200)                                            # the cap itself is allowed
+    stamp(client, ed, filters="x" * 200)
     assert len(printed(db, ed["p"])) == 1
 
 
@@ -64,6 +55,5 @@ def test_an_outsider_gets_404_and_no_row(client, ed, db):
 
 
 def test_the_excel_stamp_uses_the_same_time_text():
-    """VB-005 L2: one helper, so the Excel and the PDF never state the time two ways."""
     at = datetime(2026, 10, 29, 3, 4, tzinfo=UTC)
     assert stamp_time(at) == "2026-10-29 10:04 ICT"

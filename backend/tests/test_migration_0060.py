@@ -1,6 +1,3 @@
-"""Migration 0060 (D-71; access slice B step 1): program_member. A clean downgrade and re-upgrade round-trips; any row —
-live or retired — refuses the downgrade (membership history); a live member blocks retiring its program at the
-database (law 1), a retired one does not."""
 import pytest
 from alembic import command
 

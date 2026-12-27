@@ -1,6 +1,3 @@
-"""Slice 17 migrations 0076–0078 (schema rev 3 §8). 0076's backfill records every flagged admin from their latest grant
-event — BOOTSTRAP for a created admin, LEGACY for a promoted one — and records nobody it cannot prove (D2); its
-downgrade refuses once a record exists that the backfill did not write."""
 import pytest
 from alembic import command
 
@@ -29,7 +26,7 @@ def test_the_backfill_records_each_admin_it_can_prove_and_skips_the_rest(owner):
     assert rows == [(first, "BOOTSTRAP", None, f"recorded by migration 0076 from audit event "
                      f"{q(owner, 'SELECT min(audit_event_id) FROM audit_event')[0][0]}", "migration 0076", True, True),
                     (second, "LEGACY", first, "Cover", "migration 0076", True, True)]
-    assert unproven not in [r[0] for r in rows]                                        # D2: named in a NOTICE only
+    assert unproven not in [r[0] for r in rows]
 
 
 def test_a_record_the_backfill_did_not_write_refuses_the_0076_downgrade(owner, keep_grants):
@@ -46,19 +43,16 @@ def test_a_record_the_backfill_did_not_write_refuses_the_0076_downgrade(owner, k
 
 
 def test_0078_round_trips_and_leaves_the_grant_record_alone(client, world, owner):
-    """sara MEDIUM-1: a downgrade that does not pass 0076 meets the real grant rows — 0078's must not touch them."""
     guards = ("SELECT count(*) FROM pg_trigger WHERE tgname IN ('trg_app_user_admin_guard', "
               "'trg_app_user_bootstrap_grant')")
     grants = "SELECT target_user_id, grant_origin, approved_at FROM platform_admin_grant ORDER BY 1"
     before = q(owner, grants)
-    assert q(owner, guards)[0][0] == 2 and [r[1] for r in before] == ["BOOTSTRAP"]       # the setup admin's
+    assert q(owner, guards)[0][0] == 2 and [r[1] for r in before] == ["BOOTSTRAP"]
     command.downgrade(_cfg(), "0077")
     assert q(owner, guards)[0][0] == 0 and q(owner, grants) == before
     command.upgrade(_cfg(), "head")
     assert q(owner, guards)[0][0] == 2 and q(owner, grants) == before
 
-
-# ---- 0077: the purge guard reads the grant record (criterion 5, N6 b) ------------------------------------------
 
 def _m0077():
     import importlib.util
@@ -75,13 +69,13 @@ BODY = "SELECT prosrc FROM pg_proc WHERE proname = 'fn_project_purge_guard'"
 
 def test_the_purge_guard_is_0072s_body_with_one_block_swapped_and_reads_no_audit(owner):
     m = _m0077()
-    command.downgrade(_cfg(), "0078")                    # 0079 swaps this body again (approvers setting): judge 0077's
+    command.downgrade(_cfg(), "0078")
     at_head = q(owner, BODY)[0][0]
     assert m._sha(at_head) == m.SHA_0077
     assert "audit_event" not in at_head and "fn_admin_purge_independent" in at_head
     command.downgrade(_cfg(), "0076")
     old = q(owner, BODY)[0][0]
-    assert m._sha(old) == m.SHA_0072 and "audit_event" in old                           # 0072's, byte for byte
+    assert m._sha(old) == m.SHA_0072 and "audit_event" in old
     assert m._swap(old, m.OLD_DECLARE, m.NEW_DECLARE, m.OLD_BLOCK, m.NEW_BLOCK) == at_head
     assert q(owner, "SELECT proconfig FROM pg_proc WHERE proname = 'fn_project_purge_guard'")[0][0] == \
         ["search_path=pg_catalog, public"]

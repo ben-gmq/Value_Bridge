@@ -1,6 +1,3 @@
-"""Slice 1e-a: the BUSINESS_REQUIREMENT import target (spec docs/slice1e_imports_spec.md §7.0, §7.1; design §7.11,
-R2-D1, criteria 106, 117). Grade 2: a wrong row reaches a client deliverable but is an audited, correctable update.
-Every check is proven on a real export of a real chart, edited the way a consultant would edit it."""
 import dataclasses
 import io
 
@@ -23,7 +20,6 @@ def export(client, ed, p=None) -> bytes:
 
 
 def put(ws, row: int, column: int, value) -> None:
-    """Set a cell — `ws.cell(r, c, None)` would leave it as it was (openpyxl writes only a non-None value)."""
     ws.cell(row, column).value = value
 
 
@@ -56,7 +52,6 @@ def live(db, number):
 
 
 def test_an_unchanged_export_round_trips_as_all_match_even_after_a_freeze(client, ed, db):
-    """Spec §10.1 (P2): a frozen project's BRs are BASELINED — a status no hand may set — and still round-trip."""
     s = scope(client, ed)
     freeze(client, ed)
     pv = staged(client, ed, export(client, ed))
@@ -67,7 +62,6 @@ def test_an_unchanged_export_round_trips_as_all_match_even_after_a_freeze(client
 
 
 def test_a_changed_statement_updates_only_that_br(client, ed, db):
-    """Spec §10.2: the statement changes; the step, its lines and the other BR do not."""
     s = scope(client, ed)
     n1, n2 = s["br1"]["br_number"], s["br2"]["br_number"]
     lines_before = db.scalar(select(BrRequirementLine.br_requirement_line_id).limit(1))
@@ -84,7 +78,6 @@ def test_a_changed_statement_updates_only_that_br(client, ed, db):
 
 
 def test_a_blank_or_foreign_br_number_is_an_error_and_nothing_is_written(client, ed, db):
-    """Criterion 117b, spec §10.3: every BR exists with its step; an import never creates one."""
     s = scope(client, ed)
     n1 = s["br1"]["br_number"]
 
@@ -97,7 +90,6 @@ def test_a_blank_or_foreign_br_number_is_an_error_and_nothing_is_written(client,
 
 
 def test_a_br_moved_since_export_is_an_error(client, ed, db):
-    """Criterion 117 (R2-D1): hier_code is a cross-check only; a different one is "moved since export"."""
     s = scope(client, ed)
     n1 = s["br1"]["br_number"]
 
@@ -110,7 +102,6 @@ def test_a_br_moved_since_export_is_an_error(client, ed, db):
 
 
 def test_a_freeze_since_export_is_named_as_the_reason(client, ed):
-    """Spec §7.0 (D6): the stale row says a baseline was frozen, not just "changed"."""
     s = scope(client, ed)
     body = export(client, ed)
     freeze(client, ed)
@@ -119,8 +110,6 @@ def test_a_freeze_since_export_is_named_as_the_reason(client, ed):
 
 
 def test_status_and_statement_refusals_run_only_on_a_changed_value(client, ed):
-    """Spec §7.0, §7.1: BASELINED by hand, an unknown status and a cleared statement are errors; a renamed step is a
-    warning and nothing else."""
     s = scope(client, ed)
     n1, n2 = s["br1"]["br_number"], s["br2"]["br_number"]
     client.patch(f"{API}/business-requirements/{s['br2']['br_id']}", headers=ed["h"],
@@ -149,10 +138,7 @@ def test_a_row_without_its_token_must_be_exported_first(client, ed):
     assert codes_of(row) == ["EXPORT_FIRST"]
 
 
-# ---- shared 1e rules (spec §7.0, §7.4): re-upload warning, row cap, signed links-at-export -------------------------
-
 def test_re_uploading_a_committed_file_warns_with_its_date_and_committer(client, ed):
-    """Spec §10.7 first half (P1): warn, not block (Q-6)."""
     s = scope(client, ed)
     n1 = s["br1"]["br_number"]
     body = edit(export(client, ed), lambda ws, col, rows: put(ws, rows[n1], col["br_statement"], "Once"))
@@ -166,7 +152,6 @@ def test_re_uploading_a_committed_file_warns_with_its_date_and_committer(client,
 
 
 def test_a_file_over_the_row_cap_is_refused_at_file_level(client, ed, monkeypatch):
-    """Spec §10.13 (P7): proven at a cap of 2 rather than with a 2,001-row file — the check is the same comparison."""
     from services import bulk
     scope(client, ed)
     monkeypatch.setitem(bulk.TARGETS, "business-requirements",
@@ -178,7 +163,6 @@ def test_a_file_over_the_row_cap_is_refused_at_file_level(client, ed, monkeypatc
 
 
 def test_the_links_at_export_cell_verifies_only_for_its_own_row_and_list():
-    """§7.4, N2: the MAC covers the token's claims and the list — another row, version or list does not verify."""
     from services.bulk import Claims, links_cell, read_links_cell
     cell = links_cell(7, "function_requirement", 11, 3, ["BR-0005", "BR-0003", "BR-0005"])
     assert cell.startswith("BR-0003, BR-0005 | ")

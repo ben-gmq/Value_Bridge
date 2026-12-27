@@ -1,5 +1,3 @@
-"""Migration 0093 (SB-11): two triggers beside 0090's five; its downgrade takes away only its own. What they refuse is
-proven in test_sb5_guards.py."""
 from alembic import command
 
 from tests.test_migration_0053 import _cfg, owner, q  # noqa: F401 — owner is a fixture

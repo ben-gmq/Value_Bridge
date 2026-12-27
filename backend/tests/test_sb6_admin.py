@@ -1,5 +1,3 @@
-"""SB-6 piece A (VB-005 B3, B4, B5). Grade 1: a silent failure lets a weak admin account in, hides a membership, or opens
-a company-level setting to someone outside the FTC admins."""
 import re
 from pathlib import Path
 
@@ -22,19 +20,16 @@ API = "/api/v1"
 BACKEND = Path(__file__).resolve().parents[1]
 
 
-# ---- B3: one way to make an admin account ---------------------------------------------------------------------------------
 def test_only_one_place_in_the_code_makes_an_admin_account():
-    """Every line that sets the flag to anything but False, however it is written, and every raw INSERT of an account. A
-    new one fails here until someone reads it: a new account goes through create_platform_admin."""
     sets = re.compile(r"""is_platform_admin\s*=(?!=)\s*(?!False).*|["']is_platform_admin["']\s*[:\]].*"""
                       r"""|INSERT\s+INTO\s+(?:public\.)?app_user\b.*""")
     files = [*BACKEND.glob("*.py"), *(p for d in ("auth", "routers", "scripts", "seeds", "services")
                                       for p in (BACKEND / d).rglob("*.py"))]
     found = sorted((str(p.relative_to(BACKEND)), m.group()[:27]) for p in files for m in sets.finditer(p.read_text()))
     assert found == [
-        ("seeds/owner_grant.py", "is_platform_admin = true WH"),           # an existing account, by IS (AR-25)
-        ("services/user_admin.py", "is_platform_admin = value"),           # an existing account: removal only (AR-13)
-        ("services/user_admin.py", "is_platform_admin=True, use")]         # create_platform_admin
+        ("seeds/owner_grant.py", "is_platform_admin = true WH"),
+        ("services/user_admin.py", "is_platform_admin = value"),
+        ("services/user_admin.py", "is_platform_admin=True, use")]
 
 
 @pytest.mark.parametrize("email,password,says", [
@@ -92,7 +87,6 @@ def test_the_command_records_the_grant_the_operator_and_who_asked(client, db, mo
 
 
 def test_a_database_refusal_never_prints_the_password_hash(client, monkeypatch):
-    """The second admin without --actor-email: the database refuses after the INSERT (sara, SB-6 L4)."""
     monkeypatch.setattr(create_admin.getpass, "getpass", lambda prompt="": PW)
     script(monkeypatch, create_admin, "--email", "one@example.test", "--name", "One", "--operator", "IS test")
     with pytest.raises(Exception) as e:
@@ -108,14 +102,13 @@ def test_the_owners_password_reset_keeps_the_same_rule(world, monkeypatch, typed
         script(monkeypatch, reset_admin_password, "--email", "admin@example.test", "--operator", "IS test")
 
 
-# ---- B4: a switched-off user's memberships are shown, marked, and removable -------------------------------------------------
 def test_switched_off_members_show_after_the_active_ones_and_open_nothing(client, world):
     w, pid = world, world["p_sales"]
     u = w["users"]
-    add(client, w["admin"], pid, u["owner"], "ADMIN")                          # direct, and through the program too
+    add(client, w["admin"], pid, u["owner"], "ADMIN")
     padd(client, w["admin"], w["program_id"], u["owner"], "EDIT")
     add(client, w["admin"], pid, u["editor"], "EDIT")
-    padd(client, w["admin"], w["program_id"], u["outsider"], "VIEW")           # through the program only
+    padd(client, w["admin"], w["program_id"], u["outsider"], "VIEW")
     token = login(client, "owner@example.test")
     before = client.put(f"{API}/projects/{pid}/restriction", headers=w["admin"], json={"is_restricted": True}).json()
     assert {k["display_name"] for k in before["keeps"]} == {"Owner", "Editor"}
@@ -143,7 +136,6 @@ def test_switched_off_members_show_after_the_active_ones_and_open_nothing(client
     assert r.status_code == 204
     acc = client.get(f"{API}/projects/{pid}/access", headers=w["admin"]).json()
     assert [m["display_name"] for m in acc["members"]] == ["Editor"]
-    # their program role is still there, so they now show as coming through the program
     assert [p["display_name"] for p in acc["program_members"]] == ["Owner", "Outsider"]
 
 
@@ -153,12 +145,10 @@ def test_a_switched_off_member_of_another_program_or_project_does_not_show(clien
     padd(client, w["admin"], w["program_id"], u["outsider"], "VIEW")
     for who in ("owner", "outsider"):
         client.patch(f"{API}/users/{u[who]}/deactivate", headers=w["admin"])
-    acc = client.get(f"{API}/projects/{w['p_solo']}/access", headers=w["admin"]).json()     # SOLO is in no program
+    acc = client.get(f"{API}/projects/{w['p_solo']}/access", headers=w["admin"]).json()
     assert acc["members"] == [] and acc["program_members"] == []
 
 
-# ---- B5: every company-level admin route --------------------------------------------------------------------------------------
-# A new route behind platform_admin(), or one that loses the guard, fails here until someone reads it and edits the list.
 COMPANY_ADMIN_ROUTES = {
     ("GET", "/users"), ("POST", "/users"), ("POST", "/users/{id}/access-change-preview"), ("PATCH", "/users/{id}/kind"),
     ("PATCH", "/users/{id}/platform-admin"), ("POST", "/users/{id}/password-reset"), ("PATCH", "/users/{id}/deactivate"),
@@ -182,8 +172,8 @@ def test_the_company_admin_routes_are_exactly_these():
 
 def test_every_company_admin_route_refuses_everyone_but_a_platform_admin(client, world):
     w, u = world, world["users"]
-    add(client, w["admin"], w["p_sales"], u["owner"], "ADMIN")                  # a project admin
-    padd(client, w["admin"], w["program_id"], u["outsider"], "ADMIN")           # a program admin
+    add(client, w["admin"], w["p_sales"], u["owner"], "ADMIN")
+    padd(client, w["admin"], w["program_id"], u["outsider"], "ADMIN")
     who = {n: login(client, f"{n}@example.test") for n in ("owner", "outsider", "editor", "reviewer")}
 
     def call(h, method, path, ids):
@@ -193,12 +183,12 @@ def test_every_company_admin_route_refuses_everyone_but_a_platform_admin(client,
 
     real = {"program_id": w["program_id"], "project_id": w["p_sales"], "id": u["editor"],
             "analysis_code": "fr_growth", "category": "BR_STATUS"}
-    nothing = {**real, "program_id": 0, "project_id": 0, "id": 0}               # so the admin's own call changes nothing
+    nothing = {**real, "program_id": 0, "project_id": 0, "id": 0}
     for method, path in sorted(COMPANY_ADMIN_ROUTES):
         for n, h in who.items():
             assert call(h, method, path, real) == 403, (n, method, path)
         assert client.request(method, API + path).status_code == 401, (method, path)
-        assert call(w["admin"], method, path, nothing) not in (401, 403), (method, path)      # positive control
+        assert call(w["admin"], method, path, nothing) not in (401, 403), (method, path)
 
 
 def test_restricting_a_project_with_a_switched_off_member_still_confirms(client, world):

@@ -1,9 +1,3 @@
-"""Solutions and BR → Solution links (docs/slice5_spec.md §8). Grade 2: a wrong link misstates
-traceability to a client and is correctable once noticed. The riskiest concern — a link across
-projects, or by someone who may only read — is proven directly here.
-
-Deliberately uncovered (spec §8): two users linking the same pair at the same instant (the full
-UK decides), and layout below tablet width."""
 from sqlalchemy import select, text
 
 from models import AuditEvent
@@ -35,8 +29,6 @@ def two_brs(client, ed):
     return _br(client, ed, a["bfc_node_id"]), _br(client, ed, b["bfc_node_id"]), a
 
 
-# ---- the register -------------------------------------------------------------------------
-
 def test_create_mints_numbers_defaults_proposed_and_lists_counts(client, ed):
     a = sol(client, ed, "Approval matrix", "PEOPLE", description="Who signs what")
     b = sol(client, ed, "Order portal", "TECHNOLOGY")
@@ -48,8 +40,8 @@ def test_create_mints_numbers_defaults_proposed_and_lists_counts(client, ed):
 
 
 def test_category_must_resolve_and_status_cannot_be_sent_on_create(client, ed):
-    sol(client, ed, category="NOT_A_CATEGORY", expect=400)      # the house code-validation status
-    s = sol(client, ed, status_code="DELIVERED", solution_number="SOL-9999")   # ignored: derived (law 6)
+    sol(client, ed, category="NOT_A_CATEGORY", expect=400)
+    s = sol(client, ed, status_code="DELIVERED", solution_number="SOL-9999")
     assert (s["status_code"], s["solution_number"]) == ("PROPOSED", "SOL-0001")
 
 
@@ -78,7 +70,6 @@ def test_patch_changes_allowed_fields_and_refuses_stale(client, ed):
 
 
 def test_patch_never_moves_derived_or_tenancy_columns(client, ed, world):
-    """DR1-S2: project_id, the number, created_by and row_version are not request fields."""
     s = sol(client, ed)
     r = client.patch(f"{API}/solutions/{s['solution_id']}", headers=ed["h"], json={
         "row_version": s["row_version"], "project_id": world["p_beta"], "solution_number": "SOL-0099",
@@ -99,10 +90,7 @@ def test_reviewer_is_refused_and_outsider_sees_nothing(client, ed):
     assert client.get(f"{API}/projects/{ed['p']}/solutions", headers=ed["out"]).status_code == 404
 
 
-# ---- links --------------------------------------------------------------------------------
-
 def test_a_people_solution_answers_two_brs_from_both_sides(client, ed):
-    """Acceptance 1 and 3 (criterion 10, first half)."""
     br1, br2, _ = two_brs(client, ed)
     s = sol(client, ed, "Approval matrix", "PEOPLE")
     r = link(client, ed, br1["br_id"], s["solution_id"], "Approval half only")
@@ -132,18 +120,17 @@ def test_unlink_then_relink_restores_the_same_row_and_keeps_the_old_note(client,
     first = link(client, ed, br1["br_id"], s["solution_id"], "old statement").json()
     r = client.delete(f"{API}/business-requirements/{br1['br_id']}/solutions/{first['br_solution_id']}",
                       headers=ed["h"], params={"row_version": first["row_version"]})
-    assert r.status_code == 200 and r.json() == {"warnings": []}           # slice10b: drift warnings, none here
+    assert r.status_code == 200 and r.json() == {"warnings": []}
     assert links(client, ed, br1["br_id"]) == []
     again = link(client, ed, br1["br_id"], s["solution_id"], "new statement").json()
     assert again["br_solution_id"] == first["br_solution_id"]
     assert again["coverage_note"] == "new statement"
     ev = db.scalars(select(AuditEvent).where(AuditEvent.target_table == "br_solution",
                                              AuditEvent.event_type == "RECORD_RESTORED")).one()
-    assert ev.detail["previous_coverage_note"] == "old statement"            # DR1-D2
+    assert ev.detail["previous_coverage_note"] == "old statement"
 
 
 def test_note_is_edited_in_place_with_the_old_one_audited(client, ed, db):
-    """S5-3."""
     br1, _, _ = two_brs(client, ed)
     s = sol(client, ed)
     row = link(client, ed, br1["br_id"], s["solution_id"], "first").json()
@@ -176,7 +163,6 @@ def test_reviewer_cannot_link(client, ed):
 
 
 def test_another_projects_solution_is_404_and_nothing_of_it_leaks(client, ed, world):
-    """DR1-S1: live or retired, a solution in another project answers exactly like a missing one."""
     br1, _, _ = two_brs(client, ed)
     admin = world["admin"]
     live = sol(client, ed, "Beta secret plan", "TECHNOLOGY", headers=admin, project=world["p_beta"])
@@ -187,7 +173,7 @@ def test_another_projects_solution_is_404_and_nothing_of_it_leaks(client, ed, wo
         r = link(client, ed, br1["br_id"], foreign["solution_id"])
         assert r.status_code == 404, r.text
         assert "Beta" not in r.text and foreign["solution_number"] not in r.text
-    assert link(client, ed, br1["br_id"], 10 ** 9).json() == r.json()        # same as a missing id
+    assert link(client, ed, br1["br_id"], 10 ** 9).json() == r.json()
 
 
 def test_linking_a_retired_solution_is_refused(client, ed):
@@ -199,7 +185,6 @@ def test_linking_a_retired_solution_is_refused(client, ed):
 
 
 def test_a_rejected_solution_can_be_linked_and_shows_its_status(client, ed):
-    """S5-2: allowed; the link carries the status so the screen can flag it."""
     br1, _, _ = two_brs(client, ed)
     s = sol(client, ed)
     client.patch(f"{API}/solutions/{s['solution_id']}", headers=ed["h"],
@@ -208,10 +193,7 @@ def test_a_rejected_solution_can_be_linked_and_shows_its_status(client, ed):
     assert r.status_code == 201 and r.json()["status_code"] == "REJECTED"
 
 
-# ---- retire and restore -------------------------------------------------------------------
-
 def test_retiring_a_linked_solution_is_refused_naming_the_brs(client, ed):
-    """Acceptance 5, DR1-P1: the 409 names the BRs, not the solution three times."""
     br1, br2, _ = two_brs(client, ed)
     s = sol(client, ed)
     link(client, ed, br1["br_id"], s["solution_id"])
@@ -239,7 +221,6 @@ def test_restore_is_refused_when_the_name_was_taken_meanwhile(client, ed):
 
 
 def test_step_retire_takes_the_links_and_restore_brings_them_back(client, ed):
-    """S5-1: the pairing is owned by the BR and shown in the step's retire preview."""
     br1, _, a = two_brs(client, ed)
     s = sol(client, ed, "Approval matrix")
     link(client, ed, br1["br_id"], s["solution_id"], "kept")
@@ -254,7 +235,6 @@ def test_step_retire_takes_the_links_and_restore_brings_them_back(client, ed):
 
 
 def test_step_restore_leaves_the_link_to_a_retired_solution_retired(client, ed):
-    """UF-3: solutions are gone for good, so a step waiting for one could never come back (was DR1-P3's refusal)."""
     br1, _, a = two_brs(client, ed)
     s = sol(client, ed)
     link(client, ed, br1["br_id"], s["solution_id"])
@@ -264,8 +244,6 @@ def test_step_restore_leaves_the_link_to_a_retired_solution_retired(client, ed):
     assert restore(client, ed, a["bfc_node_id"]).status_code == 200
     assert links(client, ed, br1["br_id"]) == []
 
-
-# ---- consistency_check --------------------------------------------------------------------
 
 def test_brsol_under_inactive_finds_a_planted_orphan(client, ed, db):
     br1, _, _ = two_brs(client, ed)

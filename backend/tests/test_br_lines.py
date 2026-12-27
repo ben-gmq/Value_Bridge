@@ -1,8 +1,3 @@
-"""Slice 11a — numbered requirement lines (D-59, docs/slice11_schema.md §1, §4, §5).
-
-Grade 1 for one concern only: a baseline is the scope record a dispute quotes, so a frozen line must be in the
-baseline, hashed over exactly the agreed columns (checked here against an independent computation, not the code
-under test), immutable, and an older baseline must keep verifying once lines exist. Everything else is grade 2."""
 import hashlib
 
 import pytest
@@ -55,12 +50,9 @@ def br_detail(client, ed, br):
 
 
 def expected_hash(values) -> str:
-    """slice8 §7.7, computed independently: each value as <char_length>:<text>, NULL as \\x1e, joined by \\x1f."""
     parts = ["\x1e" if v is None else f"{len(str(v))}:{v}" for v in values]
     return hashlib.sha256("\x1f".join(parts).encode()).hexdigest()
 
-
-# ---- numbering ---------------------------------------------------------------------------------------------
 
 def test_lines_are_numbered_at_save_and_the_number_is_never_sent_or_reused(client, ed):
     br = scope(client, ed)["br1"]
@@ -69,11 +61,11 @@ def test_lines_are_numbered_at_save_and_the_number_is_never_sent_or_reused(clien
     assert (one["line_no"], two["line_no"]) == (1, 2)
     assert two["line_label"] == f"{br['br_number']}.2"
     assert (one["seq_no"], two["seq_no"]) == (1, 2)
-    add(client, ed, br, line_no=7, expect=422)                          # law 6: never from the body
+    add(client, ed, br, line_no=7, expect=422)
     add(client, ed, br, seq_no=1, expect=422)
     retire(client, ed, br, two)
     three = add(client, ed, br, "OUTPUT", "The decision goes back to Sales.")
-    assert three["line_no"] == 3                                        # 2 is retired, never reused
+    assert three["line_no"] == 3
     assert [x["line_no"] for x in lines(client, ed, br)] == [1, 3]
     assert [x["line_no"] for x in lines(client, ed, br, include_retired=True)] == [1, 3, 2]
 
@@ -104,7 +96,7 @@ def test_the_requirement_priority_is_derived_from_its_live_lines(client, ed):
     assert br_detail(client, ed, br)["priority_code"] is None
     add(client, ed, br, priority="COULD")
     should = add(client, ed, br, priority="SHOULD")
-    add(client, ed, br)                                                 # not yet prioritised: ignored
+    add(client, ed, br)
     assert br_detail(client, ed, br)["priority_code"] == "SHOULD"
     retire(client, ed, br, should)
     assert br_detail(client, ed, br)["priority_code"] == "COULD"
@@ -113,11 +105,11 @@ def test_the_requirement_priority_is_derived_from_its_live_lines(client, ed):
 def test_reordering_needs_every_live_line_once_and_never_renumbers(client, ed):
     br = scope(client, ed)["br1"]
     a, b, c = (add(client, ed, br, text_=t) for t in ("A", "B", "C"))
-    order(client, ed, br, [a, b], expect=422)                           # missing one
-    order(client, ed, br, [a, b, c, a], expect=422)                     # twice
+    order(client, ed, br, [a, b], expect=422)
+    order(client, ed, br, [a, b, c, a], expect=422)
     out = order(client, ed, br, [c, a, b])
     assert [(x["line_text"], x["line_no"], x["seq_no"]) for x in out] == [("C", 3, 1), ("A", 1, 2), ("B", 2, 3)]
-    order(client, ed, br, [a, b, c], expect=409)                        # versions moved on: stale
+    order(client, ed, br, [a, b, c], expect=409)
 
 
 def test_a_restored_line_keeps_its_number_and_goes_to_the_end(client, ed):
@@ -159,17 +151,15 @@ def test_lines_retire_and_restore_with_their_process(client, ed):
     gone = add(client, ed, br, text_="already retired")
     retire(client, ed, br, gone)
     prev = client.get(f"{API}/bfc-nodes/{s['bfc_node_id']}/retire-preview", headers=ed["h"]).json()
-    assert keep["line_label"] in str(prev)                              # the preview names the line
+    assert keep["line_label"] in str(prev)
     r = client.post(f"{API}/bfc-nodes/{s['bfc_node_id']}/retire-with-dependents", headers=ed["h"],
                     json={"confirm_hash": prev["confirm_hash"]})
     assert r.status_code == 204, r.text
     assert lines(client, ed, br) == []
     r = client.post(f"{API}/bfc-nodes/{s['bfc_node_id']}/restore-with-dependents", headers=ed["h"])
     assert r.status_code == 200, r.text
-    assert [x["line_text"] for x in lines(client, ed, br)] == [keep["line_text"]]   # the earlier retire stands
+    assert [x["line_text"] for x in lines(client, ed, br)] == [keep["line_text"]]
 
-
-# ---- baselines (grade 1) -----------------------------------------------------------------------------------
 
 def test_a_frozen_baseline_holds_every_live_line_hashed_on_the_agreed_columns(client, ed, db):
     w = scope(client, ed)
@@ -180,7 +170,7 @@ def test_a_frozen_baseline_holds_every_live_line_hashed_on_the_agreed_columns(cl
     retire(client, ed, br, c)
     f = freeze(client, ed)
     v = bid(f)
-    assert f["baseline"]["hash_spec_version"] == CURRENT_HASH_SPEC     # a fresh freeze: the current spec (5 since slice 14)
+    assert f["baseline"]["hash_spec_version"] == CURRENT_HASH_SPEC
     rows = db.execute(text("SELECT source_id, br_id, line_no, seq_no, line_kind_code, priority_code, line_text, "
                            "content_hash FROM baseline_br_requirement_line WHERE baseline_id = :b ORDER BY source_id"),
                       {"b": v}).mappings().all()
@@ -190,7 +180,6 @@ def test_a_frozen_baseline_holds_every_live_line_hashed_on_the_agreed_columns(cl
                                                    r["priority_code"], r["line_text"]))
     detail = client.get(f"{API}/baselines/{v}", headers=ed["h"]).json()
     assert detail["intact"] is True and detail["counts"]["br_requirement_line"] == 2
-    # frozen means frozen, at the database, even for the owner role
     with pytest.raises(Exception):
         owner_exec("UPDATE baseline_br_requirement_line SET line_text = 'x' WHERE baseline_id = :b", b=v)
     with pytest.raises(Exception):
@@ -198,7 +187,6 @@ def test_a_frozen_baseline_holds_every_live_line_hashed_on_the_agreed_columns(cl
 
 
 def test_the_digest_covers_the_lines(client, ed, db):
-    """The same scope with one line's text differing produces a different digest: lines are inside it."""
     br = scope(client, ed)["br1"]
     ln = add(client, ed, br, text_="A")
     p1 = preview(client, ed)["preview_digest"]
@@ -223,8 +211,6 @@ def test_a_line_edit_reads_changed_and_a_reorder_reads_moved(client, ed):
 
 
 def test_a_spec_3_baseline_still_verifies_and_lines_read_as_new_structure_not_scope(client, ed, db, monkeypatch):
-    """§5.1, criterion 189: a baseline frozen before lines joined keeps its digest and verifies; diffed against today
-    its lines are listed as added, flagged as not frozen in it, and kept out of the scope summary."""
     br = scope(client, ed)["br1"]
     from services import freeze_set
     monkeypatch.setattr(freeze_set, "CURRENT_HASH_SPEC", 3)
@@ -240,21 +226,19 @@ def test_a_spec_3_baseline_still_verifies_and_lines_read_as_new_structure_not_sc
     add(client, ed, br, text_="B")
     detail = client.get(f"{API}/baselines/{v3}", headers=ed["h"]).json()
     assert detail["intact"] is True
-    assert detail["counts"]["br_requirement_line"] is None              # not frozen at that spec, never 0
+    assert detail["counts"]["br_requirement_line"] is None
     from services import freeze_set as fs
     assert fs.digest(db, ed["p"], frozenset(), v3, 3) == stored.content_digest
     d = diff(client, ed, v3, "live")
     entry = d["entities"]["br_requirement_line"]
     assert entry["not_frozen_in"] == "a" and entry["joined_at_spec"] == 4
     assert {r["change"] for r in entry["rows"]} == {"ADDED"} and len(entry["rows"]) == 2
-    assert d["summary"]["ADDED"] == 0                                   # new structure, not new scope
+    assert d["summary"]["ADDED"] == 0
     v4 = bid(freeze(client, ed))
     assert client.get(f"{API}/baselines/{v4}", headers=ed["h"]).json()["intact"] is True
     d = diff(client, ed, v3, v4)
     assert d["entities"]["br_requirement_line"]["not_frozen_in"] == "a"
 
-
-# ---- the one-off backfill ----------------------------------------------------------------------------------
 
 def test_the_backfill_copies_legacy_text_once_and_numbers_after_existing_lines(client, ed, db, world):
     from database import SessionLocal
@@ -272,11 +256,11 @@ def test_the_backfill_copies_legacy_text_once_and_numbers_after_existing_lines(c
     got = [(x["line_no"], x["line_kind_code"], x["priority_code"], x["line_text"]) for x in lines(client, ed, br1)]
     assert got == [(1, "RULE", None, "Written by a person before the deploy"), (2, "RULE", None, "Legacy logic"),
                    (3, "OUTPUT", None, "Legacy out")]
-    assert lines(client, ed, br2) == []                                 # blank text copies nothing
-    assert br_detail(client, ed, br1)["business_logic"] == "Legacy logic"   # never cleared
+    assert lines(client, ed, br2) == []
+    assert br_detail(client, ed, br1)["business_logic"] == "Legacy logic"
     with SessionLocal() as s:
         again = {r["project_id"]: r["count"] for r in br_lines.backfill(s, admin_email)}
-    assert again[ed["p"]] is None and len(lines(client, ed, br1)) == 3       # a rerun is a no-op
+    assert again[ed["p"]] is None and len(lines(client, ed, br1)) == 3
     ev = db.execute(text("SELECT detail FROM audit_event WHERE event_type = 'BR_LINES_BACKFILLED' "
                          "AND project_id = :p"), {"p": ed["p"]}).scalars().all()
     assert len(ev) == 1 and ev[0]["count"] == 2 and len(ev[0]["line_ids"]) == 2
@@ -290,8 +274,6 @@ def test_the_backfill_refuses_anyone_but_an_active_platform_admin(client, ed):
 
 
 def test_a_line_change_exposes_the_effort_of_the_requirements_frs(client, ed):
-    """sara H2: what a BR says lives in its lines, so a line added, changed or removed after a freeze exposes the
-    effort of the FRs that BR maps to; a reorder alone does not."""
     from tests.test_effort_api import rate
     from tests.test_function_requirement_api import fr
     w = scope(client, ed)
@@ -304,7 +286,7 @@ def test_a_line_change_exposes_the_effort_of_the_requirements_frs(client, ed):
     a, b = add(client, ed, br, text_="A"), add(client, ed, br, text_="B")
     v = bid(freeze(client, ed))
     assert diff(client, ed, v, "live", priced=True)["pricing"]["totals"]["effort_exposed_days"] == 0
-    order(client, ed, br, [b, a])                                       # moved only: nothing exposed
+    order(client, ed, br, [b, a])
     assert diff(client, ed, v, "live", priced=True)["pricing"]["totals"]["effort_exposed_days"] == 0
     a2 = next(x for x in lines(client, ed, br) if x["line_no"] == 1)
     edit(client, ed, br, a2, line_text="A, now stricter", priority_code="MUST")

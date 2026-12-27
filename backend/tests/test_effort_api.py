@@ -1,9 +1,3 @@
-"""Rate card and FR effort days (docs/slice6c_spec.md §8). Grade 1: effort days price the vendor scope —
-a silent wrong number moves money. The riskiest concern — days that do not come from the card (typed,
-stale, or silently repriced) — is proven directly, including at the database.
-
-Deliberately uncovered (spec §8): two editors changing the same cell at the same instant (row_version
-decides). A mutation harness for this slice is proposed separately (spec §8)."""
 from decimal import Decimal
 
 import pytest
@@ -45,10 +39,7 @@ def rate(client, ed, f, cx, headers=None):
                         json={"row_version": cur["row_version"], "complexity_code": cx})
 
 
-# ---- seeding ------------------------------------------------------------------------------
-
 def test_a_new_project_gets_the_full_default_card(client, ed, db):
-    """S6c-1, DR6c-D5: all 20 cells (5 FR types × 4 complexities; MIGRATION joined with S11-5), every one marked as an unconfirmed default."""
     c = card(client, ed)
     seeded = [x for x in c["cells"] if x["standard_days"] is not None]
     assert len(seeded) == 20 == len(FTC_DEFAULT_RATE_CARD)
@@ -60,16 +51,14 @@ def test_a_new_project_gets_the_full_default_card(client, ed, db):
 
 
 def test_backfill_fills_gaps_only_is_idempotent_and_needs_a_platform_admin(client, ed, db):
-    """A project from before 6c (simulated by removing one cell as the owner — the app role cannot DELETE)."""
     owner = create_engine(OWNER_URL)
     with owner.begin() as c:
-        # exactly the INTERFACE × VERY_COMPLEX cell (S11-5's MIGRATION row also holds 20 days)
         c.execute(text("DELETE FROM effort_rate e USING code_master t WHERE e.project_id = :p AND e.standard_days = 20 "
                        "AND t.code_id = e.fr_type_code_id AND t.code = 'INTERFACE'"), {"p": ed["p"]})
     owner.dispose()
     assert cell(card(client, ed), "INTERFACE", "VERY_COMPLEX")["standard_days"] is None
     with pytest.raises(SystemExit):
-        effort.backfill(db, "editor@example.test")                            # not a platform admin (DR6c-S1)
+        effort.backfill(db, "editor@example.test")
     first = {r["project_id"]: r["rate_cells_seeded"] for r in effort.backfill(db, "admin@example.test")}
     assert first[ed["p"]] == 1 and sum(first.values()) == 1
     assert Decimal(cell(card(client, ed), "INTERFACE", "VERY_COMPLEX")["standard_days"]) == 20
@@ -79,10 +68,7 @@ def test_backfill_fills_gaps_only_is_idempotent_and_needs_a_platform_admin(clien
     assert ev.project_id == ed["p"] and ev.detail["os_user"] and ev.detail["host"]
 
 
-# ---- rating -------------------------------------------------------------------------------
-
 def test_rating_sets_days_from_the_card_and_clearing_clears_both(client, ed):
-    """Criterion 56 and apple Q-10."""
     f = fr(client, ed, "Order form", "FORM")
     r = rate(client, ed, f, "COMPLEX")
     assert r.status_code == 200, r.text
@@ -100,7 +86,6 @@ def test_effort_days_in_any_body_is_ignored(client, ed):
 
 
 def test_a_missing_cell_is_422_naming_it(client, ed, db):
-    """Criterion 104: a new type with no card entry saves, and rating it names the cell."""
     db.execute(text("INSERT INTO code_master (project_id, category, code, label, behaviour_code, sort_order, is_system) "
                     "VALUES (:p, 'FR_TYPE', 'WORKFLOW', 'Workflow', 'OTHER', 99, false)"), {"p": ed["p"]})
     db.commit()
@@ -110,7 +95,6 @@ def test_a_missing_cell_is_422_naming_it(client, ed, db):
 
 
 def test_the_database_refuses_a_half_written_rating(client, ed, db):
-    """D-13: complexity and days together, or neither — even by direct SQL."""
     f = fr(client, ed)
     for sql in ("UPDATE function_requirement SET effort_days = 5 WHERE fr_id = :i",
                 "UPDATE function_requirement SET complexity_code_id = (SELECT code_id FROM code_master "
@@ -122,7 +106,6 @@ def test_the_database_refuses_a_half_written_rating(client, ed, db):
 
 
 def test_rating_checks_the_version_after_the_lock(client, ed):
-    """DR6c-D2: a stale request is refused, not priced at whatever the row became."""
     f = fr(client, ed)
     stale = f["row_version"]
     fr_patch(client, ed, f, fr_type_code="REPORT")
@@ -139,10 +122,7 @@ def test_rating_is_audited_with_the_cell(client, ed, db):
     assert ev.detail["previous_complexity_code"] is None and ev.detail["effort_rate_id"]
 
 
-# ---- changing the card --------------------------------------------------------------------
-
 def test_a_rate_change_never_reprices_and_says_how_many_are_off_rate(client, ed, db):
-    """A-38, S6c-2, S6c-5, DR6c-P1: the standing per-cell count, on the card, the summary and the audit."""
     f1, f2 = fr(client, ed, "A"), fr(client, ed, "B")
     rate(client, ed, f1, "COMPLEX")
     rate(client, ed, f2, "COMPLEX")
@@ -152,7 +132,7 @@ def test_a_rate_change_never_reprices_and_says_how_many_are_off_rate(client, ed,
     assert Decimal(client.get(f"{API}/function-requirements/{f1['fr_id']}", headers=ed["h"]).json()["effort_days"]) == 8
     c = cell(card(client, ed), "FORM", "COMPLEX")
     assert (c["not_at_current_rate"], Decimal(c["not_at_current_rate_days"]), c["unconfirmed_default"]) == (2, 16, False)
-    assert Decimal(rate(client, ed, f1, "COMPLEX").json()["effort_days"]) == 10       # explicit re-rate takes today's rate
+    assert Decimal(rate(client, ed, f1, "COMPLEX").json()["effort_days"]) == 10
     assert cell(card(client, ed), "FORM", "COMPLEX")["not_at_current_rate"] == 1
     ev = db.scalars(select(AuditEvent).where(AuditEvent.event_type == "RATE_CARD_CHANGED")).one()
     line = ev.detail["changes"][0]
@@ -160,7 +140,6 @@ def test_a_rate_change_never_reprices_and_says_how_many_are_off_rate(client, ed,
 
 
 def test_move_rerate_and_move_back_is_still_visible(client, ed):
-    """DR6c-P1's scenario: the card reads as seeded, but the FRs priced off it are counted."""
     f = fr(client, ed)
     rate(client, ed, f, "COMPLEX")
     change(client, ed, "FORM", "COMPLEX", 40, rationale="client complexity")
@@ -173,7 +152,6 @@ def test_move_rerate_and_move_back_is_still_visible(client, ed):
 
 
 def test_rationale_required_and_values_checked(client, ed):
-    """Criterion 125, DR6c-D3/D4, apple Q-5/Q-6."""
     base = {"fr_type_code": "FORM", "complexity_code": "SIMPLE"}
     rv = cell(card(client, ed), "FORM", "SIMPLE")["row_version"]
     assert put_card(client, ed, [{**base, "standard_days": "3", "row_version": rv}], rationale="  ").status_code == 422
@@ -186,7 +164,6 @@ def test_rationale_required_and_values_checked(client, ed):
 
 
 def test_a_high_rate_needs_confirming_and_is_flagged(client, ed):
-    """S6c-7."""
     assert change(client, ed, "BATCH", "VERY_COMPLEX", 75).status_code == 422
     assert change(client, ed, "BATCH", "VERY_COMPLEX", 75, confirm_high=True).status_code == 200
     assert cell(card(client, ed), "BATCH", "VERY_COMPLEX")["high"] is True
@@ -213,7 +190,6 @@ def test_unchanged_cells_write_nothing(client, ed, db):
 
 
 def test_the_database_refuses_a_silent_rate_change(client, ed, db):
-    """DR6c-D1: no write path — ORM or not — moves a rate without a version bump and a reason."""
     with pytest.raises(Exception, match="new row_version and a reason"):
         db.execute(text("UPDATE effort_rate SET standard_days = 50 WHERE project_id = :p"), {"p": ed["p"]})
         db.commit()
@@ -226,8 +202,7 @@ def test_the_database_refuses_a_silent_rate_change(client, ed, db):
 
 
 def test_editors_change_the_card_and_reviewers_cannot(client, ed):
-    """S6c-3, DR6c-P4: the writer role is pinned."""
-    assert change(client, ed, "FORM", "MEDIUM", 5).status_code == 200                  # ed["h"] is an EDITOR
+    assert change(client, ed, "FORM", "MEDIUM", 5).status_code == 200
     rv = cell(card(client, ed), "FORM", "MEDIUM")["row_version"]
     assert put_card(client, ed, [{"fr_type_code": "FORM", "complexity_code": "MEDIUM", "standard_days": "6",
                                   "row_version": rv}], headers=ed["rv"]).status_code == 403
@@ -236,13 +211,10 @@ def test_editors_change_the_card_and_reviewers_cannot(client, ed):
     assert rate(client, ed, f, "SIMPLE", headers=ed["rv"]).status_code == 403
 
 
-# ---- type change --------------------------------------------------------------------------
-
 def test_a_type_change_rederives_and_says_so(client, ed, db):
-    """§7.5 change_fr_type, DR6c-P2."""
     f = fr(client, ed)
-    rated = rate(client, ed, f, "COMPLEX").json()                                   # FORM × COMPLEX = 8
-    r = fr_patch(client, ed, rated, fr_type_code="INTERFACE")                        # INTERFACE × COMPLEX = 12
+    rated = rate(client, ed, f, "COMPLEX").json()
+    r = fr_patch(client, ed, rated, fr_type_code="INTERFACE")
     assert r.status_code == 200, r.text
     assert Decimal(r.json()["effort_days"]) == 12 and "effort_changed" in r.json()["warnings"]
     assert {k: Decimal(v) for k, v in r.json()["effort_change"].items()} == {"previous_days": 8, "new_days": 12}
@@ -263,11 +235,7 @@ def test_a_type_change_with_no_cell_is_refused_whole(client, ed, db):
     assert (after["fr_type_code"], after["description"]) == ("FORM", None)
 
 
-# ---- the summary --------------------------------------------------------------------------
-
 def test_summary_totals_unassigned_unrated_not_used_and_unconfirmed(client, ed):
-    """S6c-4, S6c-8 on systems (UF-3), DR6c-P3. An FR on a system its requirements rule out stays out of the total; one
-    on a system no requirement lists stays in it (a warning only)."""
     br, _, _ = two_brs(client, ed)
     portal, dead = app(client, ed, "PORTAL", "Portal", "TO_BE"), app(client, ed, "CRM", "Dropped idea", "TO_BE")
     name(client, ed, br, dead, "NOT_USED", "Too costly")
@@ -275,11 +243,11 @@ def test_summary_totals_unassigned_unrated_not_used_and_unconfirmed(client, ed):
     d = fr(client, ed, "D", "FORM", application_id=dead["application_id"])
     for f in (a, d):
         link_fr(client, ed, br, f)
-    rate(client, ed, a, "COMPLEX")                                                       # 8
-    rate(client, ed, fr(client, ed, "B", "INTERFACE"), "SIMPLE")                         # 3, no system of its own
-    rate(client, ed, fr(client, ed, "C", "REPORT"), "MEDIUM")                            # 4, unassigned
-    rate(client, ed, d, "SIMPLE")                                                        # 2, on a system not used
-    fr(client, ed, "E", "BATCH")                                                         # unrated
+    rate(client, ed, a, "COMPLEX")
+    rate(client, ed, fr(client, ed, "B", "INTERFACE"), "SIMPLE")
+    rate(client, ed, fr(client, ed, "C", "REPORT"), "MEDIUM")
+    rate(client, ed, d, "SIMPLE")
+    fr(client, ed, "E", "BATCH")
     s = client.get(f"{API}/projects/{ed['p']}/effort-summary", headers=ed["rv"]).json()
     assert (Decimal(s["total_days"]), s["rated_count"], s["unrated_count"]) == (15, 3, 1)
     assert (s["not_used"]["count"], Decimal(s["not_used"]["days"])) == (1, 2)

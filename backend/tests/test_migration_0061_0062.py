@@ -1,6 +1,3 @@
-"""Migrations 0061 (ISSUE_STATUS open / closed behaviour, I-1, deviation 14a) and 0062 (stakeholder). Both round-trip
-cleanly; 0061's data step is reversed by its downgrade and refuses a project-tier status (R6); 0062's downgrade
-refuses while any stakeholder row exists."""
 import pytest
 from alembic import command
 
@@ -18,10 +15,10 @@ def test_a_clean_downgrade_and_upgrade_round_trip(client, ed, owner):
     assert q(owner, BEHAVIOURS) == SEEDED
     command.downgrade(_cfg(), "0060")
     assert not q(owner, STK)
-    assert [b for _, b in q(owner, BEHAVIOURS)] == [None] * 5         # the data step is reversed
+    assert [b for _, b in q(owner, BEHAVIOURS)] == [None] * 5
     command.upgrade(_cfg(), "head")
     assert q(owner, STK)
-    assert q(owner, BEHAVIOURS) == SEEDED                             # and re-applied by code
+    assert q(owner, BEHAVIOURS) == SEEDED
 
 
 def test_a_status_without_behaviour_is_refused_by_the_database(client, ed, owner):
@@ -45,7 +42,7 @@ def test_a_project_tier_status_refuses_the_upgrade(client, ed, owner):
              "AND category = 'ISSUE_STATUS'", p=ed["p"])
     with pytest.raises(Exception, match="unknown ISSUE_STATUS codes"):
         command.upgrade(_cfg(), "0061")
-    x(owner, "DELETE FROM code_master WHERE code = 'OPEN_X'")          # owner role; the fixture re-upgrades
+    x(owner, "DELETE FROM code_master WHERE code = 'OPEN_X'")
 
 
 def test_a_stakeholder_row_refuses_the_downgrade(client, ed, owner):

@@ -1,9 +1,3 @@
-"""Access slice B — program members (D-71 (2)–(5), (8), D-72, D-73; docs/slice_access_b_plan.md). Grade 1: a silent
-failure shows a restricted client project to someone outside it, or lets them change it.
-
-Personas: the program CSR27 holds SALES and FIN; SOLO sits in a second program OTHER. Every refusal is checked as a
-real user against the real guards; the level table is literal; the leak sweep runs as a member of the OTHER program.
-Left uncovered on purpose: a two-connection race on the program lock (the lock order carries it, as slice A)."""
 import pytest
 from sqlalchemy import text
 
@@ -33,7 +27,6 @@ def move(client, w, program_id, pid, confirm=None):
 
 @pytest.fixture
 def pg(client, world):
-    """OTHER (same client) holds SOLO; SALES restricted; the owner is CSR27's program admin."""
     w = world
     other = client.post(f"{API}/programs", headers=w["admin"], json={
         "client_id": w["client_id"], "program_code": "OTHER", "program_name": "Other"}).json()
@@ -52,7 +45,7 @@ LEVELS = [
     ("USER", True, "VIEW", None, "VIEW"), ("USER", True, "EDIT", None, "EDIT"), ("USER", True, "ADMIN", None, "ADMIN"),
     ("USER", True, None, None, 404), ("USER", True, "VIEW", "EDIT", "EDIT"), ("USER", True, "ADMIN", "VIEW", "ADMIN"),
     ("USER", False, "VIEW", None, "EDIT"), ("USER", False, "ADMIN", None, "ADMIN"),
-    ("VIEWER", True, "VIEW", None, "VIEW"), ("VIEWER", True, "ADMIN", None, "VIEW"),     # a stored row: capped
+    ("VIEWER", True, "VIEW", None, "VIEW"), ("VIEWER", True, "ADMIN", None, "VIEW"),
     ("VIEWER", False, "EDIT", None, "VIEW"),
 ]
 
@@ -73,15 +66,13 @@ def test_the_level_table_with_a_program_role(client, world, db, kind, restricted
     assert my_level(client, login(client, f"{who}@example.test"), pid) == expected
 
 
-# ---- reach: a program role opens its own program's restricted projects, never another's -------------------------------
 def test_a_program_member_opens_its_restricted_projects_and_nothing_in_another_program(client, pg):
     w = pg
     padd(client, w["admin"], w["program_id"], w["users"]["outsider"], "EDIT")
-    assert my_level(client, w["out"], w["p_sales"]) == "EDIT"                     # restricted, via CSR27
+    assert my_level(client, w["out"], w["p_sales"]) == "EDIT"
     restrict(client, w["admin"], w["p_solo"])
-    assert my_level(client, w["out"], w["p_solo"]) == 404                         # OTHER: no role there
+    assert my_level(client, w["out"], w["p_solo"]) == 404
     assert w["program_id"] in {g["program_id"] for g in client.get(f"{API}/programs", headers=w["out"]).json()}
-    # removing the program role takes it away on the next request
     m = client.get(f"{API}/programs/{w['program_id']}/members", headers=w["admin"]).json()
     row = next(x for x in m if x["user_id"] == w["users"]["outsider"])
     r = client.delete(f"{API}/program-members/{row['program_member_id']}", headers=w["ga"],
@@ -91,7 +82,6 @@ def test_a_program_member_opens_its_restricted_projects_and_nothing_in_another_p
 
 
 def test_no_get_route_leaks_a_restricted_project_to_another_programs_member(client, pg):
-    """The DR7-S2 sweep, as an admin of the OTHER program: a restricted project of CSR27 never shows."""
     w = pg
     pid, marks, ids = _seed_restricted(client, w)
     padd(client, w["admin"], w["other"], w["users"]["outsider"], "ADMIN")
@@ -100,26 +90,23 @@ def test_no_get_route_leaks_a_restricted_project_to_another_programs_member(clie
     found = {p for p, _, _, body in hits if any(v in body for v in marks.values())}
     assert found == set()
     assert [(p, path, code) for p, path, code, _ in hits if f"/projects/{pid}" in path and code != 404] == []
-    # positive control: the same sweep as a CSR27 member finds the project
     padd(client, w["admin"], w["program_id"], w["users"]["editor"], "VIEW")
     assert my_level(client, w["ed"], pid) == "VIEW"
 
 
-# ---- who manages what ---------------------------------------------------------------------------------------------------
 def test_a_program_admin_manages_the_program_and_its_projects_members_never_ftc_settings(client, pg):
     w = pg
-    m = padd(client, w["ga"], w["program_id"], w["users"]["editor"], "ADMIN")         # appoints another admin
+    m = padd(client, w["ga"], w["program_id"], w["users"]["editor"], "ADMIN")
     assert m["effective_level"] == "ADMIN"
     r = client.post(f"{API}/projects/{w['p_sales']}/members", headers=w["ga"],
                     json={"user_id": w["users"]["outsider"], "access_level": "EDIT"})
-    assert r.status_code == 201                                                         # D-71 (5): its projects
+    assert r.status_code == 201
     assert client.put(f"{API}/projects/{w['p_sales']}/restriction", headers=w["ga"],
-                      json={"is_restricted": False}).status_code == 403                 # FTC-only
+                      json={"is_restricted": False}).status_code == 403
     assert client.put(f"{API}/projects/{w['p_sales']}/components", headers=w["ga"],
                       json={"component_codes": []}).status_code == 403
     assert client.post(f"{API}/programs/{w['other']}/projects", headers=w["ga"],
-                       json={"project_id": w["p_sales"]}).status_code == 403             # moving stays FTC-only
-    # another program's members: a program it cannot see is 404, one it sees through an open project is 403
+                       json={"project_id": w["p_sales"]}).status_code == 403
     restrict(client, w["admin"], w["p_solo"])
     assert client.get(f"{API}/programs/{w['other']}/members", headers=w["ga"]).status_code == 404
 
@@ -155,7 +142,6 @@ def test_an_empty_programs_admin_can_open_it(client, world):
     assert r.status_code == 200 and r.json()["my_access_level"] == "ADMIN"
 
 
-# ---- who can open it: the Access list, restriction and move previews ---------------------------------------------------
 def test_the_access_list_shows_program_access_and_a_direct_removal_keeps_it(client, pg):
     w = pg
     padd(client, w["admin"], w["program_id"], w["users"]["outsider"], "EDIT")
@@ -167,7 +153,7 @@ def test_the_access_list_shows_program_access_and_a_direct_removal_keeps_it(clie
         ("Owner", "ADMIN", "PROGRAM")]
     client.delete(f"{API}/project-members/{direct['project_member_id']}", headers=w["admin"],
                   params={"row_version": direct["row_version"]})
-    assert my_level(client, w["out"], w["p_sales"]) == "EDIT"                     # still in, through the program
+    assert my_level(client, w["out"], w["p_sales"]) == "EDIT"
 
 
 def test_restricting_counts_program_members_as_keeping_access_and_a_late_one_is_409(client, pg):
@@ -175,7 +161,7 @@ def test_restricting_counts_program_members_as_keeping_access_and_a_late_one_is_
     prev = preview_restrict(client, w, w["p_fin"]).json()
     assert [k["display_name"] for k in prev["keeps_via_program"]] == ["Owner"]
     assert "Owner" not in [x["display_name"] for x in prev["loses"]]
-    padd(client, w["admin"], w["program_id"], w["users"]["outsider"], "VIEW")       # after the preview
+    padd(client, w["admin"], w["program_id"], w["users"]["outsider"], "VIEW")
     r = client.put(f"{API}/projects/{w['p_fin']}/restriction", headers=w["admin"],
                    json={"is_restricted": True, "confirm_hash": prev["confirm_hash"]})
     assert r.status_code == 409
@@ -185,7 +171,7 @@ def test_a_move_names_who_gains_and_loses_and_a_late_member_makes_it_stale(clien
     w = pg
     restrict(client, w["admin"], w["p_solo"])
     padd(client, w["admin"], w["other"], w["users"]["outsider"], "EDIT")
-    pv = move(client, w, w["program_id"], w["p_solo"])                            # OTHER → CSR27
+    pv = move(client, w, w["program_id"], w["p_solo"])
     assert [g["display_name"] for g in pv["preview"]["gains"]] == ["Owner"]
     assert [x["display_name"] for x in pv["preview"]["loses"]] == ["Outsider"]
     padd(client, w["admin"], w["program_id"], w["users"]["editor"], "VIEW")
@@ -194,12 +180,11 @@ def test_a_move_names_who_gains_and_loses_and_a_late_member_makes_it_stale(clien
     assert r.status_code == 409
 
 
-# ---- the user-type preview counts program roles (sara 1g L9) -------------------------------------------------------------
 def test_a_kind_change_lists_program_roles_that_come_back(client, pg, db):
     w = pg
     rid = w["users"]["reviewer"]
     db.execute(text("INSERT INTO program_member (program_id, app_user_id, access_level, created_by) "
-                    "VALUES (:g, :u, 'ADMIN', :u)"), {"g": w["program_id"], "u": rid})       # stored before D-71 (7)
+                    "VALUES (:g, :u, 'ADMIN', :u)"), {"g": w["program_id"], "u": rid})
     db.commit()
     pv = client.post(f"{API}/users/{rid}/access-change-preview", headers=w["admin"],
                      json={"user_kind": "USER", "is_platform_admin": False}).json()
@@ -208,7 +193,6 @@ def test_a_kind_change_lists_program_roles_that_come_back(client, pg, db):
 
 
 def test_a_kind_change_lists_a_program_role_with_no_projects_behind_it(client, world, db):
-    """sara B M1: an admin role over an EMPTY program still comes back only through the preview."""
     w = world
     g = client.post(f"{API}/programs", headers=w["admin"], json={
         "client_id": w["client_id"], "program_code": "EMPTY", "program_name": "Empty"}).json()
@@ -222,21 +206,20 @@ def test_a_kind_change_lists_a_program_role_with_no_projects_behind_it(client, w
         ("EMPTY", "PROGRAM_ROLE", "VIEW", "ADMIN")]
     rv = next(u for u in client.get(f"{API}/users", headers=w["admin"]).json() if u["app_user_id"] == rid)["row_version"]
     r = client.patch(f"{API}/users/{rid}/kind", headers=w["admin"], json={"user_kind": "USER", "row_version": rv})
-    assert r.status_code == 409                                                 # no confirm: refused
+    assert r.status_code == 409
 
 
-# ---- sara B M2: another program's admin cannot touch this program's members -------------------------------------------
 def test_another_programs_admin_cannot_change_or_remove_this_programs_members(client, pg):
     w = pg
     padd(client, w["admin"], w["other"], w["users"]["outsider"], "ADMIN")
     row = next(x for x in client.get(f"{API}/programs/{w['program_id']}/members", headers=w["admin"]).json()
                if x["user_id"] == w["users"]["owner"])
     url = f"{API}/program-members/{row['program_member_id']}"
-    restrict(client, w["admin"], w["p_fin"])                                    # every CSR27 project restricted
+    restrict(client, w["admin"], w["p_fin"])
     assert client.patch(url, headers=w["out"], json={"access_level": "VIEW", "row_version": row["row_version"]}
                         ).status_code == 404
     assert client.delete(url, headers=w["out"], params={"row_version": row["row_version"]}).status_code == 404
-    pv = preview_restrict(client, w, w["p_fin"], False).json()                   # FIN open again: CSR27 visible
+    pv = preview_restrict(client, w, w["p_fin"], False).json()
     client.put(f"{API}/projects/{w['p_fin']}/restriction", headers=w["admin"],
                json={"is_restricted": False, "confirm_hash": pv["confirm_hash"]})
     assert client.patch(url, headers=w["out"], json={"access_level": "VIEW", "row_version": row["row_version"]}
@@ -246,7 +229,6 @@ def test_another_programs_admin_cannot_change_or_remove_this_programs_members(cl
     assert client.delete(url, headers=w["ed"], params={"row_version": row["row_version"]}).status_code == 403
 
 
-# ---- D-73 and the audit --------------------------------------------------------------------------------------------------
 def test_removing_a_program_admin_keeps_the_project_admins_they_appointed(client, pg, db):
     w = pg
     client.post(f"{API}/projects/{w['p_sales']}/members", headers=w["ga"],

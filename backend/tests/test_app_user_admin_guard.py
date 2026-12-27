@@ -1,6 +1,3 @@
-"""Slice 17, migration 0078: the guard on becoming a platform admin (schema rev 3 §4; spec §10 criteria 7–10; AR-13,
-AR-16, AR-24; D1, D3, N6). Grade 1 — this is the one door to every client's data, so each way through it is proven
-at the database for both roles, and every way around it is proven shut."""
 import pytest
 from sqlalchemy import create_engine, text
 from sqlalchemy.exc import DBAPIError
@@ -33,7 +30,6 @@ def refused(eng, sql, **kw) -> str:
 
 
 def test_the_setup_admin_got_its_bootstrap_record(world, owner):
-    """Criterion 9: first_run_setup on an empty table — the trigger records it, no operator, nobody asked."""
     row = run(owner, "SELECT g.grant_origin, g.operator_name, g.requested_by_user_id, g.approved_at IS NOT NULL "
                      "FROM platform_admin_grant g JOIN app_user u ON u.app_user_id = g.target_user_id "
                      "WHERE u.email = 'admin@example.test'")
@@ -41,21 +37,19 @@ def test_the_setup_admin_got_its_bootstrap_record(world, owner):
 
 
 def test_the_flag_comes_only_from_an_approval_in_the_same_transaction(t, owner):
-    """Criterion 8 and D1: no grant, an earlier transaction's approval, or the owner without a LEGACY row — refused."""
     tgt = owner_user(owner, "tgt@example.test")
     assert "approved in this transaction" in refused(app_engine, FLAG, t=tgt)
     assert "approved in this transaction" in refused(owner, FLAG, t=tgt)
     g = run(app_engine, REQUEST, t=tgt, by=t["a1"])[0]
-    with app_engine.begin() as c:                                                      # the approval and the flag
+    with app_engine.begin() as c:
         c.execute(text("UPDATE platform_admin_grant SET approved_by_user_id = :u WHERE platform_admin_grant_id = :g"),
                   {"u": t["a3"], "g": g})
         c.execute(text(FLAG), {"t": tgt})
-    run(app_engine, "UPDATE app_user SET is_platform_admin = false WHERE app_user_id = :t", t=tgt)   # AR-17: one admin
-    assert "approved in this transaction" in refused(app_engine, FLAG, t=tgt)          # D1: no replay of that approval
+    run(app_engine, "UPDATE app_user SET is_platform_admin = false WHERE app_user_id = :t", t=tgt)
+    assert "approved in this transaction" in refused(app_engine, FLAG, t=tgt)
 
 
 def test_a_deactivated_admin_cannot_be_brought_back_with_the_flag_on(t, owner):
-    """D3: reactivation with the flag needs a fresh approval; the way back is to clear the flag, then request."""
     run(owner, "UPDATE app_user SET is_active = false WHERE app_user_id = :u", u=t["a3"])
     assert "approved in this transaction" in refused(app_engine, "UPDATE app_user SET is_active = true "
                                                                  "WHERE app_user_id = :u", u=t["a3"])
@@ -63,17 +57,14 @@ def test_a_deactivated_admin_cannot_be_brought_back_with_the_flag_on(t, owner):
 
 
 def test_nobody_is_born_an_admin_except_on_an_empty_table_or_by_the_owners_first_two(t, owner):
-    """Criteria 8 and 9 (AR-16, N6, D3)."""
     born = ("INSERT INTO app_user (email, password_hash, display_name, is_platform_admin, is_active, created_by) "
             "VALUES (:e, 'x', 'X', true, :act, :by)")
     assert "only on an empty database" in refused(app_engine, born, e="x@example.test", act=True, by=t["a1"])
     assert "born active" in refused(owner, born, e="y@example.test", act=False, by=None)
-    assert "already been granted" in refused(owner, born, e="z@example.test", act=True, by=None)   # a1, a2, a3 exist
+    assert "already been granted" in refused(owner, born, e="z@example.test", act=True, by=None)
 
 
 def test_the_owners_command_line_records_who_ran_it_and_who_asked(client, owner):
-    """Criterion 9, AR-16 with P1: on an empty database, the first two admins; the second names its asker; a third
-    is refused — and removing an admin never reopens it (the count is of everyone ever granted)."""
     def create(email, operator="IS op", actor=None):
         with owner.begin() as c:
             c.execute(text("SELECT set_config('vb.operator', :o, true), set_config('vb.grant_actor_id', :a, true)"),
@@ -85,18 +76,17 @@ def test_the_owners_command_line_records_who_ran_it_and_who_asked(client, owner)
         create("first@example.test", operator="")
     first = create("first@example.test")
     with pytest.raises(DBAPIError, match="names the admin who asked"):
-        create("second@example.test")                                                  # a live admin exists
+        create("second@example.test")
     second = create("second@example.test", actor=first)
     assert run(owner, "SELECT grant_origin, operator_name, requested_by_user_id FROM platform_admin_grant "
                       "WHERE target_user_id = :u", u=second) == ("BOOTSTRAP", "IS op", first)
-    run(owner, "UPDATE app_user SET is_platform_admin = false WHERE app_user_id = :u", u=second)    # one left
+    run(owner, "UPDATE app_user SET is_platform_admin = false WHERE app_user_id = :u", u=second)
     with pytest.raises(DBAPIError, match="already been granted"):
         create("third@example.test", actor=first)
 
 
 def unrecorded_admin(owner, email: str) -> int:
-    """Test-only: a flagged admin with no grant record — what 0076's backfill leaves when it skips someone."""
-    try:                                                         # sara N-1: both disables inside the try
+    try:
         run(owner, "ALTER TABLE app_user DISABLE TRIGGER trg_app_user_admin_guard")
         run(owner, "ALTER TABLE app_user DISABLE TRIGGER trg_app_user_bootstrap_grant")
         return run(owner, "INSERT INTO app_user (email, password_hash, display_name, is_platform_admin, user_kind) "
@@ -107,14 +97,12 @@ def unrecorded_admin(owner, email: str) -> int:
 
 
 def test_live_admins_with_no_record_still_close_the_command_line(client, owner):
-    """sara M-1, N6: the AR-16 count is the greater of everyone ever granted and the live admins — a database whose
-    backfill skipped an admin is still closed at two."""
     with owner.begin() as c:
         c.execute(text("SELECT set_config('vb.operator', 'IS op', true)"))
         c.execute(text("INSERT INTO app_user (email, password_hash, display_name, is_platform_admin, user_kind) "
                        "VALUES ('first@example.test', 'x', 'F', true, 'USER')"))
     skipped = unrecorded_admin(owner, "skipped@example.test")
-    assert run(owner, "SELECT count(*) FROM platform_admin_grant")[0] == 1                # only one ever granted
+    assert run(owner, "SELECT count(*) FROM platform_admin_grant")[0] == 1
     with pytest.raises(DBAPIError, match="already been granted"):
         with owner.begin() as c:
             c.execute(text("SELECT set_config('vb.operator', 'IS op', true), set_config('vb.grant_actor_id', :a, "
@@ -124,8 +112,6 @@ def test_live_admins_with_no_record_still_close_the_command_line(client, owner):
 
 
 def test_an_accounts_creator_is_permanent_and_an_app_made_account_names_a_live_admin(t, owner):
-    """Criterion 10 (AR-24): created_by never changes, for either role; the app may not make an account in nobody's
-    name or a non-admin's."""
     editor = t["users"]["editor"]
     for eng in (app_engine, owner):
         assert "creator never changes" in refused(eng, "UPDATE app_user SET created_by = :a WHERE app_user_id = :u",
@@ -137,7 +123,6 @@ def test_an_accounts_creator_is_permanent_and_an_app_made_account_names_a_live_a
 
 
 def test_the_owners_legacy_grant_is_the_only_owner_path_to_the_flag(t, owner):
-    """Criterion 9 (AR-19, AR-25): the IS command's function sets the flag with its record; the flag alone is refused."""
     tgt = owner_user(owner, "third@example.test")
     assert "approved in this transaction" in refused(owner, FLAG, t=tgt)
     legacy(owner, tgt, t["a3"])

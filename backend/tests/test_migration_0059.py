@@ -1,5 +1,3 @@
-"""Migration 0059 (wave 1g, G-1): project_code_visibility. A clean downgrade and re-upgrade round-trips; once any row
-exists — a code hidden now, or one hidden and since unhidden — the downgrade refuses."""
 import pytest
 from alembic import command
 

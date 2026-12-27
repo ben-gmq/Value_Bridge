@@ -1,7 +1,3 @@
-"""Migration 0053 on real data (slice13_schema §2.8; spec B1, B9; Grade 1 for the backfill): every project — live or
-retired — gets exactly today's D-38 rule on both charts, authored by its creator, with one audit event each; the
-header guard freezes the new columns; the downgrade refuses while a baseline records a rule or a project chose
-another rule, and a re-run after a clean downgrade leaves exactly the same rule."""
 import os
 
 import pytest
@@ -55,14 +51,11 @@ def test_the_backfill_gives_every_project_todays_rule_inactive_ones_included(cli
     assert [e[0] for e in ev] == projects and all(e[1] is None for e in ev)
     assert ev[0][2]["rule"] == ["DATA_OUT", "STARTED"] and ev[0][2]["migration"] == "0053"
     assert {e[0]: e[2]["project_is_active"] for e in ev}[world["p_beta"]] is False
-    # B1: a freeze that passed before the deploy still passes after it
     scope(client, ed)
     assert freeze(client, ed)["baseline"]["dfd_rule_to_be"] == ["STARTED", "DATA_OUT"]
 
 
 def pre_13c(monkeypatch):
-    """Freeze as the code before slice 13c did (hash spec 2): 0054's downgrade refuses to drop the volume columns
-    under a spec-3 baseline (Q-26), so a test that steps the chain back below 0054 freezes the way its era did."""
     from services import freeze_set
     monkeypatch.setattr(freeze_set, "CURRENT_HASH_SPEC", 2)
     monkeypatch.setattr("services.baseline.CURRENT_HASH_SPEC", 2)
@@ -83,7 +76,6 @@ def test_the_downgrade_refuses_a_chosen_rule_or_a_recorded_one(client, world, ed
 
 def test_a_clean_round_trip_keeps_the_guard_and_the_rule(client, world, ed, owner):
     command.downgrade(_cfg(), "0052")
-    # the 0047 guard body is back: the old frozen columns are still guarded
     body = q(owner, "SELECT prosrc FROM pg_proc WHERE proname = 'fn_baseline_header_guard'")[0][0]
     assert "dfd_rule_to_be" not in body and "content_digest" in body
     command.upgrade(_cfg(), "head")

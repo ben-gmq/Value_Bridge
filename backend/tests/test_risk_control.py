@@ -1,7 +1,3 @@
-"""Slice Risks piece C: the `risk_register` control rule (docs/slice_risks_spec.md §6, §9 criteria 7–8; RK-2, RK-5;
-design §7.13 "exposure ≥ 12 open, ≥ 16 escalate"). Grade 2: a wrong colour reaches a steering meeting.
-
-Deliberately uncovered: the panel's speed with more than 500 risks (one indexed aggregate, ix_risk_open)."""
 import pytest
 from alembic import command
 from sqlalchemy import select, text
@@ -22,20 +18,19 @@ def measured(client, ed) -> tuple:
     return r["measured"], r["verdict"], r["reason"]
 
 
-# ---- 7. the headline -------------------------------------------------------------------------------------------------
 def test_highest_open_exposure_with_12_flag_and_16_escalate_equal_included(client, ed):
-    assert measured(client, ed) == (None, "NOT_MEASURED", "NO_OPEN_RISKS")           # none open: never 0
+    assert measured(client, ed) == (None, "NOT_MEASURED", "NO_OPEN_RISKS")
     owner_ = role(client, ed)
-    r = risk(client, ed, owner_, p="POSSIBLE", i="MAJOR")                           # 3 x 4 = 12
+    r = risk(client, ed, owner_, p="POSSIBLE", i="MAJOR")
     assert measured(client, ed) == ("12.00", "FLAG", None)
-    edit_risk(client, ed, r, impact_code="MODERATE")                                # 9
-    risk(client, ed, owner_, "Second", p="UNLIKELY", i="SEVERE")                     # 2 x 5 = 10
+    edit_risk(client, ed, r, impact_code="MODERATE")
+    risk(client, ed, owner_, "Second", p="UNLIKELY", i="SEVERE")
     assert measured(client, ed) == ("10.00", "GREEN", None)
-    top = risk(client, ed, owner_, "Top", p="LIKELY", i="MAJOR")                     # 16
+    top = risk(client, ed, owner_, "Top", p="LIKELY", i="MAJOR")
     assert measured(client, ed) == ("16.00", "ESCALATE", None)
     out = row(panel(client, ed), "risk_register")["figures"]
     assert (out["open_count"], out["open_without_target"]) == (3, 3)
-    edit_risk(client, ed, top, status_code="MITIGATING")                            # still open
+    edit_risk(client, ed, top, status_code="MITIGATING")
     assert measured(client, ed)[0] == "16.00"
     edit_risk(client, ed, top, status_code="CLOSED")
     assert measured(client, ed) == ("10.00", "GREEN", None)
@@ -51,7 +46,7 @@ def test_a_materialised_or_retired_risk_drops_out_and_the_component_off_is_not_m
     assert client.delete(f"/api/v1/risks/{gone['risk_id']}", headers=ed["h"],
                          params={"row_version": rv}).status_code == 204
     assert measured(client, ed)[2] == "NO_OPEN_RISKS"
-    with owner_engine().begin() as conn:                     # RISK off needs no live risk; the promoted one is live
+    with owner_engine().begin() as conn:
         conn.execute(text(f"UPDATE risk SET is_active = false WHERE project_id = {ed['p']}"))
     set_components(client, world, ed["p"], [c for c in ALL_COMPONENTS if c != "RISK"])
     assert measured(client, ed) == (None, "NOT_MEASURED", "RISK_OFF")
@@ -59,14 +54,13 @@ def test_a_materialised_or_retired_risk_drops_out_and_the_component_off_is_not_m
 
 def test_a_client_edit_of_the_numbers_is_read_with_ge(client, ed):
     owner_ = role(client, ed)
-    risk(client, ed, owner_, p="LIKELY", i="MODERATE")                              # 12
+    risk(client, ed, owner_, p="LIKELY", i="MODERATE")
     edit(client, ed, "risk_register", threshold_value="15", escalate_value="20")
     assert measured(client, ed) == ("12.00", "GREEN", None)
     edit(client, ed, "risk_register", threshold_value="12", escalate_value="12.5")
     assert measured(client, ed) == ("12.00", "FLAG", None)
 
 
-# ---- 8. seed and migration -------------------------------------------------------------------------------------------
 def test_the_rule_backfills_off_and_measured_and_a_new_project_has_it_on(client, ed, db):
     got = db.scalar(select(ControlRule).where(ControlRule.project_id == ed["p"],
                                               ControlRule.analysis_code == "risk_register"))
@@ -75,7 +69,7 @@ def test_the_rule_backfills_off_and_measured_and_a_new_project_has_it_on(client,
                                                 ControlRule.analysis_code == "risk_register"))
     assert (house.comparison, house.threshold_value, house.escalate_value) == ("GE", 12, 16)
     assert house.prescribed_action == "Mitigation owner + date; steering if unmitigated"
-    with owner_engine().begin() as conn:                         # stage a running project from before the slice
+    with owner_engine().begin() as conn:
         conn.execute(text(f"DELETE FROM control_rule WHERE project_id = {ed['p']} AND analysis_code = 'risk_register'"))
     assert {"project_id": ed["p"], "added": ["risk_register"]} in control.backfill(db, "admin@example.test")["projects"]
     r = row(panel(client, ed), "risk_register")

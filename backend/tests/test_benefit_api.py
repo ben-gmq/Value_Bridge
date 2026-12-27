@@ -1,10 +1,3 @@
-"""Slice Benefits — register, links, value ranking and the benefit gap through the API (docs/slice_benefits_spec.md
-§10 criteria 1–8, 11; design criteria 59, 60, 128, 130). Grade 2: a wrong ranking or gap reaches a steering meeting
-and is corrected once noticed.
-
-Deliberately uncovered (plan §8): a true two-connection race on the 100 % cap (the FOR UPDATE lock is exercised
-sequentially; the database guard FKs carry the solution-retire race and are proven directly); values near the
-numeric(18,2) limit."""
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from decimal import Decimal
@@ -67,7 +60,6 @@ def gap(client, ed):
 
 
 def worked(client, ed, name, n_rated=1, n_unrated=0, category="PEOPLE"):
-    """A solution with `n_rated` rated FORM FRs (SIMPLE) and `n_unrated` unrated ones."""
     s = sol(client, ed, name, category)
     for i in range(n_rated + n_unrated):
         f = fr(client, ed, f"{name} form {i}", "FORM", solution_id=s["solution_id"])
@@ -92,19 +84,17 @@ def unit_of(out, key):
     return next(u for u in out["units"] if u["unit_key"] == key)
 
 
-# ---- the register (criteria 1, 2, 3) -------------------------------------------------------------------------------
 def test_create_mints_a_number_starts_forecast_and_audits_no_text(client, ed, db):
     owner = role(client, ed)
-    b = benefit(client, ed, owner, benefit_number="BEN-9999", status_code="REALISED")      # derived values dropped
+    b = benefit(client, ed, owner, benefit_number="BEN-9999", status_code="REALISED")
     assert (b["benefit_number"], b["status_code"], b["status_behaviour"]) == ("BEN-0001", "FORECAST", "LIVE")
     assert b["accountable_org_role_code"] == "PMO" and b["link_total_pct"] == "0.00"
     ev = db.scalars(select(AuditEvent).where(AuditEvent.event_type == "BENEFIT_CREATED")).one()
-    assert ev.detail["benefit_number"] == "BEN-0001" and "Lower DSO" not in str(ev.detail)       # R7
+    assert ev.detail["benefit_number"] == "BEN-0001" and "Lower DSO" not in str(ev.detail)
     assert "THB" not in str(ev.detail)
 
 
 def test_no_accountable_role_is_422_and_the_column_is_not_null(client, ed, db):
-    """Criterion 59."""
     r = client.post(f"{API}/projects/{ed['p']}/benefits", headers=ed["h"],
                     json={"benefit_name": "X", "benefit_type_code": "REVENUE", "measure_name": "M",
                           "measure_unit": "THB", "baseline_value": "1", "target_value": "2"})
@@ -114,7 +104,6 @@ def test_no_accountable_role_is_422_and_the_column_is_not_null(client, ed, db):
 
 
 def test_target_equal_to_baseline_is_refused_by_the_api_and_the_database(client, ed, db):
-    """BN-1."""
     owner = role(client, ed)
     r = client.post(f"{API}/projects/{ed['p']}/benefits", headers=ed["h"],
                     json={"benefit_name": "X", "benefit_type_code": "REVENUE", "measure_name": "M",
@@ -139,7 +128,6 @@ def test_a_foreign_or_retired_accountable_role_and_blank_names_are_422(client, e
 
 
 def test_twenty_concurrent_creates_mint_ben_0001_to_0020(client, ed, world):
-    """Criterion 130."""
     owner = role(client, ed)
     actor = world["users"]["editor"]
 
@@ -167,7 +155,6 @@ def test_status_moves_by_code_and_abandoned_carries_its_behaviour(client, ed):
 
 
 def test_values_of_an_increase_and_a_reduction(client, ed):
-    """Criterion 128 / BN-1: 100 → 160 at 50 % is 30; 10 → 6 at 100 % is 4."""
     owner = role(client, ed)
     s1, s2 = sol(client, ed, "Billing"), sol(client, ed, "Dunning")
     up = benefit(client, ed, owner, base="100", target="160")
@@ -176,7 +163,6 @@ def test_values_of_an_increase_and_a_reduction(client, ed):
     assert put(client, ed, down, s2, 100)["value"] == "4.00"
 
 
-# ---- links (criteria 6, 7) -----------------------------------------------------------------------------------------
 def test_links_cap_at_100_and_reweight_restores_and_idempotent(client, ed, db):
     owner = role(client, ed)
     b = benefit(client, ed, owner)
@@ -185,15 +171,15 @@ def test_links_cap_at_100_and_reweight_restores_and_idempotent(client, ed, db):
     put(client, ed, b, s2, 40)
     r = client.put(f"{API}/benefits/{b['benefit_id']}/solutions/{s3['solution_id']}", headers=ed["h"],
                    json={"contribution_pct": "0.01"})
-    assert r.status_code == 409 and "100.00" in r.json()["detail"]                       # names the total
-    assert put(client, ed, b, s1, 50)["benefit_solution_id"] == first["benefit_solution_id"]   # re-weight own row
-    put(client, ed, b, s1, 50)                                                           # same % twice
+    assert r.status_code == 409 and "100.00" in r.json()["detail"]
+    assert put(client, ed, b, s1, 50)["benefit_solution_id"] == first["benefit_solution_id"]
+    put(client, ed, b, s1, 50)
     events = db.scalars(select(AuditEvent).where(AuditEvent.event_type == "BENEFIT_SOLUTION_LINKED")).all()
     assert len(events) == 3
     assert client.delete(f"{API}/benefits/{b['benefit_id']}/solutions/{s1['solution_id']}",
                          headers=ed["h"]).status_code == 204
     again = put(client, ed, b, s1, 10)
-    assert again["benefit_solution_id"] == first["benefit_solution_id"]                  # S1-7: the same row
+    assert again["benefit_solution_id"] == first["benefit_solution_id"]
     out = get(client, ed, b)
     assert (out["link_total_pct"], out["linked_solutions"]) == ("50.00", [s1["solution_number"], s2["solution_number"]])
     put(client, ed, b, s3, 0, expect=422)
@@ -201,9 +187,6 @@ def test_links_cap_at_100_and_reweight_restores_and_idempotent(client, ed, db):
 
 
 def test_a_second_link_waits_for_the_first_and_the_cap_holds(client, ed, world):
-    """BN-2 under concurrency (sara M2). Writer A holds the benefit lock with an uncommitted 60 % link; writer B (the
-    service) must wait for it, then see A's 60 % and refuse its own 60 %. Without the FOR UPDATE on the benefit, B reads
-    0 % (A is uncommitted), commits at once and the benefit carries 120 % — the first assertion fails."""
     owner = role(client, ed)
     b = benefit(client, ed, owner)
     s1, s2 = sol(client, ed, "A"), sol(client, ed, "B")
@@ -220,7 +203,7 @@ def test_a_second_link_waits_for_the_first_and_the_cap_holds(client, ed, world):
                 outcome["status"], outcome["detail"] = e.status_code, e.detail
 
     with SessionLocal() as a:
-        lifecycle.lock(a, a.get(Benefit, b["benefit_id"]))                 # the service's own lock
+        lifecycle.lock(a, a.get(Benefit, b["benefit_id"]))
         a.add(BenefitSolution(project_id=ed["p"], benefit_id=b["benefit_id"], solution_id=s1["solution_id"],
                               contribution_pct=Decimal(60), created_by=actor))
         a.flush()
@@ -247,7 +230,6 @@ def test_foreign_or_missing_solution_is_404_and_a_retired_one_409(client, ed, wo
 
 
 def test_the_database_refuses_a_live_link_under_a_retired_solution(client, ed, db):
-    """Criterion 6 / R1-M1: with the service check skipped, the guard FK still refuses."""
     owner = role(client, ed)
     b, s = benefit(client, ed, owner), sol(client, ed, "Held")
     put(client, ed, b, s, 25)
@@ -270,7 +252,7 @@ def test_retires_are_refused_while_links_live_naming_both_ends(client, ed):
     assert r.status_code == 409
     rv_role = owner["row_version"]
     r = client.delete(f"{API}/org-roles/{owner['org_role_id']}", headers=ed["h"], params={"row_version": rv_role})
-    assert r.status_code == 409 and "BEN-0001" in r.json()["detail"]                    # apple L1
+    assert r.status_code == 409 and "BEN-0001" in r.json()["detail"]
     client.delete(f"{API}/benefits/{b['benefit_id']}/solutions/{s['solution_id']}", headers=ed["h"])
     rv = get(client, ed, b)["row_version"]
     assert client.delete(f"{API}/benefits/{b['benefit_id']}", headers=ed["h"],
@@ -287,9 +269,7 @@ def test_the_solution_page_lists_its_benefits(client, ed):
     assert [(x["benefit_number"], x["contribution_pct"], x["value"]) for x in out] == [("BEN-0001", "50.00", "30.00")]
 
 
-# ---- value ranking (criteria 3, 4, 5) ------------------------------------------------------------------------------
 def test_two_units_rank_apart_and_the_bottom_quartile_is_a_candidate_unless_it_delivers_elsewhere(client, ed):
-    """Criteria 60, 128: high value per day above low; four ranked → the last is the candidate."""
     owner = role(client, ed)
     sols = [worked(client, ed, n) for n in ("S1", "S2", "S3", "S4")]
     b = benefit(client, ed, owner, base="0", target="1000")
@@ -301,18 +281,17 @@ def test_two_units_rank_apart_and_the_bottom_quartile_is_a_candidate_unless_it_d
     hours = benefit(client, ed, owner, unit=" Hours ", base="10", target="6")
     put(client, ed, hours, sols[3], 100)
     out = ranking(client, ed)
-    assert sorted(u["unit_key"] for u in out["units"]) == ["hours", "thb"]           # never a mixed ratio
+    assert sorted(u["unit_key"] for u in out["units"]) == ["hours", "thb"]
     last = unit_of(out, "thb")["ranked"][-1]
     assert (last["bottom_quartile"], last["displacement_candidate"]) == (True, False)
     assert last["also_delivers"] == [{"unit": "Hours", "value": "4.00"}]
-    assert unit_of(out, "hours")["ranked"][0]["value"] == "4.00"                     # that unit's value only
+    assert unit_of(out, "hours")["ranked"][0]["value"] == "4.00"
 
 
 def test_partly_rated_no_work_untagged_and_reconciliation(client, ed):
-    """Criterion 5 / R1-H1, R2-M1."""
     owner = role(client, ed)
     full, partly, empty = worked(client, ed, "Full"), worked(client, ed, "Partly", 1, 3), sol(client, ed, "Empty")
-    lonely = worked(client, ed, "Lonely")                                            # effort, no benefit
+    lonely = worked(client, ed, "Lonely")
     rejected = worked(client, ed, "Rejected")
     loose = fr(client, ed, "Untagged form", "FORM")
     assert rate(client, ed, loose, "SIMPLE").status_code == 200
@@ -332,8 +311,8 @@ def test_partly_rated_no_work_untagged_and_reconciliation(client, ed):
     assert Decimal(out["untagged_effort_days"]) == day
     rec = out["reconciliation"]
     assert Decimal(rec["difference"]) == 0 and Decimal(rec["rejected"]) == day
-    assert Decimal(rec["no_benefit"]) == day                                          # Lonely
-    assert Decimal(rec["with_value"]) == 2 * day                                      # Full + Partly's rated one
+    assert Decimal(rec["no_benefit"]) == day
+    assert Decimal(rec["with_value"]) == 2 * day
     assert lonely["solution_number"] not in str(thb)
 
 
@@ -349,12 +328,11 @@ def test_effort_off_ranks_nothing_and_shows_values(client, ed, world):
     assert gap(client, ed)["headline"]["reason"] == "EFFORT_OFF"
 
 
-# ---- benefit gap and the house rule (criteria 7, 8) ----------------------------------------------------------------
 def test_gap_is_25_percent_escalates_and_unrated_work_counts(client, ed):
     owner = role(client, ed)
     sols = [worked(client, ed, n) for n in ("S1", "S2", "S3")]
-    bare = worked(client, ed, "Bare", 0, 2)                                           # only unrated FRs
-    sol(client, ed, "No work")                                                       # carries no work: not counted
+    bare = worked(client, ed, "Bare", 0, 2)
+    sol(client, ed, "No work")
     b = benefit(client, ed, owner)
     for s in sols:
         put(client, ed, b, s, 10)
@@ -390,7 +368,6 @@ def test_fragile_benefits_lean_only_on_technology(client, ed):
     assert gap(client, ed)["fragile"] == []
 
 
-# ---- component and access (criterion 11) ---------------------------------------------------------------------------
 def test_benefit_off_refuses_writes_and_cannot_be_switched_off_under_a_live_benefit(client, ed, world):
     owner = role(client, ed)
     b = benefit(client, ed, owner)

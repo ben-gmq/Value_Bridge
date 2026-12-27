@@ -1,6 +1,3 @@
-"""Migrations 0087 (change_request, CR_STATUS behaviours) and 0088 (cr_impact; docs/slice_change_requests_spec.md §3).
-Down clears the behaviours and up backfills them by code; a status code 0087 cannot map refuses the upgrade by name;
-a change request or an impact row refuses the downgrade; the table CHECKs hold at the database; vb_app has no DELETE."""
 import pytest
 from alembic import command
 
@@ -10,7 +7,6 @@ from tests.test_scope_api import ed  # noqa: F401 — ed is a fixture
 
 
 def at_spec_7(monkeypatch):
-    """Freeze as the code before 0095 did: 0095-0097 refuse to go down under a spec-8 baseline."""
     from services import freeze_set
     monkeypatch.setattr(freeze_set, "CURRENT_HASH_SPEC", 7)
     monkeypatch.setattr("services.baseline.CURRENT_HASH_SPEC", 7)
@@ -42,7 +38,7 @@ def test_an_unknown_cr_status_refuses_the_upgrade_by_name(client, ed, owner):
     with pytest.raises(Exception, match="PARKED"):
         command.upgrade(_cfg(), "0087")
     assert not exists(owner, "change_request")
-    x(owner, "DELETE FROM code_master WHERE category = 'CR_STATUS' AND code = 'PARKED'")   # test row only
+    x(owner, "DELETE FROM code_master WHERE category = 'CR_STATUS' AND code = 'PARKED'")
     command.upgrade(_cfg(), "0088")
 
 

@@ -1,10 +1,3 @@
-"""Slice 11b — the attributes a BR uses, C / R / U per attribute, saved with the entity ticks in one request
-(D-60b, docs/slice11_schema.md §2, §4, §5; criterion 187).
-
-Grade 2 (wrong figures reach a client's spec and are correctable once seen), except the one concern shared with
-slice 11a: a frozen baseline holds every live tick, hashed on the agreed columns — Grade 1, proven below against an
-independent hash. Left uncovered on purpose: concurrency beyond the `known` check (the licence FK is the database's
-own guard behind it)."""
 import pytest
 from sqlalchemy import text
 
@@ -28,7 +21,6 @@ def known_of(g):
 
 
 def save(client, ed, br, entities, attributes, known=None, expect=200, headers=None):
-    """entities: [(de, crud)], attributes: [(field, crud)] or [(field, crud, note)]."""
     k = known if known is not None else known_of(grid(client, ed, br))
     body = {"entity_ticks": [{"data_entity_id": de["data_entity_id"], "crud_code": c} for de, c in entities],
             "attribute_ticks": [{"data_field_id": a[0]["data_field_id"], "crud_code": a[1],
@@ -56,10 +48,8 @@ def current_entities(client, ed, br):
     return [({"data_entity_id": e["data_entity_id"]}, e["crud_code"]) for e in grid(client, ed, br)["entities"]]
 
 
-# ---- one save ------------------------------------------------------------------------------------------------
-
 def test_entity_and_attribute_ticks_save_together_and_attributes_need_their_entity_action(client, ed, w):
-    br = w["br1"]                                       # scope(): br1 reads invoice (R) and creates order (C)
+    br = w["br1"]
     ents = current_entities(client, ed, br)
     g = save(client, ed, br, ents + [(w["order"], "U")],
              [(w["oid"], "C"), (w["amt"], "U", "set when the order is priced")])
@@ -67,9 +57,8 @@ def test_entity_and_attribute_ticks_save_together_and_attributes_need_their_enti
     assert {(e["data_entity_id"], e["crud_code"]) for e in g["entities"]} >= {(w["order"]["data_entity_id"], "U")}
     note = next(a for a in g["attributes"] if a["crud_code"] == "U")["usage_note"]
     assert note == "set when the order is priced"
-    # an attribute action the entity does not have is refused, and nothing is saved
     save(client, ed, br, ents, [(w["inv_no"], "U")], expect=422)
-    save(client, ed, br, ents + [(w["order"], "D")], [(w["oid"], "D")], expect=422)   # Delete stays entity-level
+    save(client, ed, br, ents + [(w["order"], "D")], [(w["oid"], "D")], expect=422)
     assert ticks(grid(client, ed, br)) == ticks(g)
 
 
@@ -77,7 +66,7 @@ def test_unticking_an_entity_action_removes_its_attribute_ticks_in_the_same_save
     br = w["br1"]
     ents = current_entities(client, ed, br)
     save(client, ed, br, ents + [(w["order"], "U")], [(w["oid"], "C"), (w["amt"], "U")])
-    g = save(client, ed, br, ents, [(w["oid"], "C")])     # U on the order unticked, with its attribute
+    g = save(client, ed, br, ents, [(w["oid"], "C")])
     assert ticks(g) == [(w["oid"]["data_field_id"], "C")]
     assert (w["order"]["data_entity_id"], "U") not in {(e["data_entity_id"], e["crud_code"]) for e in g["entities"]}
 
@@ -119,8 +108,6 @@ def test_a_field_of_another_project_is_404_and_viewers_cannot_save(client, ed, w
     assert client.get(f"{API}/business-requirements/{br['br_id']}/data-grid", headers=ed["out"]).status_code == 404
 
 
-# ---- liveness ------------------------------------------------------------------------------------------------
-
 def test_retiring_a_field_a_requirement_uses_is_refused_naming_it(client, ed, w):
     br = w["br1"]
     save(client, ed, br, current_entities(client, ed, br), [(w["amt"], "C")])
@@ -131,13 +118,12 @@ def test_retiring_a_field_a_requirement_uses_is_refused_naming_it(client, ed, w)
 
 
 def test_the_database_refuses_an_attribute_tick_without_its_live_entity_action(client, ed, w):
-    """Criterion 187, at the database: even the owner cannot insert a tick whose entity action is missing."""
     br = w["br1"]
     sql = (f"INSERT INTO br_data_field (project_id, br_id, data_entity_id, crud_code, data_field_id, created_by) "
            f"SELECT {ed['p']}, {br['br_id']}, {w['order']['data_entity_id']}, 'U', {w['oid']['data_field_id']}, "
            f"min(app_user_id) FROM app_user")
     with pytest.raises(Exception, match="fk_brdf_licence"):
-        owner_exec(sql)                                  # the order has C on br1, never U
+        owner_exec(sql)
 
 
 def test_ticks_retire_and_restore_with_their_process(client, ed, w):
@@ -167,13 +153,11 @@ def test_an_entity_action_with_no_attribute_is_information_under_full_only(clien
     assert grid(client, ed, br)["info"] == []
 
 
-# ---- baselines (grade 1, with 11a) ---------------------------------------------------------------------------
-
 def test_a_frozen_baseline_holds_every_live_tick_hashed_on_the_agreed_columns(client, ed, w, db):
     br = w["br1"]
     ents = current_entities(client, ed, br)
     save(client, ed, br, ents + [(w["order"], "U")], [(w["oid"], "C"), (w["amt"], "U", "priced")])
-    save(client, ed, br, ents + [(w["order"], "U")], [(w["amt"], "U", "priced")])   # oid's tick retired before
+    save(client, ed, br, ents + [(w["order"], "U")], [(w["amt"], "U", "priced")])
     v = bid(freeze(client, ed))
     rows = db.execute(text("SELECT source_id, br_id, data_entity_id, data_field_id, crud_code, usage_note, content_hash "
                            "FROM baseline_br_data_field WHERE baseline_id = :b"), {"b": v}).mappings().all()
@@ -190,11 +174,7 @@ def test_a_frozen_baseline_holds_every_live_tick_hashed_on_the_agreed_columns(cl
         owner_exec("UPDATE baseline_br_data_field SET usage_note = 'x' WHERE baseline_id = :b", b=v)
 
 
-# ---- sara's 11b review ---------------------------------------------------------------------------------------
-
 def test_a_field_retired_while_a_save_waits_is_refused_not_ticked(client, ed, w):
-    """sara M1: a save locks each field it newly ticks (SR-5). A retire holding the field's lock in another session
-    makes the save wait; once the retire commits, the save sees the field retired and refuses with 409."""
     import threading
     from sqlalchemy import create_engine
     from tests.conftest import OWNER_URL
@@ -225,8 +205,6 @@ def test_a_field_retired_while_a_save_waits_is_refused_not_ticked(client, ed, w)
 
 
 def test_an_entity_retired_while_a_link_waits_is_refused_not_linked(client, ed, w):
-    """VB-009: the link reads the entity under FOR SHARE (step_io.live_entity). A retire holding the entity's lock in
-    another session makes the link wait; once the retire commits, the link sees the entity retired and refuses."""
     import threading
     from sqlalchemy import create_engine
     from tests.conftest import OWNER_URL
@@ -258,9 +236,6 @@ def test_an_entity_retired_while_a_link_waits_is_refused_not_linked(client, ed, 
 
 
 def test_a_retire_waits_for_a_link_in_flight_and_is_then_refused(client, ed, w, world):
-    """VB-009, the other order: a link in flight makes the retire wait; once the link commits, the retire finds the
-    live link and refuses, naming it. An order guard only: the link's INSERT takes the entity FOR KEY SHARE through
-    its FK as well, so this passes without VB-009's lock too (sara L-2). The test above is the one that proves it."""
     import threading
     from sqlalchemy import create_engine
     from sqlalchemy.orm import Session
@@ -278,12 +253,12 @@ def test_a_retire_waits_for_a_link_in_flight_and_is_then_refused(client, ed, w, 
     try:
         row = s.get(BusinessRequirement, br["br_id"])
         br_service._lock_live(s, row)
-        br_service._link(s, world["users"]["editor"], row, cust["data_entity_id"], "U", None)   # holds the entity
+        br_service._link(s, world["users"]["editor"], row, cust["data_entity_id"], "U", None)
         t.start()
         t.join(timeout=2)
         assert t.is_alive(), "the retire must wait for the link's lock"
         s.commit()
-    finally:                                                  # sara L-1
+    finally:
         s.close()
         eng.dispose()
         if t.ident is not None:
@@ -293,9 +268,6 @@ def test_a_retire_waits_for_a_link_in_flight_and_is_then_refused(client, ed, w, 
 
 
 def test_a_grid_save_locks_a_new_entity_before_its_fields(client, ed, w):
-    """VB-009 (sara H-1): the field writers lock entity, then field (data_entity._lock_entity). A grid save ticking a
-    new entity and one of its fields must take them in the same order, or the two deadlock. With the entity held by
-    another session the save waits, and while it waits the field is still free."""
     import threading
     from sqlalchemy import create_engine
     from tests.conftest import OWNER_URL
@@ -320,11 +292,11 @@ def test_a_grid_save_locks_a_new_entity_before_its_fields(client, ed, w):
         t.start()
         t.join(timeout=2)
         assert t.is_alive(), "the save must wait for the entity's lock"
-        with probe.begin():                                   # the field is not locked ahead of its entity
+        with probe.begin():
             probe.execute(text("SELECT 1 FROM data_field WHERE data_field_id = :f FOR UPDATE NOWAIT"),
                           {"f": name["data_field_id"]})
         tx.commit()
-    finally:                                                  # sara L-1
+    finally:
         holder.close()
         probe.close()
         eng.dispose()
@@ -335,7 +307,6 @@ def test_a_grid_save_locks_a_new_entity_before_its_fields(client, ed, w):
 
 
 def test_reticking_an_entity_action_keeps_its_note(client, ed, w):
-    """sara L1: unticking and re-ticking an entity action through the grid restores the row with the note it had."""
     br = w["br1"]
     r = client.post(f"{API}/business-requirements/{br['br_id']}/data-entities", headers=ed["h"],
                     json={"data_entity_id": w["order"]["data_entity_id"], "crud_code": "U", "usage_note": "on pricing"})
@@ -349,7 +320,6 @@ def test_reticking_an_entity_action_keeps_its_note(client, ed, w):
 
 
 def test_the_grid_body_is_the_whole_state(client, ed, w):
-    """sara L2, L3: an attribute tick must carry its note (null allowed) and no tick may appear twice."""
     br = w["br1"]
     ents = [{"data_entity_id": e["data_entity_id"], "crud_code": c} for e, c in current_entities(client, ed, br)]
     known = known_of(grid(client, ed, br))

@@ -1,11 +1,3 @@
-"""Applications: catalogue, to-be allocation, as-is support (docs/slice6b1_spec.md §8). Grade 2: a
-wrong allocation or as-is link misstates the landscape and the migration backlog in a client
-deliverable. The riskiest concerns — a link across projects or onto a retired end, and the AS_IS rule
-slipping between its two write paths — are proven directly. Since slice 7c (Q-23, D-47) as-is support
-sits on as-is process steps only: a to-be step's systems come from its requirement's solutions.
-
-Deliberately uncovered (spec §8): a lifecycle change racing an allocation for real (the lock order is
-reasoned; `as_is_allocated` is the proof), and phone width."""
 from sqlalchemy import select, text
 
 from models import AuditEvent
@@ -17,7 +9,6 @@ from tests.test_step_retire import restore, retire
 
 
 def as_is_steps(client, ed):
-    """Two process steps of the as-is chart (D-47): the root names the chart, children take it."""
     desk = node(client, ed, "Order desk", as_is_root(client, ed)["bfc_node_id"])
     a = node(client, ed, "Key in order", desk["bfc_node_id"], is_process=True)
     b = node(client, ed, "Print order", desk["bfc_node_id"], is_process=True)
@@ -54,8 +45,6 @@ def retire_app(client, ed, a, headers=None):
                          params={"row_version": cur["row_version"]})
 
 
-# ---- the catalogue ------------------------------------------------------------------------
-
 def test_code_is_upper_cased_unique_and_charset_checked(client, ed):
     a = app(client, ed, code=" sap-ecc ", name="SAP ECC", kind_code="PACKAGE", vendor="SAP")
     assert (a["application_code"], a["lifecycle_code"], a["app_kind_code"], a["vendor"]) == \
@@ -64,7 +53,7 @@ def test_code_is_upper_cased_unique_and_charset_checked(client, ed):
                     json={"application_code": "SAP-ECC", "application_name": "Other", "lifecycle_code": "AS_IS"})
     assert r.status_code == 409 and "SAP ECC" in r.json()["detail"]
     app(client, ed, code="SAP ECC!", name="Bad", expect=422)
-    app(client, ed, code="CRM", name="  sap ecc ", expect=409)                  # live name taken
+    app(client, ed, code="CRM", name="  sap ecc ", expect=409)
     app(client, ed, code="X", name="No lifecycle", lifecycle="NOPE", expect=400)
 
 
@@ -77,14 +66,12 @@ def test_a_retired_code_is_never_reused(client, ed):
 
 
 def test_kind_is_optional_and_can_be_cleared(client, ed):
-    """DR6b-P3: absent = unchanged, explicit null = clear."""
     a = app(client, ed, kind_code="SAAS")
     assert patch(client, ed, a, vendor="v").json()["app_kind_code"] == "SAAS"
     assert patch(client, ed, a, kind_code=None).json()["app_kind_code"] is None
 
 
 def test_code_and_lifecycle_changes_are_audited_with_the_previous_value(client, ed, db):
-    """S6b-6, DR6b-D1."""
     a = app(client, ed, code="SAP-ECX")
     r = patch(client, ed, a, application_code="sap-ecc", lifecycle_code="AS_IS")
     assert r.status_code == 200 and r.json()["application_code"] == "SAP-ECC"
@@ -100,7 +87,6 @@ def test_patch_never_moves_tenancy(client, ed, world):
 
 
 def test_restore_is_refused_when_the_name_was_taken_meanwhile(client, ed):
-    """DR6b-D2."""
     a = app(client, ed, code="SAP-ECC", name="SAP ECC")
     retire_app(client, ed, a)
     app(client, ed, code="SAP-ECC6", name="SAP ECC")
@@ -116,10 +102,7 @@ def test_reviewer_is_refused_and_outsider_sees_nothing(client, ed):
     assert client.get(f"{API}/projects/{ed['p']}/applications", headers=ed["out"]).status_code == 404
 
 
-# ---- to-be allocation (R2-D11, criterion 10c) ---------------------------------------------
-
 def test_as_is_cannot_deliver_a_solution_and_both_can(client, ed):
-    """Criterion 10c."""
     s = sol(client, ed, "Order portal", "TECHNOLOGY")
     old = app(client, ed, code="LEGACY", name="Legacy", lifecycle="AS_IS")
     both = app(client, ed, code="SAP-ECC", name="SAP ECC", lifecycle="BOTH")
@@ -127,7 +110,7 @@ def test_as_is_cannot_deliver_a_solution_and_both_can(client, ed):
     assert r.status_code == 422 and "LEGACY" in r.json()["detail"]
     ok = allocate(client, ed, s, both, "Order capture only")
     assert ok.status_code == 201 and ok.json()["note"] == "Order capture only"
-    assert allocate(client, ed, s, both).status_code == 409                     # duplicate
+    assert allocate(client, ed, s, both).status_code == 409
     listed = client.get(f"{API}/solutions/{s['solution_id']}/applications", headers=ed["rv"]).json()
     assert [x["application_code"] for x in listed] == ["SAP-ECC"]
 
@@ -171,7 +154,6 @@ def test_allocation_note_is_edited_in_place_and_relink_restores_the_row(client, 
 
 
 def test_cross_project_and_retired_ends(client, ed, world):
-    """Live or retired, another project's application answers like a missing one; a retired end is 409."""
     s = sol(client, ed, "Order portal", "TECHNOLOGY")
     admin = world["admin"]
     live = app(client, ed, code="BETA-CRM", name="Beta CRM", headers=admin, project=world["p_beta"])
@@ -191,8 +173,6 @@ def test_cross_project_and_retired_ends(client, ed, world):
     assert support(client, ed, step_a["bfc_node_id"], mine).status_code == 409
 
 
-# ---- as-is support on a step ---------------------------------------------------------------
-
 def test_as_is_support_on_a_step_and_the_to_be_warning(client, ed):
     step_a, _ = as_is_steps(client, ed)
     legacy = app(client, ed, code="LEGACY", name="Legacy", lifecycle="AS_IS")
@@ -200,14 +180,12 @@ def test_as_is_support_on_a_step_and_the_to_be_warning(client, ed):
     r = support(client, ed, step_a["bfc_node_id"], legacy, "Order entry screens")
     assert r.status_code == 201 and r.json()["warnings"] == [] and r.json()["hier_code"] == step_a["hier_code"]
     w = support(client, ed, step_a["bfc_node_id"], future)
-    assert w.status_code == 201 and w.json()["warnings"][0]["code"] == "to_be_as_is"           # S6b-4
+    assert w.status_code == 201 and w.json()["warnings"][0]["code"] == "to_be_as_is"
     listed = client.get(f"{API}/bfc-nodes/{step_a['bfc_node_id']}/applications", headers=ed["rv"]).json()
     assert [x["application_code"] for x in listed] == ["LEGACY", "NEW-CRM"]
 
 
 def test_a_to_be_step_takes_no_as_is_support_and_the_line_names_old_links(client, ed, db):
-    """Q-23: refused on a to-be step (422); a link made before 7c, when there was one chart, is
-    named by the INFORMATIONAL line as_is_support_on_to_be until it is moved and removed."""
     _, _, to_be = two_brs(client, ed)
     a = app(client, ed, code="LEGACY", name="Legacy", lifecycle="AS_IS")
     r = support(client, ed, to_be["bfc_node_id"], a)
@@ -216,13 +194,13 @@ def test_a_to_be_step_takes_no_as_is_support_and_the_line_names_old_links(client
     db.execute(text("INSERT INTO application_bfc_node (project_id, application_id, bfc_node_id, created_by) "
                     "SELECT project_id, :a, bfc_node_id, created_by FROM bfc_node WHERE bfc_node_id = :n"),
                {"a": a["application_id"], "n": to_be["bfc_node_id"]})
-    db.commit()                                                     # a pre-7c link
+    db.commit()
     out = consistency.consistency_check(ed["p"], db)["as_is_support_on_to_be"]
     assert [(x["application_code"], x["hier_code"]) for x in out] == [("LEGACY", to_be["hier_code"])]
     assert "as_is_support_on_to_be" in consistency.INFORMATIONAL
     as_is, _ = as_is_steps(client, ed)
     assert support(client, ed, as_is["bfc_node_id"], a).status_code == 201
-    assert len(consistency.consistency_check(ed["p"], db)["as_is_support_on_to_be"]) == 1   # only the old one
+    assert len(consistency.consistency_check(ed["p"], db)["as_is_support_on_to_be"]) == 1
 
 
 def test_a_summary_node_cannot_carry_as_is_support(client, ed):
@@ -232,7 +210,6 @@ def test_a_summary_node_cannot_carry_as_is_support(client, ed):
 
 
 def test_moving_to_to_be_with_as_is_links_warns_and_the_line_lists_them(client, ed, db):
-    """S6b-5, DR6b-P1: never silent."""
     step_a, _ = as_is_steps(client, ed)
     a = app(client, ed, lifecycle="BOTH")
     support(client, ed, step_a["bfc_node_id"], a)
@@ -245,7 +222,6 @@ def test_moving_to_to_be_with_as_is_links_warns_and_the_line_lists_them(client, 
 
 
 def test_as_is_links_retire_and_restore_with_their_step(client, ed):
-    """S6b-1: owned by the step, named in the preview."""
     step_a, _ = as_is_steps(client, ed)
     a = app(client, ed, code="LEGACY", name="Legacy", lifecycle="AS_IS")
     support(client, ed, step_a["bfc_node_id"], a, "kept")
@@ -286,8 +262,6 @@ def test_demotion_and_retire_blockers_name_the_links(client, ed):
     assert d.status_code == 409 and "as-is applications" in d.json()["detail"]
 
 
-# ---- consistency_check --------------------------------------------------------------------
-
 def test_the_must_be_empty_lines_find_planted_orphans(client, ed, db):
     step_a, _ = as_is_steps(client, ed)
     s = sol(client, ed, "Order portal", "TECHNOLOGY")
@@ -306,7 +280,6 @@ def test_the_must_be_empty_lines_find_planted_orphans(client, ed, db):
 
 
 def test_link_ids_are_addressed_only_under_their_owner_and_reviewers_cannot_link(client, ed):
-    """sara L3: child_of against the owner on every link route."""
     s1 = sol(client, ed, "Order portal", "TECHNOLOGY")
     s2 = sol(client, ed, "Billing hub", "DATA")
     a = app(client, ed)
@@ -324,13 +297,10 @@ def test_link_ids_are_addressed_only_under_their_owner_and_reviewers_cannot_link
 
 
 def test_a_code_that_upper_cases_past_30_characters_is_422(client, ed):
-    """sara L1: "ß".upper() == "SS"."""
     app(client, ed, code="ß" * 16, name="Long", expect=422)
 
 
-# ---- the to-be diagram -------------------------------------------------------------------------
 def test_the_to_be_diagram_shows_the_systems_that_will_do_the_step(client, ed):
-    """SB-13 on systems (UF-3): one marked not used is hidden and comes back with its verdict; as-is only never shows."""
     from tests.br_system_rows import judge, name
     br, other_br, step_a = two_brs(client, ed)
     portal, crm = app(client, ed, "PORTAL", "Portal"), app(client, ed, "CRM", "CRM")

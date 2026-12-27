@@ -1,9 +1,3 @@
-"""Go-live with ONE platform admin, more added later (Ben, 2026-12-23; docs/DEPLOY.md section 2). Grade 1 for the order in
-which later admins are made: a wrong first step leaves an installation where nobody can ever be made an admin in time.
-
-docs/DEPLOY.md is run as written: the database declared SHARED, one admin from the command line, the launch scope, the
-start-up checks, the scheduled jobs, everyday work; then admins 2, 3 and 4 made later, once Ben has already created
-the staff accounts."""
 import pytest
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
@@ -26,7 +20,6 @@ BEN = "ben@example.test"
 
 @pytest.fixture
 def golive(client, db, owner, tmp_path, monkeypatch):  # noqa: F811
-    """A stamped, SHARED installation with its archive folders and one admin."""
     from scripts.stamp_instance import stamp
     stamp(OWNER_URL, "test-a", restamp=False, operator="IS test")
     declare_shared(owner)
@@ -81,14 +74,13 @@ def test_one_admin_starts_the_server_and_runs_every_job(client, db, golive, tmp_
     assert exit_code(monkeypatch, write_archives) == 0
     capsys.readouterr()
     assert exit_code(monkeypatch, weekly_check, "--actor-email", BEN, "--operator", "IS test") == 0
-    assert "fewer than two live platform admins" in capsys.readouterr().out          # said, never an alarm
+    assert "fewer than two live platform admins" in capsys.readouterr().out
     r = client.post(f"{API}/projects/{pid}/purge-requests", headers=golive["h"],
                     json={"kind": "DELETE", "reason": "Contract clause 9.2", "confirm_text": "ACME/P1"})
-    assert r.status_code == 409 and "two live" in r.json()["detail"]                 # what one admin cannot do
+    assert r.status_code == 409 and "two live" in r.json()["detail"]
 
 
 def test_admins_two_to_four_are_added_after_go_live(client, golive, owner, monkeypatch):  # noqa: F811
-    """Staff accounts already exist, made by Ben. Admin 2 has none, so the command line can make it; 3 and 4 do."""
     for n in (3, 4):
         staff(client, golive["h"], f"admin{n}@example.test")
     script(monkeypatch, create_admin, "--email", "admin2@example.test", "--name", "Two", "--operator", "IS test",
@@ -106,9 +98,8 @@ def test_admins_two_to_four_are_added_after_go_live(client, golive, owner, monke
 
 
 def test_someone_ben_already_gave_an_account_cannot_become_the_second_admin(client, golive, monkeypatch):
-    """The trap: with one admin who created every account, each way to a second admin is closed for those people."""
     staff(client, golive["h"], "colleague@example.test")
-    with pytest.raises(DBAPIError, match="app_user"):                       # the address is taken
+    with pytest.raises(DBAPIError, match="app_user"):
         script(monkeypatch, create_admin, "--email", "colleague@example.test", "--name", "C", "--operator", "IS test",
                "--actor-email", BEN)
     with pytest.raises(DBAPIError, match="cannot ask for admin rights for an account they created"):

@@ -1,8 +1,3 @@
-"""Traceability report (docs/slice1f_spec.md §3.1, function 68, criteria 10 and 10a). Grade 2: a wrong row reaches a
-client deck or the vendor scope list and is corrected by fixing the data once someone checks it. Each rule is proven
-on a built fixture.
-
-Deliberately uncovered (spec §5): very large projects (no performance test); the print layout (browser pass)."""
 from tests.test_application_api import app
 from tests.test_br_fr import lnk, rows, set_components, two_brs, unlnk
 from tests.br_system_rows import name, none_needed
@@ -25,7 +20,6 @@ def _set_status(client, ed, s, status):
 
 
 def test_an_fr_on_two_brs_is_two_rows_grouped_by_type_in_behaviour_order(client, ed):
-    """Criterion 10a; groups FORM before INTERFACE (behaviour order), rows by step then BR."""
     b1, b2, _, _ = two_brs(client, ed)
     feed = fr(client, ed, "Order feed", "INTERFACE")
     form = fr(client, ed, "Order form", "FORM")
@@ -35,14 +29,13 @@ def test_an_fr_on_two_brs_is_two_rows_grouped_by_type_in_behaviour_order(client,
     out = report(client, ed)
     assert [g["behaviour"] for g in out["groups"]] == ["FORM", "INTERFACE"]
     feed_rows = out["groups"][1]["rows"]
-    assert [r["br_number"] for r in feed_rows] == [b1["br_number"], b2["br_number"]]     # by step, then BR
+    assert [r["br_number"] for r in feed_rows] == [b1["br_number"], b2["br_number"]]
     assert {r["fr_number"] for r in feed_rows} == {feed["fr_number"]}
     assert feed_rows[0]["step_name"] == "Take order" and feed_rows[1]["step_name"] == "Approve order"
     assert out["untraced"] == []
 
 
 def test_an_fr_on_a_brs_system_but_not_linked_is_no_row_and_untraced_is_listed(client, ed):
-    """D-52: sharing a system is not a path to a BR; the FR shows in the untraced group with its system."""
     b1, _, _, _ = two_brs(client, ed)
     a = app(client, ed, "PORTAL", "Order portal", "TO_BE")
     name(client, ed, b1, a, "FIT")
@@ -54,8 +47,6 @@ def test_an_fr_on_a_brs_system_but_not_linked_is_no_row_and_untraced_is_listed(c
 
 
 def test_each_row_carries_the_frs_system_and_that_brs_verdict_on_it(client, ed):
-    """One FR on three kinds of BR: judged a gap, ruled out, and not listed at all (None). An interface FR has no
-    system of its own and says so."""
     b1, b2, _, s2 = two_brs(client, ed)
     step = node(client, ed, "Ship order", s2["parent_bfc_node_id"], is_process=True)
     b3 = _br(client, ed, step["bfc_node_id"])
@@ -76,7 +67,6 @@ def test_each_row_carries_the_frs_system_and_that_brs_verdict_on_it(client, ed):
 
 
 def test_requirements_marked_no_system_needed_are_listed(client, ed):
-    """Criterion 10: the answers without software. A BR with a system, and one with nothing recorded, are not here."""
     b1, _, _, _ = two_brs(client, ed)
     none_needed(client, ed, b1)
     assert [(r["br_number"], r["step_name"]) for r in report(client, ed)["no_system_needed"]] == [
@@ -86,8 +76,6 @@ def test_requirements_marked_no_system_needed_are_listed(client, ed):
 
 
 def test_components_off_are_null_not_empty(client, ed, world):
-    """A1: a part whose component is off is null, so it never reads "no gaps". A component with live rows cannot be
-    switched off, so each state is set before its rows exist."""
     b1, _, _, _ = two_brs(client, ed)
     set_components(client, world, ed["p"], ["APPLICATION"])
     out = report(client, ed)
@@ -102,7 +90,6 @@ def test_components_off_are_null_not_empty(client, ed, world):
 
 
 def test_unlinked_and_retired_rows_move_out_and_an_outsider_gets_404(client, ed):
-    """A retired link drops the row and leaves the FR untraced; a retired FR leaves the report."""
     b1, _, _, _ = two_brs(client, ed)
     f = fr(client, ed)
     lnk(client, ed, b1, f)

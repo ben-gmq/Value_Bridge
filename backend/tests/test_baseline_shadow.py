@@ -1,5 +1,3 @@
-"""The shadow generator and its parity check (§6.1, §13). Exercised on a foundation table so
-slice 5 only has to add the frozen entities."""
 from sqlalchemy import Column, MetaData, String, Table
 
 from models import Client

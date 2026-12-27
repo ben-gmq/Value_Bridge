@@ -1,6 +1,3 @@
-"""Migration 0058 (D-71; access slice A step 1): project_member takes ADMIN. A clean downgrade and re-upgrade
-round-trips; once any membership — live or retired — holds ADMIN, the downgrade refuses, because narrowing the column
-would rewrite membership history."""
 import pytest
 from alembic import command
 

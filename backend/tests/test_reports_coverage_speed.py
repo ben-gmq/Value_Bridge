@@ -1,4 +1,3 @@
-"""VB-014: the Coverage report reads every requirement's data flows together, however many requirements there are."""
 from sqlalchemy import event
 
 from tests.test_application_api import app
@@ -25,7 +24,6 @@ def statements(db, call):
 
 
 def test_the_number_of_queries_does_not_grow_with_the_requirements(client, ed, db):  # noqa: F811
-    """Each BR's flow counts as covered only by an interface FR linked to that same BR, never by another BR's."""
     area = node(client, ed, "Sales")
     group = node(client, ed, "Selling", area["bfc_node_id"])
     crm = app(client, ed, code="SF-CRM", name="Salesforce", lifecycle="TO_BE")
@@ -43,7 +41,7 @@ def test_the_number_of_queries_does_not_grow_with_the_requirements(client, ed, d
     feed = fr(client, ed, "Order feed", "INTERFACE")
     assert put_iface(client, ed, feed, crm, erp, [order]).status_code == 200
     lnk(client, ed, brs[0], feed)
-    lines(client, ed)                                                # warm: whatever is read once per process
+    lines(client, ed)
     _, few = statements(db, lambda: lines(client, ed))
     add(6)
     out, many = statements(db, lambda: lines(client, ed))

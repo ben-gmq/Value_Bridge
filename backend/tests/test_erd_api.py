@@ -1,9 +1,3 @@
-"""Slice 3b through the API: the logical ERD (§7.4 generate_erd, D-29, §5.4.17; slice 3 spec
-§7 3b, criteria 10–15). Grade 2: a client reads the diagram, so every derived value is
-asserted against the rule that produces it.
-
-Not covered here: the browser-only halves of 14a and 16 (edge landing and collapse on the
-canvas, seen by ui-verifier) and criterion 17 (the 200-entity load, scripts/seed_erd_load.py)."""
 from sqlalchemy import text
 
 from tests.test_scope_api import API, ed, entity, node  # noqa: F401 — ed is a fixture
@@ -44,8 +38,6 @@ def ent(g, de):
     return next(e for e in g["entities"] if e["data_entity_id"] == de["data_entity_id"])
 
 
-# ---- criterion 10: a composite FK is one relationship -------------------------------------
-
 def test_composite_fk_is_one_relationship_landing_on_each_parent_key_row(client, ed):
     line, ship = entity(client, ed, "Order line"), entity(client, ed, "Shipment line")
     order_id = pk(client, ed, line, "order_id", 1, is_mandatory=True)
@@ -61,9 +53,9 @@ def test_composite_fk_is_one_relationship_landing_on_each_parent_key_row(client,
     assert [(v["data_field_id"], v["ref_data_field_id"], v["ref_is_key"]) for v in rel["via_fields"]] == [
         (a["data_field_id"], order_id["data_field_id"], True), (b["data_field_id"], line_no["data_field_id"], True)]
     assert rel["parent_cardinality"] == "1" and rel["label"] == "order_id, line_no"
-    assert rel["child_cardinality"] == "many" and rel["identifying"] is False      # not the child's key
+    assert rel["child_cardinality"] == "many" and rel["identifying"] is False
 
-    for optional in (False, None):                        # optional or unknown → 0..1 (A-53)
+    for optional in (False, None):
         client.patch(f"{API}/data-fields/{b['data_field_id']}", headers=ed["h"],
                      json={"row_version": b["row_version"], "is_mandatory": optional})
         b = client.get(f"{API}/data-entities/{ship['data_entity_id']}/fields", headers=ed["h"]).json()[-1]
@@ -71,8 +63,6 @@ def test_composite_fk_is_one_relationship_landing_on_each_parent_key_row(client,
         [rel] = rels(erd(client, ed).json(), ship)
         assert rel["parent_cardinality"] == "0..1"
 
-
-# ---- criterion 11: two relationships to one parent ----------------------------------------
 
 def test_two_fk_groups_to_one_parent_are_two_relationships_labelled_by_field(client, ed):
     order, addr = entity(client, ed, "Order"), entity(client, ed, "Address")
@@ -84,14 +74,12 @@ def test_two_fk_groups_to_one_parent_are_two_relationships_labelled_by_field(cli
     assert got == [(1, "ship_to_address_id"), (2, "bill_to_address_id")]
 
 
-# ---- criterion 12: identifying vs not -------------------------------------------------------
-
 def test_fk_equal_to_the_child_key_is_one_to_one_identifying_and_a_plain_fk_is_many(client, ed):
     order, detail, cust = entity(client, ed, "Order"), entity(client, ed, "Order detail"), entity(client, ed, "Customer")
     order_id = pk(client, ed, order, "order_id")
     cust_id = pk(client, ed, cust, "customer_id")
     pk(client, ed, detail, "order_id", ref_data_entity_id=order["data_entity_id"],
-       ref_data_field_id=order_id["data_field_id"])                           # both PK and FK
+       ref_data_field_id=order_id["data_field_id"])
     fk(client, ed, order, "customer_id", cust, cust_id)
     g = erd(client, ed).json()
     [one] = rels(g, detail)
@@ -110,12 +98,10 @@ def test_a_key_fk_that_is_only_part_of_the_child_key_is_identifying_but_many(cli
     assert (rel["child_cardinality"], rel["identifying"]) == ("many", True)
 
 
-# ---- field order, 14 (NO_KEY), 14a (landing data) ----------------------------------------
-
 def test_fields_order_pk_then_fk_then_attributes_and_a_keyless_entity_is_drawn_badged(client, ed):
     cust, pay = entity(client, ed, "Customer"), entity(client, ed, "Payment")
     note = field(client, ed, cust, "note")
-    region = fk(client, ed, cust, "region_id", pay)                           # no parent field named
+    region = fk(client, ed, cust, "region_id", pay)
     k2 = pk(client, ed, cust, "branch", 2)
     k1 = pk(client, ed, cust, "customer_no", 1)
     name = field(client, ed, cust, "注文番号", data_type_code="STRING", is_mandatory=True,
@@ -141,7 +127,7 @@ def test_an_fk_naming_a_non_key_parent_attribute_is_kept_and_flagged_off_key(cli
     fk(client, ed, order, "customer_email", cust, email)
     [rel] = rels(erd(client, ed).json(), order)
     assert rel["via_fields"][0]["ref_data_field_id"] == email["data_field_id"]
-    assert rel["via_fields"][0]["ref_is_key"] is False                          # lands on t-L-entity
+    assert rel["via_fields"][0]["ref_is_key"] is False
 
 
 def test_retired_fields_and_entities_are_not_drawn(client, ed):
@@ -156,7 +142,6 @@ def test_retired_fields_and_entities_are_not_drawn(client, ed):
 
 
 def test_a_retired_parent_comes_back_as_a_retired_stub_not_a_crash(client, ed, db):
-    """A-S3-4: the retire route refuses this, so the state is forced in the database."""
     order, cust = entity(client, ed, "Order"), entity(client, ed, "Customer")
     fk(client, ed, order, "customer_id", cust)
     db.execute(text("UPDATE data_entity SET is_active = false WHERE data_entity_id = :i"),
@@ -168,8 +153,6 @@ def test_a_retired_parent_comes_back_as_a_retired_stub_not_a_crash(client, ed, d
     assert (stub["parent_de_name"], stub["retired"]) == ("Customer", True)
 
 
-# ---- criterion 13, 14b: subject areas -------------------------------------------------------
-
 def _two_areas(client, ed):
     l1a, l1b = node(client, ed, "Sales"), node(client, ed, "Finance")
     l2a = node(client, ed, "Order to cash", l1a["bfc_node_id"])
@@ -179,7 +162,7 @@ def _two_areas(client, ed):
                 is_process=True)
     order, cust, invoice, line = (entity(client, ed, n) for n in ("Order", "Customer", "Invoice", "Order line"))
     cust_id, order_id = pk(client, ed, cust, "customer_id"), pk(client, ed, order, "order_id")
-    fk(client, ed, order, "customer_id", cust, cust_id)             # Customer is outside Sales
+    fk(client, ed, order, "customer_id", cust, cust_id)
     fk(client, ed, invoice, "order_id", order, order_id)
     fk(client, ed, line, "order_id", order, order_id)
     io(client, ed, take, order, "O")
@@ -225,8 +208,6 @@ def test_an_unknown_other_project_or_retired_area_is_404(client, ed, world):
     assert erd(client, ed, headers=ed["out"]).status_code == 404
 
 
-# ---- criterion 15: positions per scope, collapse, no baseline reference -------------------
-
 def test_positions_per_scope_are_independent_and_collapse_persists_both_ways(client, ed, db):
     w = _two_areas(client, ed)
     order_id, area = w["order"]["data_entity_id"], w["l1a"]["bfc_node_id"]
@@ -238,12 +219,12 @@ def test_positions_per_scope_are_independent_and_collapse_persists_both_ways(cli
 
     assert put("project", 100, True).status_code == 200
     assert put(area, 700, False).status_code == 200
-    assert put("project", 1, True, headers=ed["rv"]).status_code == 403         # a reviewer places nothing
+    assert put("project", 1, True, headers=ed["rv"]).status_code == 403
     whole = {p["object_id"]: p for p in erd(client, ed, headers=ed["rv"]).json()["layout"]}
     sub = {p["object_id"]: p for p in erd(client, ed, area).json()["layout"]}
     assert (whole[order_id]["x"], whole[order_id]["collapsed"]) == (100, True)
-    assert (sub[order_id]["x"], sub[order_id]["collapsed"]) == (700, False)     # a stored false is kept (R2-NEW-1)
-    assert put("project", 150, False).status_code == 200                          # expand is saved, not reset
+    assert (sub[order_id]["x"], sub[order_id]["collapsed"]) == (700, False)
+    assert put("project", 150, False).status_code == 200
     again = erd(client, ed).json()["layout"]
     assert [(p["x"], p["collapsed"]) for p in again] == [(150, False)]
     refs = db.execute(text(
@@ -251,11 +232,10 @@ def test_positions_per_scope_are_independent_and_collapse_persists_both_ways(cli
         "JOIN information_schema.table_constraints c ON c.constraint_name = u.constraint_name "
         "WHERE u.table_name = 'diagram_layout' AND c.constraint_type = 'FOREIGN KEY' "
         "AND c.table_name LIKE 'baseline%'")).scalar()
-    assert refs == 0                                                               # never baselined (A-52)
+    assert refs == 0
 
 
 def test_an_fk_naming_a_parent_fk_row_lands_on_that_row(client, ed):
-    """A parent FK row stays drawn when its card collapses, so it counts as a key row (sara Q)."""
     cust, order, line = entity(client, ed, "Customer"), entity(client, ed, "Order"), entity(client, ed, "Line")
     cid = pk(client, ed, cust, "customer_id")
     pk(client, ed, order, "order_id")

@@ -1,6 +1,3 @@
-"""Migration 0080 (slice 1e-b, FI-5): import_row takes PERFORMER, TRIGGER and STEP_TRIGGER, and one row per kind at a
-pointer. A clean downgrade and re-upgrade round-trips; a staged row of a new kind, or two kinds on one pointer, refuses
-the downgrade and nothing is deleted."""
 import pytest
 from alembic import command
 from sqlalchemy import text

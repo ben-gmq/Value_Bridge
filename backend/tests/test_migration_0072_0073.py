@@ -1,5 +1,3 @@
-"""Migrations 0072 (project_purge) and 0073 (project_purge_key): a clean round trip, and each downgrade refuses while
-its table holds a record — a purge record is kept forever."""
 import pytest
 from alembic import command
 
