@@ -1,6 +1,3 @@
-"""Import staging (§5.3, D-5, D-25, Q14; docs/slice4_schema.md): the two tables of the one import
-pipeline (VB law 8). Every target — DE, DF, Issue, BR, FR, WBS, flow JSON — fits them with no
-schema change. Deviation 7c: neither table carries the full audit set. Written only by bulk.py."""
 from datetime import datetime
 
 from sqlalchemy import (
@@ -23,13 +20,6 @@ def _in(values: tuple[str, ...]) -> str:
 
 
 class ImportBatch(Base):
-    """One uploaded file — the import trail (who, when, what, counts, outcome). Never deleted by
-    the app, never retired: its status is its lifecycle. Not AuditMixin (no soft delete);
-    uploaded_at / uploaded_by_user_id are its created pair. updated_at is set by
-    trg_import_batch_updated_at; row_version is the version_id_col (the AppUser shape). vb_app
-    may UPDATE only the lifecycle columns plus file_name, which the purge blanks to '(purged)'
-    (column grant, Q-17b amended by S4-11/Q6)."""
-
     __tablename__ = "import_batch"
 
     import_batch_id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
@@ -68,11 +58,8 @@ class ImportBatch(Base):
 
     __mapper_args__ = {"version_id_col": row_version}
     __table_args__ = (
-        # Q-19: the composite target for wbs_item.last_import_batch_id.
         UniqueConstraint("import_batch_id", "project_id", name="uq_import_batch_project"),
-        # Q-2: the carrier target for import_row.
         UniqueConstraint("import_batch_id", "target_entity", name="uq_import_batch_target"),
-        # Q-18: existence + tenancy only; live and non-process are service-checked.
         ForeignKeyConstraint(["anchor_bfc_node_id", "project_id"],
                              ["bfc_node.bfc_node_id", "bfc_node.project_id"], name="fk_ib_anchor"),
         ForeignKeyConstraint(["uploaded_by_user_id"], ["app_user.app_user_id"], name="fk_ib_uploaded_by"),
@@ -92,7 +79,6 @@ class ImportBatch(Base):
         CheckConstraint("error_count <= row_count AND warning_count <= row_count "
                         "AND insert_count + update_count + retire_count <= row_count",
                         name="ck_ib_counts_bounded"),
-        # "Merge never retires" (§7.2b rule 7, §7.11a). A function sheet marks its own deletes, row by row (0094).
         CheckConstraint("target_entity = 'BFC_NODE' OR retire_count = 0 OR import_mode IS NOT DISTINCT FROM 'REPLACE'",
                         name="ck_ib_retire_needs_replace"),
         CheckConstraint("(committed_at IS NULL) = (committed_by_user_id IS NULL)",
@@ -124,12 +110,6 @@ VERDICTS = ("INSERT", "UPDATE", "MATCH", "RETIRE", "KEPT")
 
 
 class ImportRow(Base):
-    """One staged sheet row or JSON object. Hard-deleted 90 days after its batch's uploaded_at
-    (Q14, deviation 7b) — vb_app holds DELETE here. No audit columns, soft delete or row_version
-    (deviation 7c): provenance is the batch. target_entity is copied from the batch by the service
-    (never the body) and carried by fk_ir_batch, so the kind and locator rules are CHECKs (S4-2).
-    No owning_project_id(): no route addresses a row; rows are reached through their batch."""
-
     __tablename__ = "import_row"
 
     import_row_id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
@@ -147,19 +127,14 @@ class ImportRow(Base):
     is_valid: Mapped[bool] = mapped_column(Boolean, nullable=False)
     error_detail: Mapped[list] = mapped_column(JSONB, nullable=False, server_default=text("'[]'::jsonb"))
     warning_detail: Mapped[list] = mapped_column(JSONB, nullable=False, server_default=text("'[]'::jsonb"))
-    # Untyped (Q-4, S4-3): row_kind says which table; NULL on LANE rows and uncommitted rows.
     committed_target_id: Mapped[int | None] = mapped_column(BigInteger)
 
     __table_args__ = (
         ForeignKeyConstraint(["import_batch_id", "target_entity"],
                              ["import_batch.import_batch_id", "import_batch.target_entity"],
                              name="fk_ir_batch"),
-        # Q-21: one staged row per sheet row / pointer; uq_ir_sheet_row is also the FK, purge
-        # and ordered-fetch index.
         UniqueConstraint("import_batch_id", "sheet_row_no", name="uq_ir_sheet_row"),
-        # FI-5 (0080): one row per kind at a pointer — a new DE and the input naming it share one.
         UniqueConstraint("import_batch_id", "row_kind", "source_path", name="uq_ir_source_path"),
-        # Backstops: the service catches duplicates in memory first (S4-4, Q-5).
         Index("uq_ir_local_key", "import_batch_id", "row_kind", "local_key", unique=True,
               postgresql_where=text("local_key IS NOT NULL")),
         Index("uq_ir_business_key", "import_batch_id", "row_kind", "business_key", unique=True,
@@ -167,7 +142,6 @@ class ImportRow(Base):
         CheckConstraint(f"row_kind IN ({_in(ROW_KINDS)})", name="ck_ir_row_kind"),
         CheckConstraint(f"CASE WHEN target_entity = 'PROCESS_FLOW' THEN row_kind IN ({_in(FLOW_ROW_KINDS)}) "
                         "ELSE row_kind = target_entity END", name="ck_ir_kind_fits_target"),
-        # S4-1: a database-staged RETIRE / KEPT row has no place in the file; a function sheet's delete has (0094).
         CheckConstraint("CASE WHEN verdict IN ('RETIRE', 'KEPT') AND target_entity <> 'BFC_NODE' "
                         "THEN num_nonnulls(sheet_row_no, source_path) = 0 "
                         "WHEN target_entity = 'PROCESS_FLOW' THEN source_path IS NOT NULL AND sheet_row_no IS NULL "
@@ -194,7 +168,6 @@ class ImportRow(Base):
                         "AND (business_key IS NULL OR btrim(business_key) <> '') "
                         "AND (cross_check_key IS NULL OR btrim(cross_check_key) <> '')",
                         name="ck_ir_keys_not_blank"),
-        # A performer may be one of three tables: its id lives in the payload (0080).
         CheckConstraint("committed_target_id IS NULL OR row_kind NOT IN ('LANE', 'PERFORMER')",
                         name="ck_ir_target_kind"),
     )

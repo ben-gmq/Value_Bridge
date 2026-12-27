@@ -30,7 +30,6 @@ CLIENT = ("SMT", "Sample Motors Thailand")
 PROJECTS = {"SMT3": "Sample Motors Thailand - 84 at level 3", "SMT84": "Sample Motors Thailand - 84 at level 5",
             "SMT5V": "Sample Motors Thailand - LEVEL 5 SAMPLE 2"}
 FR_KINDS = (("FORM", "entry screen"), ("BATCH", "batch job"), ("REPORT", "report"))
-# (name, source, target, what it carries, the source process it belongs to)
 INTERFACES = (("Production request to MES", "ERP", "MES", "Production Request", "Confirm Order and Request Production"),
               ("Picking result to ERP", "MES", "ERP", "Picking Record", "Pick and Pack"),
               ("Dealer forecast to ERP", "EDI", "ERP", "Customer Forecast", "Receive Customer Forecast"))
@@ -63,7 +62,6 @@ class Api:
         return self.call("POST", path, json=body).json()
 
     def upload(self, path: str, content: bytes, media: str, name: str) -> None:
-        """One file: validate, stop on any error, then commit with the counts the preview gave."""
         out = self.call("POST", path, content=content,
                         headers={"Content-Type": media, "X-VB-File-Name": quote(name)}).json()
         batch = out["batch"]
@@ -77,13 +75,12 @@ class Api:
 
 @dataclass
 class Plan:
-    """What one project must hold."""
-    nodes: list[tuple[str, str]] = field(default_factory=list)                    # functions: (code, name)
-    flows: dict[str, tuple[list, list]] = field(default_factory=dict)             # parent code -> (parties, steps)
+    nodes: list[tuple[str, str]] = field(default_factory=list)
+    flows: dict[str, tuple[list, list]] = field(default_factory=dict)
     entities: list[dict] = field(default_factory=list)
     fields: list[dict] = field(default_factory=list)
-    last_step: dict[str, tuple[str, str]] = field(default_factory=dict)           # source process -> (parent, step)
-    decisions: dict[str, tuple[str, list]] = field(default_factory=dict)          # step -> (question, [(answer, step)])
+    last_step: dict[str, tuple[str, str]] = field(default_factory=dict)
+    decisions: dict[str, tuple[str, list]] = field(default_factory=dict)
 
     def steps(self) -> dict[tuple[str, str], dict]:
         return {(parent, s["name"]): s for parent, (_, steps) in self.flows.items() for s in steps}
@@ -94,9 +91,6 @@ def source() -> dict:
 
 
 def split(step: dict, row: Level4, kinds: dict[str, str]) -> tuple[list[dict], dict[str, str]]:
-    """One source process as the steps of `row`, and the working records they pass on (name -> description). The first
-    step takes what starts the process and half its inputs, the second the other half; the publishing one gives the
-    outputs. A plain process passes one record along, any other one record per step."""
     shared = f"{step['name']} Work Record"
     records: dict[str, str] = {}
     inputs, flows = step.get("inputs", []), step.get("external_flows", [])
@@ -110,7 +104,7 @@ def split(step: dict, row: Level4, kinds: dict[str, str]) -> tuple[list[dict], d
     for n, name in enumerate(row.steps, 1):
         ends = name == row.publishes
         writes = list(step.get("outputs", [])) if ends else []
-        if not ends or name in used:                    # a step after the publishing one still needs something to use
+        if not ends or name in used:
             writes.append(record_of(name))
             records[record_of(name)] = f"SAMPLE. Working record of \"{step['name'] if row.is_plain else name}\"."
         code = row.done_by.get(name)
@@ -176,7 +170,6 @@ def system_of(step: dict, units_of_role: dict[str, str]) -> str:
     return "MES" if unit in ("MFG", "QC", "WH") else "ERP"
 
 
-# ---- workbooks -----------------------------------------------------------------------------------------------------
 def sheet_of(book, tag: str):
     ws = next(w for w in book.worksheets if w["A1"].value == f"sheet:{tag}")
     return ws, {c.value: c.column for c in ws[1][1:] if c.value}
@@ -200,7 +193,6 @@ def upload_rows(api: Api, pid: int, slug: str, tag: str, rows: list[dict]) -> No
 
 
 def fill_statements(api: Api, pid: int, plan: Plan) -> None:
-    """Only blank requirement texts are written; two of three of those are confirmed, the rest stay draft."""
     if all(b["br_statement"] for b in api.get(f"projects/{pid}/business-requirements")):
         return
     steps = plan.steps()
@@ -221,7 +213,6 @@ def fill_statements(api: Api, pid: int, plan: Plan) -> None:
     api.upload(f"projects/{pid}/bulk/business-requirements/validate", saved(book), XLSX, "sample-requirements.xlsx")
 
 
-# ---- the load ------------------------------------------------------------------------------------------------------
 def project_id(api: Api, code: str) -> int:
     found = next((p for p in api.get("projects") if p["project_code"] == code), None)
     if found is None:
@@ -278,7 +269,7 @@ def flows(api: Api, pid: int, plan: Plan) -> None:
     ids = {n["hier_code"]: n["bfc_node_id"] for n in tree}
     have = {n["hier_code"].rpartition(".")[0] for n in tree if n["is_process"]}
     for parent, (parties, steps) in plan.flows.items():
-        if parent in have:                          # one file is one transaction: all of its steps, or none
+        if parent in have:
             continue
         doc = {"format": "vb-process-flow/2.0", "parent": {"hier_code": parent}, "mode": "merge",
                "external_entities": parties, "steps": steps}
@@ -287,7 +278,6 @@ def flows(api: Api, pid: int, plan: Plan) -> None:
 
 
 def conditions(api: Api, pid: int, plan: Plan) -> None:
-    """After every flow is in, since a case may lead into another diagram. A condition a person changed is left alone."""
     ids = {n["node_name"]: n["bfc_node_id"] for n in api.get(f"projects/{pid}/bfc-tree") if n["is_process"]}
     for step, (question, cases) in plan.decisions.items():
         path = f"bfc-nodes/{ids[step]}/decision"
@@ -298,7 +288,6 @@ def conditions(api: Api, pid: int, plan: Plan) -> None:
 
 
 def brs_by_step(api: Api, pid: int) -> dict[tuple[str, str], dict]:
-    """(parent code, step name) -> the step's requirement, in chart order."""
     brs = {b["bfc_node_id"]: b for b in api.get(f"projects/{pid}/business-requirements")}
     tree = sorted(api.get(f"projects/{pid}/bfc-tree"), key=lambda n: n["hier_code"])
     return {(n["hier_code"].rpartition(".")[0], n["node_name"]): brs[n["bfc_node_id"]] for n in tree
@@ -342,7 +331,6 @@ def interfaces(api: Api, pid: int, apps: dict[str, int]) -> None:
 
 
 def load(api: Api, code: str) -> tuple[int, dict[str, float]]:
-    """The project's id, and seconds per stage (empty when it was already complete)."""
     src = source()
     plan, roles = make_plan(code, src), {r["code"]: r["unit"] for r in src["roles"]}
     pid = project_id(api, code)

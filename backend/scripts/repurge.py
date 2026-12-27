@@ -27,11 +27,10 @@ from services.purge_run import Refused  # noqa: E402
 
 
 class KeysOutstanding(Exception):
-    """The project is removed (committed); only its keys are not settled."""
+    pass
 
 
 def _again(eng, tomb, requester: int, approver: int, a, store, keys) -> bool:
-    """One project. True when no key is outstanding."""
     removed = []
 
     def on_removed(plan) -> None:
@@ -62,7 +61,6 @@ def _show_pairs(eng) -> None:
 
 
 def _run(eng, store, keys, a) -> bool:
-    """True when nothing is left to do."""
     found = repurge.look(eng, store, keys)
     if found.warning:
         print(f"WARNING: {found.warning}.")

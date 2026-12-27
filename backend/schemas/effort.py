@@ -1,4 +1,3 @@
-"""Slice 6c request / response shapes. effort_days is never a request field (VB law 6)."""
 from decimal import Decimal
 
 from pydantic import BaseModel, Field
@@ -7,14 +6,14 @@ from pydantic import BaseModel, Field
 class RateCellIn(BaseModel):
     fr_type_code: str = Field(min_length=1, max_length=40)
     complexity_code: str = Field(min_length=1, max_length=40)
-    standard_days: Decimal                       # range, decimals and NaN checked by the service (422)
-    row_version: int | None = None               # absent only for a cell that does not exist yet
+    standard_days: Decimal
+    row_version: int | None = None
 
 
 class RateCardIn(BaseModel):
     change_rationale: str | None = Field(default=None, max_length=4000)
     cells: list[RateCellIn] = Field(min_length=1, max_length=200)
-    confirm_high: bool = False                   # S6c-7: a rate above 60 days
+    confirm_high: bool = False
 
 
 class RateCellOut(BaseModel):
@@ -89,7 +88,7 @@ class EffortSummaryOut(BaseModel):
     unrated_count: int
     by_type: list[TypeTotal]
     by_system: list[SystemTotal]
-    not_used: CountDays                 # FRs on a system their BRs mark not used: outside every total
+    not_used: CountDays
     on_unconfirmed_default: int
     not_at_current_rate: CountDays
-    untraced: CountDays                 # slice10b Q-18: information, never in a total
+    untraced: CountDays

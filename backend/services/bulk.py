@@ -1,26 +1,3 @@
-"""THE ONE IMPORT PIPELINE (VB law 8; design §7.11, slice 4a spec §4–§7): template · export ·
-validate · preview · commit, for every target.
-
-A target is a column map plus two small functions — `validate(ctx, rows)` sets each row's verdict
-and errors, `apply(ctx, rows)` writes them through the services' no-commit forms — so a later
-target (Data Fields in 4a-2, then Issues, BRs, FRs, WBS, the flow JSON) adds a map and two
-functions here and never a second pipeline. Everything else is shared:
-
-- **Validate** is one transaction: the batch is inserted VALIDATING, every row is staged with
-  its intended verdict and its errors, and the batch ends VALIDATED even with errors. File-level
-  problems (the sheet, a missing column, a token from another project) are a 422 with nothing
-  staged. Numbers are never minted here (§7.11 property 3).
-- **Preview** computes before/after against the live rows when it is asked (S4-8), never stored.
-- **Commit** locks the batch, re-checks it, re-validates every row inside the transaction (D1)
-  and applies the lot with `Session.commit` made to raise, then commits once. A rule failure
-  marks the batch REJECTED in a follow-up `UPDATE … WHERE status = VALIDATED`; an operational
-  one (4a-R7's four SQLSTATEs) leaves it VALIDATED for a retry. Every failed attempt is audited.
-
-Each exported row carries a signed row token (4a-R3): readable claims — project, table, id,
-row_version — and an HMAC-SHA256 over them with ROW_TOKEN_KEY (never the JWT secret). The MAC
-is checked first, then each claim, so stale, moved and other-project rows each get their own
-error. Messages are `{code, column, message, params}` (schema §3.2); the screen renders
-`t('import.msg.<code>', params)` and every string in them is untrusted text."""
 import base64
 import hashlib
 import hmac
@@ -49,12 +26,10 @@ from services import function_requirement as fr_service
 from services import issue as issue_service
 from services import data_entity as de_service
 
-OPERATIONAL_SQLSTATES = frozenset({"40001", "40P01", "55P03", "57014"})    # 4a-R7
+OPERATIONAL_SQLSTATES = frozenset({"40001", "40P01", "55P03", "57014"})
 TOKEN_VERSION = "v1"
 _TOKEN = re.compile(r"v1\.(\d{1,18})\.([a-z_]{1,40})\.(\d{1,18})\.(\d{1,9})\.([A-Za-z0-9_-]{43})")
 
-
-# ---- messages ------------------------------------------------------------------------------
 
 def msg(code: str, message: str, column: str | None = None, **params) -> dict:
     return {"code": code, "column": column, "message": message,
@@ -62,11 +37,8 @@ def msg(code: str, message: str, column: str | None = None, **params) -> dict:
 
 
 def _q(value) -> str:
-    """A value quoted for an English fallback message."""
     return "“" + ("" if value is None else str(value)) + "”"
 
-
-# ---- the row token (4a-R3) -----------------------------------------------------------------
 
 @dataclass(frozen=True)
 class Claims:
@@ -99,10 +71,7 @@ def read_token(token: str) -> Claims | None:
     return Claims(int(m.group(1)), m.group(2), int(m.group(3)), int(m.group(4)))
 
 
-# ---- column maps and targets ---------------------------------------------------------------
-
 def as_text(value):
-    """A cell read as text: numbers without a spurious .0, dates as ISO, booleans as TRUE/FALSE."""
     if value is None or isinstance(value, str):
         return value
     if isinstance(value, bool):
@@ -119,19 +88,18 @@ def as_text(value):
 @dataclass(frozen=True)
 class Column:
     code: str
-    header: str                                 # row 2; English, display only
+    header: str
     max_len: int | None = None
-    category: str | None = None                 # a code_master category → the template's list
-    protected: bool = False                     # the row token: locked, signed
+    category: str | None = None
+    protected: bool = False
     width: int = 24
-    parse: Callable = as_text                   # cell → JSON scalar, or ValueError
-    choices: tuple[str, ...] | None = None      # a fixed list for the template (e.g. Y / N)
-    text_format: bool = False                   # Excel's Text format: a typed 01.10 stays 01.10 (BU-1)
+    parse: Callable = as_text
+    choices: tuple[str, ...] | None = None
+    text_format: bool = False
 
 
 @dataclass
 class Staged:
-    """One sheet row on its way through validate or commit."""
     sheet_row_no: int
     cells: dict
     verdict: str = "INSERT"
@@ -141,15 +109,13 @@ class Staged:
     token: Claims | None = None
     target_id: int | None = None
     target_row_version: int | None = None
-    before: dict | None = None                  # set by apply on an UPDATE row (Q5)
-    values: dict | None = None                  # the row's parsed values as `compare` sees them, when
-                                                # they differ from the cells (a target named by name)
-    pins: dict = field(default_factory=dict)    # what the row resolved to at staging (4a-R13): a
-                                                # different resolution at commit is an error
-    info: dict | None = None                    # display only: resolved parents, the relationship
-    plan: dict = field(default_factory=dict)    # the target's working notes from validate to apply
-    token_key: str | None = None                # the key column a token message points at (slice 1e)
-    target: dict | None = None                  # a RETIRE row: the live row it retires {table, id, label}
+    before: dict | None = None
+    values: dict | None = None
+    pins: dict = field(default_factory=dict)
+    info: dict | None = None
+    plan: dict = field(default_factory=dict)
+    token_key: str | None = None
+    target: dict | None = None
 
 
 @dataclass
@@ -157,27 +123,27 @@ class Ctx:
     db: Session
     project_id: int
     actor_id: int
-    for_commit: bool = False                    # re-validation inside the commit: lock what is read
-    current_row: Staged | None = None           # the row being applied, for a failure's locator
+    for_commit: bool = False
+    current_row: Staged | None = None
 
 
 @dataclass(frozen=True)
 class Target:
-    code: str                                   # import_batch.target_entity / import_row.row_kind
-    slug: str                                   # the route segment
+    code: str
+    slug: str
     sheet_title: str
-    table: str                                  # the token's table claim
+    table: str
     columns: tuple[Column, ...]
-    compare: tuple[str, ...]                    # the columns an UPDATE may change (preview, MATCH)
+    compare: tuple[str, ...]
     export_rows: Callable[[Session, int], list[dict]]
     current: Callable[[Session, int, list[int]], dict[int, dict]]
     validate: Callable[[Ctx, list[Staged]], None]
     apply: Callable[[Ctx, list[Staged]], None]
-    component: str | None = None                # D-37: checked at validate and commit (§5.2)
-    max_rows: int | None = None                 # a lower cap than xlsx.MAX_ROWS (slice 1e, P7)
-    reupload_warning: bool = False              # warn when this file was committed before (slice 1e, P1)
-    old_columns: dict[str, str] = field(default_factory=dict)     # a column an earlier version wrote → the refusal
-    confirm_updates: bool = False               # the changed-row count is typed too, as inserts are (BU-1)
+    component: str | None = None
+    max_rows: int | None = None
+    reupload_warning: bool = False
+    old_columns: dict[str, str] = field(default_factory=dict)
+    confirm_updates: bool = False
 
     @property
     def codes(self) -> tuple[str, ...]:
@@ -185,15 +151,12 @@ class Target:
 
     @property
     def token_column(self) -> str | None:
-        return "row_token" if "row_token" in self.codes else None     # an FR / issue sheet locks a second column
+        return "row_token" if "row_token" in self.codes else None
 
 
 def _same(current, value) -> bool:
-    """MATCH compares parsed values: a blank cell equals an empty or NULL column."""
     return xlsx.clean_cell(current) == value
 
-
-# ---- DATA_ENTITY ---------------------------------------------------------------------------
 
 DE_COLUMNS = (
     Column("de_number", "DE number", max_len=20, width=12),
@@ -220,8 +183,6 @@ def _de_current(db: Session, project_id: int, ids: list[int]) -> dict[int, dict]
 
 
 def live_names(db: Session, project_id: int, names: list[str]) -> tuple[dict[str, str], dict[str, tuple]]:
-    """Names normalised as the live-name index does, lower(btrim(name)), IN SQL and bound to
-    this project (Q8, 4a-R14): ({file name: key}, {key: (data_entity_id, de_number)})."""
     if not names:
         return {}, {}
     arr = bindparam("names", names, type_=ARRAY(Text))
@@ -251,7 +212,6 @@ def _de_validate(ctx: Ctx, rows: list[Staged]) -> None:
         if r.cells["de_name"] is None:
             r.errors.append(msg("REQUIRED", "A data entity needs a name.", "de_name"))
 
-    # Resolve every token's entity in one read, bound to this project; at commit, under lock.
     ids = sorted({r.token.row_id for r in rows if r.token})
     q = select(DataEntity).where(DataEntity.project_id == ctx.project_id,
                                  DataEntity.data_entity_id.in_(ids)).order_by(DataEntity.data_entity_id)
@@ -265,7 +225,7 @@ def _de_validate(ctx: Ctx, rows: list[Staged]) -> None:
         number, tok = r.cells["de_number"], r.token
         tok_cell = r.cells["row_token"]
         if tok_cell is not None and tok is None:
-            continue                                     # the token's own error is recorded
+            continue
         if number is None:
             if tok is not None:
                 r.errors.append(msg("TOKEN_ROW_MISMATCH", "This row has a row token but no DE number: "
@@ -304,8 +264,6 @@ def _de_validate(ctx: Ctx, rows: list[Staged]) -> None:
         elif r.cells["de_name"] is not None and not _same(de.de_name, r.cells["de_name"]):
             renames[r.sheet_row_no] = r.cells["de_name"]
 
-    # Names: a new name, or a rename, must not be another live entity's (swaps included), nor
-    # another row's in this file.
     named = [r for r in rows if r.cells["de_name"] is not None and
              (r.verdict == "INSERT" or r.sheet_row_no in renames)]
     keys, live = live_names(db, ctx.project_id, [r.cells["de_name"] for r in named])
@@ -335,7 +293,7 @@ def _de_apply(ctx: Ctx, rows: list[Staged]) -> None:
                                        c["business_owner_note"])
             r.target_id = de.data_entity_id
         elif r.verdict == "UPDATE":
-            de = db.get(DataEntity, r.target_id)            # locked by the re-validation
+            de = db.get(DataEntity, r.target_id)
             r.before = {**{k: getattr(de, k) for k in de_service.ENTITY_COLUMNS},
                         "row_version": de.row_version}
             changes = {k: c[k] for k in de_service.ENTITY_COLUMNS if not _same(getattr(de, k), c[k])}
@@ -346,10 +304,8 @@ def _de_apply(ctx: Ctx, rows: list[Staged]) -> None:
 DATA_ENTITY = Target("DATA_ENTITY", "data-entities", "Data entities", DataEntity.__tablename__,
                      DE_COLUMNS, de_service.ENTITY_COLUMNS, _de_export_rows, _de_current, _de_validate, _de_apply)
 
-# ---- DATA_FIELD (4a-2) -----------------------------------------------------------------------
 
 def as_int(lo: int, hi: int) -> Callable:
-    """A whole number from lo to hi; 10 and 10.0 are the same number, 10.5 is not."""
     def parse(value):
         if value is None:
             return None
@@ -374,7 +330,6 @@ _YES, _NO = frozenset({"Y", "YES", "TRUE", "1"}), frozenset({"N", "NO", "FALSE",
 
 
 def as_yes_no(value):
-    """Y / N / blank → True / False / None: blank means "unknown" (§4 each row)."""
     if value is None or isinstance(value, bool):
         return value
     text_ = as_text(value).upper()
@@ -405,8 +360,8 @@ DF_COLUMNS = (
 DF_COMPARE = ("field_name", "data_type", "length", "precision", "scale", "mandatory", "pk_position",
               "ref_de_number", "ref_field_name", "fk_group", "description")
 _REF_COLUMNS = ("ref_de_number", "ref_field_name", "fk_group")
-_FK_GROUP_NUMBER = re.compile(r"\d{1,5}")             # 4a-R1: numeric = a stored relationship number
-_FK_GROUP_MAX = 32_767                                # fk_group_no is a smallint
+_FK_GROUP_NUMBER = re.compile(r"\d{1,5}")
+_FK_GROUP_MAX = 32_767
 
 
 @dataclass(frozen=True)
@@ -425,7 +380,6 @@ def _fields_with_refs(db: Session, project_id: int):
 
 
 def _df_values(f: DataField, ref_number: str | None, ref_field: str | None) -> dict:
-    """A live field as `compare` sees it: the cells' parsed shape."""
     return {"field_name": f.field_name, "data_type": f.data_type_code, "length": f.length_val,
             "precision": f.precision_val, "scale": f.scale_val, "mandatory": f.is_mandatory,
             "pk_position": f.pk_ordinal, "ref_de_number": ref_number if f.is_foreign_key else None,
@@ -494,8 +448,6 @@ _ANY_SPACE = "[\\s   -‍    ⁠　﻿]"
 
 
 def near_names(db: Session, project_id: int, names) -> dict[str, str]:
-    """4a-R15: for a name that found no live entity, the live entity in THIS project whose name
-    matches once all whitespace is ignored: {name: "DE-nnnn name"}."""
     squeeze = {n: re.sub(_ANY_SPACE, "", n).lower() for n in names if n}
     if not squeeze:
         return {}
@@ -508,13 +460,11 @@ def near_names(db: Session, project_id: int, names) -> dict[str, str]:
     return {n: found[k] for n, k in squeeze.items() if k in found}
 
 
-_MISSING = object()          # named, but did not resolve (the row has its error)
+_MISSING = object()
 
 
 def _entity_of(r: Staged, num_col: str, name_col: str, keys: dict, by_number: dict, by_key: dict,
                near: dict):
-    """The entity a row names by number, or when that is blank by name; both given must agree
-    (S4-12, 4a-R19). None when neither is given; _MISSING when the row got an error."""
     number, name = r.cells[num_col], r.cells[name_col]
     if any(e["column"] in (num_col, name_col) for e in r.errors):
         return _MISSING
@@ -551,7 +501,6 @@ def _df_validate(ctx: Ctx, rows: list[Staged]) -> None:
             if r.cells[c] is not None:
                 r.cells[c] = r.cells[c].upper()
 
-    # 4a-R12: every parent AND every referenced entity, resolved first, in one SQL pass.
     names = [r.cells[c] for r in rows for c in ("de_name", "ref_de_name")]
     keys, by_number, by_key = resolve_entities(
         db, project_id, [r.cells[c] for r in rows for c in ("de_number", "ref_de_number")], names,
@@ -578,8 +527,6 @@ def _df_validate(ctx: Ctx, rows: list[Staged]) -> None:
         r.info = {"parent": _pin(r.plan["parent"], r.cells["de_number"] is None),
                   "ref": _pin(r.plan["ref"], r.cells["ref_de_number"] is None)}
 
-    # The field rows the tokens name (locked at commit), then every live field of every entity
-    # the sheet touches, keyed by (entity id, lower(btrim(name))) — the resolved id, never a cell.
     tok_ids = sorted({r.token.row_id for r in rows if r.token})
     found: dict[int, tuple[DataField, str]] = {}
     if tok_ids:
@@ -609,9 +556,8 @@ def _df_validate(ctx: Ctx, rows: list[Staged]) -> None:
     for code in types:
         types_ci.setdefault(code.upper(), []).append(code)
 
-    # Keys, tokens and verdicts.
     first_key: dict[str, int] = {}
-    file_rows: dict[tuple[int, str], Staged] = {}            # (entity id, key) → the row
+    file_rows: dict[tuple[int, str], Staged] = {}
     for r in rows:
         parent, key = r.plan["parent"], r.plan["key"]
         if parent is None or key is None:
@@ -626,7 +572,7 @@ def _df_validate(ctx: Ctx, rows: list[Staged]) -> None:
         r.business_key = bkey
         holder = live_by_key.get((parent.data_entity_id, key))
         if r.cells["row_token"] is not None and r.token is None:
-            continue                                         # the token's own error is recorded
+            continue
         if r.token is None:
             if holder is not None:
                 r.errors.append(msg("EXPORT_FIRST", f"{parent.de_number} already has the field "
@@ -642,8 +588,6 @@ def _df_validate(ctx: Ctx, rows: list[Staged]) -> None:
         token_key = f"{owner_number}/{f.field_name}"
         if f.data_entity_id != parent.data_entity_id or holder is None or \
                 holder.data_field_id != f.data_field_id:
-            # Moved to another entity, renamed, or the rows were shifted against their tokens.
-            # A field is renamed or moved on screen, never through an import (safer reading).
             r.errors.append(msg("FIELD_MISMATCH", f"This row's token belongs to {token_key}, not "
                                 f"{bkey}: the rows were sorted or shifted, or the field was renamed or "
                                 "moved. Rename or move fields on screen, then re-export.", "field_name",
@@ -652,7 +596,6 @@ def _df_validate(ctx: Ctx, rows: list[Staged]) -> None:
         r.target_id, r.target_row_version = f.data_field_id, f.row_version
         r.plan["field"] = f
 
-    # Values, as `compare` sees them.
     for r in rows:
         c, plan = r.cells, r.plan
         f, ref = plan.get("field"), plan["ref"]
@@ -680,7 +623,6 @@ def _df_validate(ctx: Ctx, rows: list[Staged]) -> None:
                                         "FK DE number, or FK entity name.", col))
             v["ref_field_name"] = v["fk_group"] = None
         if ref is not None:
-            # The referenced field: live in the referenced entity, or a new row in this file (Q7).
             plan["ref_field"] = None
             if c["ref_field_name"] is not None:
                 rkey = field_keys.get(c["ref_field_name"])
@@ -696,7 +638,6 @@ def _df_validate(ctx: Ctx, rows: list[Staged]) -> None:
                     r.errors.append(msg("REF_FIELD_NOT_FOUND", f"{ref.de_number} has no live field named "
                                         f"{_q(c['ref_field_name'])}, and no row in this file adds one.",
                                         "ref_field_name", key=ref.de_number, name=c["ref_field_name"]))
-            # The relationship (Q3, 4a-R1): numeric = a stored number; any other text = a label.
             own = f.fk_group_no if f is not None and f.is_foreign_key and \
                 f.ref_data_entity_id == ref.data_entity_id else None
             g = c["fk_group"]
@@ -715,7 +656,6 @@ def _df_validate(ctx: Ctx, rows: list[Staged]) -> None:
                 v["fk_group"] = g
         r.values = v
 
-    # Verdicts for exported rows, and a colleague's edit since export (D2).
     for r in rows:
         f = r.plan.get("field")
         if f is None:
@@ -741,14 +681,9 @@ def _df_validate(ctx: Ctx, rows: list[Staged]) -> None:
 
 
 def _df_check_sets(rows: list[Staged], live_of: dict[int, list[DataField]]) -> None:
-    """Each entity's final key and relationship sets, live plus file, must stay unique, so a swap
-    or a collision is a validation error and never a unique index failing mid-commit (crit. 10)."""
     in_file = {r.plan["field"].data_field_id: r for r in rows if r.plan.get("field") is not None}
-    # A row whose token found no field (its error is recorded) claims nothing.
     rows = [r for r in rows if r.verdict == "INSERT" or r.plan.get("field") is not None]
 
-    # 4a-R2: a pk_position another live field holds is an error, as entity names are; within
-    # the file, two rows may not claim one position. PK swaps go through the screen.
     live_pk = {(f.data_entity_id, f.pk_ordinal): f for fs in live_of.values() for f in fs if f.is_primary_key}
     first_pk: dict[tuple[int, int], int] = {}
     for r in rows:
@@ -757,7 +692,7 @@ def _df_check_sets(rows: list[Staged], live_of: dict[int, list[DataField]]) -> N
             continue
         f = r.plan.get("field")
         if f is not None and f.pk_ordinal == pk:
-            continue                                         # unchanged: it already holds it
+            continue
         holder = live_pk.get((parent.data_entity_id, pk))
         if holder is not None and (f is None or holder.data_field_id != f.data_field_id):
             r.errors.append(msg("PK_TAKEN", f"{holder.field_name} already holds primary-key position {pk}. "
@@ -770,7 +705,6 @@ def _df_check_sets(rows: list[Staged], live_of: dict[int, list[DataField]]) -> N
         else:
             first_pk[(parent.data_entity_id, pk)] = r.sheet_row_no
 
-    # An entity holds at most MAX_FIELDS live fields.
     adds: dict[int, int] = {}
     for r in rows:
         if r.verdict == "INSERT" and r.plan["parent"] is not None:
@@ -780,8 +714,6 @@ def _df_check_sets(rows: list[Staged], live_of: dict[int, list[DataField]]) -> N
                 r.errors.append(msg("FIELD_LIMIT", f"An entity holds at most {de_service.MAX_FIELDS} fields.",
                                     "field_name", max=de_service.MAX_FIELDS))
 
-    # Relationships: a numeric group must exist (4a-R1) — held by a live field that keeps it —
-    # and one relationship may not point at the same referenced field twice.
     def keeps(f: DataField) -> bool:
         r = in_file.get(f.data_field_id)
         if r is None or r.verdict == "MATCH":
@@ -857,7 +789,6 @@ def _df_check_sets(rows: list[Staged], live_of: dict[int, list[DataField]]) -> N
                                     "ref_field_name", first_row=seen[rf]))
             else:
                 seen.setdefault(rf, r.sheet_row_no if r is not None else None)
-    # Label groups name their members, so the preview shows what each new relationship joins.
     for r in rows:
         rel = (r.info or {}).get("relationship")
         if rel and rel["kind"] == "new" and rel["label"] is not None:
@@ -882,11 +813,11 @@ def _df_apply(ctx: Ctx, rows: list[Staged]) -> None:
         ctx.current_row = r
         v = r.values
         if r.verdict == "INSERT":
-            de = db.get(DataEntity, r.plan["parent"].data_entity_id)        # held FOR NO KEY UPDATE
+            de = db.get(DataEntity, r.plan["parent"].data_entity_id)
             r.target_id = de_service.add_field(db, ctx.actor_id, de, r.cells["field_name"],
                                                _df_spec(v)).data_field_id
         elif r.verdict == "UPDATE":
-            f = db.get(DataField, r.target_id)                               # locked by re-validation
+            f = db.get(DataField, r.target_id)
             r.before = {**_df_current(db, ctx.project_id, [f.data_field_id])[f.data_field_id],
                         "row_version": f.row_version}
             de_service.change_field(db, ctx.actor_id, f, r.target_row_version,
@@ -916,15 +847,12 @@ def _df_apply(ctx: Ctx, rows: list[Staged]) -> None:
 DATA_FIELD = Target("DATA_FIELD", "data-fields", "Data fields", DataField.__tablename__,
                     DF_COLUMNS, DF_COMPARE, _df_export_rows, _df_current, _df_validate, _df_apply)
 
-# ---- shared by the slice 1e targets (spec §7.0) ----------------------------------------------
 
 def picker_codes(db: Session, project_id: int, category: str) -> set[str]:
-    """The codes a new or changed value may take: the project's picker list, hidden codes left out (D4, R5)."""
     return {r.code for r in code_master.resolve(db, project_id, category, for_picker=True)}
 
 
 def refuse(r: "Staged", refused: errors.Refusal | None, column: str, **params) -> bool:
-    """B19: put a service's own refusal, if there is one, on the row. True when it was refused."""
     if refused is not None:
         r.errors.append(msg(refused.code, refused.message.rstrip(".") + ".", column, **params))
     return refused is not None
@@ -934,7 +862,7 @@ def changed(current, value) -> bool:
     return not _same(current, value)
 
 
-ROW_CAP_1E = 2_000                                          # P7: one file, one transaction, bounded
+ROW_CAP_1E = 2_000
 
 
 def _links_mac(claims: str, numbers: list[str]) -> str:
@@ -945,15 +873,12 @@ def _links_mac(claims: str, numbers: list[str]) -> str:
 
 
 def links_cell(project_id: int, table: str, row_id: int, row_version: int, numbers) -> str:
-    """The signed links-at-export cell (§7.4, N2): the BR numbers linked when the row was exported, and a MAC over
-    the row token's claims plus that list — so a cell copied to another row, or edited, does not verify."""
     nums = sorted(set(numbers))
     claims = f"{TOKEN_VERSION}.{project_id}.{table}.{row_id}.{row_version}"
     return f"{', '.join(nums)} | {_links_mac(claims, nums)}"
 
 
 def read_links_cell(cell: str | None, tok: Claims) -> list[str] | None:
-    """The BR numbers a genuine links-at-export cell carries for this token's row, or None."""
     if cell is None:
         return None
     listed, sep, mac = cell.rpartition("|")
@@ -965,7 +890,6 @@ def read_links_cell(cell: str | None, tok: Claims) -> list[str] | None:
 
 
 def br_list(value: str | None) -> list[str]:
-    """A br_numbers cell: comma, semicolon or line separated, upper-cased; duplicates dropped, first order kept."""
     out: list[str] = []
     for part in re.split(r"[,;\n]", value or ""):
         n = part.strip().upper()
@@ -987,15 +911,13 @@ def live_brs(db: Session, project_id: int, numbers, lock: bool = False) -> dict[
 
 def check_links(r: Staged, live_numbers: set[str], at_export: list[str] | None, cell: list[str],
                 found: dict[str, BusinessRequirement]) -> list[str]:
-    """§7.0 "BRs to add" (P5, D1, N6) for an existing row: returns the additions; errors and warnings go on the row.
-    `live_numbers` are the BRs linked now; `at_export` the signed cell's list."""
     key = r.business_key
     if at_export is None:
         r.errors.append(msg("LINKS_TOKEN_INVALID", "The links-at-export cell is not one VB issued, or it was edited. "
                             "Re-export.", "br_links_at_export", key=key))
         return []
     removed = [n for n in cell if n in at_export and n not in live_numbers]
-    for n in removed:                                       # N6: only when the file still lists it
+    for n in removed:
         r.errors.append(msg("ROW_STALE", f"{n} was unlinked on screen since your export. Re-export.", "br_numbers",
                             key=key, br=n))
     omitted = [n for n in at_export if n not in cell and n in live_numbers]
@@ -1010,7 +932,6 @@ def check_links(r: Staged, live_numbers: set[str], at_export: list[str] | None, 
 
 
 def reupload_warning(db: Session, project_id: int, target: "Target", sha: str) -> dict | None:
-    """P1: the same file committed before to this project and target — named by date and committer."""
     hit = db.execute(select(AuditEvent.occurred_at, AppUser.display_name)
                      .outerjoin(AppUser, AppUser.app_user_id == AuditEvent.app_user_id)
                      .where(AuditEvent.event_type == "IMPORT_COMMITTED", AuditEvent.project_id == project_id,
@@ -1024,8 +945,6 @@ def reupload_warning(db: Session, project_id: int, target: "Target", sha: str) -
                "Re-export before editing again.", None, date=f"{when:%Y-%m-%d}", by=who)
 
 
-# ---- BUSINESS_REQUIREMENT (slice 1e-a, spec §7.1) -----------------------------------------------
-
 BR_COLUMNS = (
     Column("br_number", "BR number", max_len=20, width=12),
     Column("hier_code", "Chart code (check only)", max_len=40, width=12),
@@ -1038,7 +957,6 @@ BR_COMPARE = ("br_statement", "status_code")
 
 
 def _brs_with_steps(db: Session, project_id: int, numbers: list[str] | None = None, lock: bool = False):
-    """(BR, its step) for this project's live BRs — every one, or those numbered; locked for a commit."""
     q = (select(BusinessRequirement, BfcNode)
          .join(BfcNode, (BfcNode.bfc_node_id == BusinessRequirement.bfc_node_id)
                & (BfcNode.project_id == BusinessRequirement.project_id))
@@ -1110,7 +1028,7 @@ def _br_validate(ctx: Ctx, rows: list[Staged]) -> None:
         current = _br_values(br)
         if br.row_version != tok.row_version:
             stale = [k for k in BR_COMPARE if changed(current[k], r.cells[k])]
-            if stale == ["status_code"] and current["status_code"] in br_service.SYSTEM_SET_STATUSES:     # D6
+            if stale == ["status_code"] and current["status_code"] in br_service.SYSTEM_SET_STATUSES:
                 r.errors.append(msg("FROZEN_SINCE_EXPORT", f"{number}: a baseline was frozen since your export. "
                                     "Re-export.", "status_code", key=number))
             elif stale:
@@ -1123,7 +1041,7 @@ def _br_validate(ctx: Ctx, rows: list[Staged]) -> None:
         if r.cells["hier_code"] is not None and r.cells["hier_code"] != node.hier_code:
             r.errors.append(msg("MOVED_SINCE_EXPORT", f"{number} moved since export: now {node.hier_code}, file "
                                 f"says {r.cells['hier_code']}. Re-export.", "hier_code", key=number,
-                                current=node.hier_code))                              # R2-D1, criterion 117
+                                current=node.hier_code))
             continue
         if r.cells["step_name"] is not None and changed(node.node_name, r.cells["step_name"]):
             r.warnings.append(msg("STEP_NAME_IGNORED", "Step names change on the chart; this one was ignored.",
@@ -1149,7 +1067,7 @@ def _br_apply(ctx: Ctx, rows: list[Staged]) -> None:
         if r.verdict != "UPDATE":
             continue
         ctx.current_row = r
-        br = ctx.db.get(BusinessRequirement, r.target_id)                # locked by the re-validation
+        br = ctx.db.get(BusinessRequirement, r.target_id)
         current = _br_values(br)
         r.before = {**current, "row_version": br.row_version}
         fields = {"br_statement": r.cells["br_statement"]} if changed(current["br_statement"],
@@ -1163,8 +1081,6 @@ BUSINESS_REQUIREMENT = Target("BUSINESS_REQUIREMENT", "business-requirements", "
                               "business_requirement", BR_COLUMNS, BR_COMPARE, _br_export_rows, _br_current,
                               _br_validate, _br_apply, max_rows=ROW_CAP_1E, reupload_warning=True)
 
-
-# ---- FUNCTION_REQUIREMENT (slice 1e-a, spec §7.2, round-2 N1/N3/N5/N6) ---------------------------------------------
 
 FR_COLUMNS = (
     Column("fr_number", "FR number (blank = new)", max_len=20, width=12),
@@ -1184,10 +1100,10 @@ FR_COLUMNS = (
 )
 FR_VALUES = ("fr_name", "fr_type_code", "complexity_code", "system_code", "description", "acceptance_note",
              "status_code")
-FR_COMPARE = (*FR_VALUES, "links_added")                  # the preview's "links added: BR-0007" (P5)
+FR_COMPARE = (*FR_VALUES, "links_added")
 FR_OLD_COLUMNS = {"solution_number": "This file is from before systems replaced solutions: it has a Solution number column. "
-                  "Export the function requirements again, then name each one's system in System code."}      # UF-3
-FR_DEFAULT_STATUS = "SPECIFIED"                           # what create_fr sets
+                  "Export the function requirements again, then name each one's system in System code."}
+FR_DEFAULT_STATUS = "SPECIFIED"
 
 
 def _fr_values(fr: FunctionRequirement) -> dict:
@@ -1198,7 +1114,6 @@ def _fr_values(fr: FunctionRequirement) -> dict:
 
 
 def _fr_links(db: Session, fr_ids: list[int]) -> dict[int, list[str]]:
-    """Each FR's live BR links, by BR number."""
     out: dict[int, list[str]] = {i: [] for i in fr_ids}
     if fr_ids:
         for fr_id, number in db.execute(
@@ -1233,7 +1148,7 @@ def _fr_export_rows(db: Session, project_id: int) -> list[dict]:
         out.append({"fr_number": fr.fr_number, **v, "br_numbers": ", ".join(links[fr.fr_id]),
                     "br_links_at_export": links_cell(project_id, table, fr.fr_id, fr.row_version, links[fr.fr_id]),
                     "effort_days": str(fr.effort_days) if fr.effort_days is not None else None,
-                    "interface_source_app": fi.source_row.application_code if fi else None,     # Q-2: read only
+                    "interface_source_app": fi.source_row.application_code if fi else None,
                     "interface_target_app": fi.target_row.application_code if fi else None,
                     "row_token": row_token(project_id, table, fr.fr_id, fr.row_version)})
     return out
@@ -1252,7 +1167,6 @@ def _codes_by(db: Session, project_id: int, category: str) -> dict[str, CodeMast
 
 
 def _token_checks(r: Staged, row, row_id: int, number: str, what: str) -> bool:
-    """The DATA_ENTITY token rules for a numbered row: True when the row may go on."""
     tok = r.token
     if tok is None:
         if r.cells["row_token"] is None:
@@ -1270,7 +1184,6 @@ def _token_checks(r: Staged, row, row_id: int, number: str, what: str) -> bool:
 
 
 def _numbered(rows: list[Staged], key: str, noun: str) -> list[str]:
-    """Upper-case the key, mark UPDATE / INSERT, refuse a key twice; the keys found, in order."""
     first: dict[str, int] = {}
     for r in rows:
         r.token_key = key
@@ -1333,7 +1246,7 @@ def _fr_validate(ctx: Ctx, rows: list[Staged]) -> None:
         v = {k: c[k] for k in FR_VALUES}
         if v["system_code"] is not None:
             v["system_code"] = v["system_code"].strip().upper()
-        if fr is not None:                               # Q-5, N3, N5: a blank is "unchanged", never "cleared"
+        if fr is not None:
             for k in ("system_code", "complexity_code"):
                 if v[k] is None:
                     v[k] = cur[k]
@@ -1341,25 +1254,23 @@ def _fr_validate(ctx: Ctx, rows: list[Staged]) -> None:
             v["status_code"] = FR_DEFAULT_STATUS
         diff = {k for k in FR_VALUES if changed(cur[k], v[k])}
 
-        # codes: only a new or changed value is checked against the picker list (§7.0, D4, R5)
         if "fr_type_code" in diff or fr is None:
             if v["fr_type_code"] is None:
-                r.errors.append(msg("REQUIRED", "An FR needs a type.", "fr_type_code"))          # N1
+                r.errors.append(msg("REQUIRED", "An FR needs a type.", "fr_type_code"))
             else:
                 code_ok(r, "fr_type_code", "FR_TYPE", v["fr_type_code"])
         if "status_code" in diff:
             if v["status_code"] is None:
                 r.errors.append(msg("REQUIRED", "An FR needs a status.", "status_code"))
             else:
-                code_ok(r, "status_code", "FR_FULFILMENT_STATUS", v["status_code"])          # Q-7: honoured
+                code_ok(r, "status_code", "FR_FULFILMENT_STATUS", v["status_code"])
         rating = "complexity_code" in diff and v["complexity_code"] is not None
         if rating:
             code_ok(r, "complexity_code", "FR_COMPLEXITY", v["complexity_code"])
             if "EFFORT" not in on:
                 r.errors.append(msg("COMPONENT_OFF", "Rating complexity needs the Effort component, which is off "
-                                    "in this project.", "complexity_code", component="EFFORT"))      # S1
+                                    "in this project.", "complexity_code", component="EFFORT"))
 
-        # links: "BRs to add" (§7.0, P5, D1, N6)
         cell = br_list(c["br_numbers"])
         if fr is None:
             for n in cell:
@@ -1377,15 +1288,14 @@ def _fr_validate(ctx: Ctx, rows: list[Staged]) -> None:
         if adds:
             r.pins["br_numbers"] = ",".join(str(brs[n].br_id) for n in adds)
         if not final_ids:
-            r.warnings.append(msg("NO_BR", "No BR: this FR will not trace.", "br_numbers"))   # D-28
+            r.warnings.append(msg("NO_BR", "No BR: this FR will not trace.", "br_numbers"))
 
-        # system (UF-3): a live system of this project, never created here; its BRs need not list it (a warning)
         system = fr.application_row if fr is not None else None
         if "system_code" in diff and v["system_code"] is not None:
             system = systems.get(v["system_code"])
             if "APPLICATION" not in on:
                 r.errors.append(msg("COMPONENT_OFF", "Naming a system needs the Applications component, which is "
-                                    "off in this project.", "system_code", component="APPLICATION"))   # S1
+                                    "off in this project.", "system_code", component="APPLICATION"))
             elif system is None:
                 r.errors.append(msg("NOT_FOUND", f"{v['system_code']} is not a live system of this project.",
                                     "system_code", key=v["system_code"]))
@@ -1401,21 +1311,20 @@ def _fr_validate(ctx: Ctx, rows: list[Staged]) -> None:
                                   msg("SYSTEM_NOT_LISTED", f"None of this FR's requirements lists {system.application_code}.",
                                       "system_code", key=system.application_code))
 
-        # type and complexity: the rate cells update_fr and rate_fr will need (P3c, N1, criterion 124)
         final_type = fr.fr_type_code_row if fr is not None and "fr_type_code" not in diff else \
             types.get(v["fr_type_code"])
         if fr is not None and "fr_type_code" in diff and final_type is not None:
             refuse(r, fr_service.retype_refusal(db, fr, final_type), "fr_type_code")
             if fr.complexity_code_id is not None:
                 refuse(r, effort.find_rate(db, pid, final_type, fr.complexity_code_row, lock=False)[1], "fr_type_code")
-        if final_type is not None and {"fr_type_code", "system_code"} & diff:                     # UF-3
+        if final_type is not None and {"fr_type_code", "system_code"} & diff:
             refused = fr_service.system_refusal(fr.fr_number if fr else None, final_type.behaviour_code, system)
-            if refused and "system_code" not in diff:         # the file cannot clear a system (Q-5): say where to
+            if refused and "system_code" not in diff:
                 refused = errors.Refusal(refused.code, f"{refused.message} A blank cell leaves the system unchanged, so "
                                          "clear it on the FR's page.")
             refuse(r, refused, "system_code" if "system_code" in diff else "fr_type_code")
         if rating and final_type is not None and v["complexity_code"] in cxs:
-            if not refuse(r, effort.type_refusal(final_type), "complexity_code"):                 # N1
+            if not refuse(r, effort.type_refusal(final_type), "complexity_code"):
                 refuse(r, effort.find_rate(db, pid, final_type, cxs[v["complexity_code"]], lock=False)[1],
                        "complexity_code")
         stored_days = str(fr.effort_days) if fr is not None and fr.effort_days is not None else None
@@ -1427,7 +1336,6 @@ def _fr_validate(ctx: Ctx, rows: list[Staged]) -> None:
         if fr is not None:
             r.verdict = "UPDATE" if diff else "MATCH"
 
-    # P1: a new row whose name and type match a live FR's — a warning, not a block (Q-6)
     new = [r for r in rows if r.verdict == "INSERT" and r.cells["fr_name"] is not None]
     if new:
         live = db.execute(select(func.lower(func.btrim(FunctionRequirement.fr_name)), CodeMaster.code,
@@ -1450,8 +1358,6 @@ def _br_ids_of(db: Session, fr_id: int) -> list[int]:
 
 
 def _fr_apply(ctx: Ctx, rows: list[Staged]) -> None:
-    """P3a/b: create (with the first link) → the other links → update_fr (system, status, type, text) → rate_fr.
-    Each call takes the FR's current row_version (P3d)."""
     db, pid = ctx.db, ctx.project_id
     for r in rows:
         if r.verdict not in ("INSERT", "UPDATE"):
@@ -1467,13 +1373,13 @@ def _fr_apply(ctx: Ctx, rows: list[Staged]) -> None:
             cur = {**dict.fromkeys(FR_VALUES), "fr_type_code": v["fr_type_code"], "status_code": FR_DEFAULT_STATUS,
                    "fr_name": v["fr_name"], "description": v["description"], "acceptance_note": v["acceptance_note"]}
         else:
-            fr = db.get(FunctionRequirement, r.target_id)                   # locked by the re-validation
+            fr = db.get(FunctionRequirement, r.target_id)
             cur = _fr_values(fr)
             r.before = {**cur, "row_version": fr.row_version}
         added = [fr_service.link_fr(db, ctx.actor_id, db.get(BusinessRequirement, br_id), fr.fr_id, None,
                                     commit=False, drift=False)[0].br_function_requirement_id for br_id in add_ids]
         if added and r.before is not None:
-            r.before["links_added_ids"] = added                             # P6: kept for a manual reversal
+            r.before["links_added_ids"] = added
         texts = {k: v[k] for k in fr_service.EDITABLE if changed(cur[k], v[k])}
         extra = {"application_id": r.pins["system_code"]} if "system_code" in r.pins else {}
         new_type = v["fr_type_code"] if changed(cur["fr_type_code"], v["fr_type_code"]) else None
@@ -1492,10 +1398,7 @@ FUNCTION_REQUIREMENT = Target("FUNCTION_REQUIREMENT", "function-requirements", "
                               max_rows=ROW_CAP_1E, reupload_warning=True, old_columns=FR_OLD_COLUMNS)
 
 
-# ---- ISSUE (slice 1e-a, spec §7.3, round-2 N1/N4/N8) --------------------------------------------------------------
-
 def as_iso_date(value):
-    """A date cell, or YYYY-MM-DD typed as text (D10) → ISO text; anything else is refused."""
     if value is None:
         return None
     if isinstance(value, datetime):
@@ -1530,12 +1433,11 @@ ISSUE_COLUMNS = (
 ISSUE_VALUES = ("title", "description", "issue_type_code", "severity_code", "status_code", "raised_by",
                 "raised_by_org_unit", "raised_date", "target_date")
 ISSUE_COMPARE = (*ISSUE_VALUES, "links_added")
-ISSUE_DEFAULT_STATUS = "OPEN"                             # what raise_issue sets (pinned, I-1)
-OPEN_ISSUE = issue_service.OPEN                           # branch on behaviour, never a code (law 5)
+ISSUE_DEFAULT_STATUS = "OPEN"
+OPEN_ISSUE = issue_service.OPEN
 
 
 def _stakeholders(db: Session, project_id: int, ids=None, lock: bool = False) -> dict[int, tuple]:
-    """Stakeholder id → (name, org unit code or None, is_active); every one of the project's when `ids` is None."""
     q = (select(Stakeholder.stakeholder_id, Stakeholder.stakeholder_name, OrgUnit.org_unit_code, Stakeholder.is_active)
          .outerjoin(OrgUnit, OrgUnit.org_unit_id == Stakeholder.org_unit_id)
          .where(Stakeholder.project_id == project_id))
@@ -1547,7 +1449,6 @@ def _stakeholders(db: Session, project_id: int, ids=None, lock: bool = False) ->
 
 
 def _fold(value: str | None) -> str | None:
-    """How a raiser cell is compared: trimmed, case-folded — the unique index's own rule (I-16)."""
     return value.strip().lower() if value and value.strip() else None
 
 
@@ -1561,7 +1462,6 @@ def _issue_values(issue: Issue, stk: dict[int, tuple]) -> dict:
 
 
 def _issue_links(db: Session, issue_ids: list[int]) -> dict[int, list[str]]:
-    """Each issue's live BR links, by BR number."""
     out: dict[int, list[str]] = {i: [] for i in issue_ids}
     if issue_ids:
         for issue_id, number in db.execute(
@@ -1611,14 +1511,14 @@ def _issue_validate(ctx: Ctx, rows: list[Staged]) -> None:
         if r.cells["title"] is None:
             r.errors.append(msg("REQUIRED", "An issue needs a title.", "title"))
         if r.cells["raised_date"] is None and not any(e["column"] == "raised_date" for e in r.errors):
-            r.errors.append(msg("REQUIRED", "An issue needs a raised date (YYYY-MM-DD).", "raised_date"))  # D10
+            r.errors.append(msg("REQUIRED", "An issue needs a raised date (YYYY-MM-DD).", "raised_date"))
     found = {i.issue_number: i for i in _issues(db, pid, numbers, lock=ctx.for_commit)} if numbers else {}
     links_now = _issue_links(db, [i.issue_id for i in found.values()])
     statuses = _codes_by(db, pid, "ISSUE_STATUS")
     pick = {c: picker_codes(db, pid, c) for c in ("ISSUE_TYPE", "ISSUE_SEVERITY", "ISSUE_STATUS")}
     brs = live_brs(db, pid, {n for r in rows for n in br_list(r.cells["br_numbers"])}, lock=ctx.for_commit)
     stk = _stakeholders(db, pid, lock=ctx.for_commit)
-    live_by: dict[tuple, list[int]] = {}                   # (name, unit) folded → live stakeholder ids
+    live_by: dict[tuple, list[int]] = {}
     for sid, (name, unit, is_live) in stk.items():
         if is_live:
             live_by.setdefault((_fold(name), _fold(unit)), []).append(sid)
@@ -1651,7 +1551,6 @@ def _issue_validate(ctx: Ctx, rows: list[Staged]) -> None:
         if issue is None and v["status_code"] is None:
             v["status_code"] = ISSUE_DEFAULT_STATUS
 
-        # raiser (D3, N8): an unchanged raiser keeps its id; otherwise name + unit match exactly one live stakeholder
         key = (_fold(v["raised_by"]), _fold(v["raised_by_org_unit"]))
         if issue is not None and key == (_fold(cur["raised_by"]), _fold(cur["raised_by_org_unit"])):
             v["raised_by"], v["raised_by_org_unit"] = cur["raised_by"], cur["raised_by_org_unit"]
@@ -1673,7 +1572,6 @@ def _issue_validate(ctx: Ctx, rows: list[Staged]) -> None:
                                     "Stakeholders screen first; an import never creates one.", "raised_by"))
         diff = {k for k in ISSUE_VALUES if changed(cur[k], v[k])}
 
-        # codes: only a new or changed value is checked against the picker list (§7.0, N1)
         for col, cat, noun in (("issue_type_code", "ISSUE_TYPE", "a type"),
                                ("severity_code", "ISSUE_SEVERITY", "a severity")):
             if col in diff or issue is None:
@@ -1681,7 +1579,7 @@ def _issue_validate(ctx: Ctx, rows: list[Staged]) -> None:
                     r.errors.append(msg("REQUIRED", f"An issue needs {noun}.", col))
                 else:
                     code_ok(r, col, cat, v[col])
-        if "status_code" in diff:                          # R2 / N1: open statuses only; closing is on screen
+        if "status_code" in diff:
             row = statuses.get(v["status_code"])
             if issue is not None and issue.status_behaviour != OPEN_ISSUE:
                 r.errors.append(msg("ISSUE_CLOSED", f"{issue.issue_number} is closed: reopen it on the issue "
@@ -1696,7 +1594,6 @@ def _issue_validate(ctx: Ctx, rows: list[Staged]) -> None:
         if v["raised_date"] and v["target_date"] and v["target_date"] < v["raised_date"]:
             r.errors.append(msg("DATE_ORDER", "The target date cannot be before the raised date.", "target_date"))
 
-        # links: "BRs to add" (§7.0, P5, D1, N6)
         cell = br_list(c["br_numbers"])
         if issue is None:
             for n in cell:
@@ -1716,7 +1613,6 @@ def _issue_validate(ctx: Ctx, rows: list[Staged]) -> None:
         if issue is not None:
             r.verdict = "UPDATE" if diff else "MATCH"
 
-    # P1: a new row whose title and raised date match a live issue's — a warning, not a block (Q-6)
     new = [r for r in rows if r.verdict == "INSERT" and r.cells["title"] is not None and r.cells["raised_date"]]
     if new:
         by_key = {(t, d.isoformat()): n for t, d, n in db.execute(
@@ -1738,8 +1634,6 @@ def _issue_fields(v: dict, keys) -> dict:
 
 
 def _issue_apply(ctx: Ctx, rows: list[Staged]) -> None:
-    """raise_issue (then update_issue for a non-OPEN open status, N4) or update_issue with the changed fields only →
-    link_br for each addition, the ids kept for a manual reversal (P6)."""
     db, pid = ctx.db, ctx.project_id
     for r in rows:
         if r.verdict not in ("INSERT", "UPDATE"):
@@ -1757,7 +1651,7 @@ def _issue_apply(ctx: Ctx, rows: list[Staged]) -> None:
                 issue_service.update_issue(db, ctx.actor_id, issue, issue.row_version,
                                            {"status_code": v["status_code"]}, commit=False)
         else:
-            issue = db.get(Issue, r.target_id)                              # locked by the re-validation
+            issue = db.get(Issue, r.target_id)
             stk = _stakeholders(db, pid, [issue.raised_by_stakeholder_id])
             cur = _issue_values(issue, stk)
             r.before = {**cur, "raised_by_stakeholder_id": issue.raised_by_stakeholder_id,
@@ -1768,7 +1662,7 @@ def _issue_apply(ctx: Ctx, rows: list[Staged]) -> None:
                 issue_service.update_issue(db, ctx.actor_id, issue, issue.row_version, fields, commit=False)
         added = [issue_service.link_br(db, ctx.actor_id, issue, br_id, commit=False).issue_br_id for br_id in add_ids]
         if added and r.before is not None:
-            r.before["links_added_ids"] = added                             # P6
+            r.before["links_added_ids"] = added
     ctx.current_row = None
 
 
@@ -1776,18 +1670,12 @@ ISSUE = Target("ISSUE", "issues", "Issues", Issue.__tablename__, ISSUE_COLUMNS, 
                _issue_current, _issue_validate, _issue_apply, component="ISSUE", max_rows=ROW_CAP_1E,
                reupload_warning=True)
 
-# ---- BFC_NODE: the business function chart (BU-1, design §7.11) ------------------------------------------------------
-# One row per to-be function: add, change and delete in one file. A delete is VB's retire (law 1), asked for with a Y;
-# a row left out of the file is never deleted. A function is never moved: its code is the app's, the file's only names
-# the parent of a new row (BU-3).
 
 _CODE_RULE = ("Write the code as text with two digits for every level, such as 03 or 03.02. Excel drops zeros from a "
               "number (01.10 becomes 1.1): format the cell as Text and type the code again.")
 
 
 def as_hier_code(value):
-    """A chart code. A whole number is a level-1 code; any other number, or a date, is refused: 1.1 may have been
-    01.01 or 01.10, and a guess would put a function under the wrong parent."""
     if value is None:
         return None
     if isinstance(value, float) and value.is_integer():
@@ -1815,7 +1703,7 @@ BFC_COLUMNS = (
     Column("row_token", "Row token (do not edit)", max_len=200, protected=True, width=14),
 )
 BFC_COMPARE = ("node_name", "purpose_desc", "is_process", "data_processing_desc")
-_NAMED = 10                                                  # how many rows a message names before "+n more"
+_NAMED = 10
 
 
 def _bfc_chart(db: Session, project_id: int, lock: bool = False) -> list[BfcNode]:
@@ -1866,8 +1754,6 @@ def _bfc_validate(ctx: Ctx, rows: list[Staged]) -> None:
 
 
 def _bfc_keys(rows: list[Staged], by_id: dict[int, BfcNode]) -> None:
-    """Codes and tokens: each row becomes INSERT (no token), RETIRE (its node, Delete = Y) or a change, with
-    `plan['node']` set only when the token names this live row at its current version."""
     first: dict[str, int] = {}
     for r in rows:
         c, code = r.cells, r.cells["hier_code"]
@@ -1884,7 +1770,7 @@ def _bfc_keys(rows: list[Staged], by_id: dict[int, BfcNode]) -> None:
         first[code] = r.sheet_row_no
         r.business_key = code
         if r.token is None:
-            continue                                          # a new row, or the token's own error is recorded
+            continue
         node = by_id.get(r.token.row_id)
         if node is None:
             r.errors.append(msg("ROW_RETIRED", f"{code} was retired or changed since export: re-export.", "hier_code",
@@ -1912,7 +1798,6 @@ def _bfc_keys(rows: list[Staged], by_id: dict[int, BfcNode]) -> None:
 
 
 def _bfc_check_delete(db: Session, r: Staged, kids: dict, going: set[int]) -> None:
-    """The screen's retire, asked before the commit: what goes with the function, and what still holds it."""
     node: BfcNode = r.plan["node"]
     under = kids.get(node.bfc_node_id, [])
     left = [f"{k.hier_code} {k.node_name}" for k in under if k.bfc_node_id not in going]
@@ -1921,7 +1806,7 @@ def _bfc_check_delete(db: Session, r: Staged, kids: dict, going: set[int]) -> No
                             "Put Y on their rows too, or keep this one.", "delete", names=_listed(left)))
     if node.is_process:
         found = step_retire.preview(db, node)
-        r.pins["dependents"] = found["confirm_hash"]          # anything linked or unlinked since stops the commit
+        r.pins["dependents"] = found["confirm_hash"]
         r.info = {"also_removed": [o["label"] for o in found["owned"]]}
         blockers = [b["label"] for b in found["blockers"]]
         if found["tag_drift"]:
@@ -1941,7 +1826,7 @@ def _bfc_check_delete(db: Session, r: Staged, kids: dict, going: set[int]) -> No
                             names=_listed(blockers)))
     current = _bfc_values(node)
     if any(not _same(current[k], r.cells[k]) for k in BFC_COMPARE
-           if k != "is_process" or r.cells[k] is not None):       # a blank Y/N is "unchanged" here too
+           if k != "is_process" or r.cells[k] is not None):
         r.warnings.append(msg("EDITS_IGNORED", "This row is deleted, so its other changes are ignored.", "delete"))
 
 
@@ -1949,7 +1834,7 @@ def _bfc_check_change(db: Session, r: Staged, kids: dict, going: set[int]) -> No
     node: BfcNode = r.plan["node"]
     v, current = r.values, _bfc_values(node)
     if v["is_process"] is None:
-        v["is_process"] = node.is_process                     # a blank Y/N is "unchanged", never "no" (as Q-5)
+        v["is_process"] = node.is_process
     if v["node_name"] is None and not any(e["column"] == "node_name" for e in r.errors):
         r.errors.append(msg("REQUIRED", "A function needs a name.", "node_name"))
     _bfc_check_process(r, node.level_no)
@@ -1959,7 +1844,7 @@ def _bfc_check_change(db: Session, r: Staged, kids: dict, going: set[int]) -> No
             r.errors.append(msg("PROCESS_HAS_CHILDREN", f"A process has no functions under it: {_listed(left)}.",
                                 "is_process", names=_listed(left)))
     elif node.is_process and not v["is_process"]:
-        held = [b for b in bfc.step_blockers(db, node) if b != bfc.DATA_PROCESSING_BLOCKER]    # a column of this file
+        held = [b for b in bfc.step_blockers(db, node) if b != bfc.DATA_PROCESSING_BLOCKER]
         if held:
             r.errors.append(msg("PROCESS_IN_USE", f"It cannot stop being a process while it has: {_listed(held)}. "
                                 "Retire these on screen first.", "is_process", names=_listed(held)))
@@ -1978,8 +1863,6 @@ def _bfc_check_process(r: Staged, level: int) -> None:
 
 
 def _bfc_check_new(rows: list[Staged], chart: list[BfcNode], going: set[int]) -> list[Staged]:
-    """The new rows, parents before children; `plan['parent']` is a live node, a new row of this file, or None at
-    level 1. A row whose parent cannot hold it has its error and no `plan['parent']`."""
     by_code = {n.hier_code: n for n in chart}
     changed_rows = {r.plan["node"].bfc_node_id: r for r in rows if "node" in r.plan and r.verdict != "RETIRE"}
     new = sorted((r for r in rows if r.verdict == "INSERT" and r.business_key), key=lambda r: r.business_key)
@@ -1998,7 +1881,7 @@ def _bfc_check_new(rows: list[Staged], chart: list[BfcNode], going: set[int]) ->
         if v["node_name"] is None and not any(e["column"] == "node_name" for e in r.errors):
             r.errors.append(msg("REQUIRED", "A function needs a name.", "node_name"))
         if v["is_process"] is None and not any(e["column"] == "is_process" for e in r.errors):
-            v["is_process"] = level == bfc.MAX_LEVEL          # A-54: level 5 is a process, any other level says so
+            v["is_process"] = level == bfc.MAX_LEVEL
         _bfc_check_process(r, level)
         if level == 1:
             r.plan["parent"] = None
@@ -2014,7 +1897,7 @@ def _bfc_check_new(rows: list[Staged], chart: list[BfcNode], going: set[int]) ->
                 r.errors.append(msg("PARENT_DELETED", f"This file deletes {up}, so nothing can be added under it.",
                                     "hier_code", key=up))
                 continue
-            r.pins["parent"] = parent.bfc_node_id             # codes move on a reorder: the preview's parent, or none
+            r.pins["parent"] = parent.bfc_node_id
             r.info = {"under": f"{parent.hier_code} {parent.node_name}"}
             row = changed_rows.get(parent.bfc_node_id)
             holds = not (row.values["is_process"] if row else parent.is_process)
@@ -2030,14 +1913,11 @@ def _bfc_check_new(rows: list[Staged], chart: list[BfcNode], going: set[int]) ->
 
 
 def _bfc_group(r: Staged):
-    """What a new row's siblings share: the live parent's id (None at the top), or the new parent's row."""
     p = r.plan["parent"]
     return ("new", p.sheet_row_no) if isinstance(p, Staged) else ("live", p.bfc_node_id if p is not None else None)
 
 
 def _bfc_check_names(rows: list[Staged], new: list[Staged], kids: dict, going: set[int]) -> None:
-    """A name is free under its parent, by the screen's own rule (bfc.normalise_name), once the deletes are done. A
-    name another function still holds is refused even if this file renames that one too: a swap would clash halfway."""
     renamed = {r.plan["node"].bfc_node_id: r for r in rows if r.verdict == "UPDATE" and "node" in r.plan
                and r.values["node_name"] is not None and not _same(r.plan["node"].node_name, r.values["node_name"])}
     taken: dict[tuple, dict[str, str]] = {}
@@ -2073,13 +1953,11 @@ def _bfc_name_taken(r: Staged, code: str) -> None:
 
 
 def _bfc_assign_codes(new: list[Staged], kids: dict, going: set[int]) -> None:
-    """The code each new function will get: the next free place under its parent, as on screen, in the file's code
-    order. Pinned, so a chart that changed since the preview stops the commit; a different typed code is a warning."""
     last: dict[tuple, int] = {}
     for r in new:
         p = r.plan["parent"]
         if isinstance(p, Staged) and "code" not in p.plan:
-            continue                                          # its parent has an error of its own
+            continue
         group = _bfc_group(r)
         if group not in last:
             live = kids.get(group[1], []) if group[0] == "live" else []
@@ -2141,7 +2019,6 @@ BFC_NODE = Target("BFC_NODE", "business-functions", "Business functions", BfcNod
                   BFC_COMPARE, _bfc_export_rows, _bfc_current, _bfc_validate, _bfc_apply, max_rows=ROW_CAP_1E,
                   reupload_warning=True, confirm_updates=True)
 
-# A workbook of several targets' sheets, one batch per sheet (S4-12): template and export only.
 BOOKS: dict[str, tuple[Target, ...]] = {"data-model": (DATA_ENTITY, DATA_FIELD)}
 
 TARGETS: dict[str, Target] = {t.slug: t for t in (DATA_ENTITY, DATA_FIELD, BUSINESS_REQUIREMENT,
@@ -2157,14 +2034,10 @@ def target_for(slug: str) -> Target:
 
 
 def book_for(slug: str) -> tuple[Target, ...]:
-    """What a template or export of `slug` carries: one target's sheet, or a book's sheets."""
     return BOOKS[slug] if slug in BOOKS else (target_for(slug),)
 
 
-# ---- template and export -------------------------------------------------------------------
-
 def out_columns(db: Session, project_id: int, target: Target) -> tuple[xlsx.OutColumn, ...]:
-    """Data-validation lists come from THIS project's resolved codes (criterion 47)."""
     return tuple(xlsx.OutColumn(c.code, c.header, c.width, c.protected,
                                 tuple(r.code for r in code_master.resolve(db, project_id, c.category, for_picker=True))
                                 if c.category else c.choices, c.text_format)
@@ -2172,16 +2045,15 @@ def out_columns(db: Session, project_id: int, target: Target) -> tuple[xlsx.OutC
 
 
 def template_book(db: Session, project_id: int, targets: tuple[Target, ...]) -> bytes:
-    """One workbook, one tagged sheet per target and at most one hidden lookup sheet (S4-12)."""
     for t in targets:
-        components.require_on(db, project_id, t.component)            # slice 1e, S1
+        components.require_on(db, project_id, t.component)
     return xlsx.write_book([xlsx.OutSheet(t.sheet_title, t.code, out_columns(db, project_id, t))
                             for t in targets])
 
 
 def export_book(db: Session, project_id: int, targets: tuple[Target, ...]) -> bytes:
     for t in targets:
-        components.require_on(db, project_id, t.component)            # slice 1e, S1
+        components.require_on(db, project_id, t.component)
     return xlsx.write_book([xlsx.OutSheet(t.sheet_title, t.code, out_columns(db, project_id, t),
                                           [[r.get(c) for c in t.codes] for r in t.export_rows(db, project_id)])
                             for t in targets])
@@ -2196,36 +2068,27 @@ def export(db: Session, project_id: int, target: Target) -> bytes:
 
 
 def download_name(target: Target | str, kind: str, project_id: int) -> str:
-    """Server-generated, never from user text (§7.11)."""
     slug = target if isinstance(target, str) else target.slug
     return f"vb-{slug}-{kind}-p{project_id}-{date.today():%Y%m%d}.xlsx"
 
 
 def clean_file_name(raw: str | None) -> str:
-    """X-VB-File-Name, for display only (4a-R8, Q-15): percent-decoded, then the basename with
-    control and format characters removed, at most 255 characters."""
     name = unquote(raw or "", errors="replace")
     name = re.split(r"[\\/]", name)[-1]
     name = "".join(ch for ch in name if unicodedata.category(ch)[0] != "C").strip()
     return name[:255].strip() or "upload.xlsx"
 
 
-# ---- validate ------------------------------------------------------------------------------
-
 def _statuses(db: Session) -> dict[str, int]:
-    """IMPORT_STATUS from the global tier only (Q-12)."""
     return {r.code: r.code_id for r in code_master.resolve(db, None, "IMPORT_STATUS")}
 
 
 def _check(ctx: Ctx, target: Target, rows: list[Staged]) -> None:
-    """The shared checks, then the target's. Raises the file-level 422 for another project's token."""
     _parse_rows(ctx, target, rows)
     target.validate(ctx, rows)
 
 
 def _parse_rows(ctx: Ctx, target: Target, rows: list[Staged]) -> None:
-    """Every cell parsed and length-checked, every token read: the checks that need no target
-    logic. A token from another project is the file-level 422."""
     by_code = {c.code: c for c in target.columns}
     foreign = False
     for r in rows:
@@ -2282,8 +2145,6 @@ def _payload(r: Staged, file_info: dict) -> dict:
 
 
 def _file_warnings(sheet: xlsx.SheetRead) -> list[dict]:
-    """Columns this target does not read, and another target's sheet in the same workbook
-    (4a-R17: a data-model workbook runs one step per sheet, each reading only its own)."""
     out = [msg("COLUMN_IGNORED", f"Column {c} is not part of this import and was ignored.", c)
            for c in sheet.ignored_columns]
     for title, code in sheet.other_sheets:
@@ -2307,10 +2168,6 @@ def _read(body: bytes, target: Target) -> xlsx.SheetRead:
 
 
 def check_file(db: Session, project_id: int, target: Target, body: bytes) -> dict:
-    """The file-level checks alone, nothing staged: the one tagged sheet, every mapped column,
-    the caps, another project's token. The data-model wizard runs this on the fields sheet
-    before the entities step commits (S4-12), so a fields sheet that cannot even be read is
-    found before any entity is written. A failure is the same 422 validate gives."""
     sheet = _read(body, target)
     rows = [Staged(no, dict(cells)) for no, cells in sheet.rows]
     _parse_rows(Ctx(db, project_id, 0), target, rows)
@@ -2322,7 +2179,7 @@ def check_file(db: Session, project_id: int, target: Target, body: bytes) -> dic
 
 def validate(db: Session, actor_id: int, project_id: int, target: Target, body: bytes,
              file_name: str) -> ImportBatch:
-    components.require_on(db, project_id, target.component)          # D-37 (§5.2, sara L3)
+    components.require_on(db, project_id, target.component)
     sha = hashlib.sha256(body).hexdigest()
     sheet = _read(body, target)
     ctx = Ctx(db, project_id, actor_id)
@@ -2347,7 +2204,6 @@ def validate(db: Session, actor_id: int, project_id: int, target: Target, body: 
     batch.row_count = len(rows)
     batch.error_count = sum(1 for r in rows if r.errors)
     batch.warning_count = sum(1 for r in rows if r.warnings)
-    # A row with errors counts only as an error, never also as an add or change (UAT 2026-10-08).
     batch.insert_count = sum(1 for r in rows if r.verdict == "INSERT" and not r.errors)
     batch.update_count = sum(1 for r in rows if r.verdict == "UPDATE" and not r.errors)
     batch.retire_count = sum(1 for r in rows if r.verdict == "RETIRE" and not r.errors)
@@ -2357,14 +2213,12 @@ def validate(db: Session, actor_id: int, project_id: int, target: Target, body: 
     return batch
 
 
-# ---- reading a batch -----------------------------------------------------------------------
-
 def _rows_of(db: Session, batch: ImportBatch) -> list[ImportRow]:
     return list(db.scalars(select(ImportRow).where(ImportRow.import_batch_id == batch.import_batch_id)
-                           .order_by(ImportRow.sheet_row_no, ImportRow.import_row_id)))   # a flow row has no sheet row
+                           .order_by(ImportRow.sheet_row_no, ImportRow.import_row_id)))
 
 
-FLOW = "PROCESS_FLOW"                         # slice 1e-b: its own validate and apply (services/flow_import.py)
+FLOW = "PROCESS_FLOW"
 
 
 def batch_out(db: Session, batch: ImportBatch, rows: list[ImportRow] | None = None) -> dict:
@@ -2401,8 +2255,6 @@ def _changes(target: Target, row: ImportRow, current: dict | None) -> list[dict]
 
 
 def preview(db: Session, batch: ImportBatch) -> dict:
-    """Per row: verdict, errors and warnings by sheet row, and before/after computed NOW
-    against the live rows (S4-8); a committed row shows the before-values it stored."""
     rows = _rows_of(db, batch)
     if batch.target_entity == FLOW:
         from services import flow_import
@@ -2421,16 +2273,12 @@ def preview(db: Session, batch: ImportBatch) -> dict:
                     "is_valid": r.is_valid, "errors": r.error_detail, "warnings": r.warning_detail,
                     "changes": _changes(target, r, current.get(tid)),
                     "resolved": r.payload.get("info"),
-                    "target_label": (r.payload.get("target") or {}).get("label"),     # a RETIRE row's function
+                    "target_label": (r.payload.get("target") or {}).get("label"),
                     "committed_target_id": r.committed_target_id})
     return {"batch": batch_out(db, batch, rows), "purged": batch.rows_purged_at is not None, "rows": out}
 
 
-# ---- commit --------------------------------------------------------------------------------
-
 class _RuleFailure(Exception):
-    """The batch cannot commit as staged: it becomes REJECTED, with these rows' fresh errors."""
-
     def __init__(self, message: str, row_errors: dict[int, list[dict]]) -> None:
         super().__init__(message)
         self.message, self.row_errors = message, row_errors
@@ -2438,7 +2286,6 @@ class _RuleFailure(Exception):
 
 @contextmanager
 def no_commit(db: Session):
-    """During the apply nothing may commit partway: a helper that tries raises."""
     def _forbidden(*_a, **_k):
         raise RuntimeError("Session.commit called during an import's apply")
     db.commit = _forbidden
@@ -2471,7 +2318,7 @@ def _reject(db: Session, batch_id: int, status: dict[str, int], row_errors: dict
                      .execution_options(synchronize_session=False))
     if res.rowcount != 1:
         return False
-    for import_row_id, errs in row_errors.items():          # by row id: a flow row has no sheet row (D5)
+    for import_row_id, errs in row_errors.items():
         db.execute(update(ImportRow)
                    .where(ImportRow.import_batch_id == batch_id, ImportRow.import_row_id == import_row_id)
                    .values(error_detail=errs, is_valid=False)
@@ -2487,9 +2334,6 @@ def _reject(db: Session, batch_id: int, status: dict[str, int], row_errors: dict
 def commit(db: Session, actor_id: int, batch_id: int, row_version: int,
            acknowledged_inserts: int | None, source_ip: str | None = None,
            acknowledged_updates: int | None = None, acknowledged_retires: int | None = None) -> ImportBatch:
-    """The one commit: lock, status, version, errors, the component, then the target's own apply, and every
-    failure audited. `acknowledged_retires` counts for every batch that retires, `acknowledged_updates` for a flow
-    batch (FI-7) and a target with `confirm_updates`. A flow batch takes its component from its anchor (P3)."""
     status = _statuses(db)
     project_id = None
     try:
@@ -2506,18 +2350,18 @@ def commit(db: Session, actor_id: int, batch_id: int, row_version: int,
         if batch.error_count > 0:
             raise HTTPException(422, f"Fix {batch.error_count} rows and upload the file again.")
         if batch.target_entity == FLOW:
-            from services import flow_import                       # its anchor's DFD component, checked there (P3)
+            from services import flow_import
             result = flow_import.commit_rows(db, actor_id, batch, status, acknowledged_inserts,
                                              acknowledged_updates, source_ip, acknowledged_retires)
         else:
             target = BY_CODE.get(batch.target_entity)
             if target is None:
                 raise HTTPException(404, "Not found")
-            components.require_on(db, project_id, target.component)  # D-37 (§5.2, sara L3)
+            components.require_on(db, project_id, target.component)
             result = _commit(db, actor_id, batch, target, status, acknowledged_inserts, source_ip,
                              acknowledged_updates, acknowledged_retires)
-        db.commit()                            # the one commit; a failure here is audited too
-    except HTTPException as e:                 # refused before anything was applied: unchanged
+        db.commit()
+    except HTTPException as e:
         db.rollback()
         _audit_failure(db, actor_id, batch_id, project_id, "REFUSED", str(e.detail), source_ip)
         db.commit()
@@ -2561,7 +2405,6 @@ def _commit(db: Session, actor_id: int, batch: ImportBatch, target: Target, stat
     rows = [Staged(r.sheet_row_no, dict(r.payload.get("cells", {}))) for r in stored]
     ctx = Ctx(db, batch.project_id, actor_id, for_commit=True)
 
-    # D1: every verdict is computed again, here, under lock. Any change is an error.
     try:
         _check(ctx, target, rows)
     except HTTPException as e:
@@ -2576,12 +2419,12 @@ def _commit(db: Session, actor_id: int, batch: ImportBatch, target: Target, stat
                             was=was, now=r.verdict))
         pinned = staged[r.sheet_row_no].payload.get("pins") or {}
         for col in sorted(set(pinned) | set(r.pins)):
-            if not errs and pinned.get(col) != r.pins.get(col):    # 4a-R13: resolved, then pinned
-                if col == "dependents":                             # a hash, never shown
+            if not errs and pinned.get(col) != r.pins.get(col):
+                if col == "dependents":
                     errs.append(msg("DEPENDENTS_CHANGED", "What this row would delete changed since the upload. "
                                     "Upload the file again.", None))
                     continue
-                if col == "parent":                                 # an id, never shown (BU-1)
+                if col == "parent":
                     errs.append(msg("PARENT_CHANGED", "The chart was reordered since the upload: this row's code now "
                                     "sits under another function. Upload the file again.", None))
                     continue
@@ -2602,7 +2445,7 @@ def _commit(db: Session, actor_id: int, batch: ImportBatch, target: Target, stat
     if target.confirm_updates and updates and acknowledged_updates != updates:
         raise HTTPException(422, f"This will CHANGE {updates} rows. Confirm the count.")
     retires = sum(1 for r in rows if r.verdict == "RETIRE")
-    if retires and acknowledged_retires != retires:                                    # §7.11 property 6
+    if retires and acknowledged_retires != retires:
         raise HTTPException(422, f"This will DELETE {retires} rows. Confirm the count.")
 
     try:
@@ -2638,7 +2481,4 @@ def _commit(db: Session, actor_id: int, batch: ImportBatch, target: Target, stat
     return batch
 
 
-# ---- purge (Q14, §7.12b) -------------------------------------------------------------------
-# The 90-day row purge lives in services/import_purge.py; it is named here because the design's
-# function map calls it bulk.purge_import_rows.
 from services.import_purge import purge_import_rows  # noqa: E402,F401

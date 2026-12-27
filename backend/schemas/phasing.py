@@ -1,5 +1,3 @@
-"""Slice 15 request / response shapes (docs/slice15_phasing_spec.md §4, §10). Shown to people as "Wave" (W-1); the
-names here stay `phase`. Derived values never come in (law 6): no seq_no on create, no effort, no totals."""
 from datetime import date
 from decimal import Decimal
 
@@ -114,7 +112,7 @@ class PlanSolution(BaseModel):
     solution_number: str
     solution_name: str
     portion_pct: Decimal | None
-    days: Decimal                        # rounded so a line's solutions add up to the line (R6)
+    days: Decimal
 
 
 class PlanLine(BaseModel):
@@ -128,12 +126,12 @@ class PlanLine(BaseModel):
     cancelled: bool = False
     start_date: date | None = None
     end_date: date | None = None
-    days: Decimal                        # rounded so the lines add up to total_shown (R6)
+    days: Decimal
     solutions: list[PlanSolution]
 
 
 class PlanWarning(BaseModel):
-    kind: str                            # PREREQ_LATER, PREREQ_SAME_WAVE, PREREQ_UNSCHEDULED, REJECTED_WITH_SPLIT
+    kind: str
     solution_number: str
     depends_on_solution_number: str | None
 

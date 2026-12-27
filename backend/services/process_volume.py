@@ -1,14 +1,3 @@
-"""Process volume and FTE (D-67; docs/slice13_schema.md §3, VB_design `set_process_volume` / `derive_volume`).
-
-One owner for the volume figures of a process and what they derive to. The figures are columns on `bfc_node`
-(slice13_schema §3.1), written only by `set_volume`; hours and FTE are derived on every read by `derive`, never stored
-and never accepted from a request body (VB law 6). All arithmetic is Decimal.
-
-    annual_hours = runs × periods_per_year × transactions_per_run × seconds_per_transaction / 3600
-    fte          = annual_hours / (working_days_per_year × hours_per_working_day)
-
-DAY counts the project's working days (240 by default), not 365 [Q-27]; WEEK 52, MONTH 12, QUARTER 4, YEAR 1.
-"""
 from decimal import Decimal
 
 from fastapi import HTTPException
@@ -18,13 +7,12 @@ from models import BfcNode, Project
 from services import area_match, audit, lifecycle
 from services.code_master import resolve, validate_required_code
 
-PERIODS = ("DAY", "WEEK", "MONTH", "QUARTER", "YEAR")                      # ck_bfc_volume_period
-PERIODS_PER_YEAR = {"WEEK": 52, "MONTH": 12, "QUARTER": 4, "YEAR": 1}      # DAY: the project's working days
+PERIODS = ("DAY", "WEEK", "MONTH", "QUARTER", "YEAR")
+PERIODS_PER_YEAR = {"WEEK": 52, "MONTH": 12, "QUARTER": 4, "YEAR": 1}
 NUMBERS = ("runs_per_period", "transactions_per_run", "seconds_per_transaction")
-# Service caps, not CHECKs, so they move without a migration; each type holds 1,000× more (§3.2, Q-21).
 CAPS = {"runs_per_period": Decimal(1_000_000), "transactions_per_run": Decimal(100_000_000),
         "seconds_per_transaction": Decimal(86_400)}
-SCALE = {"runs_per_period": 2, "transactions_per_run": 2, "seconds_per_transaction": 3}   # the columns' decimals
+SCALE = {"runs_per_period": 2, "transactions_per_run": 2, "seconds_per_transaction": 3}
 LABELS = {"runs_per_period": "How often it runs", "transactions_per_run": "Transactions per run",
           "seconds_per_transaction": "Time per transaction"}
 FIELDS = ("runs_per_period", "volume_period_code", "transactions_per_run", "transaction_unit_code",
@@ -33,8 +21,6 @@ NEEDED = ("runs_per_period", "volume_period_code", "transactions_per_run", "seco
 
 
 def _number(name: str, v) -> Decimal | None:
-    """A figure as stored: ≥ 0, under its cap, and with no more decimals than its column, so PostgreSQL never
-    rounds what was typed (422 otherwise)."""
     if v is None:
         return None
     d = Decimal(str(v))
@@ -50,7 +36,6 @@ def _number(name: str, v) -> Decimal | None:
 
 
 def figures(node: BfcNode) -> dict:
-    """The stored figures, the unit as its code."""
     return {"runs_per_period": node.runs_per_period, "volume_period_code": node.volume_period_code,
             "transactions_per_run": node.transactions_per_run, "transaction_unit_code": node.transaction_unit_code,
             "seconds_per_transaction": node.seconds_per_transaction}
@@ -61,8 +46,6 @@ def _plain(f: dict) -> dict:
 
 
 def derive(f: dict, working_days_per_year: int, hours_per_working_day: Decimal) -> dict:
-    """Hours and FTE from the figures and a basis (the project's, or a baseline header's — C6). A missing input
-    gives both None and names it, never a guess (C3)."""
     missing = [k for k in NEEDED if f.get(k) is None]
     if missing:
         return {"annual_hours": None, "fte": None, "incomplete": missing}
@@ -75,11 +58,10 @@ def derive(f: dict, working_days_per_year: int, hours_per_working_day: Decimal) 
 
 
 def read(db: Session, node: BfcNode) -> dict:
-    """What the volume route returns: the figures, the unit's label in this project, the basis and the derivation."""
     project = db.get(Project, node.project_id)
     f = figures(node)
     unit_label = node.transaction_unit_row.label if node.transaction_unit_row is not None else None
-    if f["transaction_unit_code"]:                       # a project override relabels the code (C8)
+    if f["transaction_unit_code"]:
         for row in resolve(db, node.project_id, "TRANSACTION_UNIT"):
             if row.code == f["transaction_unit_code"]:
                 unit_label = row.label
@@ -91,8 +73,6 @@ def read(db: Session, node: BfcNode) -> dict:
 
 
 def set_volume(db: Session, actor_id: int, node: BfcNode, row_version: int, sent: dict) -> BfcNode:
-    """Set the figures named in `sent` (a key sent as null clears it); the others keep their value. Process nodes
-    only, either chart (the route's guard asks AS_IS for an as-is node). Audited PROCESS_VOLUME_SET {from, to}."""
     lifecycle.lock_for_share(db, node)                      # serialised with a step retire, as set_performer
     lifecycle.check_live(node, row_version)
     if not node.is_process:
@@ -129,12 +109,8 @@ def set_volume(db: Session, actor_id: int, node: BfcNode, row_version: int, sent
     return node
 
 
-# ---- the project's FTE basis (set_fte_basis, Q-7) ------------------------------------------------------------
-
 def set_basis(db: Session, actor_id: int, project: Project, row_version: int, working_days_per_year: int,
               hours_per_working_day: Decimal) -> Project:
-    """A project ADMIN setting (the route's guard), audited PROJECT_FTE_BASIS_CHANGED {from, to}. No process row
-    changes: every FTE re-derives on its next read (C4). Ranges are the CHECKs' (422 before the database)."""
     if project.row_version != row_version:
         raise HTTPException(409, "Updated by another user. Please refresh.")
     if not 1 <= working_days_per_year <= 366:
@@ -156,8 +132,6 @@ def set_basis(db: Session, actor_id: int, project: Project, row_version: int, wo
     return project
 
 
-# ---- as-is beside to-be (volume_summary, Q-9, Q-28; slice13_schema §3.8) -----------------------------------
-
 SETS = area_match.SETS
 
 
@@ -177,15 +151,11 @@ def _totals(processes: list[BfcNode], days: int, hpd: Decimal) -> dict:
 
 
 def summary(db: Session, project: Project) -> dict:
-    """Per chart, annual hours and FTE per L1 and L2 area, summed over the processes below each area that have
-    complete figures; the rest are counted and listed, never guessed (C7). As-is and to-be areas are paired only
-    when level, chart code AND normalised name agree; anything else is listed unmatched with its reason and is
-    never summed against the other side (Q-28, C9)."""
     from sqlalchemy import select
     days, hpd = project.working_days_per_year, project.hours_per_working_day
     nodes = db.scalars(select(BfcNode).where(BfcNode.project_id == project.project_id, BfcNode.is_active)).all()
     by_set = {s: [n for n in nodes if n.bfc_set_code == s] for s in SETS}
-    areas = {}                                         # (set, level) → {hier_code: (area node, totals)}
+    areas = {}
     for s, ns in by_set.items():
         procs = [n for n in ns if n.is_process]
         for level in (1, 2):

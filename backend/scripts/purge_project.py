@@ -76,7 +76,7 @@ def main() -> None:
                 raise purge_run.Refused("VB_ARCHIVE_DIR and VB_ARCHIVE_KEY_DIR must be set.")
             removed.append(None)
             results = purge_run.destroy_keys(eng, a.purge_id, a.actor_email, store, keys, a.key_already_gone)
-        else:                                                 # sara N1: the same remove() the tests prove
+        else:
             _plan, results = purge_run.remove(eng, a.purge_id, a.actor_email, _show, store, keys, on_removed)
     except purge_run.Refused as exc:
         if removed:

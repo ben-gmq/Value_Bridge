@@ -1,5 +1,3 @@
-"""Solution (§5.3, area 4, D-7): the project's transformation answers and the BRs each one
-answers. Schema: docs/slice5_schema.md. Both frozen into baselines (shadows generated later)."""
 from sqlalchemy import (
     BigInteger, CheckConstraint, Computed, ForeignKey, ForeignKeyConstraint, Identity, Index, String,
     Text, UniqueConstraint, func, text,
@@ -10,8 +8,6 @@ from models.base import AuditMixin, Base
 
 
 class Solution(AuditMixin, Base):
-    """One transformation answer in one project. Status is set to PROPOSED by the service (Q-4)."""
-
     __tablename__ = "solution"
 
     solution_id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
@@ -41,13 +37,11 @@ class Solution(AuditMixin, Base):
 
     @property
     def is_rejected(self) -> bool:
-        """The status means "not an answer" (B15, law 5): the one test every report uses, never the code."""
         return self.status_code_row is not None and self.status_code_row.behaviour_code == "NOT_AN_ANSWER"
 
     __table_args__ = (
         UniqueConstraint("project_id", "solution_number", name="uq_solution_number"),
         UniqueConstraint("solution_id", "project_id", name="uq_solution_project"),
-        # slice Benefits (0086, R1-M1): the target of benefit_solution's live guard — a constraint, not a column
         UniqueConstraint("solution_id", "project_id", "is_active", name="uq_solution_live_target"),
         ForeignKeyConstraint(["category_code_id", "category_category"],
                              ["code_master.code_id", "code_master.category"],
@@ -67,9 +61,6 @@ class Solution(AuditMixin, Base):
 
 
 class BrSolution(AuditMixin, Base):
-    """BR × solution, with the coverage note. S1-5: surrogate PK; the design's key is a full UNIQUE,
-    so a re-link restores the old row. Retires and restores with its BR's step (S5-1)."""
-
     __tablename__ = "br_solution"
 
     br_solution_id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
@@ -78,7 +69,6 @@ class BrSolution(AuditMixin, Base):
     solution_id: Mapped[int] = mapped_column(BigInteger, nullable=False)
     coverage_note: Mapped[str | None] = mapped_column(Text)
 
-    # Read-only: the two-ended label "BR-0042 ↔ SOL-0003" a 409 or a retire preview shows (DR1-P1).
     br_row = relationship("BusinessRequirement", viewonly=True,
                           primaryjoin="foreign(BrSolution.br_id) == BusinessRequirement.br_id")
     solution_row = relationship("Solution", viewonly=True,

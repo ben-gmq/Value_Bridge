@@ -1,6 +1,3 @@
-"""Slice Change requests request shapes (docs/slice_change_requests_spec.md §4). Derived values never come in (law 6):
-no number, status, raiser, price, budget days or decision id — a field like that sent in a body is dropped by the
-model. Responses are built by services/change_request.py (`cr_out`, `detail`)."""
 from datetime import date
 
 from pydantic import BaseModel, Field

@@ -1,5 +1,3 @@
-"""Slice 1f report shapes (docs/slice1f_spec.md §3). Responses only — the reports take no body. A part whose component
-is off is None, never an empty list (A1)."""
 from pydantic import BaseModel
 
 
@@ -15,8 +13,8 @@ class _FrSystem(BaseModel):
     fr_name: str
     fulfilment_status_code: str | None
     system: SystemRef | None
-    system_fit: str | None               # this BR's verdict on the system (behaviour); None: untraced, or not listed
-    is_interface: bool                   # an interface FR has a source and a target, never a system of its own
+    system_fit: str | None
+    is_interface: bool
 
 
 class TraceBr(BaseModel):
@@ -42,14 +40,14 @@ class TraceabilityOut(BaseModel):
     generated_at: str
     groups: list[TraceGroup] | None
     untraced: list[_FrSystem] | None
-    no_system_needed: list[TraceBr] | None       # None: APPLICATION off
+    no_system_needed: list[TraceBr] | None
 
 
 class CoverageLine(BaseModel):
     """One gap kind (spec §3.2). A row's keys depend on the kind: the ids and numbers of the BR, FR, system, flow
     or data entity it names."""
     code: str
-    severity: str                         # warning | information
+    severity: str
     rows: list[dict[str, str | int | None]] | None
 
 
@@ -72,8 +70,8 @@ class MatrixRow(BaseModel):
     bfc_node_id: int
     hier_code: str
     area_name: str
-    cells: dict[str, MatrixCell]          # keyed by category code, every category present
-    total: MatrixCell                      # a solution counted once per row
+    cells: dict[str, MatrixCell]
+    total: MatrixCell
 
 
 class SolutionMatrixOut(BaseModel):
@@ -82,9 +80,9 @@ class SolutionMatrixOut(BaseModel):
     rows: list[MatrixRow] | None
     unlinked: dict[str, MatrixCell] | None
     totals: dict[str, int] | None
-    live_count: int | None                # live non-REJECTED solutions: the share's denominator (Q7)
+    live_count: int | None
     rejected_count: int | None
-    technology_share: float | None        # None also when there is no live solution
+    technology_share: float | None
 
 
 class GapStep(BaseModel):
@@ -115,7 +113,7 @@ class GapUnmatched(BaseModel):
     chart: str
     hier_code: str
     name: str
-    reason: str                          # ONLY_AS_IS / ONLY_TO_BE / CODE_SAME_NAME_DIFFERS / NAME_ELSEWHERE
+    reason: str
     other_code: str | None
 
 
@@ -129,7 +127,7 @@ class ApplicationGapOut(BaseModel):
     """§3.4: per system inside each matched area (RP-1). Every part is None with APPLICATION or AS_IS off."""
     generated_at: str
     level: int
-    counts: GapCounts | None             # the inputs, so an empty project never reads "no gap" (D3)
+    counts: GapCounts | None
     unallocated: list[GapRow] | None
     unsupported: list[GapRow] | None
     retiring: list[GapApplication] | None
@@ -144,6 +142,6 @@ class PrintStampOut(BaseModel):
     project_name: str
     is_live: bool
     generated_at: str
-    generated_at_text: str                 # the same ICT text the Excel stamp prints
+    generated_at_text: str
     generated_by: str
     filters: str | None

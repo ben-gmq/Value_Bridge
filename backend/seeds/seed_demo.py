@@ -50,7 +50,7 @@ def main() -> None:
     out = Path(args.secrets_out).resolve()
     if out.is_relative_to(REPO):
         raise SystemExit("Refusing: --secrets-out must be outside the repository (sara L3)")
-    check_ftc_address(f"uat.admin@{args.domain}")          # D-11, before any write (sara M1)
+    check_ftc_address(f"uat.admin@{args.domain}")
     pw = secrets.token_urlsafe(18)
     # Opened before the first write so a bad path cannot strand an admin (sara L1). O_EXCL
     # refuses an existing file or symlink, so the mode is always 600 (sara M2).
@@ -71,20 +71,16 @@ def main() -> None:
 
 
 def build_project(db, admin: AppUser, domain: str, pw: str) -> int:
-    """The demo project itself, through the services. Split from main() so the DFD invariant
-    test (slice 3 criterion 5a) runs over exactly this data. It keeps a guard of its own, so an
-    importer cannot use it to seed a real database around main()'s checks (sara L2)."""
     assert_throwaway_db(db, (*SAFE_MARKERS, "test"))
     a = admin.app_user_id
-    control.seed_house(db)                  # sara L6: a demo database gets the house control rules create_project needs
+    control.seed_house(db)
     client = create_client(db, admin, "DEMO", "Demo Trading Co", "Distribution")
     proj = create_project(db, admin, client.client_id, "DEMO", "Order to cash demo", None, None, None,
                           component_codes=list(components.ALL), is_restricted=False)
     pid = proj.project_id
-    for name, kind in (("editor", "USER"), ("reviewer", "VIEWER")):      # D-40: kinds, not grants
+    for name, kind in (("editor", "USER"), ("reviewer", "VIEWER")):
         create_user(db, admin, f"uat.{name}@{domain}", f"UAT {name.title()}", pw, kind)
 
-    # Client organisation → the lanes.
     sales = client_org.create_unit(db, a, pid, None, "SALES", "Sales Operations", "DEPARTMENT", None)
     wh = client_org.create_unit(db, a, pid, None, "WH", "Warehouse", "DEPARTMENT", None)
     fin = client_org.create_unit(db, a, pid, None, "FIN", "Finance", "DEPARTMENT", None)
@@ -93,7 +89,6 @@ def build_project(db, admin: AppUser, domain: str, pw: str) -> int:
     r_wh = client_org.create_role(db, a, pid, wh.org_unit_id, "WH_CLERK", "Warehouse clerk", None, None)
     r_ar = client_org.create_role(db, a, pid, fin.org_unit_id, "AR_CLERK", "Receivables clerk", None, None)
 
-    # Chart: two L1 areas, steps at level 3.
     o2c = bfc.create_node(db, a, pid, None, "Order to cash")
     capture = bfc.create_node(db, a, pid, o2c.bfc_node_id, "Order capture")
     fulfil = bfc.create_node(db, a, pid, o2c.bfc_node_id, "Fulfilment")
@@ -108,10 +103,9 @@ def build_project(db, admin: AppUser, domain: str, pw: str) -> int:
         node = bfc.create_node(db, a, pid, parent.bfc_node_id, sname, is_process=True)
         br = db.scalars(select(BusinessRequirement).where(BusinessRequirement.bfc_node_id == node.bfc_node_id,
                                                           BusinessRequirement.is_active)).one()
-        raci.link(db, a, BrOrgRole, br, role.org_role_id, "R")          # D-64: a to-be process's RACI is its BR's
+        raci.link(db, a, BrOrgRole, br, role.org_role_id, "R")
         step[sname] = node
 
-    # Data entities, shaped for the ERD cases.
     mand = {"is_mandatory": True}
     customer, cf = _entity(db, a, pid, "Customer", [
         ("customer_id", {"is_primary_key": True, "pk_ordinal": 1, "data_type_code": "INTEGER", **mand}),
@@ -140,11 +134,10 @@ def build_project(db, admin: AppUser, domain: str, pw: str) -> int:
         ("invoice_id", {"is_primary_key": True, "pk_ordinal": 1, **mand}),
         ("order_id", {"ref_data_entity_id": order.data_entity_id, "is_mandatory": False}),
         ("注文番号", {"data_type_code": "STRING"})])
-    payment, _ = _entity(db, a, pid, "Payment", [("amount", {"data_type_code": "DECIMAL"})])   # NO_KEY
+    payment, _ = _entity(db, a, pid, "Payment", [("amount", {"data_type_code": "DECIMAL"})])
     product, _ = _entity(db, a, pid, "Product", [("product_id", {"is_primary_key": True, "pk_ordinal": 1, **mand})]
                          + [(f"attribute_{i:02d}", {}) for i in range(1, 13)])
 
-    # Step I/O. Sales order is written under 01 and read under 02 → cross-area.
     for sname, de, d in [
         ("Receive order", customer, "I"), ("Receive order", order, "O"),
         ("Check credit", customer, "I"), ("Check credit", order, "I"),
@@ -156,7 +149,6 @@ def build_project(db, admin: AppUser, domain: str, pw: str) -> int:
     ]:
         step_io.link(db, a, step[sname], de.data_entity_id, d)
 
-    # External parties. Customer → Receive order covers an existing input (with a label too).
     cust = external_entity.create_party(db, a, pid, "Customer", "CUSTOMER", None)
     bank = external_entity.create_party(db, a, pid, "Bank", "BANK", None)
     bfc.link_external_flow(db, a, step["Receive order"], cust.external_entity_id, "I",
@@ -165,7 +157,6 @@ def build_project(db, admin: AppUser, domain: str, pw: str) -> int:
     bfc.link_external_flow(db, a, step["Post payment"], bank.external_entity_id, "I",
                            payment.data_entity_id, None, None)
 
-    # D-46 performers (the lanes), D-49 triggers; order is derived from the step I/O above (D-38).
     db.expire_all()
     for sname, kind, code, label in [
         ("Receive order", "ORG_ROLE", "SALES_ADMIN", None), ("Check credit", "AI", None, "Credit scoring agent"),
@@ -182,7 +173,6 @@ def build_project(db, admin: AppUser, domain: str, pw: str) -> int:
     trigger.link(db, a, db.get(type(step["Receive order"]), step["Receive order"].bfc_node_id),
                  calls.process_trigger_id, None)
 
-    # D-47: start the as-is chart from the to-be one (preview, then confirm).
     prev = bfc_set.copy_set(db, a, pid, "AS_IS", "TO_BE", None)
     bfc_set.copy_set(db, a, pid, "AS_IS", "TO_BE", prev["confirm_hash"])
     return pid

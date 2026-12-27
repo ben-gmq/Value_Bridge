@@ -17,12 +17,10 @@ KEYS = ("MIGRATION_DATABASE_URL", "TEST_MIGRATION_DATABASE_URL")
 
 
 def _key(line: str) -> str:
-    """The setting a line holds; a commented-out one counts too, because its value is just as readable."""
     return line.split("=", 1)[0].lstrip("# \t").removeprefix("export ").strip() if "=" in line else ""
 
 
 def _replace(path: Path, lines: list[str]) -> None:
-    """Whole file or nothing: a private temporary file beside it, then an atomic rename."""
     tmp = path.with_name(f"{path.name}.tmp-{os.getpid()}")
     try:
         with open(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as f:
@@ -35,7 +33,6 @@ def _replace(path: Path, lines: list[str]) -> None:
 
 
 def split(folder: Path = BACKEND) -> list[str]:
-    """The key names moved. Refuses when .env.owner already holds a different value for one of them."""
     env, owner = folder / ".env", folder / ".env.owner"
     if not env.exists():
         raise SystemExit("There is no .env here.")
@@ -46,7 +43,7 @@ def split(folder: Path = BACKEND) -> list[str]:
     kept = owner.read_text().splitlines() if owner.exists() else ["# The owner database login: migrations and the "
                                                                   "operator's jobs only, never the web server (VB-011)."]
     for ln in moving:
-        if ln.lstrip().startswith("#"):                     # an old value kept as a comment: moved as it stands
+        if ln.lstrip().startswith("#"):
             kept += [] if ln in kept else [ln]
             continue
         there = [k for k in kept if _key(k) == _key(ln) and not k.lstrip().startswith("#")]

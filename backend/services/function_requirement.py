@@ -1,13 +1,3 @@
-"""Function requirements (§7.5, D-7/D-27/D-28). Spec: docs/slice6a_spec.md; schema:
-docs/slice6a_schema.md. fr_number is minted at save; the type's behaviour is copied from the
-resolved code and verified by fk_fr_type_code (D-27).
-
-An FR may have no Solution (D-28): it saves with a warning. A Solution is always fetched scoped
-to the FR's project first, then locked FOR SHARE and checked live (DR6a-S1, DR6a-D1) — the
-solution.link pattern — so an FR can neither cross projects nor land under a retired Solution.
-D-52 (slice 10b): the BR ↔ FR mapping is stored in br_function_requirement; solution_id is the FR's
-"tag" — the one solution its effort counts toward — and must answer at least one of the BRs the FR serves
-(set_solution, Q-3). D-34's suggested_br_id is retired (never built)."""
 import logging
 
 from fastapi import HTTPException
@@ -24,8 +14,8 @@ log = logging.getLogger("vb")
 # DR6a, law 6: the only plain columns a request may set. Type, status and solution are handled
 # on their own; never project_id, the number, complexity, effort or the audit set.
 EDITABLE = ("fr_name", "description", "acceptance_note")
-TECHNOLOGY = "TECHNOLOGY"                       # the solution matrix's headline share (slice 1f §3.3)
-TECH_CATEGORIES = (TECHNOLOGY, "DATA")          # §7.5: an FR elsewhere is a finding, not a block
+TECHNOLOGY = "TECHNOLOGY"
+TECH_CATEGORIES = (TECHNOLOGY, "DATA")
 
 
 def _name(value: str | None) -> str:
@@ -36,8 +26,6 @@ def _name(value: str | None) -> str:
 
 
 def _solution(db: Session, project_id: int, solution_id: int) -> Solution:
-    """Scoped to the FR's project BEFORE any lock, liveness check or label: another project's
-    solution, live or retired, is the same 404 as a missing one (DR6a-S1)."""
     sol = db.scalars(select(Solution).where(Solution.solution_id == solution_id,
                                             Solution.project_id == project_id)).one_or_none()
     if sol is None:
@@ -49,7 +37,6 @@ def _solution(db: Session, project_id: int, solution_id: int) -> Solution:
 
 
 def _system(db: Session, project_id: int, application_id: int) -> Application:
-    """UF-3: the FR's one system — of this project (404), live and held FOR SHARE, and part of the to-be landscape."""
     app = br_systems.hold_live(db, br_systems.scoped_application(db, project_id, application_id))
     if refused := as_is_refusal(app):
         raise refused.http()
@@ -57,7 +44,6 @@ def _system(db: Session, project_id: int, application_id: int) -> Application:
 
 
 def as_is_refusal(app: Application) -> errors.Refusal | None:
-    """An as-is only system takes no FR. One rule for the screen's save and the import's preview (B19)."""
     if is_as_is_only(app):
         return errors.Refusal("SYSTEM_AS_IS_ONLY", f"{app.application_code} is marked as-is only. Mark it Both before "
                               "giving it a function requirement.")
@@ -65,8 +51,6 @@ def as_is_refusal(app: Application) -> errors.Refusal | None:
 
 
 def system_refusal(fr_number: str | None, behaviour: str, app: Application | None) -> errors.Refusal | None:
-    """An interface-behaviour FR has a source and a target, never a system of its own (ck_fr_interface_no_application).
-    One rule for the screen's save and the import's preview (B19)."""
     if app is not None and behaviour == interface.INTERFACE:
         return errors.Refusal("INTERFACE_HAS_NO_SYSTEM", f"{fr_number or 'An interface'} has a source and a target system, "
                               f"so it cannot also name {app.application_code}. Clear the system first.")
@@ -75,19 +59,17 @@ def system_refusal(fr_number: str | None, behaviour: str, app: Application | Non
 
 def _type(db: Session, project_id: int, fr_type_code: str):
     code = validate_required_code(db, project_id, "FR_TYPE", fr_type_code, "fr_type_code")
-    if not code.behaviour_code:                            # seeded with one; the FK proves the copy
+    if not code.behaviour_code:
         log.error("FR_TYPE %s has no behaviour in project %s", code.code, project_id)
         raise HTTPException(500, "Something went wrong.")
     return code
 
 
-fr_type = _type                                            # public name for other services (slice 11c, sara M1)
+fr_type = _type
 
 
 def retype_refusal(db: Session, fr: FunctionRequirement, new_type) -> errors.Refusal | None:
-    """Criterion 102: an interface FR holding interface detail keeps an interface type. One rule for the screen's save
-    and the import's preview (B19)."""
-    if (fr.fr_type_behaviour == "INTERFACE" and new_type.behaviour_code != "INTERFACE"       # behaviour, not code
+    if (fr.fr_type_behaviour == "INTERFACE" and new_type.behaviour_code != "INTERFACE"
             and interface.live_detail_exists(db, fr.fr_id)):
         return errors.Refusal("INTERFACE_DETAIL", f"{fr.fr_number} has interface detail. Remove it first, or keep an "
                               "interface type", 409)
@@ -97,11 +79,11 @@ def retype_refusal(db: Session, fr: FunctionRequirement, new_type) -> errors.Ref
 def _warnings(db: Session, fr: FunctionRequirement, sol: Solution | None) -> list[str | dict]:
     out = []
     if not _linked_br_ids(db, fr.fr_id):
-        out.append("no_br")                                # D-28 re-based on the link (slice10b Q-17)
+        out.append("no_br")
     if sol is not None:
         if sol.category_code not in TECH_CATEGORIES:
             out.append("non_technology_solution")
-        if sol.is_rejected:                                # S6a-5
+        if sol.is_rejected:
             out.append("rejected_solution")
     same = select(func.count()).select_from(FunctionRequirement).where(
         FunctionRequirement.project_id == fr.project_id, FunctionRequirement.is_active,
@@ -109,18 +91,14 @@ def _warnings(db: Session, fr: FunctionRequirement, sol: Solution | None) -> lis
         func.lower(func.btrim(FunctionRequirement.fr_name)) == fr.fr_name.strip().lower(),
         (FunctionRequirement.solution_id == fr.solution_id) if fr.solution_id is not None
         else FunctionRequirement.solution_id.is_(None),
-        FunctionRequirement.application_id.is_not_distinct_from(fr.application_id))     # UF-3: one name per system
+        FunctionRequirement.application_id.is_not_distinct_from(fr.application_id))
     if db.scalar(same):
-        out.append("duplicate_name")                       # DR6a-P2, S6a-2
+        out.append("duplicate_name")
     return [*out, *br_systems.fr_warnings(db, [fr.fr_id])]
 
 
 def list_frs(db: Session, project_id: int, include_retired: bool = False, unlinked: bool = False,
              unassigned: bool = False) -> list[FunctionRequirement]:
-    """slice10b §6.10 [Q-17]: `unlinked` = no live BR link (untraced, `fr_trace`); `unassigned` = no system named
-    (UF-3; an interface FR never names one, so it is not in that view).
-    Each FR carries `br_numbers`, its live BRs, and their count. The untraced view is live FRs only whatever `include_retired`
-    says — a retired FR is not untraced work, and the panel's `fr_unlinked` count reads this list (VB-005 C3 L2)."""
     q = select(FunctionRequirement).where(FunctionRequirement.project_id == project_id)
     if not include_retired or unlinked:
         q = q.where(FunctionRequirement.is_active)
@@ -138,7 +116,6 @@ def list_frs(db: Session, project_id: int, include_retired: bool = False, unlink
 
 
 def br_numbers(db: Session, project_id: int) -> dict[int, list[str]]:
-    """FR id → the numbers of the live BRs it serves, in order (UF-1)."""
     out: dict[int, list[str]] = {}
     for fr_id, number in db.execute(
             select(BrFunctionRequirement.fr_id, BusinessRequirement.br_number)
@@ -192,22 +169,18 @@ _BR_FR_ROWS = """
 
 
 def frs_of_br(db: Session, br: BusinessRequirement) -> list[dict]:
-    """slice10b §6.2: one row per live link (D-52), with the FR's system (UF-3) and `system_fit`, THIS BR's verdict
-    on that system: None when the FR names no system or this BR does not list it."""
     rows = db.execute(text(_BR_FR_ROWS + " ORDER BY v.fr_number"),
                       {"br": br.br_id, "p": br.project_id}).mappings().all()
     return [dict(r) for r in rows]
 
 
 def br_fr_row(db: Session, link: BrFunctionRequirement) -> dict:
-    """One link as frs_of_br shows it — the shape the BR screen's POST / PATCH / PUT return."""
     r = db.execute(text(_BR_FR_ROWS + " AND v.br_function_requirement_id = :l"),
                    {"br": link.br_id, "p": link.project_id, "l": link.br_function_requirement_id}).mappings().one()
     return dict(r)
 
 
 def brs_of_fr(db: Session, fr: FunctionRequirement) -> list[dict]:
-    """The FR's live BR links (the FR page's traceability), with whether its tag answers each BR."""
     rows = db.execute(text("""
         SELECT v.br_function_requirement_id, l.row_version, v.coverage_note, v.br_id, br.br_number,
                n.hier_code, n.node_name, v.tag_answers_br, ba.fit_behaviour AS system_fit
@@ -226,22 +199,19 @@ def create_fr(db: Session, actor_id: int, project_id: int, name: str, fr_type_co
               solution_id: int | None, fields: dict,
               br_id: int | None = None, commit: bool = True,
               application_id: int | None = None) -> tuple[FunctionRequirement, list]:
-    """`br_id` (slice10b Q-20, DR10b-P3): create the FR and link it to that BR in one transaction, through the
-    same link_fr (scoped 404, step → BR → FR locks). With a solution too, the BR-row rule applies: the solution
-    must be a live solution of that BR (422). `application_id` (UF-3): its system; the BR need not list it (a warning)."""
     name = _name(name)
     ftype = _type(db, project_id, fr_type_code)
-    br = scoped_br(db, project_id, br_id) if br_id is not None else None    # 404 before 409 COMPONENT_OFF
+    br = scoped_br(db, project_id, br_id) if br_id is not None else None
     if solution_id is not None:
-        components.require_on(db, project_id, "SOLUTION")      # S1: the screen and the import share the check
+        components.require_on(db, project_id, "SOLUTION")
     if application_id is not None:
         components.require_on(db, project_id, "APPLICATION")
-        app = br_systems.scoped_application(db, project_id, application_id)          # 404 before a number is taken
+        app = br_systems.scoped_application(db, project_id, application_id)
         if refused := system_refusal(None, ftype.behaviour_code, app):
             raise refused.http()
     sol = None
     specified = next((c for c in resolve(db, project_id, "FR_FULFILMENT_STATUS") if c.code == "SPECIFIED"), None)
-    if specified is None:                                  # L6: detail in the log only
+    if specified is None:
         log.error("FR_FULFILMENT_STATUS/SPECIFIED missing for project %s", project_id)
         raise HTTPException(500, "Something went wrong.")
     if br is None and solution_id is not None:
@@ -266,7 +236,7 @@ def create_fr(db: Session, actor_id: int, project_id: int, name: str, fr_type_co
         fr.application_id = _system(db, project_id, application_id).application_id
         db.flush()
     warnings = [*_warnings(db, fr, sol), *(d for d in drift if d["code"] not in SYSTEM_LINES)]
-    if not commit:                                         # slice 11c: the caller writes more in this transaction
+    if not commit:
         return fr, warnings
     db.commit()
     db.refresh(fr)
@@ -274,18 +244,17 @@ def create_fr(db: Session, actor_id: int, project_id: int, name: str, fr_type_co
 
 
 _UNSET = object()
-SYSTEM_LINES = (br_systems.UNUSED_LINE, br_systems.OUTSIDE_LINE)     # _warnings names them itself
+SYSTEM_LINES = (br_systems.UNUSED_LINE, br_systems.OUTSIDE_LINE)
 
 
 def update_fr(db: Session, actor_id: int, fr: FunctionRequirement, row_version: int, fields: dict,
               fr_type_code: str | None, status_code: str | None,
               solution_id=_UNSET, commit: bool = True,
               application_id=_UNSET) -> tuple[FunctionRequirement, list[str | dict]]:
-    """`solution_id` and `application_id` are _UNSET when not sent, None to clear, an id to set."""
     if application_id is not _UNSET and application_id is not None:
         components.require_on(db, fr.project_id, "APPLICATION")
     if solution_id is not _UNSET and solution_id is not None:
-        components.require_on(db, fr.project_id, "SOLUTION")  # S1: the screen and the import share the check
+        components.require_on(db, fr.project_id, "SOLUTION")
     lifecycle.lock(db, fr)                  # FOR UPDATE: a type change serialises with an interface PUT (sara 6b-2 L1)
     lifecycle.check_live(fr, row_version)
     before = {"previous_solution_number": fr.solution_row.solution_number if fr.solution_row else None,
@@ -303,7 +272,7 @@ def update_fr(db: Session, actor_id: int, fr: FunctionRequirement, row_version: 
             setattr(fr, k, fields[k])
     moved = solution_id is not _UNSET and (sol.solution_id if sol else None) != fr.solution_id
     if moved and sol is not None:
-        if refused := tag_refusal(db, fr.fr_number, _linked_br_ids(db, fr.fr_id), sol):     # slice10b Q-3
+        if refused := tag_refusal(db, fr.fr_number, _linked_br_ids(db, fr.fr_id), sol):
             raise refused.http()
     app = fr.application_row
     if application_id is None:
@@ -318,7 +287,7 @@ def update_fr(db: Session, actor_id: int, fr: FunctionRequirement, row_version: 
         ftype = _type(db, fr.project_id, fr_type_code)
         if refused := retype_refusal(db, fr, ftype):
             raise refused.http()
-        moved_days = effort.rederive_on_type_change(db, fr, ftype)                          # D-13; 422 if no cell
+        moved_days = effort.rederive_on_type_change(db, fr, ftype)
         fr.fr_type_code_id, fr.fr_type_behaviour = ftype.code_id, ftype.behaviour_code
         retyped = True
     if refused := system_refusal(fr.fr_number, fr.fr_type_behaviour, app):
@@ -329,15 +298,15 @@ def update_fr(db: Session, actor_id: int, fr: FunctionRequirement, row_version: 
         fr.fulfilment_status_code_id = validate_required_code(
             db, fr.project_id, "FR_FULFILMENT_STATUS", status_code, "fulfilment_status_code").code_id
     fr.updated_by = actor_id
-    if moved or retyped or resystemed:                                   # DR6a-S2: who moved it, and from where
+    if moved or retyped or resystemed:
         audit.record(db, "RECORD_UPDATED", actor_id=actor_id, project_id=fr.project_id,
                      target_table="function_requirement", target_id=fr.fr_id,
                      detail={"label": lifecycle.label(fr), **before})
     db.flush()
     warnings = _warnings(db, fr, sol)
-    if moved_days:                                         # DR6c-P2: a type change that moved the days says so
+    if moved_days:
         warnings.append("effort_changed")
-    if not commit:                                         # slice 1e: an import writes more in this transaction
+    if not commit:
         return fr, warnings
     db.commit()
     db.refresh(fr)
@@ -346,7 +315,6 @@ def update_fr(db: Session, actor_id: int, fr: FunctionRequirement, row_version: 
 
 
 def fr_under_inactive_solution(db: Session, project_id: int | None) -> list[dict]:
-    """consistency_check line (DR6a-D1): live FRs whose Solution is retired. Must be empty."""
     q = (select(FunctionRequirement.fr_id, FunctionRequirement.fr_number, Solution.solution_number)
          .join(Solution, Solution.solution_id == FunctionRequirement.solution_id)
          .where(FunctionRequirement.is_active, ~Solution.is_active))
@@ -358,7 +326,6 @@ def fr_under_inactive_solution(db: Session, project_id: int | None) -> list[dict
 
 
 def scoped_br(db: Session, project_id: int, br_id: int) -> BusinessRequirement:
-    """DR1-S1: a BR named in a body, scoped to the project first, so another project's BR is the same 404."""
     br = db.scalars(select(BusinessRequirement).where(BusinessRequirement.br_id == br_id,
                                                       BusinessRequirement.project_id == project_id)).one_or_none()
     if br is None:
@@ -366,7 +333,6 @@ def scoped_br(db: Session, project_id: int, br_id: int) -> BusinessRequirement:
     return br
 
 
-# ---- BR ↔ FR links and the solution tag (D-52; docs/slice10b_schema.md §1.2, §2) -----------------------------
 def _linked_br_ids(db: Session, fr_id: int) -> list[int]:
     return list(db.scalars(select(BrFunctionRequirement.br_id)
                            .join(BusinessRequirement, BusinessRequirement.br_id == BrFunctionRequirement.br_id)
@@ -406,8 +372,6 @@ def tag_refusal(db: Session, fr_number: str | None, br_ids: list[int], sol: Solu
 
 
 def fr_solution_outside_its_brs(db: Session, project_id: int | None, fr_ids=None) -> list[dict]:
-    """consistency_check WARNING line (slice10b §2.2, Q-4): live FRs with at least one live BR link whose solution
-    tag is a live solution of none of those BRs. Shown, never freeze-blocking, never auto-cleared."""
     sql = """
         SELECT fr.fr_id, fr.fr_number, s.solution_number
         FROM   function_requirement fr
@@ -433,8 +397,6 @@ def fr_solution_outside_its_brs(db: Session, project_id: int | None, fr_ids=None
 
 
 def brfr_under_inactive(db: Session, project_id: int | None) -> list[dict]:
-    """consistency_check line (slice10b §2.3): live links whose BR or FR is retired. Must be empty — the proof that
-    link_fr's lock order and FK_LIVENESS hold; it refuses the freeze like brsol_under_inactive."""
     q = (select(BrFunctionRequirement.br_function_requirement_id, BusinessRequirement.br_number,
                 FunctionRequirement.fr_number)
          .join(BusinessRequirement, BusinessRequirement.br_id == BrFunctionRequirement.br_id)
@@ -447,14 +409,12 @@ def brfr_under_inactive(db: Session, project_id: int | None) -> list[dict]:
 
 
 def drift_warnings(db: Session, fr_ids, include_no_br: bool = False) -> list[dict]:
-    """The response warnings of §2.2: `[{"code": …, "frs": ["FR-0007"]}]`, naming the FRs an action affected.
-    Computed after the action's flush, so they describe the state it leaves."""
     fr_ids = sorted(set(fr_ids))
     out = []
     outside = [r["fr_number"] for r in fr_solution_outside_its_brs(db, None, fr_ids)]
     if outside:
         out.append({"code": "fr_solution_outside_its_brs", "frs": outside})
-    out += br_systems.fr_warnings(db, fr_ids)                        # UF-3: the same question about its system
+    out += br_systems.fr_warnings(db, fr_ids)
     if include_no_br and fr_ids:
         loose = list(db.scalars(select(FunctionRequirement.fr_number).where(
             FunctionRequirement.fr_id.in_(fr_ids), FunctionRequirement.is_active,
@@ -471,7 +431,7 @@ def link_fr(db: Session, actor_id: int, br: BusinessRequirement, fr_id: int, cov
     `drift=False` (slice 1e, P7): an import skips the per-link drift query; its preview carries the warnings."""
     fr = db.scalars(select(FunctionRequirement).where(FunctionRequirement.fr_id == fr_id,
                                                       FunctionRequirement.project_id == br.project_id)).one_or_none()
-    if fr is None:                                         # DR1-S1: another project's FR is the same 404
+    if fr is None:
         raise HTTPException(404, "Not found")
     lifecycle.lock_for_share(db, db.get(BfcNode, br.bfc_node_id))
     lifecycle.lock_for_share(db, br)
@@ -492,7 +452,7 @@ def link_fr(db: Session, actor_id: int, br: BusinessRequirement, fr_id: int, cov
         lifecycle.relink(db, actor_id, row, detail={"previous_coverage_note": row.coverage_note})
         row.coverage_note = coverage_note
     db.flush()
-    warnings = drift_warnings(db, [fr.fr_id]) if drift else []    # Q-6: allowed, and the response says so
+    warnings = drift_warnings(db, [fr.fr_id]) if drift else []
     if commit:
         db.commit()
         db.refresh(row)
@@ -501,7 +461,6 @@ def link_fr(db: Session, actor_id: int, br: BusinessRequirement, fr_id: int, cov
 
 def edit_link_note(db: Session, actor_id: int, row: BrFunctionRequirement, row_version: int,
                    coverage_note: str | None) -> BrFunctionRequirement:
-    """S5-3: the note is corrected in place; the one it replaces stays in the audit trail."""
     lifecycle.lock(db, row)
     lifecycle.check_live(row, row_version)
     if coverage_note == row.coverage_note:

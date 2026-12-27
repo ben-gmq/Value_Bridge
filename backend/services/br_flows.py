@@ -1,10 +1,3 @@
-"""System-to-system data flows on a BR (D-61, docs/slice11_schema.md §3; S11-3, S11-5).
-
-A flow is a business statement — "what data entity we copy from which system to which system" — on a to-be BR. Both
-ends come from the Applications master list and differ. Coverage by a function requirement is DERIVED, never stored:
-a flow is covered when the same BR links a live interface-behaviour FR (an Interface or a Data migration FR alike,
-S11-5 — branched on behaviour, law 5) whose interface has the same source and target and carries the entity.
-"""
 from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -38,7 +31,6 @@ def list_flows(db: Session, br: BusinessRequirement) -> list[BrSystemFlow]:
 
 
 def _covered(db: Session, flows: list[BrSystemFlow], *links) -> dict[int, list[str]]:
-    """flow id → the FR numbers that cover it, over the BR ↔ FR links that `links` selects."""
     if not flows:
         return {}
     rows = db.execute(
@@ -58,12 +50,10 @@ def _covered(db: Session, flows: list[BrSystemFlow], *links) -> dict[int, list[s
 
 
 def coverage(db: Session, br: BusinessRequirement) -> dict[int, list[str]]:
-    """flow id → the FR numbers that cover it (empty: "no interface yet"). Derived on every read (§3.1)."""
     return _covered(db, list_flows(db, br), BrFunctionRequirement.br_id == br.br_id)
 
 
 def project_coverage(db: Session, project_id: int) -> list[tuple[BrSystemFlow, list[str]]]:
-    """Every live flow of the project, in id order, with what covers it: two queries at any size (VB-014)."""
     flows = list(db.scalars(select(BrSystemFlow).where(BrSystemFlow.project_id == project_id, BrSystemFlow.is_active)
                             .order_by(BrSystemFlow.br_system_flow_id)))
     cover = _covered(db, flows, BrFunctionRequirement.project_id == project_id)
@@ -71,9 +61,6 @@ def project_coverage(db: Session, project_id: int) -> list[tuple[BrSystemFlow, l
 
 
 def info(db: Session, br: BusinessRequirement, flow: BrSystemFlow) -> list[str]:
-    """Information only, never a warning or a block: a flow of an entity the BR's process step does not take in or put
-    out (Q-12, PS-8: live step I/O), and a flow to or from an application that exists in the as-is landscape only
-    (§3.2)."""
     out = []
     if db.scalar(select(BfcNodeDataEntity.bfc_node_data_entity_id).where(
             BfcNodeDataEntity.bfc_node_id == br.bfc_node_id, BfcNodeDataEntity.data_entity_id == flow.data_entity_id,
@@ -103,7 +90,7 @@ def add_flow(db: Session, actor_id: int, br: BusinessRequirement, data_entity_id
         db.add(row)
     elif row.is_active:
         raise HTTPException(409, f"{br.br_number} already states that flow")
-    else:                                                     # re-stating restores the same row (S1-7)
+    else:
         lifecycle.relink(db, actor_id, row)
         if flow_note is not None:
             row.flow_note = flow_note
@@ -114,7 +101,7 @@ def add_flow(db: Session, actor_id: int, br: BusinessRequirement, data_entity_id
 
 def update_note(db: Session, actor_id: int, row: BrSystemFlow, row_version: int, flow_note: str | None) -> BrSystemFlow:
     lifecycle.check_live(row, row_version)
-    if row.flow_note != flow_note:                            # sara L4: audited like the other link-note edits
+    if row.flow_note != flow_note:
         audit.record(db, "RECORD_UPDATED", actor_id=actor_id, project_id=row.project_id, target_table="br_system_flow",
                      target_id=row.br_system_flow_id,
                      detail={"label": lifecycle.label(row), "previous_flow_note": row.flow_note})
@@ -126,9 +113,6 @@ def update_note(db: Session, actor_id: int, row: BrSystemFlow, row_version: int,
 
 def seed_interface_fr(db: Session, actor_id: int, br: BusinessRequirement, flow_ids: list[int], fr_type_code: str,
                       fr_name: str) -> tuple[FunctionRequirement, list]:
-    """"Create interface FR from these flows" (§3.1): one or more of the BR's live flows with ONE (source, target)
-    pair, else 422. One transaction: the FR (an interface-behaviour type — Interface or Data migration, S11-5), its
-    interface (source, target), one carried entity per flow entity, and the BR ↔ FR link; numbers minted at save."""
     _lock_live_br(db, br)
     if not flow_ids or len(set(flow_ids)) != len(flow_ids):
         raise HTTPException(422, "Pick one or more flows, each once")
@@ -154,4 +138,4 @@ def seed_interface_fr(db: Session, actor_id: int, br: BusinessRequirement, flow_
     interface.create_detail(db, actor_id, fr, src, tgt, {f.data_entity_id: f.flow_note for f in flows})
     db.commit()
     db.refresh(fr)
-    return fr, warnings                                       # sara L6: e.g. a duplicate name, as on the FR screen
+    return fr, warnings

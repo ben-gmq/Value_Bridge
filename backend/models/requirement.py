@@ -1,5 +1,3 @@
-"""Business Requirement (§5.3, area 2): the BR (one per live process node, D-2) and its data
-and RACI links. All frozen into baselines."""
 from sqlalchemy import (
     CHAR, BigInteger, Boolean, CheckConstraint, Computed, ForeignKey, ForeignKeyConstraint,
     Identity, Index, SmallInteger, String, Text, UniqueConstraint, text,
@@ -10,9 +8,6 @@ from models.base import AuditMixin, Base
 
 
 class BusinessRequirement(AuditMixin, Base):
-    """Created empty with its process node (S1-7): br_statement is NULL until written, status
-    set to BR_STATUS/DRAFT by the service. bfc_node_id never changes (service-enforced)."""
-
     __tablename__ = "business_requirement"
 
     br_id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
@@ -26,9 +21,7 @@ class BusinessRequirement(AuditMixin, Base):
     output_expectation: Mapped[str | None] = mapped_column(Text)
     status_code_id: Mapped[int] = mapped_column(BigInteger, nullable=False)
     status_category: Mapped[str] = mapped_column(String(40), Computed("'BR_STATUS'", persisted=True))
-    # UF-4 (0095): the requirement needs no system. Excludes a live br_application row other than NOT_USED (0096).
     no_system_needed: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
-    # S7-2: a BR hangs off a to-be process only (fk_br_node_to_be).
     node_bfc_set: Mapped[str] = mapped_column(String(10), Computed("'TO_BE'", persisted=True))
 
     status_code_row = relationship("CodeMaster", viewonly=True, lazy="joined",
@@ -40,14 +33,12 @@ class BusinessRequirement(AuditMixin, Base):
 
     @property
     def is_agreed(self) -> bool:
-        """The status means the client agreed the requirement (B15, law 5), never read from the code."""
         return self.status_code_row is not None and self.status_code_row.behaviour_code == "AGREED"
 
     __table_args__ = (
         UniqueConstraint("project_id", "br_number", name="uq_br_number"),
         UniqueConstraint("br_id", "project_id", name="uq_br_project"),
         UniqueConstraint("br_id", "project_id", "bfc_node_id", name="uq_br_node_carrier"),
-        # UF-3 (0095): the targets of br_application's guards — constraints, not columns
         UniqueConstraint("br_id", "project_id", "is_active", name="uq_br_live_target"),
         UniqueConstraint("br_id", "project_id", "no_system_needed", name="uq_br_no_system_target"),
         ForeignKeyConstraint(["bfc_node_id", "project_id"],
@@ -61,7 +52,6 @@ class BusinessRequirement(AuditMixin, Base):
         ForeignKeyConstraint(["bfc_node_id", "project_id", "node_bfc_set"],
                              ["bfc_node.bfc_node_id", "bfc_node.project_id", "bfc_node.bfc_set_code"],
                              name="fk_br_node_to_be", onupdate="NO ACTION"),
-        # D-2 / S7-2: one live BR per to-be process.
         Index("uq_br_one_per_node", "bfc_node_id", unique=True, postgresql_where=text("is_active")),
         Index("ix_br_node", "bfc_node_id", "project_id"),
         Index("ix_br_status", "status_code_id"),
@@ -72,9 +62,6 @@ class BusinessRequirement(AuditMixin, Base):
 
 
 class BrDataEntity(AuditMixin, Base):
-    """BR × DE × CRUD, licensed by live step I/O (D-24). direction is generated; bfc_node_id is
-    copied from the BR by the service. S1-5: surrogate PK."""
-
     __tablename__ = "br_data_entity"
 
     br_data_entity_id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
@@ -91,7 +78,6 @@ class BrDataEntity(AuditMixin, Base):
 
     __table_args__ = (
         UniqueConstraint("br_id", "data_entity_id", "crud_code", name="uq_brde_grain"),
-        # D-60(b): the target of br_data_field's licence FK — a live attribute tick needs this live row.
         UniqueConstraint("br_id", "data_entity_id", "crud_code", "io_is_active", name="uq_brde_live_licence"),
         ForeignKeyConstraint(["br_id", "project_id", "bfc_node_id"],
                              ["business_requirement.br_id", "business_requirement.project_id",
@@ -113,10 +99,6 @@ class BrDataEntity(AuditMixin, Base):
 
 
 class BrDataField(AuditMixin, Base):
-    """D-60(b) (slice11_schema §2): BR × attribute × C / R / U — which fields a BR uses and how. Delete stays
-    entity-level. Licensed by the BR's live entity-level row of the same CRUD (fk_brdf_licence → uq_brde_live_licence),
-    so a tick can never outlive its entity tick; the field FK proves the attribute belongs to that entity."""
-
     __tablename__ = "br_data_field"
 
     br_data_field_id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
@@ -153,11 +135,6 @@ class BrDataField(AuditMixin, Base):
 
 
 class BrSystemFlow(AuditMixin, Base):
-    """D-61 (slice11_schema §3): "what data entity we copy from which system to which system" on a to-be BR — one row
-    per (BR × entity × from-application × to-application). Both ends come from the Applications master list (S11-3),
-    never free text, and differ. No pointer to an FR: coverage by an interface FR is derived (§3.1); an interface FR
-    and a Data migration FR (S11-5) cover a flow alike. Gated by APPLICATION."""
-
     __tablename__ = "br_system_flow"
 
     br_system_flow_id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
@@ -200,10 +177,6 @@ class BrSystemFlow(AuditMixin, Base):
 
 
 class BrApplication(AuditMixin, Base):
-    """UF-3, UF-4 (0096): a system a requirement names, and the verdict on it. One row per pair, so naming it again
-    restores the row (S1-7). fit_behaviour is a verified copy (fk_brapp_fit). The database refuses a live row under a
-    retired end, a live row in use on a BR that needs no system, and NOT_USED without a reason."""
-
     __tablename__ = "br_application"
 
     br_application_id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
@@ -261,10 +234,6 @@ class BrApplication(AuditMixin, Base):
 
 
 class BrRequirementLine(AuditMixin, Base):
-    """D-59 (slice11_schema §1.1): one numbered requirement statement within one BR — "BR-0043.3". line_no is
-    minted by the service (max + 1 over all the BR's lines, retired included), never reused, never sent; seq_no is
-    the display order. Kind and priority are category-only FKs (no behaviour, §1.3); priority NULL = not yet set."""
-
     __tablename__ = "br_requirement_line"
 
     br_requirement_line_id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
@@ -320,8 +289,6 @@ class BrRequirementLine(AuditMixin, Base):
 
 
 class BrOrgRole(AuditMixin, Base):
-    """BR × org role × RACI; one ACCOUNTABLE-behaviour role per BR. S1-5: surrogate PK."""
-
     __tablename__ = "br_org_role"
 
     br_org_role_id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)

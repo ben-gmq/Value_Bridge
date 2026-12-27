@@ -1,4 +1,3 @@
-"""Login and first-run setup (§7.10, scaffold §1)."""
 from datetime import UTC, datetime
 
 from fastapi import HTTPException
@@ -16,10 +15,6 @@ _DUMMY_HASH = hash_password("value-bridge-timing-equaliser")
 
 
 def _too_many_failures(db: Session, email: str) -> int | None:
-    """B2 (SB-4): five failed sign-ins for one address in 15 minutes. Counted by the address typed, account or not, so
-    the refusal reveals nothing; a good sign-in, or a password reset by an admin or the server owner, starts the count
-    again. A refused attempt is not a failure, so the wait ends 15 minutes after the fifth wrong password at the latest.
-    Returns the last counted failure's event id, or None below five."""
     since = select(func.max(AuditEvent.audit_event_id)).join(AppUser, func.lower(AppUser.email) == email).where(
         *passwords.recent(),
         ((AuditEvent.event_type == "LOGIN_OK") & (AuditEvent.app_user_id == AppUser.app_user_id))
@@ -32,7 +27,6 @@ def _too_many_failures(db: Session, email: str) -> int | None:
 
 
 def _refusal_recorded(db: Session, email: str, after: int) -> bool:
-    """One LOGIN_REFUSED per lock, so a caller who goes on trying cannot fill the audit log (G3 sara M3)."""
     return bool(db.scalar(select(func.count()).select_from(AuditEvent).where(
         *passwords.recent(), AuditEvent.event_type == "LOGIN_REFUSED", AuditEvent.detail["email"].astext == email,
         AuditEvent.audit_event_id > after)))
@@ -56,7 +50,7 @@ def login(db: Session, email: str, password: str, remember_me: bool,
         audit.record(db, "LOGIN_FAILED", detail={"email": typed}, source_ip=source_ip)
         db.commit()
         raise HTTPException(401, BAD_LOGIN)
-    temporary = passwords.is_temporary(db, user.app_user_id)      # G1: an admin-set password opens only its change
+    temporary = passwords.is_temporary(db, user.app_user_id)
     user.last_login_at = datetime.now(UTC)
     audit.record(db, "LOGIN_OK", actor_id=user.app_user_id, source_ip=source_ip)
     db.commit()
@@ -68,7 +62,6 @@ def setup_enabled() -> bool:
 
 
 def setup_required(db: Session) -> bool:
-    """False whenever setup is switched off (H1) — cloud environments never offer it."""
     return setup_enabled() and db.scalar(select(func.count()).select_from(AppUser)) == 0
 
 

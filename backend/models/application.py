@@ -1,6 +1,3 @@
-"""Application landscape (§5.3, area 4, D-8): the catalogue, its to-be allocation to Solutions,
-and as-is support on process steps. Schema: docs/slice6b_schema.md §1–§3; spec
-docs/slice6b1_spec.md. All frozen into baselines (shadows generated later)."""
 from sqlalchemy import (
     BigInteger, CheckConstraint, Computed, ForeignKey, ForeignKeyConstraint, Identity, Index, String, Text,
     UniqueConstraint, func, text,
@@ -12,9 +9,6 @@ from models.bfc import _live, _process_node_fk
 
 
 class Application(AuditMixin, Base):
-    """application_code is typed, upper-case, never reused (full UK) and editable until a baseline
-    freezes it (S6b-6). Lifecycle AS_IS / TO_BE / BOTH is a system category (§8)."""
-
     __tablename__ = "application"
 
     application_id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
@@ -45,7 +39,6 @@ class Application(AuditMixin, Base):
     __table_args__ = (
         UniqueConstraint("project_id", "application_code", name="uq_application_code"),
         UniqueConstraint("application_id", "project_id", name="uq_application_project"),
-        # UF-3 (0095): the target of the live guards on br_application and function_requirement
         UniqueConstraint("application_id", "project_id", "is_active", name="uq_application_live_target"),
         ForeignKeyConstraint(["app_kind_code_id", "app_kind_category"], ["code_master.code_id", "code_master.category"],
                              name="fk_app_kind_code", onupdate="NO ACTION"),
@@ -64,9 +57,6 @@ class Application(AuditMixin, Base):
 
 
 class ApplicationSolution(AuditMixin, Base):
-    """To-be allocation: this application delivers this Solution. Never for an AS_IS application
-    (R2-D11, service-enforced; consistency line as_is_allocated proves it). S1-5 surrogate PK."""
-
     __tablename__ = "application_solution"
 
     application_solution_id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
@@ -95,9 +85,6 @@ class ApplicationSolution(AuditMixin, Base):
 
 
 class ApplicationBfcNode(AuditMixin, Base):
-    """As-is support: this application supports this process step today (D-8, D-23 guard).
-    Retires and restores with its step (S6b-1, step_retire.OWNED_BY_STEP)."""
-
     __tablename__ = "application_bfc_node"
 
     application_bfc_node_id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)

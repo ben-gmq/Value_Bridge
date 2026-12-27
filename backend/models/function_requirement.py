@@ -1,7 +1,3 @@
-"""Function requirement (§5.3, area 4, D-7/D-27/D-28): one FTC-specified system function in one
-project, optionally under a Solution. Schema: docs/slice6a_schema.md, as amended by S6a-1
-(D-34 suggested_br_id was retired by D-52, never built). Frozen into baselines; BR ↔ FR is the
-br_function_requirement junction (D-52, slice 10b)."""
 from sqlalchemy import (
     BigInteger, CheckConstraint, Computed, ForeignKey, ForeignKeyConstraint, Identity, Index, Numeric,
     String, Text, UniqueConstraint, text,
@@ -13,9 +9,6 @@ from models.bfc import _live
 
 
 class FunctionRequirement(AuditMixin, Base):
-    """fr_type_behaviour is a verified copy of the type's behaviour (D-27). complexity_code_id and
-    effort_days are always NULL until the rate card (S6a-3); the CHECK ties them together (D-13)."""
-
     __tablename__ = "function_requirement"
 
     fr_id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
@@ -34,7 +27,6 @@ class FunctionRequirement(AuditMixin, Base):
     fulfilment_status_category: Mapped[str] = mapped_column(
         String(40), Computed("'FR_FULFILMENT_STATUS'", persisted=True))
     acceptance_note: Mapped[str | None] = mapped_column(Text)
-    # UF-3 (0097): the one system that will do this, or none yet. An interface FR has none: a source and a target.
     application_id: Mapped[int | None] = mapped_column(BigInteger)
     application_live: Mapped[bool | None] = _live(True)
 
@@ -101,10 +93,6 @@ class FunctionRequirement(AuditMixin, Base):
 
 
 class FrInterface(AuditMixin, Base):
-    """1:0..1 interface detail of an INTERFACE-behaviour FR (D-27, A-55). No endpoints known → no
-    row → listed as incomplete. The guard FK through fr_type_behaviour makes "detail only on an
-    interface FR" declarative and blocks retyping away while the detail is live (§5.4.8)."""
-
     __tablename__ = "fr_interface"
 
     fr_id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
@@ -177,9 +165,6 @@ class FrInterface(AuditMixin, Base):
 
 
 class FrInterfaceDataEntity(AuditMixin, Base):
-    """One data entity an interface carries, with a vendor-facing note (S6b2-4). The live guard
-    refuses retiring the detail while it still lists live carried entities (§5.3)."""
-
     __tablename__ = "fr_interface_data_entity"
 
     fr_interface_data_entity_id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
@@ -212,12 +197,6 @@ class FrInterfaceDataEntity(AuditMixin, Base):
 
 
 class BrFunctionRequirement(AuditMixin, Base):
-    """BR × FR, the direct mapping (D-52, docs/slice10b_schema.md §1): one row per pairing of a business
-    requirement with a function requirement that serves it. The solution is not in the grain — it is stored
-    once on the FR (`solution_id`, the tag), so an FR's effort counts to one solution however many BRs it
-    serves. S1-5: surrogate PK beside a FULL unique grain, so a re-link restores the same row (S1-7).
-    Retires and restores with its BR's step (step_retire.OWNED_BY_BR, Q-12)."""
-
     __tablename__ = "br_function_requirement"
 
     br_function_requirement_id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
@@ -226,7 +205,6 @@ class BrFunctionRequirement(AuditMixin, Base):
     fr_id: Mapped[int] = mapped_column(BigInteger, nullable=False)
     coverage_note: Mapped[str | None] = mapped_column(Text)
 
-    # Read-only: the two-ended label "BR-0042 ↔ FR-0007" a 409 on either end shows (DR1-P1).
     br_row = relationship("BusinessRequirement", viewonly=True,
                           primaryjoin="foreign(BrFunctionRequirement.br_id) == BusinessRequirement.br_id")
     fr_row = relationship("FunctionRequirement", viewonly=True,

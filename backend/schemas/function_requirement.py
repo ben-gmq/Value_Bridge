@@ -1,5 +1,3 @@
-"""Slice 6a request / response shapes (§9). fr_number, the type's behaviour, complexity and
-effort_days are derived and appear only in *Out models (VB law 6)."""
 from decimal import Decimal
 
 from pydantic import BaseModel, Field
@@ -15,8 +13,8 @@ class FrIn(BaseModel):
     fr_name: str = Name()
     fr_type_code: str = CodeField
     solution_id: int | None = None
-    application_id: int | None = None     # UF-3: its one system; never on an interface FR
-    br_id: int | None = None          # slice10b Q-20: create and link to this BR in one transaction
+    application_id: int | None = None
+    br_id: int | None = None
     description: str | None = Note
     acceptance_note: str | None = Note
 
@@ -53,11 +51,10 @@ class FrOut(Orm):
     fulfilment_status_code: str
     is_active: bool
     row_version: int
-    br_count: int = 0                 # slice10b §6.10: live BR links
-    br_numbers: list[str] = []        # UF-1: those BRs by number, in the register list only
-    # D-28 and friends: never errors. Plain codes, or D-52 drift as {"code", "frs": ["FR-0007"]}.
+    br_count: int = 0
+    br_numbers: list[str] = []
     warnings: list[str | dict] = []
-    effort_change: EffortChange | None = None   # DR6c-P2: set when a type change moved effort_days
+    effort_change: EffortChange | None = None
 
 
 class DriftWarning(BaseModel):
@@ -82,7 +79,7 @@ class BrFrOut(BaseModel):
     solution_number: str | None
     solution_name: str | None
     tag_answers_this_br: bool
-    application_id: int | None = None        # UF-3: the FR's system, and this BR's verdict on it (None: not listed here)
+    application_id: int | None = None
     application_code: str | None = None
     application_name: str | None = None
     system_fit: str | None = None
@@ -101,7 +98,7 @@ class BrFrPatch(BaseModel):
 
 class BrFrSolutionIn(BaseModel):
     """`solution_id: null` clears the tag. The FR's row_version, since the tag is the FR's column."""
-    solution_id: int | None                 # required: send null to clear
+    solution_id: int | None
     fr_row_version: int
 
 
@@ -119,4 +116,4 @@ class FrBrOut(BaseModel):
     hier_code: str
     node_name: str
     tag_answers_br: bool
-    system_fit: str | None = None            # this BR's verdict on the FR's system (UF-4)
+    system_fit: str | None = None

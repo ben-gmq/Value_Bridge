@@ -1,4 +1,3 @@
-"""Tenancy (§5.3): CLIENT, PROGRAM (D-32), PROJECT — the data wall."""
 from datetime import date, datetime
 
 from sqlalchemy import (
@@ -20,8 +19,6 @@ class Client(AuditMixin, Base):
 
 
 class Program(AuditMixin, Base):
-    """A roll-up and access scope, never a data layer (D-32)."""
-
     __tablename__ = "program"
 
     program_id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
@@ -36,7 +33,6 @@ class Program(AuditMixin, Base):
         UniqueConstraint("client_id", "program_code", name="uq_program_code"),
         Index("uq_program_name_live", "client_id", func.lower(program_name), unique=True,
               postgresql_where=text("is_active")),
-        # Composite-FK targets: prove "same client" and "live program" declaratively.
         UniqueConstraint("program_id", "client_id", name="uq_program_client"),
         UniqueConstraint("program_id", "client_id", "is_active", name="uq_program_client_live"),
         UniqueConstraint("program_id", "is_active", name="uq_program_live"),
@@ -57,17 +53,11 @@ class Project(AuditMixin, Base):
     start_date: Mapped[date | None] = mapped_column(Date)
     end_date: Mapped[date | None] = mapped_column(Date)
     status_code_id: Mapped[int] = mapped_column(BigInteger, nullable=False)
-    # slice 16 (Q-89 b, 0071): the status's open / closed meaning, carried by fk_project_status, so the database holds
-    # closed_on to it without naming a code (law 5). Both set by services.project only.
     status_category: Mapped[str] = mapped_column(String(40), Computed("'PROJECT_STATUS'", persisted=True))
     status_behaviour: Mapped[str] = mapped_column(String(20), nullable=False)
-    # AR-8 (Q-87): the day (ICT) the status became a closed one — the start of the two-year archive clock.
     closed_on: Mapped[date | None] = mapped_column(Date)
-    # D-39: KEYS_ONLY or FULL. Read only through services.components.depth().
     data_model_depth: Mapped[str] = mapped_column(String(10), nullable=False, server_default="FULL")
-    # OR-6: visible only to admins and live project_member rows. Read per request.
     is_restricted: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
-    # D-67 (slice 13c): the FTE basis — hours in one FTE = working days × hours per day (240 × 8 = 1,920).
     working_days_per_year: Mapped[int] = mapped_column(SmallInteger, nullable=False, server_default="240")
     hours_per_working_day = mapped_column(Numeric(4, 2), nullable=False, server_default="8.00")
 
@@ -80,11 +70,9 @@ class Project(AuditMixin, Base):
         CheckConstraint("working_days_per_year BETWEEN 1 AND 366", name="ck_project_fte_days"),
         CheckConstraint("hours_per_working_day BETWEEN 0.25 AND 24", name="ck_project_fte_hours"),
         UniqueConstraint("project_id", "is_active", name="uq_project_live"),
-        # A project joins only a program of its own client ...
         ForeignKeyConstraint(["program_id", "client_id"],
                              ["program.program_id", "program.client_id"],
                              name="fk_project_program_client"),
-        # ... and, while active, only a live one (Q4, by construction).
         ForeignKeyConstraint(["program_id", "client_id", "program_is_active"],
                              ["program.program_id", "program.client_id", "program.is_active"],
                              name="fk_project_program_live", onupdate="NO ACTION"),
@@ -103,9 +91,6 @@ class Project(AuditMixin, Base):
 
 
 class ProjectComponent(AuditMixin, Base):
-    """A component this project uses (D-37). Live row = on, retired row = off; switching back on
-    restores the same row. Changed only through services.components.set_components (audited)."""
-
     __tablename__ = "project_component"
 
     project_component_id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
@@ -127,12 +112,6 @@ class ProjectComponent(AuditMixin, Base):
 
 
 class ProjectDfdRule(AuditMixin, Base):
-    """One DFD element a chart of a project requires before its scope can be frozen (D-70; slice13_schema
-    §2.2, S13-1). Live row = required, retired row = not required; re-adding restores the same row (S1-7).
-    The element vocabulary is closed and code-defined (each code is a predicate in services/process_flow), so it
-    is CHECK-listed, not a code_master FK [Q-17]. Changed only through services.dfd_rule.set (audited). Not
-    shadowed: the rule a baseline passed is copied onto its header (baseline.dfd_rule_to_be / _as_is)."""
-
     __tablename__ = "project_dfd_rule"
 
     project_dfd_rule_id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
@@ -153,9 +132,6 @@ class ProjectDfdRule(AuditMixin, Base):
 
 
 class ProjectTemplateComponent(AuditMixin, Base):
-    """One component of one project template (OR-3). Global and seeded; copied once at
-    create_project, never linked afterwards."""
-
     __tablename__ = "project_template_component"
 
     project_template_component_id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
@@ -165,7 +141,6 @@ class ProjectTemplateComponent(AuditMixin, Base):
     component_code_id: Mapped[int] = mapped_column(BigInteger, nullable=False)
     component_category: Mapped[str] = mapped_column(
         String(40), Computed("'PROJECT_COMPONENT'", persisted=True), nullable=False)
-    # Seeded rows have no author, as on code_master (PLAYBOOK_DEVIATIONS 7d).
     created_by: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("app_user.app_user_id"))
 
     __table_args__ = (
@@ -181,11 +156,6 @@ class ProjectTemplateComponent(AuditMixin, Base):
 
 
 class ProjectPurge(Base):
-    """One request to take one project out of VB (ARCHIVE, DELETE) or to delete its archive (DELETE_ARCHIVE)
-    (slice16 schema §3.2, §12.5; 0072). No FK to project: the record outlives it, and it is kept forever. State is
-    derived from the dates (Q-67); trg_project_purge_guard enforces four eyes, the 24 hours and the order of steps,
-    for every role. The app requests, approves, cancels and records the weekly check; only the owner-run job records
-    the project file, key destruction and execution."""
     __tablename__ = "project_purge"
     KINDS = ("ARCHIVE", "DELETE", "DELETE_ARCHIVE")
 
@@ -209,7 +179,6 @@ class ProjectPurge(Base):
     requested_by_user_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("app_user.app_user_id"), nullable=False)
     approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     approved_by_user_id: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("app_user.app_user_id"))
-    # 0079: approved while the installation's setting was one approver; set by the guard alone
     approved_single_owner: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
     cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     cancelled_by_user_id: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("app_user.app_user_id"))
@@ -228,7 +197,7 @@ class ProjectPurge(Base):
         CheckConstraint("btrim(reason) <> ''", name="ck_pp_reason"),
         CheckConstraint("num_nonnulls(approved_at, approved_by_user_id) IN (0, 2)", name="ck_pp_approved"),
         CheckConstraint("approved_by_user_id <> requested_by_user_id OR approved_single_owner",
-                        name="ck_pp_four_eyes"),                                                 # 0079
+                        name="ck_pp_four_eyes"),
         CheckConstraint("NOT approved_single_owner OR approved_at IS NOT NULL", name="ck_pp_single_owner"),
         CheckConstraint("num_nonnulls(cancelled_at, cancelled_by_user_id) IN (0, 2)", name="ck_pp_cancelled"),
         CheckConstraint("num_nonnulls(executed_at, executed_by_user_id) IN (0, 2)", name="ck_pp_executed"),
@@ -268,9 +237,6 @@ class ProjectPurge(Base):
 
 
 class ProjectPurgeKey(Base):
-    """One project key name recorded by a removal, and its destruction (slice16 schema §3.3, §12.6; 0073). Names and
-    versions only — never key material. A DELETE destroys its own keys; an ARCHIVE's are destroyed only by a later
-    DELETE_ARCHIVE. Written by the owner-run purge job alone; the app reads it."""
     __tablename__ = "project_purge_key"
 
     project_purge_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("project_purge.project_purge_id"),

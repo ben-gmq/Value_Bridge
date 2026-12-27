@@ -53,7 +53,7 @@ def main() -> None:
         if actor is None:
             raise SystemExit("No active platform admin to author the rows")
 
-        made: list[tuple] = []                                   # (entity, its key field)
+        made: list[tuple] = []
         total = 0
         for i in range(1, ENTITIES + 1):
             de = data_entity.create_entity(db, actor, proj.project_id, f"{PREFIX} {i:03d}", None, None)
@@ -65,7 +65,7 @@ def main() -> None:
                 spec = {"ref_data_entity_id": parent.data_entity_id,
                         "ref_data_field_id": parent_key.data_field_id,
                         "is_mandatory": rnd.choice([True, False, None]), "data_type_code": "INTEGER"}
-                if j == 0 and i % 10 == 0:                        # a two-field key: identifying
+                if j == 0 and i % 10 == 0:
                     spec.update(is_primary_key=True, pk_ordinal=2, is_mandatory=True)
                 data_entity.create_field(db, actor, de, f"{parent.de_name[-3:]}_ref_{j + 1}", spec)
                 n += 1

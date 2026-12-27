@@ -1,5 +1,3 @@
-"""Slice 5 request / response shapes (§9). solution_number, project_id and status on create are
-derived and appear only in *Out models (VB law 6, DR1-S2)."""
 from pydantic import BaseModel, Field
 
 from schemas.common import Orm
@@ -67,7 +65,7 @@ class BrSolutionOut(_LinkOut):
     solution_name: str
     category_code: str
     status_code: str
-    is_rejected: bool              # by the status's behaviour, so the screen never reads the code (B15)
+    is_rejected: bool
 
 
 class SolutionBrOut(_LinkOut):

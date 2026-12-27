@@ -1,8 +1,3 @@
-"""A fuller demo project for screenshots and UAT: a realistic core-systems renewal with four business areas,
-about two dozen processes, filled-in requirements, CRUD, RACI, systems with a verdict, rated FRs and two frozen
-baselines with changes after them. Built only through the services, so every row obeys the app's rules.
-Called by seeds.seed_demo after the acceptance-case project; it keeps the same database guard.
-All names, figures and organisations are illustrative."""
 from datetime import date
 
 from sqlalchemy import select
@@ -15,7 +10,6 @@ from services.user_admin import create_user
 
 from seeds._guard import assert_throwaway_db
 
-# Org: unit code → (name, [(role code, role name)]).
 ORG = {
     "SALES": ("Sales Operations", [("ORDER_CLERK", "Order clerk"), ("SALES_MGR", "Sales manager")]),
     "CREDIT": ("Credit Control", [("CREDIT_OFF", "Credit officer"), ("CREDIT_MGR", "Credit manager")]),
@@ -25,7 +19,6 @@ ORG = {
                         ("CONTROLLER", "Financial controller")]),
 }
 
-# Entities: name → fields (first is the key).
 ENTITIES = {
     "Customer": ["customer_id", "customer_name", "segment", "payment_terms"],
     "Credit limit": ["customer_id", "limit_amount", "currency", "review_date"],
@@ -46,8 +39,6 @@ ENTITIES = {
     "GL journal": ["journal_id", "period", "account", "amount"],
 }
 
-# Chart: L1 → L2 → processes. Each process: (name, performer role, accountable role, CRUD list,
-# statement, logic, output, confirmed?). CRUD: (entity, letter). R = input, C/U = output.
 CHART = [
     ("Sales", [
         ("Order management", [
@@ -198,7 +189,6 @@ CHART = [
 APPS = [("SALESPRO", "SalesPro v8", "AS_IS", "CUSTOM"), ("S4", "SAP S/4HANA", "TO_BE", "PACKAGE"),
         ("WMS", "Warehouse management system", "BOTH", "PACKAGE"), ("EDI", "EDI hub", "TO_BE", "INTEGRATION")]
 
-# Which system does which process's requirement: (system, verdict, reason, processes). One verdict of each kind shows.
 SYSTEMS = [
     ("S4", "FIT", None, ["Receive order", "Confirm order", "Amend order", "Raise invoice", "Post payment", "Check credit",
                          "Raise purchase request", "Issue purchase order", "Match supplier invoice", "Pay supplier",
@@ -210,9 +200,8 @@ SYSTEMS = [
     ("WMS", "FIT", None, ["Receive goods", "Put away stock", "Pick goods", "Ship goods", "Count stock"]),
     ("S4", "NOT_USED", "Stock movements stay in the warehouse system.", ["Pick goods"]),
 ]
-NO_SYSTEM = ["Close the month"]                         # done by people from a checklist
+NO_SYSTEM = ["Close the month"]
 
-# Function requirements: name, type, complexity, the process whose requirement it serves, its system (an interface: none).
 FRS = [
     ("Sales order entry screen", "FORM", "MEDIUM", "Receive order", "S4"),
     ("Order confirmation output", "REPORT", "SIMPLE", "Confirm order", "S4"),
@@ -240,7 +229,6 @@ FRS = [
 
 
 def _lines(db, y, br, logic, out):
-    """D-59: what a requirement says, as numbered lines — the logic a Must rule, the result a Must output."""
     if logic:
         br_lines.add_line(db, y, br, "RULE", "MUST", logic)
     if out:
@@ -298,7 +286,6 @@ def build_showcase(db, admin: AppUser, domain: str, pw: str) -> int:
                 bfc.set_performer(db, y, n, n.row_version, "ORG_ROLE", perf, None)
                 step[pname], brs[pname] = node.bfc_node_id, br.br_id
 
-    # What starts the processes that no other process feeds.
     cust = external_entity.create_party(db, y, pid, "Customer", "CUSTOMER", None)
     bank = external_entity.create_party(db, y, pid, "Bank", "BANK", None)
     supplier = external_entity.create_party(db, y, pid, "Supplier", "SUPPLIER", None)
@@ -341,7 +328,6 @@ def build_showcase(db, admin: AppUser, domain: str, pw: str) -> int:
         effort.rate_fr(db, y, fr, fr.row_version, cx)
     db.commit()
 
-    # v1.0 frozen and approved, then v1.1 frozen, then work after it so "changed since" has something to show.
     on = components.enabled(db, pid)
     for bump, note in [("MAJOR", "Scope agreed at the steering committee"), ("MINOR", "After the procurement workshop")]:
         db.commit()
@@ -353,7 +339,6 @@ def build_showcase(db, admin: AppUser, domain: str, pw: str) -> int:
             b = baseline.latest(db, pid)
             baseline.approve(db, admin, b, "T. Kato (Kaito CIO)", baseline.local_today(), None, "SC-2026-10", b.row_version)
         if label == "v1.0":
-            # Between the two freezes: a new process and a reworded requirement.
             node = bfc.create_node(db, y, pid, db.get(BfcNode, step["Receive order"]).parent_bfc_node_id,
                                    "Cancel order", is_process=True)
             br = db.scalars(select(BusinessRequirement).where(
@@ -372,7 +357,6 @@ def build_showcase(db, admin: AppUser, domain: str, pw: str) -> int:
             trigger.link(db, y, _node(db, node.bfc_node_id), trg.process_trigger_id, None)
             step["Cancel order"], brs["Cancel order"] = node.bfc_node_id, br.br_id
 
-    # Work in progress after v1.1: draft edits and one new draft process with no data yet.
     br = db.get(BusinessRequirement, brs["Check credit"])
     br_lines.add_line(db, y, br, "CONTROL", "SHOULD",
                       "Key accounts may exceed the remaining limit by 10% with the credit manager's approval.")

@@ -1,14 +1,3 @@
-"""Change requests (§4.11, §5 CHANGE_REQUEST / CR_IMPACT, D-16; docs/slice_change_requests_spec.md, CR-1…CR-3).
-
-CHANGE_REQUEST — one row per proposed change to one agreed baseline of one project. The target is fixed once raised
-(point-in-time). The status carries its behaviour (OPEN / PRICED / DEFERRED / APPROVED / REJECTED) through a composite
-FK into code_master, so code branches on the behaviour (law 5). The four price columns are the figures the decider
-saw: all set or all empty, written only by services/change_request.py (law 6). Who decided and when are read from the
-DECISION it points at (the latest), never copied. A cut (`displaces_cr_id`) is used once; a budget record is
-all-or-none; both only on an approved increase (CR-3).
-
-CR_IMPACT — one row per (change request × impacted object), ever: a seed (BR / FR marked ADD / MODIFY / REMOVE) or an
-object the trace reached, never both. Exactly one of the seven references is set. Neither table is frozen."""
 from datetime import datetime
 from decimal import Decimal
 
@@ -22,7 +11,6 @@ from models.base import AuditMixin, Base
 
 CR_STATES = ("OPEN", "PRICED", "DEFERRED", "APPROVED", "REJECTED")
 _STATES = "('OPEN', 'PRICED', 'DEFERRED', 'APPROVED', 'REJECTED')"
-# (column, table, key): the seven things a change can reach (spec §1 analyse)
 IMPACT_TARGETS = (("impacted_br_id", "business_requirement", "br_id"),
                   ("impacted_fr_id", "function_requirement", "fr_id"),
                   ("impacted_solution_id", "solution", "solution_id"),

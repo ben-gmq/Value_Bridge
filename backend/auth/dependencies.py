@@ -1,9 +1,3 @@
-"""current_user — the per-request dependency. Re-reads the user every request (finding S4),
-so deactivating someone takes effect on their very next call.
-
-G1: a token whose password fingerprint no longer matches the user's password hash is refused (401) — a reset or a
-change has ended that session. A token issued for a temporary password is refused everywhere (403) except the two
-routes that take `session_user`: /auth/me and /auth/password, so the user can only change it."""
 import hmac
 
 from fastapi import Depends, HTTPException
@@ -30,7 +24,6 @@ def _session(creds: HTTPAuthorizationCredentials | None, db: Session) -> tuple[A
 
 def session_user(creds: HTTPAuthorizationCredentials | None = Depends(_bearer),
                  db: Session = Depends(get_db)) -> tuple[AppUser, TokenClaims]:
-    """The signed-in user and their token's claims, temporary password or not. Only /auth/me and /auth/password."""
     return _session(creds, db)
 
 

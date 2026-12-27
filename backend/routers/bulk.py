@@ -1,11 +1,3 @@
-"""Slice 4a routes (§9 of docs/slice4a_spec.md): the one import pipeline — template, export,
-validate, preview, commit. Every route declares one guard. A batch is addressed by its own id
-under object_guard, so a batch in a project you cannot see is a 404.
-
-The upload is the raw request body (application/vnd.openxmlformats-officedocument.spreadsheetml.sheet),
-never multipart, so nothing is spooled to disk (A-4a-7); BodyLimitMiddleware has already capped
-it at 10 MB before this module runs. The display name arrives percent-encoded in X-VB-File-Name
-(4a-R8) and is never used as a path or a Content-Disposition."""
 from contextlib import contextmanager
 
 from fastapi import Depends, Header, HTTPException, Request
@@ -29,8 +21,8 @@ class CommitIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     row_version: int
     acknowledged_inserts: int | None = Field(default=None, ge=0)
-    acknowledged_updates: int | None = Field(default=None, ge=0)          # a flow or function file's changes (FI-7)
-    acknowledged_retires: int | None = Field(default=None, ge=0)          # a flow or function file's removals
+    acknowledged_updates: int | None = Field(default=None, ge=0)
+    acknowledged_retires: int | None = Field(default=None, ge=0)
 
 
 def _xlsx(content: bytes, name: str) -> Response:
@@ -39,7 +31,6 @@ def _xlsx(content: bytes, name: str) -> Response:
 
 
 async def _upload(request: Request) -> bytes:
-    """The raw .xlsx body, already size-capped at ingress."""
     media = request.headers.get("content-type", "").split(";")[0].strip().lower()
     if media != xlsx.XLSX_MEDIA_TYPE:
         raise HTTPException(415, "Send the .xlsx file itself as the request body.")
@@ -47,7 +38,6 @@ async def _upload(request: Request) -> bytes:
 
 
 async def _json_upload(request: Request) -> bytes:
-    """The raw .json body of a flow file, already size-capped at ingress (2 MB)."""
     media = request.headers.get("content-type", "").split(";")[0].strip().lower()
     if media != "application/json":
         raise HTTPException(415, "Send the .json file itself as the request body.")
@@ -60,7 +50,6 @@ def _ip(request: Request) -> str | None:
 
 @contextmanager
 def _recorded(db: Session, user: AppUser, project_id: int, target: str, request: Request):
-    """B6 (SB-4): a hostile file is refused as before, and the attempt is kept — who, which import, why, from where."""
     try:
         yield
     except xlsx.HostileFile as e:

@@ -1,6 +1,3 @@
-"""Removal requests and archive status (slice16 spec §9). There is no route that deletes: execution is the owner-run
-job's (design §6.6). Requesting is a PLATFORM project setting; approving, cancelling, deleting an archive and the lists
-are platform-admin routes that carry only the request id."""
 from fastapi import Depends
 from sqlalchemy.orm import Session
 

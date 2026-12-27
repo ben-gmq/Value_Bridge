@@ -1,4 +1,3 @@
-"""Slice 6b-1 request / response shapes (§9). Counts and labels are derived (VB law 6)."""
 from pydantic import BaseModel, Field
 
 from schemas.common import Orm
@@ -50,7 +49,7 @@ class ApplicationOut(Orm):
 
 
 class ApplicationListOut(ApplicationOut):
-    live_br_count: int = 0                 # requirements that name it, those marking it not used left out
+    live_br_count: int = 0
     live_fr_count: int = 0
     live_step_count: int = 0
 

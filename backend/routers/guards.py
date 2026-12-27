@@ -1,14 +1,3 @@
-"""THE GUARD REGISTRY (§7.8, R2-S1). Every route declares exactly one guard.
-
-Usage:
-    router = GuardedRouter(prefix="/projects")
-    g = project_ctx("VIEW")
-    @router.get("/{project_id}", **g.route)
-    def read(project_id: int, grant=Depends(g.dep)): ...
-
-A route registered without `**guard.route` raises RouteDefinitionError at import time, and
-acceptance criterion 49 (tests/test_route_guards.py) re-proves it over the running app.
-"""
 from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any, Callable
@@ -29,12 +18,12 @@ GUARD_DEPS: dict[int, "Guard"] = {}
 
 
 class Guard(str, Enum):
-    PUBLIC = "PUBLIC"                  # no JWT — login and first-run setup only
-    AUTHENTICATED = "AUTHENTICATED"    # JWT only; the service filters what is returned
+    PUBLIC = "PUBLIC"
+    AUTHENTICATED = "AUTHENTICATED"
     PLATFORM_ADMIN = "PLATFORM_ADMIN"
-    PROJECT_CTX = "PROJECT_CTX"        # /…/{project_id}/… → require_project
-    OBJECT_GUARD = "OBJECT_GUARD"      # /<things>/{id} → resolve owning project, then guard
-    PROGRAM_CTX = "PROGRAM_CTX"        # /programs/{program_id}/… → require_program
+    PROJECT_CTX = "PROJECT_CTX"
+    OBJECT_GUARD = "OBJECT_GUARD"
+    PROGRAM_CTX = "PROGRAM_CTX"
 
 
 class RouteDefinitionError(RuntimeError):
@@ -47,7 +36,7 @@ class GuardSpec:
     dep: Callable[..., Any]
     min_level: str | None = None
     model: type | None = None
-    component: object = None            # D-37: str | tuple | resolver(obj) — writes only
+    component: object = None
     extra: dict = field(default_factory=dict)
 
     def __post_init__(self) -> None:
@@ -55,7 +44,6 @@ class GuardSpec:
 
     @property
     def route(self) -> dict:
-        """kwargs for the route decorator: the dependency plus the guard marker."""
         comp = self.component
         if callable(comp):
             comp = f"<{comp.__name__}>"
@@ -68,8 +56,6 @@ class GuardSpec:
 
 
 class GuardedRouter(APIRouter):
-    """The only router type the app uses. Refuses any route without a guard marker."""
-
     def add_api_route(self, path: str, endpoint: Callable[..., Any], **kwargs: Any) -> None:
         extra = kwargs.get("openapi_extra") or {}
         if GUARD_KEY not in extra:
@@ -77,8 +63,6 @@ class GuardedRouter(APIRouter):
             raise RouteDefinitionError(f"{methods} {self.prefix}{path} declares no guard")
         super().add_api_route(path, endpoint, **kwargs)
 
-
-# ---- the six guards -------------------------------------------------------------------
 
 def _public() -> None:
     return None
@@ -89,8 +73,6 @@ def public() -> GuardSpec:
 
 
 def authenticated(temporary_password_ok: bool = False) -> GuardSpec:
-    """`temporary_password_ok` only for /auth/me and /auth/password (G1): a session signed in with a temporary
-    password an admin set reaches those two and nothing else."""
     if temporary_password_ok:
         def dep(session: tuple = Depends(session_user)) -> AppUser:
             return session[0]
@@ -102,7 +84,7 @@ def authenticated(temporary_password_ok: bool = False) -> GuardSpec:
 
 def platform_admin() -> GuardSpec:
     def dep(user: AppUser = Depends(current_user)) -> AppUser:
-        if not user.is_platform_admin:          # re-read from the row every request (S4)
+        if not user.is_platform_admin:
             raise HTTPException(403, "Platform administrators only")
         return user
     return GuardSpec(Guard.PLATFORM_ADMIN, dep)
@@ -127,8 +109,6 @@ def program_ctx(min_level: str) -> GuardSpec:
 
 
 def program_object_guard(model: type, min_level: str, id_param: str = "id") -> GuardSpec:
-    """For a program-scoped row (`owning_program_id()`, e.g. a program membership, D-71): resolve its program, then
-    require_program — 404 for a program you cannot see, 403 below the level."""
     if not hasattr(model, "owning_program_id"):
         raise RouteDefinitionError(f"{model.__name__} has no owning_program_id()")
 
@@ -144,10 +124,6 @@ def program_object_guard(model: type, min_level: str, id_param: str = "id") -> G
 
 def object_guard(model: type, min_level: str, id_param: str = "id", component=None,
                  share_lock: bool = True) -> GuardSpec:
-    """For routes carrying an object id and no project (finding S3). The owning project is
-    resolved from the object before anything is returned. `model` must implement
-    owning_project_id(); an object that resolves to no project is platform-admin only.
-    `component` is as for project_ctx, or a resolver obj → codes for row-dependent components."""
     if not hasattr(model, "owning_project_id"):
         raise RouteDefinitionError(f"{model.__name__} has no owning_project_id()")
 

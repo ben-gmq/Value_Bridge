@@ -1,10 +1,3 @@
-"""Risk (§4.10, §5 RISK, D-15; docs/slice_risks_spec.md, RK-1…RK-6).
-
-One row per risk in one project — something that MIGHT happen and needs mitigation. Live, never frozen (design §5
-table 32). Probability and impact carry their weight (W1…W5) and the status its behaviour through composite FKs into
-code_master, as `issue.status_behaviour` does (I-1), so `exposure_score` is a generated column the request can never
-set (law 6, criterion 61) and "materialised exactly when linked to its issue" is a CHECK (law 5). Never merged with
-ISSUE: `promote_risk_to_issue` sets `materialised_issue_id` and the risk row stays as the record it was foreseen."""
 from sqlalchemy import (
     BigInteger, Boolean, CheckConstraint, Computed, Date, ForeignKey, ForeignKeyConstraint, Identity, Index, SmallInteger,
     String, Text, UniqueConstraint, text,
@@ -36,13 +29,12 @@ class Risk(AuditMixin, Base):
     status_code_id: Mapped[int] = mapped_column(BigInteger, nullable=False)
     status_category: Mapped[str] = mapped_column(String(40), Computed("'RISK_STATUS'", persisted=True))
     status_behaviour: Mapped[str] = mapped_column(String(20), nullable=False)
-    raised_date = mapped_column(Date, nullable=False)                         # review r1 (apple): ageing reads it
+    raised_date = mapped_column(Date, nullable=False)
     target_date = mapped_column(Date)
     bfc_node_id: Mapped[int | None] = mapped_column(BigInteger)
     solution_id: Mapped[int | None] = mapped_column(BigInteger)
-    phase_id: Mapped[int | None] = mapped_column(BigInteger)                 # RK-3: the wave
+    phase_id: Mapped[int | None] = mapped_column(BigInteger)
     materialised_issue_id: Mapped[int | None] = mapped_column(BigInteger)
-    # §5.4.7(1) guard (as issue_br): TRUE while live, so a live risk can only point at a live issue
     risk_live: Mapped[bool | None] = mapped_column(Boolean, Computed("CASE WHEN is_active THEN TRUE END", persisted=True))
 
     probability_code_row = relationship("CodeMaster", viewonly=True, lazy="joined",

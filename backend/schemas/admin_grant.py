@@ -1,5 +1,3 @@
-"""Platform-admin grant requests (slice17 spec §9). Who asks and who decides come from the token (law 6); the times
-are the database's."""
 from pydantic import BaseModel, Field
 
 

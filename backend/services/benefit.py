@@ -1,20 +1,3 @@
-"""Benefits (§4.9, D-14; docs/slice_benefits_spec.md, BN-1…BN-6). The one owner of benefit and benefit-link writes,
-and of the two reports that read them (the value ranking and the benefit gap).
-
-A benefit is what the engagement is *for*: a measure moving from a baseline to a target, with an accountable org role
-(criterion 59). Solutions deliver shares of it (benefit_solution.contribution_pct); a benefit's live shares total at
-most 100 % (BN-2), checked here under a FOR UPDATE lock on the benefit, because a CHECK sees one row.
-
-Value of one link = |target − baseline| × contribution % / 100, in the benefit's unit (A-40 as amended by BN-1).
-Units are free text grouped by lower(btrim()) (BN-6); a ratio never mixes two units (criterion 128).
-
-**Counting** (spec §4): a live benefit whose status behaviour is LIVE, through a live link, to a live solution whose
-status is not a rejected one. Branches read the behaviour, never a status code (law 5); FORECAST is the code
-looked up by value (pinned). A solution **carries work** with any live FR, rated or not (R1-H1).
-
-Audit: BENEFIT_CREATED / BENEFIT_UPDATED / BENEFIT_SOLUTION_LINKED / BENEFIT_SOLUTION_UNLINKED carry numbers, codes
-and figures — never a name, description or unit text (R7). Retire / restore are lifecycle's RECORD_DELETED /
-RECORD_RESTORED."""
 from collections import defaultdict
 from decimal import ROUND_HALF_UP, Decimal
 from math import ceil
@@ -49,11 +32,9 @@ def unit_key(unit: str | None) -> str:
 
 
 def link_value(benefit: Benefit, pct: Decimal) -> Decimal:
-    """BN-1: a reduction is value too — 10 → 6 at 100 % is 4."""
     return abs(benefit.target_value - benefit.baseline_value) * pct / HUNDRED
 
 
-# ---- checks ----------------------------------------------------------------------------------------------------------
 def _text(value, field: str, required: bool = False) -> str | None:
     out = (value or "").strip() or None
     if required and out is None:
@@ -75,19 +56,18 @@ def _accountable(db: Session, project_id: int, role_id: int | None) -> int:
 
 
 def _changes_something(b: Benefit) -> None:
-    if b.target_value == b.baseline_value:              # BN-1; ck_benefit_changes_something backs it
+    if b.target_value == b.baseline_value:
         raise HTTPException(422, "The target must differ from the baseline")
 
 
 def _pinned_status(db: Session, project_id: int, code: str, behaviour: str) -> CodeMaster:
     row = next((c for c in resolve(db, project_id, "BENEFIT_STATUS") if c.code == code), None)
     if row is None or row.behaviour_code != behaviour:
-        raise HTTPException(500, "Something went wrong.")        # pinned and behaviour-fixed: never reached
+        raise HTTPException(500, "Something went wrong.")
     return row
 
 
 def _snapshot(b: Benefit) -> dict:
-    """What the audit keeps: codes and figures, no text (R7)."""
     return {"type": b.benefit_type_code, "status": b.status_code, "baseline_value": _s(b.baseline_value),
             "target_value": _s(b.target_value), "accountable_org_role_id": b.accountable_org_role_id,
             "realisation_date": b.realisation_date.isoformat() if b.realisation_date else None}
@@ -99,7 +79,6 @@ def _finish(db: Session, b: Benefit) -> Benefit:
     return b
 
 
-# ---- reads -----------------------------------------------------------------------------------------------------------
 def live_links(db: Session, *, benefit_id: int | None = None, solution_id: int | None = None,
                project_id: int | None = None) -> list[BenefitSolution]:
     q = select(BenefitSolution).where(BenefitSolution.is_active)
@@ -123,7 +102,6 @@ def link_out(link: BenefitSolution) -> dict:
 
 
 def decorate(db: Session, b: Benefit) -> Benefit:
-    """The register's extra columns: live link total and the linked solution numbers."""
     links = sorted(live_links(db, benefit_id=b.benefit_id), key=lambda ln: ln.solution_row.solution_number)
     b.link_total_pct = _s(sum((ln.contribution_pct for ln in links), Decimal(0)))
     b.linked_solutions = [ln.solution_row.solution_number for ln in links]
@@ -138,7 +116,7 @@ def list_benefits(db: Session, project_id: int, include_retired: bool = False, *
     q = select(Benefit).where(Benefit.project_id == project_id)
     if not include_retired:
         q = q.where(Benefit.is_active)
-    if status:                                   # by code, so a project's wording of it matches too (G-3)
+    if status:
         q = q.where(Benefit.status_code_id.in_(select(CodeMaster.code_id).where(
             CodeMaster.category == "BENEFIT_STATUS", CodeMaster.code == status)))
     if unit:
@@ -146,7 +124,6 @@ def list_benefits(db: Session, project_id: int, include_retired: bool = False, *
     return [decorate(db, b) for b in db.scalars(q.order_by(Benefit.benefit_number)).unique()]
 
 
-# ---- benefit writes --------------------------------------------------------------------------------------------------
 def create_benefit(db: Session, actor_id: int, project_id: int, fields: dict) -> Benefit:
     status = _pinned_status(db, project_id, FORECAST, LIVE)
     typ = validate_required_code(db, project_id, "BENEFIT_TYPE", fields.get("benefit_type_code"), "benefit_type_code")
@@ -160,7 +137,7 @@ def create_benefit(db: Session, actor_id: int, project_id: int, fields: dict) ->
                 status_code_id=status.code_id, status_behaviour=LIVE, created_by=actor_id)
     _changes_something(b)
     b.accountable_org_role_id = _accountable(db, project_id, fields.get("accountable_org_role_id"))
-    b.benefit_number = numbering.next_number(db, project_id, "BEN")      # at save, after every check (§9.8)
+    b.benefit_number = numbering.next_number(db, project_id, "BEN")
     db.add(b)
     db.flush()
     db.refresh(b)
@@ -204,21 +181,17 @@ def update_benefit(db: Session, actor_id: int, b: Benefit, row_version: int, fie
 
 
 def retire_benefit(db: Session, actor_id: int, b: Benefit, row_version: int) -> None:
-    """lifecycle.retire locks the benefit FOR UPDATE, then refuses while a live link names it (409, both ends)."""
     lifecycle.retire(db, actor_id, b, row_version)
 
 
 def restore_benefit(db: Session, actor_id: int, b: Benefit) -> Benefit:
-    """A retired accountable role refuses through lifecycle.restore; the number comes back with it."""
     lifecycle.lock(db, b)
     lifecycle.restore(db, actor_id, b)
     db.refresh(b)
     return b
 
 
-# ---- link writes -----------------------------------------------------------------------------------------------------
 def _solution_of(db: Session, b: Benefit, solution_id: int) -> Solution:
-    """DR1-S1 / R1-M6: missing or of another project is the same 404; a retired one of this project is 409."""
     s = db.get(Solution, solution_id)
     if s is None or s.project_id != b.project_id:
         raise HTTPException(404, "Not found")
@@ -242,14 +215,14 @@ def link_solution(db: Session, actor_id: int, b: Benefit, solution_id: int, pct:
     others = db.scalar(select(func.coalesce(func.sum(BenefitSolution.contribution_pct), 0)).where(
         BenefitSolution.benefit_id == b.benefit_id, BenefitSolution.is_active,
         BenefitSolution.solution_id != s.solution_id))
-    if others + pct > HUNDRED:                            # BN-2
+    if others + pct > HUNDRED:
         raise HTTPException(409, f"{b.benefit_number}'s other solutions already carry {_s(others)} %: "
                                  f"{_s(pct)} % more would total {_s(others + pct)} % (at most 100 %)")
     row = db.scalars(select(BenefitSolution).where(BenefitSolution.benefit_id == b.benefit_id,
                                                    BenefitSolution.solution_id == s.solution_id)).one_or_none()
     detail = {"benefit_number": b.benefit_number, "solution_number": s.solution_number, "contribution_pct": _s(pct)}
     if row is not None and row.is_active and row.contribution_pct == pct:
-        return row                                        # idempotent PUT
+        return row
     if row is None:
         row = BenefitSolution(project_id=b.project_id, benefit_id=b.benefit_id, solution_id=s.solution_id,
                               contribution_pct=pct, created_by=actor_id)
@@ -257,7 +230,7 @@ def link_solution(db: Session, actor_id: int, b: Benefit, solution_id: int, pct:
     else:
         detail["before_pct"] = _s(row.contribution_pct) if row.is_active else None
         detail["restored"] = not row.is_active
-        row.is_active, row.deleted_at, row.deleted_by = True, None, None        # S1-7: the same row comes back
+        row.is_active, row.deleted_at, row.deleted_by = True, None, None
         row.contribution_pct, row.updated_by = pct, actor_id
     db.flush()
     audit.record(db, "BENEFIT_SOLUTION_LINKED", actor_id=actor_id, project_id=b.project_id,
@@ -283,10 +256,7 @@ def unlink_solution(db: Session, actor_id: int, b: Benefit, solution_id: int) ->
     db.commit()
 
 
-# ---- the two reports (spec §8) ---------------------------------------------------------------------------------------
 class _Facts:
-    """One read of a project's solutions, FRs, benefits and links; both reports and the panel use it."""
-
     def __init__(self, db: Session, project_id: int):
         self.on = components.enabled(db, project_id)
         self.sols = {s.solution_id: s for s in db.scalars(select(Solution).where(
@@ -317,19 +287,17 @@ def _sol(s: Solution) -> dict:
 
 
 def value_ranking(db: Session, project_id: int) -> dict:
-    """§8.1, criteria 60 and 128: one ranking per unit; the bottom quartile named; a displacement candidate only when
-    it delivers nothing elsewhere (R1-M5); partly rated never ranked (R1-H1)."""
     f = _Facts(db, project_id)
     if "BENEFIT" not in f.on:
         return {"measured": False, "reason": "BENEFIT_OFF", "units": [], "untagged_effort_days": None,
                 "reconciliation": None}
-    value: dict[str, dict[int, Decimal]] = defaultdict(lambda: defaultdict(Decimal))     # unit key → sid → value
+    value: dict[str, dict[int, Decimal]] = defaultdict(lambda: defaultdict(Decimal))
     spelling: dict[str, Benefit] = {}
     for ln in f.counting:
         b = f.benefits[ln.benefit_id]
         k = unit_key(b.measure_unit)
         value[k][ln.solution_id] += link_value(b, ln.contribution_pct)
-    for b in f.benefits.values():                                             # A-B9: the latest spelling shown
+    for b in f.benefits.values():
         k = unit_key(b.measure_unit)
         cur = spelling.get(k)
         if b.status_behaviour == LIVE and (cur is None or (b.updated_at, b.benefit_id) > (cur.updated_at, cur.benefit_id)):
@@ -374,7 +342,6 @@ def value_ranking(db: Session, project_id: int) -> dict:
 
 
 def _benefit_lines(f: _Facts, k: str) -> list[dict]:
-    """R1-M4: "x % of BEN-0003 not assigned", "y % on rejected solutions" — counting benefits of this unit."""
     out = []
     for b in sorted(f.benefits.values(), key=lambda b: b.benefit_number):
         if b.status_behaviour != LIVE or unit_key(b.measure_unit) != k:
@@ -389,7 +356,6 @@ def _benefit_lines(f: _Facts, k: str) -> list[dict]:
 
 
 def _reconciliation(db: Session, project_id: int, f: _Facts) -> dict:
-    """R1-L1, R2-M1: per solution, once — never from the per-unit rankings, where a two-unit solution appears twice."""
     with_value = {ln.solution_id for ln in f.counting}
     buckets = {"with_value": Decimal(0), "no_benefit": Decimal(0), "rejected": Decimal(0), "untagged": f.rated(None)}
     for sid in f.sols:
@@ -403,7 +369,6 @@ def _reconciliation(db: Session, project_id: int, f: _Facts) -> dict:
 
 
 def benefit_gap_report(db: Session, project_id: int) -> dict:
-    """§8.2, §8.3: counting solutions that carry work and deliver no counting benefit; fragile benefits."""
     f = _Facts(db, project_id)
     reason = next((f"{c}_OFF" for c in ("BENEFIT", "FUNCTION_REQUIREMENT", "EFFORT") if c not in f.on), None)
     working = {sid: s for sid, s in f.counting_solutions().items() if f.frs.get(sid)}

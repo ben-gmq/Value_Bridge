@@ -28,7 +28,7 @@ def main() -> None:
         for line in row["refused"]:
             print(f"project {row['project_id']}: REFUSED {line}")
     if any(row["refused"] for row in out["projects"]):
-        raise SystemExit(1)            # a rule left on must not pass silently in a scripted run
+        raise SystemExit(1)
 
 
 if __name__ == "__main__":

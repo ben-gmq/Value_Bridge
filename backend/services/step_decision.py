@@ -1,10 +1,3 @@
-"""What happens after a process (CS-1…CS-4): always the same, or it depends on a condition — a question
-("Credit OK?") and one case per answer, each leading to another process of the same chart or ending there.
-
-The one stored order between processes: everything else is still derived from data (D-38). "Always" is stored as nothing.
-A decision is saved as a whole, under its process's row_version, so a question never lives with fewer than two cases and
-a case never without its question. Cases retire and restore with the process that decides (step_retire.OWNED_BY_STEP); a
-case that leads TO a process blocks that process's retire, by name."""
 from fastapi import HTTPException
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, aliased
@@ -14,7 +7,6 @@ from models import BfcNode, BfcNodeCase
 from services import audit, lifecycle
 
 MIN_CASES, MAX_CASES = 2, 20
-# CS-3: False → every case must name a next process.
 ENDS_HERE_ALLOWED = True
 
 
@@ -29,7 +21,6 @@ def cases_from(db: Session, node_ids) -> list[BfcNodeCase]:
 
 
 def arrivals(db: Session, node_ids) -> list[dict]:
-    """The cases that lead to these processes, each with the process that decides and its question."""
     src = aliased(BfcNode)
     rows = db.execute(select(BfcNodeCase, src).join(src, src.bfc_node_id == BfcNodeCase.bfc_node_id)
                       .where(BfcNodeCase.next_bfc_node_id.in_(node_ids), BfcNodeCase.is_active)
@@ -39,7 +30,6 @@ def arrivals(db: Session, node_ids) -> list[dict]:
 
 
 def shown(db: Session, nodes: list[BfcNode]) -> list[dict]:
-    """The decision of each of these processes that has one, in the order given."""
     asking = [n for n in nodes if n.decision_question]
     if not asking:
         return []
@@ -108,7 +98,6 @@ def _match(live: list[BfcNodeCase], cases: list[dict]) -> list[BfcNodeCase | Non
 
 
 def _retired_twin(db: Session, node_id: int, label: str) -> BfcNodeCase | None:
-    """S1-7: naming a removed case again brings its row back, so a comparison follows it."""
     return db.scalars(select(BfcNodeCase).where(
         BfcNodeCase.bfc_node_id == node_id, ~BfcNodeCase.is_active,
         func.lower(func.btrim(BfcNodeCase.case_label)) == _key(label))
@@ -116,8 +105,6 @@ def _retired_twin(db: Session, node_id: int, label: str) -> BfcNodeCase | None:
 
 
 def save(db: Session, actor_id: int, node: BfcNode, row_version: int, question: str | None, cases: list[dict]) -> dict:
-    """The whole decision at once: a case left out is removed, no question means "always". `cases`:
-    {bfc_node_case_id?, case_label, next_bfc_node_id | None}, in display order."""
     question = _check(question, cases)
     locked = _lock(db, node, {c["next_bfc_node_id"] for c in cases if c["next_bfc_node_id"] is not None})
     lifecycle.check_live(node, row_version)
@@ -154,7 +141,7 @@ def save(db: Session, actor_id: int, node: BfcNode, row_version: int, question: 
             if row.bfc_node_case_id is not None:
                 row.updated_by = actor_id
     node.decision_question, node.updated_by = question, actor_id
-    flag_modified(node, "updated_by")                           # the decision's one version is its process's
+    flag_modified(node, "updated_by")
     db.flush()
     after = read(db, node)
     audit.record(db, "STEP_DECISION_SAVED", actor_id=actor_id, project_id=node.project_id, target_table="bfc_node",
@@ -172,8 +159,6 @@ def _trail(d: dict) -> list[dict]:
 
 
 def broken(db: Session, project_id: int | None) -> list[dict]:
-    """Must be empty: a live process with a question and fewer than two live cases, live cases without a question, or a
-    live case that leads to a retired process — what the service holds and the database does not."""
     nxt = aliased(BfcNode)
     n = func.count(BfcNodeCase.bfc_node_case_id)
     to_retired = n.filter(nxt.is_active.is_(False))

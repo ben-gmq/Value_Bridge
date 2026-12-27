@@ -1,6 +1,3 @@
-"""Slice Change requests routes (docs/slice_change_requests_spec.md §4). Reads are project_ctx / object_guard at VIEW;
-every write needs EDIT and component CHANGE_REQUEST (409 COMPONENT_OFF when off; criterion 49b). Deciding is an
-editor's (SC-7, criterion 192). A change request of a project you cannot see is a 404."""
 from fastapi import Depends
 from sqlalchemy.orm import Session
 

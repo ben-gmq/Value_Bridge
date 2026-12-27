@@ -33,7 +33,7 @@ from services.application import is_as_is_only
 MOVED = "SOLUTIONS_MOVED"
 REASON = "UF-3"
 LINKS = (BenefitSolution, SolutionPhase, SolutionDependency, BrSolution, ApplicationSolution)
-REASON_MAX = 4000                      # schemas.scope.BrSystemIn.fit_reason
+REASON_MAX = 4000
 LISTED = {
     "several_systems": "Solution with several systems: its function requirements are left without a system",
     "no_system": "Solution with no system: nothing to copy",
@@ -63,7 +63,7 @@ class _Move:
         self.counts: dict[str, int] = defaultdict(int)
         self.listed: dict[str, list[str]] = {k: [] for k in LISTED}
         self.solutions = {s.solution_id: s for s in _all(db, Solution, self.pid)}
-        self.systems: dict[int, list[tuple[Application, str | None]]] = defaultdict(list)     # live solution → its systems
+        self.systems: dict[int, list[tuple[Application, str | None]]] = defaultdict(list)
         for link, app in db.execute(
                 select(ApplicationSolution, Application)
                 .join(Application, Application.application_id == ApplicationSolution.application_id)
@@ -77,7 +77,6 @@ class _Move:
                      target_table=row.__table__.name, target_id=lifecycle.pk(row),
                      detail={"label": lifecycle.label(row), **previous, **self.detail})
 
-    # ---- 1 ----------------------------------------------------------------------------------------------------------
     def copy_to_requirements(self) -> None:
         wanted: dict[tuple[int, int], tuple[BusinessRequirement, Application, list[str]]] = {}
         rows = self.db.execute(
@@ -102,7 +101,7 @@ class _Move:
             pair, row = f"{br.br_number} ↔ {app.application_code}", have.get(key)
             if reasons and (row is not None or br.no_system_needed):
                 self.listed["notes_not_copied"].append(f"{pair}: {', '.join(sorted({r.split(':')[0] for r in reasons}))}")
-            if row is not None:                                # someone already named it: their verdict stands
+            if row is not None:
                 if br.is_active and not row.is_active:
                     self.listed["removed_before"].append(pair)
                 continue
@@ -120,9 +119,7 @@ class _Move:
             self.db.add(row)
             self.counts["requirement_systems" if br.is_active else "requirement_systems_retired"] += 1
 
-    # ---- 2 ----------------------------------------------------------------------------------------------------------
     def move_frs(self) -> dict[int, list[str]]:
-        """Returns solution → the FRs left without a system, for the list."""
         left: dict[int, list[str]] = defaultdict(list)
         complete = set(self.db.scalars(select(FrInterface.fr_id).where(FrInterface.project_id == self.pid,
                                                                        FrInterface.is_active)))
@@ -130,10 +127,10 @@ class _Move:
             sol = self.solutions[fr.solution_id]
             systems = self.systems[sol.solution_id] if sol.is_active and not sol.is_rejected else []
             name = fr.fr_number + ("" if fr.is_active else " (retired)")
-            if fr.fr_type_behaviour == "INTERFACE":            # it has a source and a target, never a system of its own
+            if fr.fr_type_behaviour == "INTERFACE":
                 if fr.is_active and fr.fr_id not in complete:
                     self.listed["interface_incomplete"].append(name)
-            elif fr.application_id is not None:                # someone already chose one
+            elif fr.application_id is not None:
                 pass
             elif len(systems) != 1:
                 if sol.is_active:
@@ -150,7 +147,6 @@ class _Move:
             self._updated(fr, previous_solution=sol.solution_number)
         return left
 
-    # ---- 3, 4 -------------------------------------------------------------------------------------------------------
     def clear_risks(self) -> None:
         for risk in _all(self.db, Risk, self.pid, Risk.solution_id.is_not(None)):
             number = self.solutions[risk.solution_id].solution_number
@@ -164,9 +160,7 @@ class _Move:
             self.counts[model.__tablename__] += 1
         self.db.flush()
 
-    # ---- 5 ----------------------------------------------------------------------------------------------------------
     def still_pointing(self) -> list[str]:
-        """Read from the foreign keys themselves (lifecycle.LINKS), so a table added later is caught too."""
         out = []
         for link in lifecycle.dependents_of(Solution):
             for col in (getattr(link.child, c) for c, p in link.pairs if p == "solution_id"):
@@ -176,7 +170,6 @@ class _Move:
                     out.append(f"{n} {link.child.__tablename__}")
         return out
 
-    # ---- the list ---------------------------------------------------------------------------------------------------
     def list_solutions(self, left: dict[int, list[str]]) -> None:
         brs: dict[int, list[str]] = defaultdict(list)
         for sid, number in self.db.execute(
@@ -218,11 +211,10 @@ class _Move:
 
 
 def _project(db: Session, actor: AppUser, project: Project, operator: str, check: bool) -> dict:
-    """Leaves nothing uncommitted behind: the project is moved whole, or not at all."""
     pid = project.project_id
     out = {"project_id": pid, "counts": {}, "listed": {}, "switched_off": False, "skipped": False, "refused": None}
     try:
-        if not access.hold_for_script(db, pid):                                    # B12: run it again if cancelled
+        if not access.hold_for_script(db, pid):
             db.rollback()
             return {**out, "skipped": True}
         # every write to a component holds these rows FOR SHARE, so it waits for this transaction (and this one for it)
@@ -257,8 +249,6 @@ def _project(db: Session, actor: AppUser, project: Project, operator: str, check
 
 
 def apply(db: Session, actor_email: str, operator: str, check: bool = False) -> Iterator[dict]:
-    """`check`: does everything, reports it, and rolls each project back. One result per project as it finishes, so what is
-    listed for a person is shown even when a later project fails."""
     operator = (operator or "").strip()
     if not operator:
         raise SystemExit("--operator names the person running this")

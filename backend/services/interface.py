@@ -1,12 +1,3 @@
-"""Interface detail and the generated interface list (§7.5 describe_interface, §4.4 interface_list,
-D-27, A-55). Spec: docs/slice6b2_spec.md; schema: docs/slice6b_schema.md §4–§7.
-
-The PUT is one transaction: every scope, liveness and code check runs before the first write, the
-carried set changes only through the no-commit lifecycle helpers, and it commits once (DR6b2-P3).
-The detail row is locked FOR UPDATE and its row_version is bumped on every successful PUT, so a
-change to the carried set alone still makes a stale tab's save a 409 (DR6b2-P1).
-
-Only an FR whose type *behaves* as INTERFACE carries detail (criterion 102) — never a code test."""
 from datetime import UTC, datetime
 
 from fastapi import HTTPException
@@ -32,14 +23,13 @@ def _stale() -> HTTPException:
 
 def _live_fr(db: Session, fr: FunctionRequirement, write: bool = True) -> None:
     lifecycle.lock_for_share(db, fr)
-    if not fr.is_active:                                   # DR6b2-P4
+    if not fr.is_active:
         raise HTTPException(409, f"{lifecycle.label(fr)} is retired. Restore it first.")
-    if write and fr.fr_type_behaviour != INTERFACE:        # behaviour, never the code (102)
+    if write and fr.fr_type_behaviour != INTERFACE:
         raise HTTPException(422, "Only an interface-type function requirement carries interface detail")
 
 
 def _scoped(db: Session, model, pk_col, ids: list[int], project_id: int) -> dict[int, object]:
-    """Fetched within the FR's project before any lock or label: a foreign or missing id is 404."""
     rows = {getattr(r, pk_col.key): r for r in db.scalars(select(model).where(pk_col.in_(ids),
                                                                                 model.project_id == project_id))}
     if len(rows) != len(set(ids)):
@@ -47,7 +37,6 @@ def _scoped(db: Session, model, pk_col, ids: list[int], project_id: int) -> dict
     return rows
 
 
-# ---- read ---------------------------------------------------------------------------------------
 def read_interface(db: Session, fr: FunctionRequirement) -> dict:
     fi = db.get(FrInterface, fr.fr_id)
     if fi is None:
@@ -64,16 +53,14 @@ def read_interface(db: Session, fr: FunctionRequirement) -> dict:
                          "note": c.note} for c, de in carried]}
 
 
-# ---- describe (PUT) -----------------------------------------------------------------------------
 def describe_interface(db: Session, actor_id: int, fr: FunctionRequirement, body) -> dict:
-    """`body` is schemas.interface.InterfaceIn: carried items whose `note` was not sent keep theirs."""
     _live_fr(db, fr)
     src, tgt = body.source_application_id, body.target_application_id
     if src == tgt:
         raise HTTPException(422, "Source and target must be different applications")
     wanted = {c.data_entity_id: c for c in body.carried}
     if len(wanted) != len(body.carried):
-        raise HTTPException(422, "A data entity is listed twice")                          # DR6b2-D2
+        raise HTTPException(422, "A data entity is listed twice")
     apps = _scoped(db, Application, Application.application_id, [src, tgt], fr.project_id)
     des = _scoped(db, DataEntity, DataEntity.data_entity_id, sorted(wanted), fr.project_id) if wanted else {}
     for row in [apps[i] for i in sorted(apps)] + [des[i] for i in sorted(des)]:            # id order
@@ -85,7 +72,7 @@ def describe_interface(db: Session, actor_id: int, fr: FunctionRequirement, body
     fi = db.get(FrInterface, fr.fr_id)
     if fi is not None:
         lifecycle.lock(db, fi)                                                             # FOR UPDATE (DR6b2-P1)
-        if body.row_version is None or fi.row_version != body.row_version:                 # update / restore (P2)
+        if body.row_version is None or fi.row_version != body.row_version:
             raise _stale()
     # ---- every check has passed; the writes start here (DR6b2-P3) ----
     values = {"source_application_id": src, "target_application_id": tgt, "volume_note": body.volume_note, **codes}
@@ -100,7 +87,7 @@ def describe_interface(db: Session, actor_id: int, fr: FunctionRequirement, body
         for k, v in values.items():
             setattr(fi, k, v)
         changed = {k: previous[k] for k in AUDITED if previous[k] != values[k]}
-        if changed:                                                                        # DR6b2-S1
+        if changed:
             detail = {f"previous_{k}": v for k, v in changed.items() if k in ("volume_note",)}
             for k in ("source_application_id", "target_application_id"):
                 if k in changed:
@@ -126,8 +113,6 @@ def _code_of(db: Session, code_id: int | None) -> str | None:
 
 
 def new_detail(db: Session, actor_id: int, fr: FunctionRequirement, values: dict) -> FrInterface:
-    """THE one place a new interface detail row is created (sara 11c M1): the PUT and "Create interface FR from these
-    flows" both come here. No checks, no commit — the callers have checked liveness and own the transaction."""
     fi = FrInterface(fr_id=fr.fr_id, project_id=fr.project_id, created_by=actor_id, **values)
     db.add(fi)
     db.flush()
@@ -136,8 +121,6 @@ def new_detail(db: Session, actor_id: int, fr: FunctionRequirement, values: dict
 
 def create_detail(db: Session, actor_id: int, fr: FunctionRequirement, source_application_id: int,
                   target_application_id: int, carried: dict[int, str | None]) -> FrInterface:
-    """A new interface on a new FR with its carried entities and their notes, inside the caller's transaction
-    (slice 11c seeding). Shares new_detail and the carried-set writer with the PUT, so both stay identical."""
     fi = new_detail(db, actor_id, fr, {"source_application_id": source_application_id,
                                        "target_application_id": target_application_id})
     _replace_carried(db, actor_id, fi, {de: CarriedIn(data_entity_id=de, note=note) for de, note in carried.items()})
@@ -160,12 +143,11 @@ def _replace_carried(db: Session, actor_id: int, fi: FrInterface, wanted: dict) 
             lifecycle.relink(db, actor_id, row)
             if note_sent:
                 row.note = item.note
-        elif note_sent and row.note != item.note:          # S6b2-4: an untouched note is kept
+        elif note_sent and row.note != item.note:
             row.note, row.updated_by = item.note, actor_id
     db.flush()
 
 
-# ---- remove (DELETE) ----------------------------------------------------------------------------
 def remove_interface(db: Session, actor_id: int, fr: FunctionRequirement, row_version: int) -> None:
     """Carried rows retire, then the detail — one write (S6b Q-5), explicit flush order for the guard FK."""
     _live_fr(db, fr, write=False)
@@ -174,7 +156,7 @@ def remove_interface(db: Session, actor_id: int, fr: FunctionRequirement, row_ve
         raise HTTPException(409, f"{fr.fr_number} has no interface detail to remove")
     lifecycle.lock(db, fi)
     lifecycle.check_version(fi, row_version)
-    at = datetime.now(UTC)                                 # one action, one deleted_at (sara L3)
+    at = datetime.now(UTC)
     for row in db.scalars(select(FrInterfaceDataEntity).where(FrInterfaceDataEntity.fr_id == fi.fr_id,
                                                               FrInterfaceDataEntity.is_active)):
         lifecycle.retire_row(db, actor_id, row, at)
@@ -187,7 +169,6 @@ def live_detail_exists(db: Session, fr_id: int) -> bool:
     return db.scalar(select(FrInterface.fr_id).where(FrInterface.fr_id == fr_id, FrInterface.is_active)) is not None
 
 
-# ---- the generated list -------------------------------------------------------------------------
 def interface_list(db: Session, project_id: int, source: int | None = None, target: int | None = None,
                    status: str | None = None) -> dict:
     rows = [dict(r) for r in db.execute(text(
@@ -205,40 +186,34 @@ def interface_list(db: Session, project_id: int, source: int | None = None, targ
         r["carried"] = carried.get(r["fr_id"], [])
         missing = [m for m, ok in (("endpoints", r["is_described"]), ("method", bool(r["method_code"])),
                                    ("data_entities", bool(r["carried"]))) if not ok]
-        r["missing"], r["is_complete"] = missing, not missing                               # S6b2-1
+        r["missing"], r["is_complete"] = missing, not missing
         if status and r["fulfilment_status_code"] != status:
             continue
         if source is not None or target is not None:
             if not r["is_described"]:
-                unfilterable += 1                                                           # S6b2-2
+                unfilterable += 1
                 continue
             if not _pair_matches(r, source, target, two_way):
                 continue
         out.append(r)
     return {"rows": out, "unfilterable_incomplete": unfilterable,
-            "generated_at": datetime.now(UTC).isoformat()}                       # the print stamp's time (1f P3)
+            "generated_at": datetime.now(UTC).isoformat()}
 
 
 def _two_way(db: Session, project_id: int) -> set[str]:
-    """The project's two-way pattern codes, by behaviour (B15). Retired rows too: an interface keeps the pattern it
-    holds. A code means one thing in a project — an override keeps the company code's behaviour (R10)."""
     return set(db.scalars(select(CodeMaster.code).where(
         CodeMaster.category == "INTERFACE_PATTERN", CodeMaster.behaviour_code == "TWO_WAY",
         CodeMaster.project_id.is_(None) | (CodeMaster.project_id == project_id))))
 
 
 def _pair_matches(r: dict, source: int | None, target: int | None, two_way: set[str]) -> bool:
-    """S6b2-3: direction as stored; a two-way interface matches either way round."""
     def fits(s, t):
         return (source is None or s == source) and (target is None or t == target)
     src, tgt = r["source_application_id"], r["target_application_id"]
     return fits(src, tgt) or (r["pattern_code"] in two_way and fits(tgt, src))
 
 
-# ---- consistency_check --------------------------------------------------------------------------
 def interface_under_inactive(db: Session, project_id: int | None) -> list[dict]:
-    """Live detail whose FR or an endpoint is retired; live carried rows whose detail or entity is
-    retired. Must be empty."""
     p = "" if project_id is None else "AND fi.project_id = :p"
     q = text(f"""
         SELECT fi.fr_id, NULL::bigint AS data_entity_id FROM fr_interface fi

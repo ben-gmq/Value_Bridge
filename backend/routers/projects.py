@@ -1,4 +1,3 @@
-"""Projects, programs, components, members and code lookups (§9; D-37, D-40, slice7_schema §8)."""
 from fastapi import Depends
 from sqlalchemy.orm import Session
 
@@ -22,15 +21,14 @@ _auth = authenticated()
 _admin = platform_admin()
 _reader = project_ctx("VIEW")
 _editor = project_ctx("EDIT")
-_proj_admin = project_ctx("ADMIN")             # a project admin or a platform admin: members, access list (D-71)
-_platform = project_ctx("PLATFORM")            # platform admins only: the FTC-only project settings (D-71 (6))
+_proj_admin = project_ctx("ADMIN")
+_platform = project_ctx("PLATFORM")
 _prog_reader = program_ctx("VIEW")
-_prog_admin = program_ctx("ADMIN")              # a program admin or a platform admin: its members (D-71)
+_prog_admin = program_ctx("ADMIN")
 _prog_member_admin = program_object_guard(ProgramMember, "ADMIN")
 _member_admin = object_guard(ProjectMember, "ADMIN")
 
 
-# ---- projects ----
 @router.get("/projects", response_model=list[ProjectOut], **_auth.route)
 def list_projects(user: AppUser = Depends(_auth.dep), db: Session = Depends(get_db)):
     return project_service.list_visible_projects(db, user)
@@ -62,7 +60,6 @@ def update_project(project_id: int, body: ProjectPatch, db: Session = Depends(ge
                                           body.row_version, fields)
 
 
-# ---- status, the archive clock and retiring (slice 16: AR-8, AR-10, U2) ----
 @router.patch("/projects/{project_id}/status", response_model=ProjectOut, **_editor.route)
 def set_project_status(project_id: int, body: ProjectStatusIn, user: AppUser = Depends(_auth.dep),
                        db: Session = Depends(get_db)):
@@ -93,7 +90,6 @@ def project_codes(project_id: int, category: str, for_picker: bool = False, db: 
     return code_master.for_display(db, project_id, category.upper(), for_picker)
 
 
-# ---- components and data model depth (D-37, D-39, slice7_schema §5) ----
 @router.get("/project-templates", response_model=list[TemplateOut], **_auth.route)
 def list_templates(db: Session = Depends(get_db)):
     return components.templates(db)
@@ -124,8 +120,6 @@ def set_depth(project_id: int, body: DepthIn, actor: AppUser = Depends(_auth.dep
                                 body.data_model_depth, body.row_version)
 
 
-# ---- the FTE basis and the volume summary (D-67, slice 13c): a platform admin sets the basis (Q-7, D-71 (6));
-# everyone who sees the project reads the summary. A project setting, not a component write: no component=.
 @router.put("/projects/{project_id}/fte-basis", response_model=FteBasisOut, **_platform.route)
 def set_fte_basis(project_id: int, body: FteBasisIn, actor: AppUser = Depends(_auth.dep),
                   db: Session = Depends(get_db)):
@@ -138,8 +132,6 @@ def volume_summary(project_id: int, db: Session = Depends(get_db)):
     return process_volume.summary(db, project_service.get_project(db, project_id))
 
 
-# ---- the DFD rule (D-70; slice13_schema §2.5): everyone sees it, a platform admin changes it (Q-5, D-71 (6)).
-# A project setting, not a component write: no component= (the rule only has effect where the chart's DFD is on).
 @router.get("/projects/{project_id}/dfd-rule", response_model=DfdRuleOut, **_reader.route)
 def read_dfd_rule(project_id: int, db: Session = Depends(get_db)):
     return dfd_rule.describe(db, project_service.get_project(db, project_id))
@@ -158,7 +150,6 @@ def set_dfd_rule(project_id: int, body: DfdRuleIn, actor: AppUser = Depends(_aut
                              body.codes, body.row_version, body.preview_digest)
 
 
-# ---- access: who can open the project, members (project ADMIN), restriction (PLATFORM) (D-40, OR-6, D-71) ----
 @router.get("/projects/{project_id}/access", response_model=EffectiveAccessOut, **_proj_admin.route)
 def effective_access(project_id: int, db: Session = Depends(get_db)):
     return project_service.effective_access(db, project_service.get_project(db, project_id))
@@ -205,7 +196,6 @@ def set_restriction(project_id: int, body: RestrictionIn, actor: AppUser = Depen
                                            body.is_restricted, body.confirm_hash)
 
 
-# ---- programs ----
 @router.get("/programs", response_model=list[ProgramOut], **_auth.route)
 def list_programs(user: AppUser = Depends(_auth.dep), db: Session = Depends(get_db)):
     return program_service.list_visible_programs(db, user)
@@ -231,7 +221,6 @@ def read_program(program_id: int, eff=Depends(_prog_reader.dep), db: Session = D
     return ProgramOut.model_validate(p).model_copy(update={"my_access_level": eff.level})
 
 
-# ---- program members (D-71 (2), (5)): the program's admins and platform admins ----
 @router.get("/programs/{program_id}/members", response_model=list[ProgramMemberOut], **_prog_admin.route)
 def list_program_members(program_id: int, db: Session = Depends(get_db)):
     return program_service.list_members(db, program_service.get_program(db, program_id))
@@ -280,4 +269,4 @@ def add_project_to_program(program_id: int, body: ProgramMoveIn, actor: AppUser 
 def remove_project_from_program(program_id: int, project_id: int, confirm_hash: str | None = None,
                                 actor: AppUser = Depends(_admin.dep), db: Session = Depends(get_db)):
     return program_service.move_project_program(db, actor, project_id, None, confirm_hash,
-                                                expected_from_program_id=program_id)   # M1
+                                                expected_from_program_id=program_id)

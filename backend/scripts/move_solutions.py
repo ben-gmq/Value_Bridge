@@ -42,7 +42,7 @@ def main() -> None:
             show(row)
             refused |= row["refused"] is not None
     if refused:
-        raise SystemExit(1)            # a project left as it was must not pass silently in a scripted run
+        raise SystemExit(1)
 
 
 if __name__ == "__main__":

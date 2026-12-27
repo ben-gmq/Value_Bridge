@@ -1,12 +1,3 @@
-"""Process flow as a file — `vb-process-flow/2.0` (design §7.2b, D-25; slice 1e-b spec). Piece (a1): the published
-format (schema, worked example and the AI conversion prompt pack) and the export of one anchor's flow. Piece (a2):
-the re-import in merge mode — validate and commit on the one bulk pipeline (VB law 8), staged one `import_row` per
-file object (spec §3). Piece (b): new outside parties and flows, and replace mode — the step I/O and trigger links a
-file's own steps leave out of a list they state are retired, or kept when a BR CRUD or an external flow needs them.
-
-The file carries what the DFD is drawn from — steps, performers, inputs, outputs, triggers and external flows — and
-no edges and no lanes (D-38). Export writes every list, empty as `[]`, so an export re-imported changes nothing
-(spec §7, §10.1)."""
 import hashlib
 import json
 import re
@@ -27,9 +18,8 @@ from services import audit, bfc, bulk, components, data_entity, external_entity,
 from services.bulk import msg
 
 PACK_PATH = Path(__file__).resolve().parent.parent / "assets" / "flow_prompt_pack.md"
-APPROVED_SERVICE = "Claude Enterprise (FTC account)"                 # FI-6, FI-10: the only one
+APPROVED_SERVICE = "Claude Enterprise (FTC account)"
 
-# The worked example of design §7.2b; tests prove it validates against the published schema (criterion 95).
 EXAMPLE = {
     "format": FORMAT,
     "parent": {"hier_code": "01.02.03", "name": "Order to cash — order capture"},
@@ -58,19 +48,14 @@ def _pack() -> str:
 
 
 def schema() -> dict:
-    """GET /process-flow-json/schema: the format, its generated JSON Schema, the worked example and the prompt
-    pack. The pack is for Claude Enterprise under FTC's account only (FI-6, FI-10); its first section tells the
-    consultant so, and to remove personal data before pasting (VB-013)."""
     pack = _pack()
     rules = pack.split("## Before you start", 1)[1].split("\n---", 1)[0]
     return {"format": FORMAT, "approved_ai_service": APPROVED_SERVICE,
-            "ai_rules": "Before you start" + rules.rstrip(),      # travels with a saved schema file (sara L3)
+            "ai_rules": "Before you start" + rules.rstrip(),
             "schema": json_schema(), "example": EXAMPLE, "prompt_pack": pack}
 
 
 def check_anchor(db: Session, node: BfcNode, lock: bool = True) -> None:
-    """Spec §4 rule 6: an anchor is a live parent node at level 2–4 (its children sit at a process level), and
-    its chart's DFD component is on (P3). Shared by export (a read: lock=False) and import (locked)."""
     if not node.is_active:
         raise HTTPException(422, "This node is retired. Restore it first")
     if node.is_process:
@@ -78,11 +63,10 @@ def check_anchor(db: Session, node: BfcNode, lock: bool = True) -> None:
     if node.level_no + 1 not in bfc.PROCESS_LEVELS:
         raise HTTPException(422, "A flow sits under a node whose children can be processes "
                                  f"(levels {bfc.PROCESS_LEVELS[0] - 1} to {bfc.PROCESS_LEVELS[-1] - 1})")
-    components.require_on(db, node.project_id, components.node_dfd_component(node), lock)    # 409 COMPONENT_OFF
+    components.require_on(db, node.project_id, components.node_dfd_component(node), lock)
 
 
 def _children(db: Session, anchor: BfcNode) -> list[BfcNode]:
-    """The anchor's live direct process children, in chart order (FI-9: only these are a file's steps)."""
     return list(db.scalars(select(BfcNode).where(
         BfcNode.project_id == anchor.project_id, BfcNode.parent_bfc_node_id == anchor.bfc_node_id,
         BfcNode.is_active, BfcNode.is_process).order_by(BfcNode.seq_no)))
@@ -96,9 +80,6 @@ def _performer(db: Session, node: BfcNode) -> dict | None:
 
 
 def export(db: Session, anchor: BfcNode) -> dict:
-    """The anchor's direct process children as `vb-process-flow/2.0` (spec §7). Every list is written, empty as
-    `[]`, so replace mode on an unchanged export retires nothing. A to-be step carries its BR number (its
-    identity, R2-D1); an as-is step has none and is matched by name."""
     check_anchor(db, anchor, lock=False)
     steps = _children(db, anchor)
     if not steps:
@@ -164,22 +145,17 @@ def export(db: Session, anchor: BfcNode) -> dict:
 
 
 def download_name(anchor: BfcNode) -> str:
-    """Server-made, never from user text (§7.11): the chart and the anchor's code."""
     return f"vb-flow-{anchor.bfc_set_code.lower().replace('_', '')}-{anchor.hier_code}.json"
 
 
-# ==== the import (piece a2) ==========================================================================================
 TARGET = "PROCESS_FLOW"
 SLUG = "process-flow"
 MODES = ("merge", "replace")
-DE_NUMBER = re.compile(r"^DE-\d+$")                  # spec §3: a DE number is always a number, never a name
-KEY_CAP = 250                                        # import_row.business_key
+DE_NUMBER = re.compile(r"^DE-\d+$")
+KEY_CAP = 250
 
 
 def clean(value: str | None) -> str | None:
-    """Rule 13 (D4): every name and reference is cleaned as 1e-a cleans a cell — Unicode whitespace and invisible
-    edge characters stripped — and inner runs of space collapsed; empty → None. Matching then uses
-    bfc.normalise_name, for steps, data entities, triggers and parties alike."""
     value = xlsx.clean_cell(value)
     return re.sub(r"\s+", " ", value) if isinstance(value, str) else value
 
@@ -190,7 +166,6 @@ def _norm(value: str) -> str:
 
 @dataclass
 class Row:
-    """One file object on its way through validate or commit (spec §3)."""
     kind: str
     path: str
     verdict: str = "MATCH"
@@ -199,16 +174,14 @@ class Row:
     source_ref: str | None = None
     errors: list[dict] = field(default_factory=list)
     warnings: list[dict] = field(default_factory=list)
-    obj: dict | None = None              # the file object itself (STEP, EXTERNAL_ENTITY): commit re-reads it
-    pins: dict = field(default_factory=dict)   # what it resolved to; a different resolution at commit is an error
-    plan: dict = field(default_factory=dict)   # what the apply needs and the preview shows
+    obj: dict | None = None
+    pins: dict = field(default_factory=dict)
+    plan: dict = field(default_factory=dict)
     target_id: int | None = None
-    target: dict | None = None           # a RETIRE or KEPT row: what it acts on, {table, id, label} (S4-2)
+    target: dict | None = None
 
     @property
     def pair(self) -> tuple[str, str]:
-        """D5: a re-checked row meets its staged row by (row_kind, source_path); a RETIRE or KEPT row, which has no
-        path, by what it acts on."""
         return (self.kind, self.path) if self.path is not None else (self.kind, _target_key(self.target))
 
 
@@ -219,8 +192,6 @@ def _target_key(target: dict) -> str:
 def _stored_pair(r: ImportRow) -> tuple[str, str]:
     return (r.row_kind, r.source_path) if r.source_path is not None else (r.row_kind, _target_key(r.payload["target"]))
 
-
-# ---- reading the file (file-level: 422, nothing staged) ------------------------------------------------------------
 
 def _reject_constant(name: str):
     raise ValueError(f"{name} is not a number JSON allows")
@@ -236,9 +207,6 @@ def _no_duplicate_keys(pairs: list[tuple]) -> dict:
 
 
 def read_file(body: bytes) -> dict:
-    """§7.12a: valid UTF-8 JSON, no NaN / Infinity, no repeated key, not nested past what the stack allows; then the
-    strict 2.0 model (unknown keys refused, so `edges` and `lanes` are, D-38). Returns the file as given — a key
-    left out stays left out (rules 2, 3, 12)."""
     try:
         raw = json.loads(body.decode("utf-8"), parse_constant=_reject_constant, object_pairs_hook=_no_duplicate_keys)
     except RecursionError:
@@ -273,11 +241,9 @@ def _anchor(db: Session, project_id: int, anchor_id: int, lock: bool) -> BfcNode
         raise HTTPException(404, "Not found")
     if lock:
         lifecycle.lock(db, anchor)                   # two imports into one anchor take turns
-    check_anchor(db, anchor, lock=lock)              # rule 6 and P3: the anchor's chart's DFD component
+    check_anchor(db, anchor, lock=lock)
     return anchor
 
-
-# ---- resolving the file against the database (validate, and again at commit under lock) ----------------------------
 
 def _performer_text(p: dict | None) -> str | None:
     if p is None:
@@ -290,9 +256,6 @@ def _performer_key(p: dict | None):
 
 
 class _Resolver:
-    """Rules 1–17 of spec §4. Run at validate, and at commit under the batch's locks; both runs must agree row for
-    row (rule 14, D5), RETIRE and KEPT rows included (§7.2b: the RETIRE set re-computed inside the lock)."""
-
     def __init__(self, db: Session, anchor: BfcNode, doc: dict, lock: bool, mode: str = "merge"):
         self.db, self.anchor, self.doc, self.lock, self.mode = db, anchor, doc, lock, mode
         self.pid = anchor.project_id
@@ -326,7 +289,6 @@ class _Resolver:
         self._unique_keys()
         return self.rows
 
-    # -- steps (rules 1, 4, 5, 11, 12, 14, 15) --
     def _steps(self, steps: list[dict]) -> None:
         db, anchor = self.db, self.anchor
         numbers = sorted({clean(s["br_number"]) for s in steps if s.get("br_number")})
@@ -351,13 +313,13 @@ class _Resolver:
                 if not self.to_be:
                     r.errors.append(msg("BR_ON_AS_IS", "An as-is step has no BR number; it is matched by its name. "
                                         "Remove br_number.", "br_number"))
-                elif s.get("row_version") is None:                                      # rule 11 (D1)
+                elif s.get("row_version") is None:
                     r.errors.append(msg("BR_NEEDS_VERSION", "BR numbers come only from a VB export — remove it or "
                                         "re-export.", "br_number", br_number=number))
                 elif number not in brs:
                     r.errors.append(msg("BR_UNKNOWN", f"There is no live {number} in this project.", "br_number",
                                         br_number=number))
-                elif brs[number] not in self.processes:                                 # rule 5 (FI-9)
+                elif brs[number] not in self.processes:
                     r.errors.append(msg("BR_OUT_OF_SCOPE", f"{number}'s step is not directly under {anchor.hier_code}; "
                                         "a file updates only the steps directly under the node you chose.",
                                         "br_number", br_number=number, anchor=anchor.hier_code))
@@ -366,7 +328,7 @@ class _Resolver:
             else:
                 r.business_key = nkey[:KEY_CAP] or None
                 live = self.by_name.get(nkey)
-                if live is not None and live.is_process:                                # design rule 2 (R2-P1)
+                if live is not None and live.is_process:
                     node = live
                     r.warnings.append(msg("MATCHED_BY_NAME", f"Matched existing step {live.hier_code} by name.",
                                           "name", hier_code=live.hier_code))
@@ -378,11 +340,11 @@ class _Resolver:
                                         f"{anchor.hier_code}; an as-is step is matched by its name. Re-export, or "
                                         "remove hier_code to add it as a new step.", "hier_code"))
             if node is not None:
-                if clean(s.get("hier_code")) and clean(s["hier_code"]) != node.hier_code:      # sara L1
+                if clean(s.get("hier_code")) and clean(s["hier_code"]) != node.hier_code:
                     r.errors.append(msg("MOVED", f"{number or name} moved since export: now {node.hier_code}, file "
                                         f"says {s['hier_code']} — re-export.", "hier_code",
                                         now=node.hier_code, file=s["hier_code"]))
-                if s.get("row_version") is not None and s["row_version"] != node.row_version:   # rule 4 (FI-3)
+                if s.get("row_version") is not None and s["row_version"] != node.row_version:
                     perf = _performer_text(bfc.describe_performer(db, node)) or "none"
                     desc = node.data_processing_desc or ""
                     r.errors.append(msg("STALE", f"This step changed in VB since the export. It is now named "
@@ -395,12 +357,12 @@ class _Resolver:
                     node = None
                 else:
                     taken[node.bfc_node_id] = key
-            if nkey and nkey in names:                                                  # Q1
+            if nkey and nkey in names:
                 r.errors.append(msg("NAME_REPEATED", f"Step {names[nkey]} in this file has the same name.", "name"))
             names.setdefault(nkey, key)
             clash = self.by_name.get(nkey)
             if nkey and clash is not None and (node is None or clash.bfc_node_id != node.bfc_node_id) \
-                    and not any(e["code"] in ("TWO_STEPS_ONE_NODE",) for e in r.errors):   # rule 5
+                    and not any(e["code"] in ("TWO_STEPS_ONE_NODE",) for e in r.errors):
                 r.errors.append(msg("NAME_TAKEN", f"'{name}' already exists under {anchor.hier_code} "
                                     f"({clash.hier_code}).", "name", hier_code=clash.hier_code))
             if node is None and not r.errors:
@@ -411,12 +373,8 @@ class _Resolver:
             self._step_values(r, s, name, node)
 
     def _step_values(self, r: Row, s: dict, name: str, node: BfcNode | None) -> None:
-        """What the step would write (rules 3, 12), and its verdict: UPDATE when the name, description or performer
-        changes, MATCH when nothing does, INSERT for a new step."""
         values = {"node_name": name}
         if "description" in s:
-            # Rule 12: a description is text, not a name — kept exactly as given (line breaks and all, so an export
-            # round-trips); only an empty or blank one clears it (sara H1).
             d = s["description"]
             values["description"] = d if d is not None and d.strip() else None
         perf = self._performer(r, s)
@@ -427,13 +385,11 @@ class _Resolver:
             r.verdict = "INSERT"
             return
         r.target_id = node.bfc_node_id
-        r.pins = {"node": node.bfc_node_id, "row_version": node.row_version}            # rule 14 (D2)
+        r.pins = {"node": node.bfc_node_id, "row_version": node.row_version}
         if _step_changes(self.db, node, values):
             r.verdict = "UPDATE"
 
     def _performer(self, step: Row, s: dict):
-        """Rule 3 (FI-2): absent → keep; null → clear; a known live code → that performer; an unknown or retired one
-        → keep, with a warning. One PERFORMER row (MATCH only) per step that names one."""
         if "performer" not in s:
             return _KEEP
         p = s["performer"]
@@ -445,7 +401,7 @@ class _Resolver:
         if p["kind"] == "AI":
             label = clean(p["label"])
             r.business_key = f"{step.local_key}/AI"
-            if not label:                              # sara M2: caught here, never at commit
+            if not label:
                 r.errors.append(msg("NAME_REQUIRED", "Name the AI that performs this step.", "performer"))
                 return _KEEP
             found = {"kind": "AI", "code": None, "name": label, "ref_id": None}
@@ -465,7 +421,6 @@ class _Resolver:
         r.plan = {"performer": found}
         return found
 
-    # -- external parties (rule 8; piece a: matched only) --
     def _parties(self) -> None:
         db = self.db
         live = list(db.scalars(select(ExternalEntity).where(ExternalEntity.project_id == self.pid,
@@ -492,7 +447,7 @@ class _Resolver:
             else:
                 r.business_key = _norm(name)[:KEY_CAP] or None
                 found = by_name.get(_norm(name), [])
-                if len(found) > 1:                                                       # N2
+                if len(found) > 1:
                     r.errors.append(msg("NAME_AMBIGUOUS", f"'{name}' matches {found[0].ext_number} and "
                                         f"{found[1].ext_number}. Name it by its number.", "name"))
                 elif found:
@@ -509,9 +464,6 @@ class _Resolver:
             self.party_keys[e["key"]] = party
 
     def _new_party(self, r: Row, e: dict, name: str, new_names: dict[str, str]) -> None:
-        """Rule 8: a party named by no `ext_number` and no live name is created at commit, its EXT number minted
-        then (§9.8). Its kind must be a live EXTERNAL_ENTITY_KIND code of this project; one new name given twice in
-        the file is one party, so the second entry is an error."""
         r.verdict = "INSERT"
         if not name:
             r.errors.append(msg("NAME_REQUIRED", "Name the external party.", "name"))
@@ -531,7 +483,6 @@ class _Resolver:
         r.plan = {"name": name, "kind": kind}
         r.warnings.append(msg("NEW_PARTY", f"'{name}' is not an external party yet; it will be created.", "name"))
 
-    # -- triggers, inputs and outputs, external flows (rules 2, 7, 10, 13) --
     def _links(self, steps: list[dict]) -> None:
         db = self.db
         trigs: dict[str, list[ProcessTrigger]] = {}
@@ -581,7 +532,7 @@ class _Resolver:
         tr = self.trigger_rows.get(tk)
         if tr is not None:
             if tr.verdict == "INSERT" and tr.plan["kind"] != kind and \
-                    not any(e["code"] == "TWO_KINDS" for e in tr.errors):                # rule 7
+                    not any(e["code"] == "TWO_KINDS" for e in tr.errors):
                 tr.errors.append(msg("TWO_KINDS", f"The new trigger '{tname}' is given two kinds in this file.",
                                      "kind"))
             return tr
@@ -591,7 +542,7 @@ class _Resolver:
         live = trigs.get(tk, [])
         if not tname:
             tr.errors.append(msg("NAME_REQUIRED", "Name the trigger.", "name"))
-        elif len(live) > 1:                                                              # N2
+        elif len(live) > 1:
             tr.errors.append(msg("NAME_AMBIGUOUS", f"'{tname}' matches two live triggers: '{live[0].trigger_name}' "
                                  f"and '{live[1].trigger_name}'.", "name"))
         elif live:
@@ -608,7 +559,6 @@ class _Resolver:
         return tr
 
     def _de(self, ref: str, path: str) -> Row:
-        """A data entity reference, by `DE-nnnn` or by name: one DATA_ENTITY row per distinct reference (§3)."""
         ref = clean(ref) or ""
         by_number = bool(DE_NUMBER.match(ref))
         rk = ref if by_number else f"name:{_norm(ref)}"
@@ -629,7 +579,7 @@ class _Resolver:
             found = self.de_by_name.get(_norm(ref), [])
             if not ref:
                 r.errors.append(msg("NAME_REQUIRED", "Name the data entity.", None))
-            elif len(found) > 1:                                                         # N2
+            elif len(found) > 1:
                 r.errors.append(msg("NAME_AMBIGUOUS", f"'{ref}' matches {found[0].de_number} and "
                                     f"{found[1].de_number}. Name it by its number.", None))
             elif found:
@@ -645,7 +595,6 @@ class _Resolver:
 
     def _io(self, i: int, key: str, node: BfcNode | None, direction: str, ref: str, path: str,
             seen: dict) -> Row | None:
-        """One STEP_IO row per resolved (step, entity, direction); a repeat is a warning (rule 13)."""
         der = self._de(ref, path)
         grain = (direction, der.target_id if der.target_id is not None else der.plan["ref"])
         if grain in seen:
@@ -667,9 +616,6 @@ class _Resolver:
 
     def _flow(self, i: int, key: str, node: BfcNode | None, f: dict, path: str, io_seen: dict,
               seen: dict) -> None:
-        """Rules 8 and 10 (FI-4): a flow implies its step I/O; a live flow is MATCH, a retired one is restored (it
-        keeps its old label and note), and a new one — to a new or known party, from a new or known step — is
-        created at commit by bfc.link_external_flow. One row per resolved (party, direction, entity) of a step."""
         ref = clean(f.get("data_entity"))
         bkey = f"{key}/{f['external']}/{f['direction']}/{ref or '-'}"[:KEY_CAP]
         der = self._io(i, key, node, f["direction"], f["data_entity"], path, io_seen) if ref else None
@@ -703,13 +649,7 @@ class _Resolver:
                 BfcNodeExternalFlow.direction == f["direction"], de_match)).one_or_none()
         self._link_verdict(r, flow)
 
-    # -- replace mode (rule 9, FI-1, FI-4; design §7.2b rule 8) --
     def _replace(self, steps: list[dict]) -> None:
-        """For each file step resolved to a live step, and only for the lists it states: every live input or output
-        (of a live data entity) outside the file's I/O set — its `inputs`, `outputs` and what its own external flows
-        imply — is staged RETIRE, or KEPT with a warning when a BR CRUD or an external flow needs it; every live
-        trigger link (of a live catalogue trigger) the file does not list is staged RETIRE. Nothing else is ever
-        staged for retirement: steps, BRs, performers, parties, external flows, data entities, catalogue triggers."""
         db = self.db
         for i, s in enumerate(steps):
             node = self.step_nodes.get(i)
@@ -757,13 +697,12 @@ class _Resolver:
         r = Row(kind, None, verdict="RETIRE", business_key=business_key[:KEY_CAP], plan={"step": i},
                 target={"table": table, "id": link_id, "label": label})
         r.target_id = link_id
-        r.pins = {"link": link_id, "row_version": link.row_version}       # an edit after the preview → rejected
+        r.pins = {"link": link_id, "row_version": link.row_version}
         self.rows.append(r)
         return r
 
     @staticmethod
     def _link_verdict(r: Row, link) -> None:
-        """Rule 10: a live link is MATCH and its writer never called; a retired one is restored (INSERT)."""
         if link is not None and link.is_active:
             r.target_id = getattr(link, link.__mapper__.primary_key[0].name)
             r.pins = {"link": r.target_id}
@@ -773,7 +712,6 @@ class _Resolver:
                 r.plan["restore"] = True
                 r.pins = {"restore": getattr(link, link.__mapper__.primary_key[0].name)}
 
-    # -- rule 16 (P2): what the file did not name, and near-duplicates of it --
     def _near_duplicates(self) -> None:
         for r in self.rows:
             if r.kind != "STEP" or r.verdict != "INSERT":
@@ -786,8 +724,6 @@ class _Resolver:
                                           name=live.node_name))
 
     def _unique_keys(self) -> None:
-        """A business key is unique per kind in a batch (uq_ir_business_key): a repeat already carries its error or
-        warning, so the later row keeps none."""
         seen = set()
         for r in self.rows:
             if r.business_key is None:
@@ -798,11 +734,10 @@ class _Resolver:
                 seen.add((r.kind, r.business_key))
 
 
-_KEEP = object()                    # a performer left out or unknown: the step keeps its own (rule 3)
+_KEEP = object()
 
 
 def _close(a: str, b: str) -> bool:
-    """Rule 16: the same words in another order, or one word added or dropped."""
     ta, tb = a.split(), b.split()
     sa, sb = set(ta), set(tb)
     if not sa or not sb or ta == tb:
@@ -811,7 +746,6 @@ def _close(a: str, b: str) -> bool:
 
 
 def _step_changes(db: Session, node: BfcNode, values: dict) -> list[dict]:
-    """Before/after of a matched step, computed now (S4-8): name, description, performer."""
     out = []
     if values["node_name"] != node.node_name:
         out.append({"column": "name", "before": node.node_name, "after": values["node_name"], "cleared": False})
@@ -826,13 +760,8 @@ def _step_changes(db: Session, node: BfcNode, values: dict) -> list[dict]:
     return out
 
 
-# ---- validate ------------------------------------------------------------------------------------------------------
-
 def validate(db: Session, actor_id: int, project_id: int, anchor_id: int, mode: str, body: bytes,
              file_name: str) -> ImportBatch:
-    """POST /projects/{id}/bulk/process-flow/validate (design §7.2b). The anchor and mode come from the screen
-    (R2-P3); the file's own `parent` and `mode` must agree. A file-level fault is 422 with nothing staged; a fault
-    in one object is that row's error, and the rest still stages (FI-3)."""
     if mode not in MODES:
         raise HTTPException(422, "mode: choose merge or replace")
     anchor = _anchor(db, project_id, anchor_id, lock=False)
@@ -874,25 +803,20 @@ def _payload(r: Row, sha: str) -> dict:
     if r.pins:
         p["pins"] = r.pins
     if r.target is not None:
-        p["target"] = r.target                       # ck_ir_db_staged_target: what a RETIRE or KEPT row acts on
+        p["target"] = r.target
     return p
 
 
 def _count(batch: ImportBatch, rows: list[Row]) -> None:
-    """A row with errors counts only as an error (UAT 2026-10-08); MATCH is not counted (S4-7)."""
     batch.row_count = len(rows)
     batch.error_count = sum(1 for r in rows if r.errors)
     batch.warning_count = sum(1 for r in rows if r.warnings)
     batch.insert_count = sum(1 for r in rows if r.verdict == "INSERT" and not r.errors)
     batch.update_count = sum(1 for r in rows if r.verdict == "UPDATE" and not r.errors)
-    batch.retire_count = sum(1 for r in rows if r.verdict == "RETIRE" and not r.errors)    # KEPT is not counted
+    batch.retire_count = sum(1 for r in rows if r.verdict == "RETIRE" and not r.errors)
 
-
-# ---- preview -------------------------------------------------------------------------------------------------------
 
 def preview_rows(db: Session, batch: ImportBatch, stored: list[ImportRow]) -> list[dict]:
-    """Each row with its pointer, `source_ref` and verdict; a STEP's before/after computed now against the live node
-    (S4-8), or from the before-values it stored at commit."""
     out = []
     for r in stored:
         plan = r.payload.get("plan") or {}
@@ -921,10 +845,7 @@ def preview_rows(db: Session, batch: ImportBatch, stored: list[ImportRow]) -> li
     return out
 
 
-# ---- commit --------------------------------------------------------------------------------------------------------
-
 def _rebuild(stored: list[ImportRow]) -> dict:
-    """The file again, from its staged objects (the file itself is never kept, R2-S8)."""
     def index(r):
         return int(r.source_path.split("/")[2])
     steps = sorted((r for r in stored if r.row_kind == "STEP"), key=index)
@@ -934,9 +855,6 @@ def _rebuild(stored: list[ImportRow]) -> dict:
 
 def commit_rows(db: Session, actor_id: int, batch: ImportBatch, status: dict[str, int], acknowledged_inserts,
                 acknowledged_updates, source_ip: str | None, acknowledged_retires=None) -> ImportBatch:
-    """§7.2b's commit inside bulk.commit's lock, status and error handling: every row resolved again under lock and
-    compared with its staged row (rule 14, D5); the counts acknowledged (R2-P1, FI-7); then one transaction, in
-    dependency order, with no writer committing on its own."""
     stored = bulk._rows_of(db, batch)
     anchor = _anchor(db, batch.project_id, batch.anchor_bfc_node_id, lock=True)
     resolver = _Resolver(db, anchor, _rebuild(stored), lock=True, mode=batch.import_mode.lower())
@@ -944,8 +862,6 @@ def commit_rows(db: Session, actor_id: int, batch: ImportBatch, status: dict[str
         fresh = {r.pair: r for r in resolver.run()}
     except HTTPException as e:
         raise bulk._RuleFailure(str(e.detail), {})
-    # §7.2b: the RETIRE set re-computed inside the lock. Any difference from the preview — a row more or less, a
-    # RETIRE now KEPT or the other way — and nothing is written.
     if {(r.pair, r.verdict) for r in fresh.values() if r.verdict in ("RETIRE", "KEPT")} != \
             {(_stored_pair(s), s.verdict) for s in stored if s.verdict in ("RETIRE", "KEPT")}:
         raise HTTPException(409, "The flow changed since the preview, so what this import would remove changed too. "
@@ -963,7 +879,7 @@ def commit_rows(db: Session, actor_id: int, batch: ImportBatch, status: dict[str
                 errs.append(msg("VERDICT_CHANGED", f"This object would now be {r.verdict}, not {s.verdict}: the data "
                                 "changed since the upload. Upload the file again.", None, was=s.verdict, now=r.verdict))
             pinned = s.payload.get("pins") or {}
-            if not errs and pinned != json.loads(json.dumps(r.pins)):                  # rule 14 (D2)
+            if not errs and pinned != json.loads(json.dumps(r.pins)):
                 errs.append(msg("RESOLVED_CHANGED", "What this object points at changed since the upload, so nothing "
                                 "was written. Upload the file again.", None, was=pinned, now=r.pins))
         if errs:
@@ -978,9 +894,9 @@ def commit_rows(db: Session, actor_id: int, batch: ImportBatch, status: dict[str
     retires = sum(1 for r in plan_rows if r.verdict == "RETIRE")
     if inserts and acknowledged_inserts != inserts:
         raise HTTPException(422, f"This will CREATE {inserts} new rows. Confirm the count.")
-    if updates and acknowledged_updates != updates:                                    # rule 15 (FI-7)
+    if updates and acknowledged_updates != updates:
         raise HTTPException(422, f"This will CHANGE {updates} existing steps. Confirm the count.")
-    if retires and acknowledged_retires != retires:                                    # §7.11 property 6
+    if retires and acknowledged_retires != retires:
         raise HTTPException(422, f"This will RETIRE {retires} rows. Confirm the count.")
 
     current: Row | None = None
@@ -990,7 +906,7 @@ def commit_rows(db: Session, actor_id: int, batch: ImportBatch, status: dict[str
                 pass
             current = None
             db.flush()
-    except (HTTPException, ValueError, StaleDataError) as e:                          # sara L2
+    except (HTTPException, ValueError, StaleDataError) as e:
         detail = e.detail if isinstance(e, HTTPException) else \
             "it changed while this import was being applied" if isinstance(e, StaleDataError) else str(e)
         rid = rows[current.pair].import_row_id if current is not None else None
@@ -1011,7 +927,7 @@ def commit_rows(db: Session, actor_id: int, batch: ImportBatch, status: dict[str
                                 "description_before": r.plan["before"]["description"]})
             if r.plan.get("br_number"):
                 extra["br_number"] = r.plan["br_number"]
-            if r.plan.get("ext_number"):                 # a new party's number, minted at commit (§9.8)
+            if r.plan.get("ext_number"):
                 extra["ext_number"] = r.plan["ext_number"]
             if extra:
                 row.payload = {**row.payload, **extra}
@@ -1025,8 +941,8 @@ def commit_rows(db: Session, actor_id: int, batch: ImportBatch, status: dict[str
                              "insert_count": inserts, "update_count": updates,
                              "match_count": sum(1 for r in plan_rows if r.verdict == "MATCH"),
                              "retire_count": retires, "file_sha256": stored[0].payload.get("file", {}).get("sha256"),
-                             "updated_steps": updated,                                # FI-7: kept past the purge
-                             "retired": [r.target for r in plan_rows if r.verdict == "RETIRE"]},   # sara L1
+                             "updated_steps": updated,
+                             "retired": [r.target for r in plan_rows if r.verdict == "RETIRE"]},
                      source_ip=source_ip)
         db.flush()
     return batch
@@ -1116,14 +1032,13 @@ def _apply(db: Session, actor_id: int, anchor: BfcNode, res: _Resolver):
         if r.verdict != "RETIRE":
             continue
         yield r
-        if r.kind == "STEP_IO":                      # its dependents checked again, inside this transaction
+        if r.kind == "STEP_IO":
             step_io.unlink(db, actor_id, db.get(BfcNodeDataEntity, r.target_id), r.pins["row_version"], commit=False)
         else:
             trigger.unlink(db, actor_id, db.get(BfcNodeTrigger, r.target_id), r.pins["row_version"], commit=False)
 
 
 def _set_performer(db: Session, actor_id: int, node: BfcNode, p: dict | None) -> None:
-    """Rule 17 (D6): the step's current row_version, after any change made before it in this commit."""
     db.flush()
     if p is None:
         bfc.set_performer(db, actor_id, node, node.row_version, None, None, None, commit=False)

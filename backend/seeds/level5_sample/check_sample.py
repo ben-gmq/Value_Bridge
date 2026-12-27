@@ -12,8 +12,8 @@ END = "END"
 
 @dataclass
 class Level4:
-    area: str                                                                   # level-2 code
-    group: str                                                                  # level-3 name
+    area: str
+    group: str
     name: str
     steps: list[str]
     decisions: dict[str, tuple[str, list[tuple[str, str | None]]]] = field(default_factory=dict)
@@ -27,12 +27,9 @@ class Level4:
 
     @property
     def is_plain(self) -> bool:
-        """One record passed along is enough; a longer or branching one needs a record per step to stand in order."""
         return len(self.steps) <= 3 and not self.decisions and not self.uses
 
     def reads(self, step: str) -> list[str]:
-        """The steps whose records this one uses: those named; those that decide to come here from before it; or else
-        the one before it. A case that leads back carries no record."""
         at = self.steps.index(step)
         deciders = [s for s, (_, cases) in self.decisions.items()
                     if self.steps.index(s) < at and step in [to for _, to in cases]]
@@ -46,7 +43,6 @@ def _names(text: str) -> list[str]:
 
 
 def breakdown() -> list[Level4]:
-    """Every level-4 process with its steps and what the lines under it say, in file order."""
     out, area, group = [], None, None
     for line in (HERE / "breakdown.txt").read_text(encoding="utf-8").splitlines():
         if line.startswith("## "):

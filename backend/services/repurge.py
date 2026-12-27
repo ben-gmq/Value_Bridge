@@ -1,11 +1,3 @@
-"""Finish a restore: move the id counters past every id the archive store has seen, then remove again each project whose
-removal the restore undid (slice16 spec §18 S3, Q-83, Q-85; schema §12.6). Owner connection only, from scripts/repurge.
-
-The second removal is an ordinary DELETE request: a requester, an independent approver whose admin rights are 30 days
-old, two live admins, all enforced by the database (0072, 0077, 0079). Two things differ. `repurge_of_purge_id`, which
-only the owner can set and only before approval, waives the 24-hour wait (Q-85). And the two admins cannot sign in,
-because the server will not start, so each types their own password here (Ben, 2026-12-05). Request, approval and
-removal are one transaction: a refusal leaves the database as it was."""
 import getpass
 import json
 import socket
@@ -37,8 +29,6 @@ def _owner(c: Connection) -> None:
 
 
 def look(eng: Engine, store, keys) -> Findings:
-    """What the restore left to do. Changes nothing. Refuses on a host whose instance id is not this database's, or
-    whose folders are not this database's store: an empty folder would read as "nothing to do"."""
     with eng.begin() as c:
         _owner(c)
         purge_run._instance(c)
@@ -72,9 +62,6 @@ def advance_counters(eng: Engine, store, keys, operator: str) -> list[restore_gu
 
 
 def pairs(eng: Engine) -> tuple[list[tuple[str, str]], list[tuple[str, str, datetime]]]:
-    """Who can remove a project: every (requester, approver) the database accepts today, then every pair that only waits
-    for the approver's 30 days, with the day it ends. The database's own functions decide (0076, 0079). Two admins of
-    whom one made the other never pair, so an installation can have admins and still no pair (G3 sara H2)."""
     with eng.begin() as c:
         _owner(c)
         alone = c.scalar(text("SELECT public.fn_approvers_required()")) == 1
@@ -92,8 +79,6 @@ def pairs(eng: Engine) -> tuple[list[tuple[str, str]], list[tuple[str, str, date
 
 
 def check_admin(eng: Engine, email: str, ask: Callable[[str], str], operator: str) -> int:
-    """The person at the keyboard is this live platform admin: their own password, checked against their account. One
-    somebody else set for them proves nothing (PW-4), so it is refused. A refusal is recorded."""
     with eng.begin() as c:
         _owner(c)
         row = c.execute(text("SELECT app_user_id, password_hash, is_active AND is_platform_admin AS live FROM app_user "
@@ -113,7 +98,6 @@ def check_admin(eng: Engine, email: str, ask: Callable[[str], str], operator: st
 
 
 def _guarded(c: Connection, sql: str, **kw):
-    """A write the database guard decides; its refusal is fixed text, passed on."""
     try:
         return c.execute(text(sql), kw)
     except DBAPIError as exc:
@@ -136,7 +120,7 @@ def _open_and_approve(c: Connection, tomb: Tombstone, requester: int, approver: 
               "client_id": p.client_id, "operator": operator, "repurge_of_purge_id": tomb.purge_id}
     old = c.scalar(text("SELECT project_purge_id FROM project_purge WHERE project_id = :p AND executed_at IS NULL "
                         "AND cancelled_at IS NULL FOR UPDATE"), {"p": tomb.project_id})
-    if old is not None:                            # restored to between its request and its execution: replaced
+    if old is not None:
         _guarded(c, "UPDATE project_purge SET cancelled_at = now(), cancelled_by_user_id = :u, updated_by = :u, "
                     "row_version = row_version + 1 WHERE project_purge_id = :i", u=requester, i=old)
         _event(c, "PURGE_CANCELLED", requester, old, detail)
@@ -155,8 +139,6 @@ def _open_and_approve(c: Connection, tomb: Tombstone, requester: int, approver: 
 def remove_again(eng: Engine, tomb: Tombstone, requester: int, approver: int, operator: str,
                  confirm: Callable[[Plan], str], store, keys,
                  on_removed: Callable[[Plan], None] | None = None) -> tuple[Plan, list[purge_run.KeyResult]]:
-    """One project: requested, approved and removed in one transaction, run as the approver (the requester may not);
-    then its keys, as any removal. The key is normally gone already, and is recorded so."""
     with eng.begin() as c:
         _owner(c)
         email = c.scalar(text("SELECT email FROM app_user WHERE app_user_id = :u"), {"u": approver})

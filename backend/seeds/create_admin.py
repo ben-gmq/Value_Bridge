@@ -25,7 +25,6 @@ GRANTED = ("SELECT GREATEST((SELECT count(DISTINCT target_user_id) FROM platform
 
 
 def _say(check, *args) -> None:
-    """A rule the app refuses with is one plain line here, not a trace."""
     try:
         check(*args)
     except HTTPException as e:
@@ -44,7 +43,7 @@ def main() -> None:
     eng = create_engine(owner_url(), hide_parameters=True)      # a refusal never prints the password hash
     try:
         with eng.connect() as c:
-            if c.scalar(text(GRANTED)) >= 2:                           # the database refuses too; say it first
+            if c.scalar(text(GRANTED)) >= 2:
                 raise SystemExit("Two admins have already been granted: ask a platform admin to request admin rights, "
                                  "or record an IS grant with seeds.owner_grant.")
         pw = getpass.getpass("Password: ")

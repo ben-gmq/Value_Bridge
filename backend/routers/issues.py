@@ -1,7 +1,3 @@
-"""Slice 14 routes (§4.5, docs/slice14_issue_spec.md §8): stakeholders and issues.
-
-Reads are project_ctx / object_guard at VIEW; every write needs EDIT and component ISSUE (I-9), so a project with the
-component off answers 409 COMPONENT_OFF. A row of a project you cannot see is a 404."""
 from fastapi import Depends
 from sqlalchemy.orm import Session
 
@@ -24,7 +20,6 @@ def _uid(user: AppUser) -> int:
     return user.app_user_id
 
 
-# ---- stakeholders (§4.5 create_stakeholder) -------------------------------------------------------------------------
 @router.get("/projects/{project_id}/stakeholders", response_model=list[StakeholderOut], **_read.route)
 def list_stakeholders(project_id: int, include_retired: bool = False, db: Session = Depends(get_db)):
     return issue_service.list_stakeholders(db, project_id, include_retired)
@@ -61,7 +56,6 @@ def restore_stakeholder(id: int, stk: Stakeholder = Depends(_stk_w.dep), user: A
     return issue_service.restore_stakeholder(db, _uid(user), stk)
 
 
-# ---- issues (§4.5 raise_issue / resolve_issue; spec §8, §14 R2) -------------------------------------------------
 @router.get("/projects/{project_id}/issues", response_model=list[IssueOut], **_read.route)
 def list_issues(project_id: int, include_retired: bool = False, open_only: bool = False, status: str | None = None,
                 severity: str | None = None, issue_type: str | None = None, raiser: int | None = None,
@@ -117,7 +111,6 @@ def restore_issue(id: int, issue: Issue = Depends(_iss_w.dep), user: AppUser = D
     return issue_service.restore_issue(db, _uid(user), issue)
 
 
-# ---- links to BRs (§4.5 link_issue_br; R1: every link is addressed under its issue) ----------------------------
 def _link_out(row: IssueBr) -> dict:
     br = row.br_row
     return {"issue_br_id": row.issue_br_id, "issue_id": row.issue_id, "br_id": row.br_id, "br_number": br.br_number,

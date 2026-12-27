@@ -1,5 +1,3 @@
-"""Baselines (slice8_schema §5). The freeze and approve bodies carry no derived value (law 6): the version,
-status, digest of the stored row, who froze it and when all come from the server."""
 from datetime import date, datetime
 from typing import Literal
 
@@ -10,7 +8,7 @@ class FreezeIn(BaseModel):
     note: str | None = Field(default=None, max_length=4000)
     bump: Literal["MINOR", "MAJOR"] = "MINOR"
     confirm_text: str = Field(max_length=100)
-    preview_digest: str = Field(min_length=64, max_length=64)    # DR8-P2: the preview this person confirmed
+    preview_digest: str = Field(min_length=64, max_length=64)
 
 
 class ApproveIn(BaseModel):
@@ -32,9 +30,9 @@ class BaselineOut(BaseModel):
     awaiting_signoff: bool
     hash_spec_version: int
     data_model_depth: str
-    dfd_rule_to_be: list[str] | None = None          # D-70 [Q-19]: both null = frozen before 13b (the D-38 rule)
+    dfd_rule_to_be: list[str] | None = None
     dfd_rule_as_is: list[str] | None = None
-    fte_working_days: int | None = None              # D-67 [Q-25]: both null = frozen before 13c (no FTE)
+    fte_working_days: int | None = None
     fte_hours_per_day: float | None = None
     note: str | None
     prior_baseline_id: int | None

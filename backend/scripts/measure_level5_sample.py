@@ -52,7 +52,6 @@ def snapshot(api: Api, pid: int) -> dict:
 
 
 def flow_differences(api: Api, plan, by_code: dict[str, dict], entities: dict[str, str]) -> list[str]:
-    """Every flow read back as a file and compared, step by step, with what the sample files say."""
     out = []
     for parent, (parties, steps) in plan.flows.items():
         got = api.get(f"bfc-nodes/{by_code[parent]['bfc_node_id']}/process-flow-json")
@@ -78,7 +77,6 @@ def flow_differences(api: Api, plan, by_code: dict[str, dict], entities: dict[st
 
 
 def condition_differences(api: Api, plan, steps: list[dict]) -> list[str]:
-    """Every process's condition read back and compared; one that should have none is compared too."""
     out = []
     for n in steps:
         got = api.get(f"bfc-nodes/{n['bfc_node_id']}/decision")
@@ -89,7 +87,6 @@ def condition_differences(api: Api, plan, steps: list[dict]) -> list[str]:
 
 
 def checks(api: Api, code: str, pid: int, snap: dict) -> dict[str, tuple[bool, object]]:
-    """Each check: did it hold, and the figure or the first differences behind it."""
     plan = make_plan(code, source())
     tree, brs, frs = snap["bfc-tree"], snap["business-requirements"], snap["function-requirements"]
     steps = [n for n in tree if n["is_process"]]
@@ -141,7 +138,6 @@ def checks(api: Api, code: str, pid: int, snap: dict) -> dict[str, tuple[bool, o
 
 
 def freeze(api: Api, pid: int, runs: dict, held: dict) -> None:
-    """One baseline per project; its counts must equal the live figures and a comparison with live must be empty."""
     existing = api.get(f"projects/{pid}/baselines")
     if not existing:
         gate = api.get(f"projects/{pid}/baselines/next")
@@ -186,7 +182,7 @@ def main() -> None:
         freeze(api, pid, runs, held)
         result["projects"][code] = {"project_id": pid, "load_seconds": took, "reads": runs,
                                     "checks": {k: {"held": bool(ok), "detail": d} for k, (ok, d) in held.items()}}
-        args.out.parent.mkdir(parents=True, exist_ok=True)      # kept after each project, so a fault loses nothing
+        args.out.parent.mkdir(parents=True, exist_ok=True)
         args.out.write_text(json.dumps(result, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
     done = result["projects"]
     print(f"\nmilliseconds, median of {RUNS} (first)" + "".join(f"{c:>16}" for c in done))

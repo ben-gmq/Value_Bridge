@@ -1,6 +1,3 @@
-"""The project dashboard's scope figures (mockup "Program dashboard", requirement tiles and the per-area table):
-for each level-1 area of the to-be chart — processes, requirements, how many are confirmed, reach a functional
-requirement or have a system, and the FRs and effort behind them. Read-only; every number from live rows."""
 from decimal import Decimal
 
 from sqlalchemy import func, select
@@ -12,7 +9,7 @@ from services import baseline, br_systems, effort, fr_trace, issue as issue_serv
 from services.consistency import consistency_check
 from services.interface import INTERFACE
 
-LEVELS = 5                              # the chart's depth; a count per level, never a test for a process (D-23)
+LEVELS = 5
 
 
 def _area(hier_code: str) -> str:
@@ -34,7 +31,7 @@ def summary(db: Session, project_id: int) -> dict:
                                                              BrFunctionRequirement.is_active)):
         if link.fr_id in live_frs:
             frs_of.setdefault(link.br_id, set()).add(link.fr_id)
-    with_system = {b for b, _ in br_systems.future_pairs(db, project_id)}        # as the coverage report counts them
+    with_system = {b for b, _ in br_systems.future_pairs(db, project_id)}
 
     rows = {code: {"hier_code": code, "name": n.node_name, "processes": 0, "brs": 0, "confirmed": 0, "with_fr": 0,
                    "with_system": 0, "levels": [0] * LEVELS, "fr_ids": set()} for code, n in areas.items()}
@@ -53,8 +50,6 @@ def summary(db: Session, project_id: int) -> dict:
         r["with_fr"] += b.br_id in frs_of
         r["with_system"] += b.br_id in with_system
         r["fr_ids"] |= frs_of.get(b.br_id, set())
-    # SB-12: effort leaves out FRs on a system not used, in every figure here, as the effort page's headline does
-    # (S6c-8). The FR counts keep them: they are still in the register.
     left_out = effort.left_out_fr_ids(db, project_id)
 
     def days(ids) -> float:
@@ -66,10 +61,8 @@ def summary(db: Session, project_id: int) -> dict:
         r["frs"] = len(ids)
         r["effort_days"] = days(ids)
         out.append(r)
-    traced = fr_trace.traced_fr_ids(db, project_id) & set(live_frs)     # VB-005 C3 L1: the one definition
+    traced = fr_trace.traced_fr_ids(db, project_id) & set(live_frs)
     totals = {k: sum(r[k] for r in out) for k in ("processes", "brs", "confirmed", "with_fr", "with_system")}
-    # sara M2: the total row is computed here, over DISTINCT FRs — an FR traced from two areas counts in each area's
-    # row but once in the total, and an untraced FR is in no area. The tiles read the whole register.
     totals["frs"] = len(live_frs)
     totals["frs_traced"] = len(traced)
     totals["frs_without_br"] = len(set(live_frs) - traced)
@@ -77,9 +70,6 @@ def summary(db: Session, project_id: int) -> dict:
     totals["traced_effort_days"] = days(traced)
     totals["untraced_effort_days"] = days(set(live_frs) - traced)
 
-    # Slice 12 (docs/slice12_kpis.md, S12-1). S7: the to-be processes per area that are not Ready under the chart's
-    # DFD rule — red blocks the next freeze, amber misses a recommended element — read through the same reader as the
-    # light (process_flow.readiness), so the tile and the chart never disagree. No DFD on → no figure (None).
     ready = process_flow.readiness(db, project_id, "TO_BE")
     for r in out:
         r["not_ready_red"] = r["not_ready_amber"] = 0
@@ -91,7 +81,6 @@ def summary(db: Session, project_id: int) -> dict:
     totals["dfd_on"] = ready["rule_applies"]
     for k in ("not_ready_red", "not_ready_amber"):
         totals[k] = sum(r[k] for r in out) if ready["rule_applies"] else None
-    # S8, S10: whole-project figures, from the consistency report the freeze itself reads.
     report = consistency_check(project_id, db)
     errors, blocking, warnings = baseline.gate_report(report)
     totals["entities_without_fields"] = len(report["entities_without_fields"])
@@ -99,10 +88,8 @@ def summary(db: Session, project_id: int) -> dict:
     totals["freeze_errors"] = sum(len(v) for v in errors.values())
     totals["freeze_blocking"] = sum(len(v) for v in blocking.values())
     totals["freeze_warnings"] = sum(len(v) for v in warnings.values())
-    # M3 (slice 14, I-13): open issues, and of them severity CRITICAL only — the dashboard's own figures.
     counts = issue_service.open_counts(issue_service.list_issues(db, project_id, open_only=True))
     totals["issues_open"], totals["issues_critical"] = counts["open"], counts["critical"]
-    # UF-1: one count per dashboard panel, each the length of the list its panel opens
     totals["levels"] = [sum(r["levels"][i] for r in out) for i in range(LEVELS)]
     totals["interfaces"] = sum(f.fr_type_behaviour == INTERFACE for f in live_frs.values())
     for key, model in (("entities", DataEntity), ("systems", Application), ("org_units", OrgUnit), ("org_roles", OrgRole)):

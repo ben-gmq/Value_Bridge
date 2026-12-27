@@ -1,14 +1,3 @@
-"""The DFD — the one process diagram (D-38, D-46, D-47, D-49; slice7_schema §9.7–§9.8).
-
-Order is derived, never stored: B follows A when B reads a data entity A writes. A branch is two
-outputs feeding different processes; a loop is a later process writing what an earlier one reads.
-The swimlane is the performer. Everything is computed within ONE chart (to-be or as-is): a process
-never reads or feeds a process of the other chart.
-
-The one stored order is a decision's cases (CS-1, services/step_decision.py): "Credit OK?" Yes -> one process, No -> another.
-
-The arrows of the old process flow (bfc_node_flow) were retired by migration 0045 and are never read.
-"""
 from sqlalchemy import and_, exists, func, or_, select
 from sqlalchemy.orm import Session, aliased
 
@@ -25,14 +14,10 @@ def _ref(n: BfcNode) -> dict:
             "bfc_set_code": n.bfc_set_code}
 
 
-# ---- completeness (D-38, D-49, §9.7) -------------------------------------------------------------
-
 def _has_trigger():
     return exists().where(BfcNodeTrigger.bfc_node_id == BfcNode.bfc_node_id, BfcNodeTrigger.is_active)
 
 
-# CS-4: what arriving from a case counts as. DATA_IN is never one of them: a process still needs data to read
-# or a trigger. Take an element out here and it stops counting.
 CASE_MEETS = frozenset({dfd_rule.STARTED, dfd_rule.ORDER})
 
 
@@ -61,16 +46,10 @@ def _has_output():
 
 
 def sets_with_dfd_on(db: Session, project_id: int) -> list[str]:
-    """S7-3: the rule applies to a chart only while its DFD component is on."""
     on = components.enabled(db, project_id)
     return [s for s, c in (("TO_BE", "TO_BE_DFD"), ("AS_IS", "AS_IS")) if c in on]
 
 
-# ---- readiness: the red / yellow / green light (D-68, D-70; slice13_spec §7.1) -------------------------------
-# 13b (DR13-P1): ONE reader. The light, the DFD marks, process_completeness, the DFD's gaps, consistency_check and so
-# the freeze gate all read the chart's rule (services/dfd_rule.codes, fail-closed) through these predicates.
-# Q-13 (S13-1, S13-2): red = a RULE element is missing, so the process blocks the freeze; yellow = every rule element
-# is met but a RECOMMENDED one is missing (passes the freeze); green = nothing missing.
 STARTED, DATA_IN, DATA_OUT, EXTERNAL, ORDER = (dfd_rule.STARTED, dfd_rule.DATA_IN, dfd_rule.DATA_OUT,
                                                dfd_rule.EXTERNAL, dfd_rule.ORDER)
 FIXED_RULE = dfd_rule.FIXED_RULE
@@ -78,8 +57,6 @@ READY, PARTIAL, NOT_READY = "READY", "PARTIAL", "NOT_READY"
 
 
 def _has_data_in():
-    """DF-1: a process that a trigger starts may have no data to read, so a trigger meets this element too. An inbound
-    outside party alone does not (it meets STARTED only)."""
     return or_(
         exists().where(BfcNodeDataEntity.bfc_node_id == BfcNode.bfc_node_id, BfcNodeDataEntity.is_active,
                        BfcNodeDataEntity.direction == "I"),
@@ -87,9 +64,6 @@ def _has_data_in():
 
 
 def _has_order():
-    """Joined to another live process of its chart by the derived order (D-38): it reads a data entity another
-    writes, or writes one another reads — the pairs derive_order draws — or by a case (CS-4). A one-process chart passes
-    (in _evaluate)."""
     me, other, o = aliased(BfcNodeDataEntity), aliased(BfcNodeDataEntity), aliased(BfcNode)
     data = exists().where(me.bfc_node_id == BfcNode.bfc_node_id, me.is_active,
                           other.data_entity_id == me.data_entity_id, other.direction != me.direction,
@@ -99,7 +73,6 @@ def _has_order():
     return or_(data, _case_arrives(), _case_leads_on()) if dfd_rule.ORDER in CASE_MEETS else data
 
 
-# Per-process elements. EXTERNAL is per diagram (Q-6, Q-16): never in a process's light.
 _ELEMENTS = {STARTED: _has_input, DATA_IN: _has_data_in, DATA_OUT: _has_output, ORDER: _has_order}
 
 
@@ -109,8 +82,6 @@ def _light(missing: list[str], advised: list[str]) -> str:
 
 def _evaluate(db: Session, project_id: int, bfc_set: str, rule: tuple[str, ...],
               node_ids: list[int] | None = None) -> list[tuple[BfcNode, list[str], list[str]]]:
-    """(process, rule elements it misses, recommended elements it misses) per live process of one chart, in chart
-    order. One SQL pass, one EXISTS per element."""
     advise = tuple(e for e in dfd_rule.RECOMMENDED[bfc_set] if e not in rule and e in _ELEMENTS)
     check = tuple(e for e in dfd_rule.ELEMENTS if e in _ELEMENTS and (e in rule or e in advise))
     q = select(BfcNode, *(_ELEMENTS[e]().label(e) for e in check)).where(
@@ -132,9 +103,6 @@ def _evaluate(db: Session, project_id: int, bfc_set: str, rule: tuple[str, ...],
 
 def readiness(db: Session, project_id: int, bfc_set: str, node_ids: list[int] | None = None,
               rule: tuple[str, ...] | None = None) -> dict:
-    """Per live process of one chart: the rule elements it misses (red: blocks the freeze), the recommended elements
-    it misses (yellow), and its light. A chart whose DFD component is off carries no light (S7-3). Retired processes
-    are never listed. `rule` overrides the stored rule (the rule preview only). Read-only."""
     rule = dfd_rule.codes(db, project_id, bfc_set) if rule is None else rule
     applies = bfc_set in sets_with_dfd_on(db, project_id)
     out = {"bfc_set_code": bfc_set, "rule_applies": applies, "rule": list(rule),
@@ -146,16 +114,12 @@ def readiness(db: Session, project_id: int, bfc_set: str, node_ids: list[int] | 
     return out
 
 
-# The freeze-blocking report keys, one per per-process element; today's two keep their names (slice13_schema §2.5).
 MISSING_KEYS = {STARTED: "missing_input", DATA_OUT: "missing_output", DATA_IN: "missing_data_in",
                 ORDER: "missing_order"}
 
 
 def missing_io(db: Session, project_id: int, sets: list[str] | None = None,
                node_ids: list[int] | None = None) -> dict[str, list[dict]]:
-    """Live processes missing an element of their chart's rule, one list per element — re-expressed over the same
-    reader as the light (DR13-P1). Each is a FREEZE_BLOCKING_WARNING: amber while editing, a refusal at freeze
-    (D-38, D-70). An element outside the chart's rule lists nothing."""
     sets = sets_with_dfd_on(db, project_id) if sets is None else sets
     out: dict[str, list[dict]] = {k: [] for k in MISSING_KEYS.values()}
     for s in ("TO_BE", "AS_IS"):
@@ -169,10 +133,6 @@ def missing_io(db: Session, project_id: int, sets: list[str] | None = None,
 
 def diagrams_missing_external(db: Session, project_id: int, bfc_set: str | None = None,
                               rule: tuple[str, ...] | None = None) -> list[dict]:
-    """Q-6 / Q-16: under a rule with EXTERNAL, each listed DFD (D-54: a live non-process node with a live process
-    child) must show at least one outside party — a live external flow on any live process below it. Only charts
-    whose DFD is on and whose rule has EXTERNAL (`rule` overrides it for `bfc_set`: the rule preview only). Never
-    changes a process's light; the DFD list shows it."""
     sets = [s for s in sets_with_dfd_on(db, project_id) if bfc_set is None or s == bfc_set]
     out = []
     for s in ("TO_BE", "AS_IS"):
@@ -194,15 +154,10 @@ def diagrams_missing_external(db: Session, project_id: int, bfc_set: str | None 
 
 
 def process_completeness(db: Session, project_id: int, bfc_set: str = "TO_BE") -> dict:
-    """§9.7: the gaps of one chart. Each `missing_*` list (one per element of the chart's rule, D-70) and
-    `diagram_missing_external` (diagrams, under a rule with EXTERNAL) block a freeze while that chart's DFD is on;
-    `no_performer` is a warning only (D-46). `crud_without_io`, `ext_without_io`
-    and `live_link_on_retired_step` must be 0 (criteria 93, 148; step retire §4). `step_without_br`
-    is to-be only — as-is processes carry no BR (S7-2)."""
     steps = list(db.scalars(select(BfcNode).where(
         BfcNode.project_id == project_id, BfcNode.is_active, BfcNode.is_process,
         BfcNode.bfc_set_code == bfc_set).order_by(BfcNode.hier_code)))
-    applies = bfc_set in sets_with_dfd_on(db, project_id)                # once per request (sara L3)
+    applies = bfc_set in sets_with_dfd_on(db, project_id)
     gaps = missing_io(db, project_id, [bfc_set] if applies else [])
     with_br = set(db.scalars(select(BusinessRequirement.bfc_node_id).where(
         BusinessRequirement.project_id == project_id, BusinessRequirement.is_active)))
@@ -217,13 +172,11 @@ def process_completeness(db: Session, project_id: int, bfc_set: str = "TO_BE") -
         "ext_without_io": _unlicensed(db, project_id, BfcNodeExternalFlow,
                                       BfcNodeExternalFlow.bfc_node_external_flow_id),
         "live_link_on_retired_step": _live_on_retired(db, project_id),
-        "readiness": readiness(db, project_id, bfc_set),                 # D-68: the light, per process (one reader)
+        "readiness": readiness(db, project_id, bfc_set),
     }
 
 
 def _live_on_retired(db: Session, project_id: int) -> list[dict]:
-    """Live rows hanging off a retired step — must be empty; the independent proof that a
-    step retire never leaves a half state (docs/step_retire_spec.md §4)."""
     retired = select(BfcNode.bfc_node_id).where(BfcNode.project_id == project_id, ~BfcNode.is_active)
     out = []
     for model in (BusinessRequirement, BfcNodeDataEntity, BfcNodeOrgRole, BfcNodeExternalFlow,
@@ -236,7 +189,6 @@ def _live_on_retired(db: Session, project_id: int) -> list[dict]:
 
 
 def _unlicensed(db: Session, project_id: int, model, pk) -> list[int]:
-    """Live rows naming a data entity with no matching live step I/O row (D-24, R2-D13)."""
     io = exists().where(and_(BfcNodeDataEntity.bfc_node_id == model.bfc_node_id,
                              BfcNodeDataEntity.data_entity_id == model.data_entity_id,
                              BfcNodeDataEntity.direction == model.direction,
@@ -245,11 +197,7 @@ def _unlicensed(db: Session, project_id: int, model, pk) -> list[int]:
                                             model.data_entity_id.is_not(None), ~io)))
 
 
-# ---- the graph (D-21: data, not a picture) -----------------------------------------------------------
-
 def steps_under(db: Session, node: BfcNode) -> list[BfcNode]:
-    """The active process steps under a parent node, in the node's own chart — shared by the DFD
-    and the ERD's subject area."""
     return list(db.scalars(select(BfcNode).where(
         BfcNode.project_id == node.project_id, BfcNode.bfc_set_code == node.bfc_set_code,
         BfcNode.is_active, BfcNode.is_process,
@@ -261,8 +209,6 @@ def _l1(hier_code: str) -> str:
 
 
 def _cross_area(db: Session, node: BfcNode, de_ids: set[int]) -> list[int]:
-    """A-S3-2: counted across the WHOLE chart, not the frame. W = L1 areas writing the DE ('O'),
-    R = L1 areas reading it ('I'); cross-area iff some writer area differs from some reader area."""
     if not de_ids:
         return []
     rows = db.execute(select(BfcNodeDataEntity.data_entity_id, BfcNodeDataEntity.direction, BfcNode.hier_code)
@@ -277,7 +223,6 @@ def _cross_area(db: Session, node: BfcNode, de_ids: set[int]) -> list[int]:
 
 
 def derive_order(io: list[BfcNodeDataEntity]) -> list[dict]:
-    """B follows A when A writes a DE that B reads (A ≠ B); one row per pair, entities aggregated."""
     writers: dict[int, set[int]] = {}
     readers: dict[int, set[int]] = {}
     for r in io:
@@ -293,8 +238,6 @@ def derive_order(io: list[BfcNodeDataEntity]) -> list[dict]:
 
 
 def rank(ids: list[int], order: list[dict]) -> dict[int, int]:
-    """Left-to-right rank: condense the order into strongly connected components (Tarjan, so loops
-    are legal and terminate), then rank = longest path from a source component (Q-33)."""
     succ: dict[int, set[int]] = {i: set() for i in ids}
     for o in order:
         succ[o["from_bfc_node_id"]].add(o["to_bfc_node_id"])
@@ -353,8 +296,6 @@ def rank(ids: list[int], order: list[dict]) -> dict[int, int]:
 
 
 def _lanes(db: Session, steps: list[BfcNode]) -> tuple[list[dict], dict[int, str]]:
-    """One lane per distinct performer, plus UNASSIGNED; org units by (level, seq), roles by
-    (unit, code), applications by code, AI by label (§9.8)."""
     unit_ids = {s.performer_org_unit_id for s in steps if s.performer_org_unit_id}
     role_ids = {s.performer_org_role_id for s in steps if s.performer_org_role_id}
     app_ids = {s.performer_application_id for s in steps if s.performer_application_id}
@@ -396,8 +337,6 @@ def _lanes(db: Session, steps: list[BfcNode]) -> tuple[list[dict], dict[int, str
 
 
 def _systems(db: Session, node: BfcNode, steps: list[BfcNode]) -> dict[int, list[dict]]:
-    """The supporting systems in each box (§9.8): as-is ← application_bfc_node; to-be ← the systems that will do
-    the step's BR (br_systems.will_do, as in the system gap), only while APPLICATION is on."""
     ids = [s.bfc_node_id for s in steps]
     out: dict[int, list[dict]] = {i: [] for i in ids}
     if not ids:
@@ -425,8 +364,6 @@ def _systems(db: Session, node: BfcNode, steps: list[BfcNode]) -> dict[int, list
 
 
 def _boundary(db: Session, node: BfcNode, ids: set[int], de_ids: set[int]) -> dict:
-    """Stores read in scope and written by a process of the SAME chart outside it (`in`), and the
-    reverse (`out`) — drawn as stubs; they replace the old HANDOFF arrows. Never across charts."""
     if not de_ids:
         return {"in": [], "out": []}
     rows = db.execute(select(BfcNodeDataEntity.data_entity_id, BfcNodeDataEntity.direction, BfcNode)
@@ -436,7 +373,7 @@ def _boundary(db: Session, node: BfcNode, ids: set[int], de_ids: set[int]) -> di
                              BfcNode.is_active, BfcNode.is_process, BfcNode.bfc_node_id.not_in(ids))).all()
     out = {"in": [], "out": []}
     for de, direction, n in rows:
-        side = "in" if direction == "O" else "out"           # an outside writer feeds in; an outside reader takes out
+        side = "in" if direction == "O" else "out"
         out[side].append({"data_entity_id": de, **_ref(n)})
     for v in out.values():
         v.sort(key=lambda r: (r["data_entity_id"], r["hier_code"]))
@@ -444,9 +381,6 @@ def _boundary(db: Session, node: BfcNode, ids: set[int], de_ids: set[int]) -> di
 
 
 def onward(ids: list[int], order: list[dict], led: list[dict]) -> list[dict]:
-    """The case arrows that put a process to the right of the one that decides. One that leads back ("Wrong address" →
-    Plan delivery) is left out, or `rank` would stand the whole loop in one column. Arrows that follow the chart are
-    taken first, so in a loop made of cases alone the one going back up the chart is the one left out."""
     at = {i: n for n, i in enumerate(ids)}
     succ: dict[int, set[int]] = {i: set() for i in ids}
     for o in order:
@@ -473,9 +407,6 @@ def onward(ids: list[int], order: list[dict], led: list[dict]) -> list[dict]:
 
 
 def generate_dfd(db: Session, node: BfcNode) -> dict:
-    """§9.8: for a live non-process node of either chart, its process descendants in that chart,
-    their performer lanes, stores, external parties, triggers, the flows between them, the derived
-    order with a loop-safe rank, the boundary stubs, the completeness gaps and saved positions."""
     if not node.is_active:
         raise HTTPException(409, "This node is retired. Restore it first")
     if node.is_process:
@@ -504,11 +435,7 @@ def generate_dfd(db: Session, node: BfcNode) -> dict:
     lanes, lane_of = _lanes(db, steps)
     systems = _systems(db, node, steps)
     order = derive_order(io)
-    # DR13-P4, option A: with no derived order in scope (a rule without the data elements, or no data yet), the
-    # processes stand left to right in CHART order — seq_no under each parent, in hier_code order. Nothing stored,
-    # no arrows drawn; the screen labels it "chart order".
     order_source = "DERIVED" if order else "CHART"
-    # A case arrow stands left to right too, but alone it never replaces the chart order.
     decisions = step_decision.shown(db, steps)
     inside = set(ids)
     led = [{"from_bfc_node_id": d["bfc_node_id"], "to_bfc_node_id": c["next_node"]["bfc_node_id"]}
@@ -553,7 +480,6 @@ def generate_dfd(db: Session, node: BfcNode) -> dict:
         "arrivals": [a for a in step_decision.arrivals(db, ids) if a["from_node"]["bfc_node_id"] not in inside],
         "boundary": _boundary(db, node, set(ids), set(des)),
         "completeness": {**gaps, "no_performer": [_ref(s) for s in steps if s.bfc_node_id not in performers],
-                         # D-70: recommended elements outside the rule — information on the warnings panel, never a gap
                          "advised": {i: p["advised"] for i, p in readiness(
                              db, node.project_id, node.bfc_set_code, ids)["processes"].items() if p["advised"]}},
         "cross_area": _cross_area(db, node, set(des)),

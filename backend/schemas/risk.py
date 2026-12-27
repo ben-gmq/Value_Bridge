@@ -1,5 +1,3 @@
-"""Slice Risks request / response shapes (docs/slice_risks_spec.md §7). Derived values never come in (law 6): no
-number, score, weight, status on raise or issue link — an `exposure_score` sent in a body is dropped by the model."""
 from datetime import date, datetime
 
 from pydantic import BaseModel, Field

@@ -1,7 +1,3 @@
-"""Control-B analyses (docs/slice_control_b_spec.md §2; design §7.9; CB-1…CB-5, Ben 2026-10-30). Read-only and derived
-on every read. Each returns its table AND its headline, so the report tab and the control panel can never disagree.
-
-`headline` is {measured, reason, **figures}: measured None + a reason is NOT MEASURED, never 0 (§7.9)."""
 from datetime import datetime, timezone
 from decimal import ROUND_HALF_UP, Decimal
 
@@ -12,7 +8,7 @@ from models import (ApplicationBfcNode, BfcNode, BfcNodeOrgRole, BrOrgRole, Data
                     OrgUnit, Stakeholder)
 from services import baseline, components, reports, step_io
 
-CHURN = ("ADDED", "CHANGED", "REMOVED")                    # a MOVED (re-order) is not churn
+CHURN = ("ADDED", "CHANGED", "REMOVED")
 BR, BRL, BFC = "business_requirement", "br_requirement_line", "bfc_node"
 
 
@@ -24,7 +20,6 @@ def _head(measured=None, reason=None, **figures) -> dict:
     return {"measured": measured, "reason": reason, **figures}
 
 
-# ---- 2.1 requirement volatility (CB-1) -----------------------------------------------------------------------------
 def _l1_of(nodes: dict[int, dict], node_id: int | None) -> int | None:
     """The L1 ancestor of a node on ONE side, by that side's own frozen parent ids — an area is its L1 node's id, never
     its hier_code, which renumbers when an area is inserted above it (review R1-D1)."""
@@ -51,9 +46,6 @@ def _side(db: Session, project_id: int, b) -> dict:
 
 
 def _touched(db: Session, project_id: int, a: dict, b: dict) -> set[int] | None:
-    """BRs added, changed or removed between two sides; a change to one of a BR's requirement lines is a change to the
-    BR (sara H2, as baseline._exposed). Lines one side never froze are new structure, not a change. None when the two
-    sides cannot be compared (SCHEMA_VERSION_MISMATCH): an empty list there would read as no churn (sara B1 M1)."""
     d = baseline.diff(db, project_id, a["baseline"], b["baseline"])
     lines = d["entities"].get(BRL, {})
     if d["entities"][BR]["status"] != "OK" or lines.get("status", "OK") != "OK":
@@ -71,15 +63,13 @@ def _touched(db: Session, project_id: int, a: dict, b: dict) -> set[int] | None:
 
 
 def _churning(a: dict, b: dict, touched: set[int]) -> set[int]:
-    """An area churns when a BR under it was added, changed or removed, or when the set of BRs under it differs (a
-    sub-tree moved in or out, review round 2 N1). A new area is not churn only if every one of its BRs is new (R1-D2)."""
     out = set()
     for area in a["members"].keys() | b["members"].keys():
         was, now = a["members"].get(area, set()), b["members"].get(area, set())
-        if area not in a["nodes"]:                        # brand new: churn only if a BR moved in from elsewhere
+        if area not in a["nodes"]:
             if any(br in a["brs"] for br in now):
                 out.add(area)
-        elif not was:                                     # frozen empty, now holds BRs: an existing area (sara B1 L4)
+        elif not was:
             if now:
                 out.add(area)
         elif was != now or (was | now) & touched:
@@ -88,13 +78,11 @@ def _churning(a: dict, b: dict, touched: set[int]) -> set[int]:
 
 
 def requirement_volatility(db: Session, project_id: int) -> dict:
-    """§7.9 requirement_volatility: churning L1 areas per pair of consecutive baselines, in freeze order. Headline =
-    the longest current run — consecutive generations ending at the latest baseline in which one area churned."""
     chain = sorted(baseline.list_baselines(db, project_id), key=lambda b: (b.major_no, b.minor_no))
     out = {"generated_at": _now(), "generations": [], "areas": []}
     if len(chain) < 2:
         return {**out, "headline": _head(reason="NO_BASELINE_PAIR", baselines=len(chain))}
-    for b in chain:                                       # the whole chain, on the tab and the panel alike (R1-D3)
+    for b in chain:
         if not baseline.verify(db, b):
             return {**out, "headline": _head(reason="CHAIN_BASELINE_DAMAGED", baseline_label=b.version_label)}
     sides = [_side(db, project_id, b) for b in chain]
@@ -105,7 +93,7 @@ def requirement_volatility(db: Session, project_id: int) -> dict:
             return {**out, "headline": _head(reason="SCHEMA_VERSION_MISMATCH", baseline_label=b["baseline"].version_label)}
         gens.append(_churning(a, b, touched))
     names: dict[int, dict] = {}
-    for s in sides:                                       # the latest side naming an area wins
+    for s in sides:
         for area in s["members"].keys() | {i for i, n in s["nodes"].items() if n["parent_bfc_node_id"] is None
                                             and n["bfc_set_code"] == "TO_BE"}:
             n = s["nodes"][area]
@@ -130,16 +118,11 @@ def requirement_volatility(db: Session, project_id: int) -> dict:
                               areas_running=sum(1 for a in areas if a["current_run"] == longest and longest))}
 
 
-# ---- 2.4 data migration map (CB-4) ---------------------------------------------------------------------------------
 def _entity_out(e: DataEntity) -> dict:
     return {"data_entity_id": e.data_entity_id, "de_number": e.de_number, "de_name": e.de_name}
 
 
 def data_migration_map(db: Session, project_id: int) -> dict:
-    """§7.9 data_migration_map: for each live entity a live to-be process step reads or writes (step I/O, with or
-    without a BR — PS-8), the systems holding it today (AS_IS / BOTH
-    applications supporting an as-is step that uses it) and the systems it goes to. Headline = entities needing a data
-    ownership decision: seen on as-is with no system, or held by two or more."""
     on = components.enabled(db, project_id)
     out = {"generated_at": _now(), "entities": None, "new_data": None, "retiring": None}
     for need in ("AS_IS", "APPLICATION"):
@@ -177,13 +160,12 @@ def data_migration_map(db: Session, project_id: int) -> dict:
     figures = {"in_scope": len(to_be), "no_source": sum(1 for r in rows if r["state"] == "NO_SOURCE"),
                "conflicting": sum(1 for r in rows if r["state"] == "CONFLICTING"), "not_seen_on_as_is": len(new_data)}
     out = {**out, "entities": rows, "new_data": new_data, "retiring": retiring}
-    if not rows:                                          # the as-is mapping has not started (review R1-S2)
+    if not rows:
         return {**out, "headline": _head(reason="AS_IS_NOT_MAPPED", **figures)}
     return {**out, "headline": _head(figures["no_source"] + figures["conflicting"], **figures)}
 
 
-# ---- 2.2 organisation impact (CB-2) ---------------------------------------------------------------------------------
-RA = ("RESPONSIBLE", "ACCOUNTABLE")                        # by RACI behaviour, never by code (VB law 5)
+RA = ("RESPONSIBLE", "ACCOUNTABLE")
 CENT = Decimal("0.01")
 
 
@@ -192,9 +174,6 @@ def _pct(n: int, total: int) -> Decimal:
 
 
 def org_impact_heatmap(db: Session, project_id: int) -> dict:
-    """§7.9 org_impact_heatmap: per org unit, the share of changes (live to-be BRs a system will do or an FR serves,
-    `_Scope.changes`) one of its roles is Responsible or Accountable on. To-be RACI only; no roll-up to parent units; every change weighs
-    the same (CB-2, assumption B2). Consulted / Informed are listed, never counted. Headline = the highest share."""
     out = {"generated_at": _now(), "units": None}
     sc = reports._Scope(db, project_id)
     changes = sc.changes()
@@ -217,7 +196,7 @@ def org_impact_heatmap(db: Session, project_id: int) -> dict:
             ra_roles.setdefault(unit, set()).add(roles[role_id].org_role_code)
         else:
             heard.setdefault(unit, set()).add(br_id)
-    as_is = None                                          # context only, never counted (CB-2): as-is steps R/A on
+    as_is = None
     if "AS_IS" in sc.on:
         steps = set(db.scalars(select(BfcNode.bfc_node_id).where(
             BfcNode.project_id == project_id, BfcNode.is_active, BfcNode.bfc_set_code == "AS_IS", BfcNode.is_process)))
@@ -243,17 +222,13 @@ def org_impact_heatmap(db: Session, project_id: int) -> dict:
         return {**out, "headline": _head(reason="NO_CHANGES", **figures)}
     if not with_ra:
         return {**out, "headline": _head(reason="NO_RA_ON_CHANGES", **figures)}
-    if len({r.org_unit_id for r in roles.values()}) < 2:          # a one-unit chart always reads 100 % (R1-D5)
+    if len({r.org_unit_id for r in roles.values()}) < 2:
         return {**out, "headline": _head(reason="FEWER_THAN_TWO_UNITS", **figures)}
     top = rows[0]
     return {**out, "headline": _head(top["share"], top_unit=top["org_unit_name"], **figures)}
 
 
-# ---- 2.3 stakeholder engagement (CB-3) ------------------------------------------------------------------------------
 def stakeholder_engagement(db: Session, project_id: int) -> dict:
-    """§7.9 stakeholder_engagement: each unit on a change (2.2) and whether it has a voice — a stakeholder in it or in
-    its DIRECT parent raised a live issue, any status (R1-S1, assumption B3). Headline = the share of changes of the
-    most affected unit with no voice; 0 when every affected unit has one."""
     out = {"generated_at": _now(), "units": None}
     on = components.enabled(db, project_id)
     if "ISSUE" not in on:
@@ -270,11 +245,11 @@ def stakeholder_engagement(db: Session, project_id: int) -> dict:
                   & (Issue.project_id == Stakeholder.project_id))
             .where(Stakeholder.project_id == project_id, Issue.is_active)
             .group_by(Stakeholder.stakeholder_id).order_by(func.lower(Stakeholder.stakeholder_name))):
-        issues += n                                       # a retired stakeholder's issues still spoke (B3)
+        issues += n
         if unit_id is not None:
             raised[unit_id] = raised.get(unit_id, 0) + n
             people.setdefault(unit_id, []).append({"stakeholder_id": stk_id, "stakeholder_name": name, "issues": n})
-    if not issues:                                        # the log is not in use yet: silence is not a signal
+    if not issues:
         return {**out, "headline": _head(reason="NO_ISSUES")}
     impact = org_impact_heatmap(db, project_id)
     if impact["headline"]["measured"] is None:
@@ -289,20 +264,16 @@ def stakeholder_engagement(db: Session, project_id: int) -> dict:
                     | {"issues_raised": own, "parent_issues_raised": parent,
                        "voice": "OWN" if own else "PARENT" if parent else None,
                        "speakers": people.get(r["org_unit_id"], [])})
-    silent = [r for r in rows if r["voice"] is None]           # rows are already most affected first
-    # sara B2 M1: a change with no R/A role has no unit to be silent, so it is named beside the figure, never hidden
+    silent = [r for r in rows if r["voice"] is None]
     figures = {"issues": issues, "affected_units": len(rows), "silent_units": len(silent),
                "changes_without_ra": impact["headline"]["changes_without_ra"]}
     out = {**out, "units": rows}
     if not silent:
-        return {**out, "headline": _head(Decimal(0).quantize(CENT), **figures)}       # sara L1: as the panel
+        return {**out, "headline": _head(Decimal(0).quantize(CENT), **figures)}
     return {**out, "headline": _head(silent[0]["share"], top_unit=silent[0]["org_unit_name"], **figures)}
 
 
-# ---- Control-C: where change lands and master data (docs/slice_control_c_spec.md §2; CC-1, CC-2) -------------------
 def _live_areas(sc: "reports._Scope") -> dict[int, int]:
-    """Each live to-be node's L1 area, keyed by the L1 node's id (never its hier_code, as CB-1). A node whose live
-    parent chain breaks has no area."""
     nodes = {i: {"parent_bfc_node_id": n.parent_bfc_node_id} for i, n in sc.steps.items()}
     return {i: a for i in nodes if (a := _l1_of(nodes, i)) is not None}
 
@@ -312,9 +283,6 @@ def _area_out(n: BfcNode) -> dict:
 
 
 def process_change_intensity(db: Session, project_id: int) -> dict:
-    """§7.9 process_change_intensity: per L1 area, the live to-be process steps carrying a change (a live BR a system
-    will do or an FR serves, as CB-2) and all its live process steps. Every changed step weighs the same (CC-1).
-    Headline = the busiest area's share of all changed steps."""
     out = {"generated_at": _now(), "areas": None}
     sc = reports._Scope(db, project_id)
     changes = sc.changes()
@@ -335,22 +303,20 @@ def process_change_intensity(db: Session, project_id: int) -> dict:
     rows.sort(key=lambda r: reports._hier_key(r["hier_code"]))
     out = {**out, "areas": rows}
     figures = {"changed_steps": len(changed), "steps": sum(r["steps"] for r in rows), "areas": len(rows)}
-    if len(rows) < 2:                                     # one area always reads 100 %
+    if len(rows) < 2:
         return {**out, "headline": _head(reason="FEWER_THAN_TWO_AREAS", **figures)}
     if not changed:
         return {**out, "headline": _head(reason="NO_CHANGES", **figures)}
     top = max(r["changed_steps"] for r in rows)
-    busiest = [r for r in rows if r["changed_steps"] == top]          # chart order: the first named on a tie
+    busiest = [r for r in rows if r["changed_steps"] == top]
     return {**out, "headline": _head(busiest[0]["share"], top_area=busiest[0]["area_name"],
                                      areas_at_top=len(busiest), **figures)}
 
 
-MASTER_AREAS = 3                                          # CC-2: used under three or more L1 areas
+MASTER_AREAS = 3
 
 
 def master_data_candidates(db: Session, project_id: int) -> dict:
-    """§7.9 master_data_candidates: live entities in the live I/O of live to-be process steps under three or more L1 areas. Headline = those
-    with no business owner noted (empty or spaces; any other text counts, assumption C1)."""
     out = {"generated_at": _now(), "entities": None}
     sc = reports._Scope(db, project_id)
     area_of = _live_areas(sc)

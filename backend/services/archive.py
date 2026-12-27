@@ -1,15 +1,3 @@
-"""The one archive writer (slice16 spec §7, §15a AR-2, §17 R6/R9/R10/R13/R18/R19, §18 S5; schema §3.1, §6, §12.3).
-
-Every freeze owes a SCOPE file and every client approval a SIGNOFF file (`baseline_archive`, 0068). This writes them:
-it re-reads the frozen rows as PostgreSQL text, recomputes every row hash and the digest in Python, seals the result
-under the project's key, verifies the exact bytes it is about to store, stores them write-once and only then records
-the file — so a written row always names a file that verified. A failure leaves the row owed, visibly, with a fixed
-message (never exception text, which may carry client content); the freeze is never touched.
-
-File (one per part of one baseline): a JSON envelope, AES-256-GCM, a fresh data key per file wrapped by the project
-key. Ids only outside the ciphertext, and they are the associated data, so a file whose ids were swapped fails
-(R18). The plaintext describes itself (R13): hash spec, algorithm, each table's hashed columns, empty tables listed —
-readable and checkable without this code base or a database (criterion 155)."""
 import base64
 import hashlib
 import json
@@ -37,7 +25,7 @@ ALGORITHM = ("content_hash = lowercase hex sha256 of the UTF-8 text formed from 
              "lowercase hex sha256 of one line per table in the listed order, '<table>=' followed by "
              "'<source_id>:<content_hash>' for each row by ascending source_id joined by ',', lines joined by U+000A.")
 ENVELOPE_IDS = ("instance_id", "project_id", "baseline_id", "archive_part", "file_seq")
-RETRY_AFTER = timedelta(hours=6)            # R10: a failing row waits; it never starves the queue
+RETRY_AFTER = timedelta(hours=6)
 
 
 class ArchiveError(Exception):
@@ -69,12 +57,9 @@ class KeyUnavailable(ArchiveError):
 
 
 def object_name(instance_id: str, project_id: int, baseline_id: int, part: str, seq: int) -> str:
-    """Ids only (R8, schema §12.3): SCOPE `<b>.json.enc`, SIGNOFF `<b>.signoff.json.enc`, `.r<seq>` from seq 2."""
     stem = f"{baseline_id}{'.signoff' if part == 'SIGNOFF' else ''}{f'.r{seq}' if seq > 1 else ''}"
     return f"{instance_id}/{project_id}/{stem}.json.enc"
 
-
-# ---- the plaintext ---------------------------------------------------------------------------------------------
 
 def _header_text(db: Session, baseline_id: int) -> dict:
     t = Baseline.__table__
@@ -84,9 +69,6 @@ def _header_text(db: Session, baseline_id: int) -> dict:
 
 
 def plaintext(db: Session, b: Baseline, part: str) -> dict:
-    """What one file holds: the header (every column as text) and, for SCOPE, every frozen row of every table in the
-    set at the baseline's hash spec, as text. The SIGNOFF file holds the header alone: the approval set, bound to the
-    scope by the content digest it carries."""
     header = _header_text(db, b.baseline_id)
     p = {"format": FORMAT, "archive_part": part, "header": header}
     if part == "SIGNOFF":
@@ -110,8 +92,6 @@ def row_hash(values: list[str | None]) -> str:
 
 
 def first_mismatch(p: dict) -> str | None:
-    """Recompute every row hash and the digest from the stored text. None when all match, else what failed first:
-    the table and source id of a row, or the digest."""
     header = p.get("header") or {}
     if p.get("archive_part") == "SIGNOFF":
         return None if header.get("client_approver_name") is not None else "header: no client approval"
@@ -128,8 +108,6 @@ def first_mismatch(p: dict) -> str | None:
         return "content_digest"
     return None
 
-
-# ---- the envelope ----------------------------------------------------------------------------------------------
 
 def _b64(x: bytes) -> str:
     return base64.b64encode(x).decode()
@@ -150,8 +128,6 @@ def seal(p: dict, ids: dict, key_ref: str, keys) -> bytes:
 
 
 def verify_file(blob: bytes, keys, expect: dict | None = None) -> dict:
-    """Decrypt, check the ids against `expect` (the row or the file name) and the plaintext, recompute every row
-    hash and the digest (criteria 2, 3, 19; spec §7). Returns {ok, first_mismatch, key_ref, plaintext}."""
     def bad(why):
         return {"ok": False, "first_mismatch": why, "key_ref": None, "plaintext": None}
     try:
@@ -171,7 +147,7 @@ def verify_file(blob: bytes, keys, expect: dict | None = None) -> dict:
     except KeyMissing:
         return bad("key: unavailable")
     except (InvalidTag, KeyError, ValueError, TypeError):
-        return bad("ciphertext: does not decrypt")      # a changed byte, a swapped id, or the wrong key
+        return bad("ciphertext: does not decrypt")
     h = p.get("header") or {}
     if p.get("archive_part") != env["archive_part"] or h.get("baseline_id") != str(env["baseline_id"]) \
             or h.get("project_id") != str(env["project_id"]):
@@ -180,13 +156,10 @@ def verify_file(blob: bytes, keys, expect: dict | None = None) -> dict:
     return {"ok": why is None, "first_mismatch": why, "key_ref": env["key_ref"], "plaintext": p}
 
 
-# ---- the writer ------------------------------------------------------------------------------------------------
-
 def _seal_verified(tx: Session, row: BaselineArchive, store, keys) -> tuple[bytes, str, str, bool]:
-    """(stored bytes, object name, key ref, adopted) for one owed row, or an ArchiveError."""
     ids_known = instance.ids(tx)
     if any(store.exists(f"{i}/purged/{row.project_id}") for i in ids_known):
-        raise Tombstoned()                                                     # R4, S6: current and prior ids
+        raise Tombstoned()
     b = tx.get(Baseline, row.baseline_id)
     p = plaintext(tx, b, row.archive_part)
     if first_mismatch(p) is not None:
@@ -199,18 +172,18 @@ def _seal_verified(tx: Session, row: BaselineArchive, store, keys) -> tuple[byte
     except OSError as exc:
         raise KeyUnavailable() from exc
     blob = seal(p, ids, ref, keys)
-    if not verify_file(blob, keys, ids)["ok"]:                                 # R6: the exact bytes we store
+    if not verify_file(blob, keys, ids)["ok"]:
         raise VerifyFailed()
     try:
         store.put_once(name, blob)
-        if store.get(name) != blob:                                            # sara M1: what is stored, verified
+        if store.get(name) != blob:
             raise VerifyFailed()
         return blob, name, ref, False
-    except AlreadyExists:                                                      # R9: stored, never recorded
+    except AlreadyExists:
         blob = store.get(name)
         v = verify_file(blob, keys, ids)
         if not v["ok"] or (v["plaintext"]["header"]["content_digest"] != b.content_digest) \
-                or not v["key_ref"].startswith(key_name(ids_known[0], row.project_id) + "@"):   # sara L2
+                or not v["key_ref"].startswith(key_name(ids_known[0], row.project_id) + "@"):
             raise StoredFileMismatch()
         return blob, name, v["key_ref"], True
 
@@ -236,7 +209,7 @@ def _fail(key: tuple, error: str) -> None:
         row.last_attempt_at = func.now()
         row.last_error = error
         row.row_version += 1
-        if changed:                                                            # R10: one audit row per new error
+        if changed:
             audit.record(tx, "ARCHIVE_FAILED", project_id=row.project_id, target_table="baseline_archive",
                          target_id=row.baseline_id, detail={"archive_part": row.archive_part,
                                                             "file_seq": row.file_seq, "error": error})
@@ -244,8 +217,6 @@ def _fail(key: tuple, error: str) -> None:
 
 
 def write_pending(store, keys, *, limit: int = 50, baseline_id: int | None = None) -> dict:
-    """Write up to `limit` owed files, oldest untried first, one transaction each; a row another writer holds is
-    skipped. Returns counts by outcome."""
     from config import get_settings
     with SessionLocal() as db:                         # sara H1: never write under another instance's names
         instance.check_startup(db, get_settings().vb_instance_id, get_settings().vb_installation_kind)
@@ -281,7 +252,7 @@ def write_pending(store, keys, *, limit: int = 50, baseline_id: int | None = Non
                                                                 "byte_size": len(blob), "adopted": adopted})
                 tx.commit()
             except Exception as exc:                                           # noqa: BLE001 — sara L1
-                tx.rollback()                                                  # stored, not recorded: adopted later
+                tx.rollback()
                 _fail(key, f"{type(exc).__name__}: unexpected error")
                 done["failed"] += 1
                 continue
@@ -290,8 +261,6 @@ def write_pending(store, keys, *, limit: int = 50, baseline_id: int | None = Non
 
 
 def write_soon(baseline_id: int) -> None:
-    """Right after a freeze or an approval commits: best effort. Where archiving is not configured the row stays
-    owed for scripts.write_archives; any failure is logged and recorded on the row, never raised (criterion 4)."""
     from config import get_settings
     from services.archive_store import from_settings
     try:

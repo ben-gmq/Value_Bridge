@@ -1,4 +1,3 @@
-"""Data entities (§5.3, area 3): DATA_ENTITY and DATA_FIELD — frozen into baselines (D-3)."""
 from sqlalchemy import (
     BigInteger, Boolean, CheckConstraint, Computed, ForeignKey, ForeignKeyConstraint, Identity,
     Index, Integer, SmallInteger, String, Text, UniqueConstraint, func, text,
@@ -9,8 +8,6 @@ from models.base import AuditMixin, Base
 
 
 class DataEntity(AuditMixin, Base):
-    """de_number is minted by numbering.next_number(…, 'DE') and never reused (§5.4.6)."""
-
     __tablename__ = "data_entity"
 
     data_entity_id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
@@ -32,9 +29,6 @@ class DataEntity(AuditMixin, Base):
 
 
 class DataField(AuditMixin, Base):
-    """A logical field (D-26). fk_group_no is assigned by the service from the relationship the
-    request names (S1-7) — never stored as sent."""
-
     __tablename__ = "data_field"
 
     data_field_id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
@@ -47,7 +41,7 @@ class DataField(AuditMixin, Base):
     length_val: Mapped[int | None] = mapped_column(Integer)
     precision_val: Mapped[int | None] = mapped_column(Integer)
     scale_val: Mapped[int | None] = mapped_column(Integer)
-    is_mandatory: Mapped[bool | None] = mapped_column(Boolean)       # NULL = unknown (A-53)
+    is_mandatory: Mapped[bool | None] = mapped_column(Boolean)
     is_primary_key: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
     pk_ordinal: Mapped[int | None] = mapped_column(SmallInteger)
     is_foreign_key: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
@@ -67,7 +61,6 @@ class DataField(AuditMixin, Base):
         UniqueConstraint("data_field_id", "data_entity_id", name="uq_data_field_entity"),
         ForeignKeyConstraint(["data_entity_id", "project_id"],
                              ["data_entity.data_entity_id", "data_entity.project_id"], name="fk_df_entity"),
-        # With fk_df_ref_field: the ref field is in the ref entity, and that entity is in this project.
         ForeignKeyConstraint(["ref_data_entity_id", "project_id"],
                              ["data_entity.data_entity_id", "data_entity.project_id"],
                              name="fk_df_ref_entity"),

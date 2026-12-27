@@ -1,9 +1,3 @@
-"""Declarative base and the §5.1 conventions every business table carries.
-
-`updated_at` is maintained by the fn_set_updated_at() DB trigger (§13) — never `onupdate=`.
-`row_version` is SQLAlchemy's version_id_col, so every ORM UPDATE carries
-`WHERE row_version = :v` and a lost race raises StaleDataError → 409 (D-6).
-"""
 from datetime import datetime
 
 from sqlalchemy import BigInteger, Boolean, DateTime, ForeignKey, Integer, func
@@ -24,8 +18,6 @@ class TimestampMixin:
 
 
 class AuditMixin(TimestampMixin):
-    """§5.1: audit columns, soft delete and optimistic concurrency, born with the table."""
-
     @declared_attr
     def created_by(cls) -> Mapped[int]:
         return mapped_column(BigInteger, ForeignKey("app_user.app_user_id"), nullable=False)

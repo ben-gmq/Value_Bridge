@@ -65,7 +65,6 @@ def add_line(db: Session, actor_id: int, br: BusinessRequirement, line_kind_code
 
 
 def update_line(db: Session, actor_id: int, row: BrRequirementLine, row_version: int, fields: dict) -> BrRequirementLine:
-    """`fields` holds only what the request sent: priority_code may be sent as null to clear it."""
     br = db.get(BusinessRequirement, row.br_id)
     _live_br(db, br)
     lifecycle.check_live(row, row_version)
@@ -107,8 +106,6 @@ def reorder(db: Session, actor_id: int, br: BusinessRequirement, order: list[tup
 
 
 def restore_line(db: Session, actor_id: int, row: BrRequirementLine) -> BrRequirementLine:
-    """A restored line goes to the end of the live order; its number is the one it always had. The step and the BR
-    are locked first, as for every other line write (sara L1), so a step retire or a second restore waits."""
     _live_br(db, db.get(BusinessRequirement, row.br_id))
 
     def to_end(r):
@@ -122,19 +119,12 @@ BACKFILLED = "BR_LINES_BACKFILLED"
 
 
 def backfill(db: Session, actor_email: str) -> list[dict]:
-    """CLI, one-off for the slice 11 deploy (slice11_schema §1.2). Per project, unless it already has a
-    BR_LINES_BACKFILLED event (the marker, written even when nothing was copied): each live BR's non-blank
-    business_logic becomes one RULE line and its output_expectation one OUTPUT line, verbatim, priority none, numbered
-    after any line a person already added. The legacy columns are never cleared. Picking RULE / OUTPUT by code is a
-    lookup, as a request body sends codes — not a branch on a code (law 5). The marker outlives a downgrade of 0055
-    (audit is append-only), so after a downgrade and re-upgrade the copy does not run again (sara L2); the legacy
-    text stays visible as "Earlier free text"."""
     actor = db.scalars(select(AppUser).where(func.lower(AppUser.email) == actor_email.strip().lower())).one_or_none()
     if actor is None or not actor.is_active or not actor.is_platform_admin:
         raise SystemExit("--actor-email must be an active platform admin")
     out = []
     for p in db.scalars(select(Project).order_by(Project.project_id)).all():
-        if not access.hold_for_script(db, p.project_id):                         # B12
+        if not access.hold_for_script(db, p.project_id):
             db.commit()
             out.append({"project_id": p.project_id, "count": None, "skipped": True})
             continue
@@ -169,7 +159,6 @@ def backfill(db: Session, actor_email: str) -> list[dict]:
 
 
 def br_priority(db: Session, br_id: int) -> str | None:
-    """The BR's priority, derived (§1.1): the live line priority with the lowest sort_order, else None."""
     return db.scalar(select(CodeMaster.code).join(BrRequirementLine, BrRequirementLine.priority_code_id == CodeMaster.code_id)
                      .where(BrRequirementLine.br_id == br_id, BrRequirementLine.is_active)
                      .order_by(CodeMaster.sort_order, CodeMaster.code).limit(1))

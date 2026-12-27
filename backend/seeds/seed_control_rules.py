@@ -10,7 +10,6 @@ from services import control
 
 
 def seed(db) -> list[str]:
-    """The house tier only (the test harness and a fresh machine). Commits."""
     added = control.seed_house(db)
     db.commit()
     return added

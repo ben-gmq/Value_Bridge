@@ -1,20 +1,3 @@
-"""Where archive files and project keys live (slice16 spec §7, schema §6; §15a storage consequence; §17 R14, R16).
-
-Two small interfaces, so the writer runs unchanged on a local folder now and on Blob Storage + Key Vault with D-35:
-- ArchiveStore.put_once / get / exists / names — write-once by rights: create and read, never overwrite. Only the
-  DELETE_ARCHIVE job deletes, and it is not here.
-- ProjectKeys.wrap / unwrap / destroy — one key per project per instance, named `vb-<instance>-proj-<project_id>` (ids only),
-  created if absent and never replaced; every ref is versioned (`<name>@<version>`), so two writers racing on a
-  first freeze end up under the same recorded version (criterion 18). Key material never enters the database.
-
-Local: files under VB_ARCHIVE_DIR created O_EXCL, fsynced with their folder, then made read-only; keys as one
-file per version under VB_ARCHIVE_KEY_DIR. Both folders sit outside the repo, and neither inside the other (B9):
-`from_settings` refuses anything else.
-
-Who may read them follows the folder IS made. A folder with the set-group-id bit and group write (mode 2770) is shared:
-the web server's account and the operator's, two accounts in one group, both work in it (docs/DEPLOY.md §2; sara H1).
-Any other folder stays private to the account that writes it. A folder that may not be read is an error, never "empty":
-an empty answer would mean "no key" and "nothing was removed"."""
 import os
 import re
 import stat
@@ -22,20 +5,20 @@ from pathlib import Path
 
 from cryptography.hazmat.primitives.keywrap import aes_key_unwrap, aes_key_wrap
 
-NAME = re.compile(r"^[a-z0-9][a-z0-9-]{2,39}/(purged|[0-9]+)/[0-9a-z][0-9a-z.\-]*$")     # ids only (R8)
+NAME = re.compile(r"^[a-z0-9][a-z0-9-]{2,39}/(purged|[0-9]+)/[0-9a-z][0-9a-z.\-]*$")
 REF = re.compile(r"^(vb-[a-z0-9][a-z0-9-]{2,39}-proj-[0-9]+)@([0-9]+)$")
 
 
 class AlreadyExists(Exception):
-    """put_once on a name that is already stored: the store never overwrites."""
+    pass
 
 
 class KeyMissing(Exception):
-    """unwrap with a key ref whose key is gone (destroyed, or another instance's)."""
+    pass
 
 
 class Misplaced(RuntimeError):
-    """B9: an archive folder set inside the code, or one inside the other."""
+    pass
 
 
 def key_name(instance_id: str, project_id: int) -> str:
@@ -66,14 +49,13 @@ def _make_folders(root: Path, folder: Path) -> None:
         try:
             p.mkdir()
         except FileExistsError:
-            st = p.stat()                                          # made earlier, or by the other account just now
+            st = p.stat()
             if st.st_uid != os.geteuid() or stat.S_IMODE(st.st_mode) == mode:
                 continue                                           # else: ours, from a run stopped before its chmod
         os.chmod(p, mode)
 
 
 def _listing(folder: Path) -> list[str]:
-    """The names in a folder; none if it does not exist. A folder this account may not read raises."""
     try:
         return os.listdir(folder)
     except (FileNotFoundError, NotADirectoryError):
@@ -128,7 +110,6 @@ class LocalStore:
         return sorted(int(n) for n in _listing(self.root / instance_id) if n.isascii() and n.isdigit())
 
     def names(self, prefix: str) -> list[str]:
-        """Every stored name under `<instance>/<project_id>/` (the purge's proof that a destroyed key reads nothing)."""
         folder = self.root / prefix.rstrip("/")
         return sorted(f"{prefix.rstrip('/')}/{n}" for n in _listing(folder)
                       if not n.startswith(".tmp-") and stat.S_ISREG((folder / n).stat().st_mode))
@@ -177,8 +158,6 @@ class LocalKeys:
         return aes_key_unwrap(self._key(ref), wrapped)
 
     def destroy(self, name: str) -> bool:
-        """Remove every version of one project key (Key Vault: delete, then purge — Q-71). Only the owner-run purge
-        calls this, after its commit. Returns whether any version was there."""
         if not REF.match(f"{name}@1"):
             raise ValueError("not a key name")
         found = self._versions(name)
@@ -209,8 +188,6 @@ def _placed(files: str, keys: str) -> tuple[Path, Path]:
 
 
 def from_settings(settings) -> tuple[LocalStore, LocalKeys] | None:
-    """The configured store and keys, or None where archiving is not set up (a dev machine): the rows stay owed,
-    visibly, until a configured run writes them."""
     if not settings.vb_archive_dir or not settings.vb_archive_key_dir:
         return None
     files, keys = _placed(settings.vb_archive_dir, settings.vb_archive_key_dir)

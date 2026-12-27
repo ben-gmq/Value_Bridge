@@ -1,6 +1,3 @@
-"""Slice Decisions routes (§4.11; docs/slice_decisions_spec.md §7). Reads at VIEW, the one write at EDIT; no component
-(DC-1). No PATCH, DELETE or retire route — a decision is never changed (A-41); a correction is a new POST naming the
-decision it supersedes. A decision of a project you cannot see is a 404."""
 from fastapi import Depends
 from sqlalchemy.orm import Session
 

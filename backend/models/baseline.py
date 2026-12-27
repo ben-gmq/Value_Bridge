@@ -1,11 +1,3 @@
-"""Baselines (§4.6, §5.3 area 6; slice8_schema §2–§3): the header, one row per frozen version of one
-project's scope, and the 24 generated shadow tables that hold the frozen rows.
-
-The header has no soft delete (A-36) and no created_* pair: frozen_at / frozen_by_user_id are that pair
-under the design's names [Q-6]. Only the status, the approval set, updated_by and row_version may change,
-by column grant and by trg_baseline_header_guard (0047). Shadows are Core Tables built by
-services/baseline_shadow.py from the live models — never hand-written (law 2) — and are written only by
-services/baseline.freeze with INSERT … SELECT."""
 from datetime import date, datetime
 
 from sqlalchemy import (ARRAY, CHAR, BigInteger, CheckConstraint, Computed, Date, DateTime, ForeignKey, ForeignKeyConstraint,
@@ -45,23 +37,19 @@ class Baseline(Base):
     status_category: Mapped[str] = mapped_column(String(40), Computed("'BASELINE_STATUS'", persisted=True))
     hash_spec_version: Mapped[int] = mapped_column(SmallInteger, nullable=False)
     data_model_depth: Mapped[str] = mapped_column(String(10), nullable=False)
-    # D-70 (slice13_schema §2.6, 0053): the DFD rule each chart passed at the freeze, in catalogue order
-    # (dfd_rule.ELEMENTS). Both NULL = frozen before 13b, i.e. the D-38 rule. Header facts like data_model_depth: frozen by the guard, not in the digest.
     dfd_rule_to_be: Mapped[list[str] | None] = mapped_column(ARRAY(String(12)))
     dfd_rule_as_is: Mapped[list[str] | None] = mapped_column(ARRAY(String(12)))
-    # D-67 (slice13_schema §3.6, 0054): the FTE basis at the freeze, so a baseline's FTE re-derives as frozen (C6).
-    # Both NULL = frozen before 13c. Frozen by the guard, not in the digest, like data_model_depth [Q-25].
     fte_working_days: Mapped[int | None] = mapped_column(SmallInteger)
     fte_hours_per_day = mapped_column(Numeric(4, 2))
     note: Mapped[str | None] = mapped_column(Text)
     prior_baseline_id: Mapped[int | None] = mapped_column(BigInteger)
     frozen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
     frozen_by_user_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("app_user.app_user_id"), nullable=False)
-    content_digest: Mapped[str] = mapped_column(CHAR(64), nullable=False)          # DR8-S1
+    content_digest: Mapped[str] = mapped_column(CHAR(64), nullable=False)
     client_approver_name: Mapped[str | None] = mapped_column(String(200))
     client_approved_on: Mapped[date | None] = mapped_column(Date)
     approval_note: Mapped[str | None] = mapped_column(Text)
-    approval_reference: Mapped[str | None] = mapped_column(String(200))           # DR8-Q3
+    approval_reference: Mapped[str | None] = mapped_column(String(200))
     approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     approved_by_user_id: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("app_user.app_user_id"))
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
@@ -111,10 +99,6 @@ class Baseline(Base):
 
 
 class BaselineArchive(Base):
-    """One archive file owed or written for one part of one frozen baseline (slice16 schema §3.1, §12.3; 0068).
-    SCOPE is owed by the freeze, SIGNOFF by the client approval (Q-79), file_seq n + 1 by a failed check (§18 S5).
-    State is derived from the dates (Q-67); no soft delete (Q-68). trg_baseline_archive_guard keeps the key and a
-    written file's record fixed, for every role."""
     __tablename__ = "baseline_archive"
     PARTS = ("SCOPE", "SIGNOFF")
     FORMAT_VERSION = 1
@@ -163,17 +147,14 @@ class BaselineArchive(Base):
         return self.project_id
 
 
-# The live tables a baseline freezes, in freeze (FK) order (§6.1 less the unbuilt tables; slice8 §3.1).
-# br_function_requirement joined at hash spec 2 (slice10b §5.2), right after function_requirement.
-# services/freeze_set.FREEZE_SET carries the rest of each entry; a test asserts the two agree.
 SHADOWED = ("org_unit", "org_role", "bfc_node", "data_entity", "data_field", "external_entity",
             "process_trigger", "bfc_node_data_entity", "bfc_node_org_role", "bfc_node_external_flow",
             "bfc_node_trigger", "bfc_node_case", "business_requirement", "br_data_entity", "br_org_role", "br_requirement_line", "br_data_field",
-            "application", "br_system_flow", "br_application",            # br_application: UF-3, hash spec 8
+            "application", "br_system_flow", "br_application",
             "solution", "br_solution", "function_requirement", "br_function_requirement", "fr_interface", "fr_interface_data_entity",
             "application_solution", "application_bfc_node", "effort_rate", "project_component",
-            "issue", "issue_br",                                          # slice 14, hash spec 5 (I-5, I-8)
-            "phase", "solution_phase", "solution_dependency",             # slice 15, hash spec 6 (schema §3.5)
-            "benefit", "benefit_solution")                                # slice Benefits, hash spec 7 (BN-5)
+            "issue", "issue_br",
+            "phase", "solution_phase", "solution_dependency",
+            "benefit", "benefit_solution")
 
 SHADOW_TABLES = {name: shadow_table(Base.metadata.tables[name], Base.metadata) for name in SHADOWED}

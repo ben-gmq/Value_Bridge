@@ -1,6 +1,3 @@
-"""Programs (§7.10a, D-32, D-71): a header, a set of reads and its members. It owns no business data, so it has no
-SQL over business tables — roll-ups call the per-project reports. Its members reach every live project of the program
-at their level (D-71); who can open what is still decided only by services/access."""
 import hashlib
 import json
 
@@ -21,7 +18,7 @@ def get_program(db: Session, program_id: int) -> Program:
 
 
 def list_visible_programs(db: Session, user: AppUser) -> list[Program]:
-    ids = access.visible_program_ids(db, user)          # M8 — visibility has one owner
+    ids = access.visible_program_ids(db, user)
     q = select(Program).where(Program.is_active).order_by(Program.program_code)
     if ids is not None:
         if not ids:
@@ -65,7 +62,7 @@ def update_program(db: Session, actor: AppUser, program_id: int, row_version: in
         if f in changes and (changes[f] is None or (isinstance(changes[f], str) and not changes[f].strip())):
             raise HTTPException(422, f"{f.replace('_', ' ').capitalize()} is required")
     if "program_code" in changes:
-        changes["program_code"] = changes["program_code"].strip().upper()          # as at create
+        changes["program_code"] = changes["program_code"].strip().upper()
     if "program_name" in changes:
         changes["program_name"] = changes["program_name"].strip()
     diff = {f: [getattr(p, f), v] for f, v in changes.items() if getattr(p, f) != v}
@@ -96,7 +93,6 @@ def update_program(db: Session, actor: AppUser, program_id: int, row_version: in
 
 
 def program_projects(db: Session, user: AppUser, program_id: int) -> list[Project]:
-    """The roll-up rule (R2-S2): only projects in visible_project_ids(user) ∩ program."""
     ids = access.visible_project_ids(db, user)
     q = select(Project).where(Project.program_id == program_id, Project.is_active)
     if ids is not None:
@@ -105,8 +101,6 @@ def program_projects(db: Session, user: AppUser, program_id: int) -> list[Projec
 
 
 def _move_changes(db: Session, p: Project, target_program_id: int | None) -> dict:
-    """Who gains, loses or changes level on the project when it moves (D-71; model §5): every active staff user whose
-    level differs between the old and the new program's memberships. The preview hash covers it."""
     gains, loses, changes = [], [], []
     users = db.scalars(select(AppUser).where(AppUser.is_active, ~AppUser.is_platform_admin)
                        .order_by(AppUser.display_name))
@@ -137,9 +131,9 @@ def move_project_program(db: Session, actor: AppUser, project_id: int,
     p = db.get(Project, project_id)
     if p is None or not p.is_active:
         raise HTTPException(404, "Not found")
-    access.require_not_pending(db, project_id)              # slice 16 R17: a platform write the guard does not see
+    access.require_not_pending(db, project_id)
     if expected_from_program_id is not None and p.program_id != expected_from_program_id:
-        raise HTTPException(404, "Not found")              # M1 — not in THIS program
+        raise HTTPException(404, "Not found")
     t = db.get(Program, target_program_id) if target_program_id else None
     if target_program_id and (t is None or not t.is_active):
         raise HTTPException(422, "Choose an active program")
@@ -160,7 +154,7 @@ def move_project_program(db: Session, actor: AppUser, project_id: int,
     db.refresh(p, with_for_update=True)
     if t is not None:
         db.refresh(t)
-        if not t.is_active:                                   # sara B L5: retired while we waited
+        if not t.is_active:
             raise HTTPException(422, "Choose an active program")
     if p.program_id != seen_program:
         raise HTTPException(409, "The project's program changed since the preview. Review it again.")
@@ -177,7 +171,6 @@ def move_project_program(db: Session, actor: AppUser, project_id: int,
     return {"preview": preview, "preview_hash": h, "applied": True}
 
 
-# ---- program members (D-71 (2), (5); D-73) — program ADMIN by route guard ----------------------------------------
 def _program_share_lock(db: Session, program_id: int) -> None:
     """Member writes take the program row FOR SHARE; a restriction or move confirm takes it FOR UPDATE (design-auditor
     M2), so a member added mid-confirm waits and the recomputed preview sees them."""
@@ -193,7 +186,6 @@ def _member_out(m: ProgramMember, u: AppUser) -> dict:
 
 
 def list_members(db: Session, program: Program) -> list[dict]:
-    """Live memberships, switched-off users included and marked, so they can be removed (design-auditor L1)."""
     rows = db.execute(select(ProgramMember, AppUser).join(AppUser, AppUser.app_user_id == ProgramMember.app_user_id)
                       .where(ProgramMember.program_id == program.program_id, ProgramMember.is_active)
                       .order_by(ProgramMember.program_member_id)).all()
@@ -205,7 +197,6 @@ def member_row(db: Session, m: ProgramMember) -> dict:
 
 
 def member_candidates(db: Session, program: Program) -> list[dict]:
-    """Who a program admin may add: active staff, not platform admins, not yet live members (/users stays FTC-only)."""
     taken = set(db.scalars(select(ProgramMember.app_user_id).where(ProgramMember.program_id == program.program_id,
                                                                    ProgramMember.is_active)))
     return [{"user_id": u.app_user_id, "display_name": u.display_name, "user_kind": u.user_kind}
@@ -214,7 +205,6 @@ def member_candidates(db: Session, program: Program) -> list[dict]:
 
 
 def _check_level(target: AppUser, access_level: str) -> None:
-    """D-71 (7): a VIEWER-kind user is refused above VIEW, never quietly capped."""
     if not access.rank_ok(access.KIND_CAP[target.user_kind], access_level):
         raise HTTPException(422, f"{target.display_name} is a viewer and can only be added as a viewer")
 
@@ -235,7 +225,7 @@ def add_member(db: Session, actor: AppUser, program: Program, user_id: int, acce
     m = ProgramMember(program_id=program.program_id, app_user_id=user_id, access_level=access_level,
                       member_note=(member_note or "").strip() or None, created_by=actor.app_user_id)
     db.add(m)
-    db.flush()                    # uq_prgm_live is the backstop against a concurrent add (→ 409)
+    db.flush()
     audit.record(db, "PROGRAM_MEMBER_ADDED", actor_id=actor.app_user_id, target_table="program_member",
                  target_id=m.program_member_id,
                  detail={"program_id": program.program_id, "user_id": user_id, "access_level": access_level})
@@ -245,7 +235,6 @@ def add_member(db: Session, actor: AppUser, program: Program, user_id: int, acce
 
 def change_member_level(db: Session, actor: AppUser, m: ProgramMember, access_level: str,
                         row_version: int) -> ProgramMember:
-    """Any program admin may change any member, another admin included (D-73)."""
     from services.project import _user_share_lock
     _program_share_lock(db, m.program_id)
     _user_share_lock(db, m.app_user_id)
@@ -265,8 +254,6 @@ def change_member_level(db: Session, actor: AppUser, m: ProgramMember, access_le
 
 
 def remove_member(db: Session, actor: AppUser, m: ProgramMember, row_version: int) -> None:
-    """Soft-remove (law 1); never restored — access returns only through add. The project admins this member
-    appointed keep their roles: a role belongs to the project (D-73)."""
     _program_share_lock(db, m.program_id)
     if not m.is_active:
         raise HTTPException(409, "That membership was already removed")

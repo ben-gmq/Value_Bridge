@@ -1,6 +1,3 @@
-"""Diagram presentation (D-29, D-30, S2-6): one saved position per project × diagram × scope ×
-object. Hard-deleted, no soft delete, no row_version, never baselined — the documented
-deviation A-52. Written only by services/diagram_layout.save (§13)."""
 from decimal import Decimal
 
 from sqlalchemy import (
@@ -31,7 +28,7 @@ class DiagramLayout(TimestampMixin, Base):
     data_entity_id: Mapped[int | None] = mapped_column(BigInteger)
     external_entity_id: Mapped[int | None] = mapped_column(BigInteger)
     bfc_node_flow_id: Mapped[int | None] = mapped_column(BigInteger)
-    process_trigger_id: Mapped[int | None] = mapped_column(BigInteger)          # D-49 trigger on a DFD
+    process_trigger_id: Mapped[int | None] = mapped_column(BigInteger)
     x: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False)
     y: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False)
     width: Mapped[Decimal | None] = mapped_column(Numeric(10, 2))

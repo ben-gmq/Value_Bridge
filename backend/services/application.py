@@ -19,8 +19,8 @@ from models import Application, ApplicationBfcNode, ApplicationSolution, BfcNode
 from services import audit, lifecycle
 from services.code_master import validate_required_code
 
-EDITABLE = ("application_name", "vendor", "version_label", "description")   # plus code, kind, lifecycle
-CODE_RE = re.compile(r"^[A-Z0-9._-]+$")                                      # ck_app_code_chars (S6b-6)
+EDITABLE = ("application_name", "vendor", "version_label", "description")
+CODE_RE = re.compile(r"^[A-Z0-9._-]+$")
 
 
 def _code(value: str | None) -> str:
@@ -43,7 +43,6 @@ def _name(value: str | None) -> str:
 
 def _check_free(db: Session, project_id: int, code: str | None, name: str | None,
                 application_id: int | None = None) -> None:
-    """The code is never reused (any row, live or retired); the name only among live rows."""
     others = select(Application).where(Application.project_id == project_id)
     if application_id is not None:
         others = others.where(Application.application_id != application_id)
@@ -71,7 +70,6 @@ def _live_steps(db: Session, app: Application) -> list[str]:
 
 
 def _to_be_uses(db: Session, app: Application) -> list[str]:
-    """The live requirements that judged this system fit or gap, and the live FRs that name it (UF-3, UF-4)."""
     brs = db.scalars(select(BrApplication).where(
         BrApplication.application_id == app.application_id, BrApplication.is_active,
         BrApplication.fit_behaviour.in_(("FIT", "GAP"))))
@@ -80,9 +78,7 @@ def _to_be_uses(db: Session, app: Application) -> list[str]:
     return sorted(r.br_row.br_number for r in brs) + sorted(frs)
 
 
-# ---- the catalogue -----------------------------------------------------------------------------
 def list_applications(db: Session, project_id: int, include_retired: bool = False) -> list[tuple]:
-    """Each application with its live requirement (one that rules it out is not a use), FR and as-is step counts."""
     def counts(model, *more):
         return dict(db.execute(select(model.application_id, func.count()).where(
             model.project_id == project_id, model.is_active, *more).group_by(model.application_id)).all())
@@ -113,7 +109,6 @@ def create_application(db: Session, actor_id: int, project_id: int, code: str, n
 
 def update_application(db: Session, actor_id: int, app: Application, row_version: int, sent: dict
                        ) -> tuple[Application, list[dict]]:
-    """`sent` holds only what the request carried; `kind_code: None` clears the kind (DR6b-P3)."""
     lifecycle.check_version(app, row_version)
     lifecycle.lock(db, app)                       # FOR UPDATE: serialises with link_solution (R2-D11)
     lifecycle.check_live(app, row_version)
@@ -127,17 +122,17 @@ def update_application(db: Session, actor_id: int, app: Application, row_version
     if "lifecycle_code" in sent and sent["lifecycle_code"] != app.lifecycle_code:
         changed["previous_lifecycle_code"] = app.lifecycle_code
         new = _lifecycle_code(db, app.project_id, sent["lifecycle_code"])
-        if new.code == "AS_IS":                   # R2-D11: an allocated application is not as-is only
+        if new.code == "AS_IS":
             allocated = db.scalars(select(ApplicationSolution).where(
                 ApplicationSolution.application_id == app.application_id, ApplicationSolution.is_active)).all()
             if allocated:
                 names = ", ".join(lifecycle.label(r) for r in allocated)
                 raise HTTPException(409, f"{app.application_code} still delivers solutions. Remove these first: {names}")
-            held = _to_be_uses(db, app)            # UF-4: judged fit or gap, or named by an FR
+            held = _to_be_uses(db, app)
             if held:
                 raise HTTPException(409, f"{app.application_code} is part of the to-be design, so it cannot be as-is only. "
                                          f"Change these first: {', '.join(held)}")
-        if new.code == "TO_BE":                   # S6b-5, DR6b-P1: never silent
+        if new.code == "TO_BE":
             steps = _live_steps(db, app)
             if steps:
                 warnings.append({"code": "to_be_supports_steps", "items": steps})
@@ -155,7 +150,7 @@ def update_application(db: Session, actor_id: int, app: Application, row_version
             setattr(app, k, sent[k])
     app.updated_by = actor_id
     db.flush()
-    if changed:                                   # DR6b-D1, S6b-6
+    if changed:
         audit.record(db, "RECORD_UPDATED", actor_id=actor_id, project_id=app.project_id,
                      target_table="application", target_id=app.application_id,
                      detail={"label": lifecycle.label(app), **changed})
@@ -165,7 +160,6 @@ def update_application(db: Session, actor_id: int, app: Application, row_version
 
 
 def restore_application(db: Session, actor_id: int, app: Application) -> Application:
-    """DR6b-D2: a live application may have taken the name meanwhile → 409 naming it."""
     lifecycle.lock(db, app)
     if app.is_active:
         raise HTTPException(409, f"{lifecycle.label(app)} is not retired")
@@ -175,7 +169,6 @@ def restore_application(db: Session, actor_id: int, app: Application) -> Applica
     return app
 
 
-# ---- to-be allocation: application → solution --------------------------------------------------
 def _scoped(db: Session, model, pk_col, pk: int, project_id: int):
     row = db.scalars(select(model).where(pk_col == pk, model.project_id == project_id)).one_or_none()
     if row is None:
@@ -215,7 +208,6 @@ def link_solution(db: Session, actor_id: int, sol: Solution, application_id: int
     return row
 
 
-# ---- as-is support: application → process step --------------------------------------------------
 def link_step(db: Session, actor_id: int, node: BfcNode, application_id: int,
               note: str | None) -> tuple[ApplicationBfcNode, list[dict]]:
     app = _scoped(db, Application, Application.application_id, application_id, node.project_id)
@@ -224,7 +216,7 @@ def link_step(db: Session, actor_id: int, node: BfcNode, application_id: int,
     _live(node, app)
     if not node.is_process:
         raise HTTPException(422, "Applications support process steps only")
-    if node.bfc_set_code != "AS_IS":                     # Q-23: to-be systems come from solutions (D-22, D-8)
+    if node.bfc_set_code != "AS_IS":
         raise HTTPException(422, "Supporting systems are recorded on as-is steps. A to-be step's systems "
                                  "come from its requirement's solutions")
     row = db.scalars(select(ApplicationBfcNode).where(
@@ -245,12 +237,10 @@ def link_step(db: Session, actor_id: int, node: BfcNode, application_id: int,
     return row, warnings
 
 
-# ---- shared link edits ---------------------------------------------------------------------------
 NOTE = {ApplicationSolution: "allocation_note", ApplicationBfcNode: "support_note"}
 
 
 def edit_note(db: Session, actor_id: int, row, row_version: int, note: str | None):
-    """S5-3 pattern (S6b Q-8): corrected in place, the previous note kept in the audit."""
     lifecycle.check_live(row, row_version)
     col = NOTE[type(row)]
     if getattr(row, col) == note:
@@ -270,7 +260,6 @@ def unlink(db: Session, actor_id: int, row, row_version: int) -> None:
     lifecycle.unlink(db, actor_id, row, row_version)
 
 
-# ---- lists ---------------------------------------------------------------------------------------
 def _alloc(r: ApplicationSolution) -> dict:
     a, s = r.application_row, r.solution_row
     return {"application_solution_id": r.application_solution_id, "application_id": a.application_id,
@@ -311,7 +300,6 @@ def as_support(r: ApplicationBfcNode) -> dict:
     return _support(r)
 
 
-# ---- consistency_check lines ---------------------------------------------------------------------
 def _lifecycle_is(code: str):
     return select(CodeMaster.code_id).where(CodeMaster.category == "APP_LIFECYCLE", CodeMaster.code == code)
 
@@ -339,13 +327,11 @@ def consistency_lines(db: Session, project_id: int | None) -> dict[str, list]:
         "appsol_under_inactive": list(db.scalars(appsol)),
         "appnode_under_inactive": list(db.scalars(appnode)),
         "as_is_allocated": list(db.scalars(as_is)),
-        "as_is_support_by_to_be": list(db.scalars(to_be)),       # informational (S6b-5)
+        "as_is_support_by_to_be": list(db.scalars(to_be)),
     }
 
 
 def support_on_to_be(db: Session, project_id: int | None) -> list[dict]:
-    """INFORMATIONAL (Q-23): supporting-system links that sit on to-be steps — made before 7c, when
-    there was one chart. The to-be → as-is copy carries them to the as-is chart; then remove these."""
     q = (select(ApplicationBfcNode.application_bfc_node_id, Application.application_code, BfcNode.hier_code)
          .join(Application, Application.application_id == ApplicationBfcNode.application_id)
          .join(BfcNode, BfcNode.bfc_node_id == ApplicationBfcNode.bfc_node_id)
@@ -357,5 +343,4 @@ def support_on_to_be(db: Session, project_id: int | None) -> list[dict]:
 
 
 def is_as_is_only(app: Application) -> bool:
-    """APP_LIFECYCLE is a system category (fixed codes, services header): an application in the as-is landscape only."""
     return app.lifecycle_code == "AS_IS"

@@ -1,8 +1,3 @@
-"""The owner database login (vb_owner), for migrations and the operator's jobs only (VB-011; design §6.6, §15.2).
-
-The web server never loads this module: its settings (config.Settings) know only `DATABASE_URL`, the limited vb_app
-login, and it refuses to start when the owner login is within its reach (services/login_guard). The owner jobs read
-`MIGRATION_DATABASE_URL` from their own environment, or on a development machine from backend/.env.owner."""
 import os
 from pathlib import Path
 

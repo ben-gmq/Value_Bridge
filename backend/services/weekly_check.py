@@ -1,20 +1,3 @@
-"""The weekly archive check (slice16 spec §1a maintenance loop, §17 R11/R14, §18 S5, §19 U1/U5; history Q-84, AR-23;
-BUGLOG VB-012). Run by Fortience IS from scripts/weekly_check.py, as the application role — it needs nothing more:
-the app may mark a check failure (`baseline_archive.check_failed_at`), owe a replacement file, and record a held
-project file's check (`project_purge.archive_checked_*`). Every run, even one with nothing to report, records one
-WEEKLY_CHECK_RAN audit row (U5), which the Removals tab reads as "last run" and warns about after 8 days.
-
-What it checks:
-1. **Every current written baseline file** (the highest `file_seq` of each part, not already check-failed): the stored
-   object exists with the recorded size and sha256 — no decryption (R14). A mismatch marks the row check-failed and owes
-   `file_seq + 1` in the same transaction (S5); the writer (scripts.write_archives) writes the replacement.
-2. **Every held project archive** (an executed ARCHIVE with no executed DELETE_ARCHIVE of it, U1): the object exists
-   with the recorded size and sha256, and its key still unwraps the file's data key. The result is recorded on the
-   request; a failure is in the report and on the Removals tab.
-What it reports: projects due for archiving, projects reopened since the last run, owed and failing files, unfinished
-removals, every held archive's result, and the platform-admin lines (slice 17, VB-012).
-
-No client content: ids, codes, dates and fixed messages only (R19)."""
 import base64
 import hashlib
 import json
@@ -27,7 +10,7 @@ from models import AuditEvent, BaselineArchive, CodeMaster, ImportBatch, Project
 from services import admin_grant, audit, instance, purge
 
 EVENT = "WEEKLY_CHECK_RAN"
-STALE_AFTER = timedelta(days=8)                         # U5
+STALE_AFTER = timedelta(days=8)
 MISSING = "the stored file is missing"
 DIFFERS = "the stored file's size or sha256 differs from the record"
 KEY_GONE = "the project key no longer unwraps the file"
@@ -40,8 +23,6 @@ class Unreachable(RuntimeError):
 
 
 def check_reachable(db: Session, store, keys, instance_id: str) -> None:
-    """Both folders exist, and once anything is recorded written, a folder of this instance, under its
-    present id or an earlier one, exists in the store."""
     for root in (store.root, keys.root):
         if not root.is_dir():
             raise Unreachable(f"{root} is not a folder on this host")
@@ -61,7 +42,6 @@ def _stored(store, name: str, size: int, sha: str) -> tuple[bytes | None, str | 
 
 
 def _current_written(db: Session) -> list[BaselineArchive]:
-    """The newest file of each part that is written and not already marked failed."""
     newest = (select(BaselineArchive.baseline_id, BaselineArchive.archive_part,
                      func.max(BaselineArchive.file_seq).label("seq"))
               .group_by(BaselineArchive.baseline_id, BaselineArchive.archive_part).subquery())
@@ -73,7 +53,6 @@ def _current_written(db: Session) -> list[BaselineArchive]:
 
 
 def check_files(db: Session, store, actor_id: int) -> list[dict]:
-    """1. Each failure is marked and its replacement owed in one transaction (the guard allows exactly this, S5)."""
     failed = []
     for row in _current_written(db):
         _, why = _stored(store, row.object_name, row.byte_size, row.file_sha256)
@@ -94,8 +73,6 @@ def check_files(db: Session, store, actor_id: int) -> list[dict]:
 
 
 def _held(db: Session) -> list[ProjectPurge]:
-    """Executed archives not deleted — and not being deleted: once a DELETE_ARCHIVE has started destroying keys, its
-    archive is an unfinished removal, not a failing one (sara L2)."""
     deleted = select(ProjectPurge.archive_purge_id).where(
         ProjectPurge.purge_kind == "DELETE_ARCHIVE", ProjectPurge.cancelled_at.is_(None),
         ProjectPurge.executed_at.is_not(None) | ProjectPurge.destroy_started_at.is_not(None))
@@ -118,14 +95,12 @@ def _unwrap_error(blob: bytes, keys) -> str | None:
 
 
 def check_held(db: Session, store, keys, actor_id: int) -> list[dict]:
-    """2. U1: the only copy of an archived project — its object, its size and sha256, and its key. A failure is also
-    audited, so a later passing run (which clears the error column) cannot erase it (sara M2)."""
     out = []
     for p in _held(db):
         blob, why = _stored(store, p.archive_object_name, p.archive_byte_size, p.archive_sha256)
         if why is None:
             why = _unwrap_error(blob, keys)
-        p.archive_checked_at, p.archive_check_error = func.now(), why          # the guard sets the clock
+        p.archive_checked_at, p.archive_check_error = func.now(), why
         p.updated_by, p.row_version = actor_id, p.row_version + 1
         if why is not None:
             audit.record(db, "ARCHIVE_HELD_CHECK_FAILED", actor_id=actor_id, target_table="project_purge",
@@ -137,7 +112,6 @@ def check_held(db: Session, store, keys, actor_id: int) -> list[dict]:
 
 
 def last_run(db: Session) -> dict:
-    """U5: the newest run's line, and whether it is stale (never run, or over 8 days ago)."""
     ev = db.scalar(select(AuditEvent).where(AuditEvent.event_type == EVENT)
                    .order_by(AuditEvent.occurred_at.desc(), AuditEvent.audit_event_id.desc()).limit(1))
     now = db.scalar(select(func.now()))
@@ -147,7 +121,6 @@ def last_run(db: Session) -> dict:
 
 
 def card(db: Session) -> dict:
-    """The Removals tab's card: the last run, any held archive whose last check failed, and the admin lines (live)."""
     failing = [{"project_purge_id": p.project_purge_id, "project_code": p.project_code,
                 "checked_at": p.archive_checked_at, "error": p.archive_check_error}
                for p in _held(db) if p.archive_check_error]
@@ -184,8 +157,6 @@ IMPORT_WINDOW = timedelta(days=7)
 
 
 def import_lines(db: Session) -> list[dict]:
-    """Slice 1e P8 / N7: per import target, the batches rejected and the commits that failed in the last 7 days.
-    Information only: it never changes the check's exit code."""
     start = func.now() - IMPORT_WINDOW
     rejected = dict(db.execute(
         select(ImportBatch.target_entity, func.count())
@@ -211,7 +182,6 @@ def report(db: Session, since) -> dict:
 
 
 def run(db: Session, store, keys, actor_id: int, operator: str) -> dict:
-    """One weekly run: the checks, the report, and its line — recorded even when there is nothing to say (U5)."""
     since = last_run(db)["ran_at"]
     failed = check_files(db, store, actor_id)
     held = check_held(db, store, keys, actor_id)

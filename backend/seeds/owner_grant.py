@@ -19,8 +19,6 @@ from owner_config import owner_url  # noqa: E402
 
 
 def legacy_grant(c: Connection, user_id: int, reason: str, operator: str, actor_id: int, days: int = 0) -> int:
-    """In the caller's transaction on the owner connection: the LEGACY record, the flag and the audit row together
-    (the deferred check refuses one without the other). `days` > 0 only where the database allows backdating."""
     if c.scalar(text("SELECT session_user")) != "vb_owner":
         raise SystemExit("Run this as the owner role (MIGRATION_DATABASE_URL).")
     if days and not c.scalar(text("SELECT fn_backdating_allowed()")):

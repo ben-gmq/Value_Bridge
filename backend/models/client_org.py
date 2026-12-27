@@ -1,4 +1,3 @@
-"""Client organisation (§5.3, area 8): ORG_UNIT and ORG_ROLE — frozen into baselines (D-12)."""
 from sqlalchemy import (
     BigInteger, CheckConstraint, Computed, ForeignKey, ForeignKeyConstraint, Identity, Index,
     Integer, SmallInteger, String, Text, UniqueConstraint, func, text,
@@ -9,8 +8,6 @@ from models.base import AuditMixin, Base
 
 
 class OrgUnit(AuditMixin, Base):
-    """L1–L3. level_no, seq_no and parent are set by the service, never the request (VB law 6)."""
-
     __tablename__ = "org_unit"
 
     org_unit_id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
@@ -35,18 +32,14 @@ class OrgUnit(AuditMixin, Base):
         UniqueConstraint("org_unit_id", "project_id", name="uq_org_unit_project"),
         ForeignKeyConstraint(["parent_org_unit_id", "project_id"],
                              ["org_unit.org_unit_id", "org_unit.project_id"], name="fk_org_unit_parent"),
-        # S1-4: the level code must be an ORG_UNIT_LEVEL code, proven by the database.
         ForeignKeyConstraint(["level_code_id", "level_category"],
                              ["code_master.code_id", "code_master.category"],
                              name="fk_org_unit_level_code", onupdate="NO ACTION"),
         CheckConstraint("level_no BETWEEN 1 AND 3", name="ck_org_unit_level"),
         CheckConstraint("(level_no = 1) = (parent_org_unit_id IS NULL)", name="ck_org_unit_root"),
-        # S1-3: negatives exist only mid-reorder (two-phase); at most 99 siblings.
         CheckConstraint("seq_no <> 0 AND seq_no BETWEEN -99 AND 99", name="ck_org_unit_seq"),
-        # S1-1: a NULL parent is one shared parent, so L1 units cannot share a position.
         Index("uq_org_unit_sibling_seq", "project_id", "parent_org_unit_id", "seq_no", unique=True,
               postgresql_nulls_not_distinct=True, postgresql_where=text("is_active")),
-        # S1-6: a retired unit's code may be reused.
         Index("uq_org_unit_code_live", "project_id", func.lower(func.btrim(org_unit_code)),
               unique=True, postgresql_where=text("is_active")),
         Index("ix_org_unit_project", "project_id"),
@@ -59,8 +52,6 @@ class OrgUnit(AuditMixin, Base):
 
 
 class OrgRole(AuditMixin, Base):
-    """A role within one org unit of the same project (S1-7). Never bare `role` (VB law 7)."""
-
     __tablename__ = "org_role"
 
     org_role_id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)

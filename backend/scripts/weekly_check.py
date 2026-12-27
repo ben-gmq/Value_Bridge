@@ -40,9 +40,9 @@ def _lines(rep: dict) -> list[str]:
             + (f", {u['keys_outstanding']} key(s) outstanding" if u["keys_outstanding"] else "")
             for u in rep["unfinished_removals"]]
     out += [f"  IMPORTS  {i['target']}: {i['rejected']} rejected, {i['failed_commits']} failed commit(s) in the last "
-            "7 days (information only)" for i in rep["imports"]]                      # slice 1e P8, N7
+            "7 days (information only)" for i in rep["imports"]]
     a = rep["admin"]
-    if rep["live_platform_admins"] < rep["approvers_required"]:                    # 0079: the setting, not 2
+    if rep["live_platform_admins"] < rep["approvers_required"]:
         out.append("  ADMINS   fewer than two live platform admins: no removal can be approved")
     out += [f"  ADMINS   live admin {u} has no grant on record — needs an IS grant" for u in a["admins_without_a_grant"]]
     out += [f"  ADMINS   request {g} for admin rights has waited over 7 days" for g in a["open_over_7_days"]]
@@ -60,7 +60,7 @@ def main() -> None:
         raise SystemExit("VB_ARCHIVE_DIR and VB_ARCHIVE_KEY_DIR must be set: the check reads the stored files.")
     with SessionLocal() as db:
         s = get_settings()
-        instance.check_startup(db, s.vb_instance_id, s.vb_installation_kind)     # never under another's names
+        instance.check_startup(db, s.vb_instance_id, s.vb_installation_kind)
         actor = db.scalar(select(AppUser).where(func.lower(AppUser.email) == a.actor_email.lower(),
                                                 AppUser.is_active, AppUser.is_platform_admin))
         if actor is None:

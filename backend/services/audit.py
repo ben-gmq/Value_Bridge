@@ -1,4 +1,3 @@
-"""The one writer of AUDIT_EVENT. Append-only: the app role cannot UPDATE or DELETE it (§6.6)."""
 import ipaddress
 
 from sqlalchemy.orm import Session
@@ -25,7 +24,6 @@ def diagram_exported(db: Session, actor_id: int, project_id: int, diagram: str, 
 
 
 def _ip(value: str | None) -> str | None:
-    """Only a real address reaches the inet column; a proxy or test host name does not."""
     try:
         return str(ipaddress.ip_address(value)) if value else None
     except ValueError:

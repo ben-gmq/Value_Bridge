@@ -1,5 +1,3 @@
-"""Slice Benefits request / response shapes (docs/slice_benefits_spec.md §6). Derived values never come in (law 6): no
-number, status on create, behaviour, link total or value — a field like that sent in a body is dropped by the model."""
 from datetime import date, datetime
 from decimal import Decimal
 

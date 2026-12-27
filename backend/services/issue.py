@@ -1,16 +1,3 @@
-"""Issue management (§4.5; docs/slice14_issue_spec.md; I-1…I-16). The one owner of stakeholder and issue writes.
-
-Stakeholders: a named client-side person, no login (D-4); org unit optional (I-2); the live name is unique per org
-unit (I-16). Retiring one is refused while a live issue names them (I-7) — lifecycle.retire finds that through the
-FK. Audit labels carry ids and numbers only, never a name or title (R7).
-
-Issues: ISS-0001 minted at save (§9.8). Which route sets which status (R2): raise starts OPEN; PATCH moves between
-open-behaviour statuses only, and is refused on a closed issue ("use reopen", N1); only `resolve` sets a closed one,
-with a resolution; only `reopen` returns to OPEN, clearing resolved_at / resolved_by and keeping the resolution text
-(R3). Every branch reads the status's behaviour, never its code (law 5); OPEN is the one code looked up by value
-(pinned, I-1). Locks (R11): the raiser is read FOR SHARE before its liveness check, so a stakeholder retire (FOR
-UPDATE, then a count of live issues) and an issue save are serialised; the issue row itself is guarded by row_version
-(sara B L-4)."""
 from datetime import UTC, date, datetime
 
 from fastapi import HTTPException
@@ -23,8 +10,8 @@ from services import lifecycle, numbering
 from services.baseline import local_today
 from services.code_master import resolve, validate_required_code
 
-OPEN, CLOSED = ISSUE_STATUS_BEHAVIOURS                # models.shared, migration 0061 (sara B L-6)
-ISSUE_TEXT = ("title", "description")                 # law 6: the free fields a request may set
+OPEN, CLOSED = ISSUE_STATUS_BEHAVIOURS
+ISSUE_TEXT = ("title", "description")
 
 
 
@@ -54,8 +41,6 @@ def _org_unit(db: Session, project_id: int, org_unit_id: int | None) -> int | No
 
 def _check_name_free(db: Session, project_id: int, org_unit_id: int | None, name: str,
                      stakeholder_id: int | None = None) -> None:
-    """I-16: unique among live stakeholders of the same unit, as uq_stk_name_live normalises it. The index still
-    decides a race; this names the clash in the ordinary case."""
     q = select(Stakeholder.stakeholder_id).where(
         Stakeholder.project_id == project_id, Stakeholder.is_active,
         func.coalesce(Stakeholder.org_unit_id, 0) == (org_unit_id or 0),
@@ -106,8 +91,6 @@ def update_stakeholder(db: Session, actor_id: int, stk: Stakeholder, row_version
 
 
 def restore_stakeholder(db: Session, actor_id: int, stk: Stakeholder) -> Stakeholder:
-    """A live namesake in the same unit may have been added meanwhile → 409. A retired unit refuses through
-    lifecycle.restore (RESTORE_FIRST)."""
     lifecycle.lock(db, stk)
     if stk.is_active:
         raise HTTPException(409, f"{lifecycle.label(stk)} is not retired")
@@ -117,7 +100,6 @@ def restore_stakeholder(db: Session, actor_id: int, stk: Stakeholder) -> Stakeho
     return stk
 
 
-# ---- issues (§4.5 raise_issue / resolve_issue; spec §14 R2, R3, R9, R11, R12) ---------------------------------------
 def _raiser(db: Session, project_id: int, stakeholder_id: int | None) -> int:
     """R11: read FOR SHARE, so a stakeholder retire and an issue save are serialised. A missing, foreign or retired
     raiser is the same 422 (criterion 2) — it is a choice in the body, not the resource addressed."""
@@ -156,7 +138,7 @@ def list_issues(db: Session, project_id: int, include_retired: bool = False, *, 
                 status: str | None = None, severity: str | None = None, issue_type: str | None = None,
                 raiser: int | None = None, area: str | None = None) -> list[Issue]:
     q = select(Issue).where(Issue.project_id == project_id)
-    if area:                                                  # R4: the dashboard's own area rule
+    if area:
         q = q.where(Issue.issue_id.in_(issues_in_area(db, project_id, area) or {-1}))
     if not include_retired:
         q = q.where(Issue.is_active)
@@ -165,7 +147,7 @@ def list_issues(db: Session, project_id: int, include_retired: bool = False, *, 
     for code, col, cat in ((status, Issue.status_code_id, "ISSUE_STATUS"),
                            (severity, Issue.severity_code_id, "ISSUE_SEVERITY"),
                            (issue_type, Issue.issue_type_code_id, "ISSUE_TYPE")):
-        if code:                                  # by code, so a project's override of it matches too (G-3)
+        if code:
             q = q.where(col.in_(select(CodeMaster.code_id).where(CodeMaster.category == cat, CodeMaster.code == code)))
     if raiser is not None:
         q = q.where(Issue.raised_by_stakeholder_id == raiser)
@@ -173,8 +155,6 @@ def list_issues(db: Session, project_id: int, include_retired: bool = False, *, 
 
 
 def raise_issue(db: Session, actor_id: int, project_id: int, fields: dict, commit: bool = True) -> Issue:
-    """recorded_by is the JWT user, never the body (§9.2); the raiser is a stakeholder (D-4, D8). The raised date is
-    the day raised, today in ICT unless given (I-6, R12)."""
     title = _text(fields.get("title"), "title", required=True)
     severity = validate_required_code(db, project_id, "ISSUE_SEVERITY", fields.get("severity_code"), "severity_code")
     itype = validate_required_code(db, project_id, "ISSUE_TYPE", fields.get("issue_type_code"), "issue_type_code")
@@ -189,7 +169,7 @@ def raise_issue(db: Session, actor_id: int, project_id: int, fields: dict, commi
     _set_status(issue, _open_status(db, project_id))
     db.add(issue)
     db.flush()
-    if not commit:                                            # slice 1e: an import writes more in this transaction
+    if not commit:
         return issue
     db.commit()
     db.refresh(issue)
@@ -198,7 +178,6 @@ def raise_issue(db: Session, actor_id: int, project_id: int, fields: dict, commi
 
 def update_issue(db: Session, actor_id: int, issue: Issue, row_version: int, fields: dict,
                  commit: bool = True) -> Issue:
-    """R2 / N1: a status change here stays among the open statuses, and none at all while the issue is closed."""
     lifecycle.check_live(issue, row_version)
     if "status_code" in fields:
         row = _status(db, issue.project_id, fields["status_code"])
@@ -225,11 +204,11 @@ def update_issue(db: Session, actor_id: int, issue: Issue, row_version: int, fie
     if "target_date" in fields:
         issue.target_date = fields["target_date"]
     _dates(issue.raised_date, issue.target_date)
-    if "raised_by_stakeholder_id" in fields:                     # R9: duplicates can be merged, then retired
+    if "raised_by_stakeholder_id" in fields:
         issue.raised_by_stakeholder_id = _raiser(db, issue.project_id, fields["raised_by_stakeholder_id"])
     issue.updated_by = actor_id
     db.flush()
-    if not commit:                                            # slice 1e
+    if not commit:
         return issue
     db.commit()
     db.refresh(issue)
@@ -238,8 +217,6 @@ def update_issue(db: Session, actor_id: int, issue: Issue, row_version: int, fie
 
 def resolve_issue(db: Session, actor_id: int, issue: Issue, row_version: int, status_code: str,
                   resolution: str | None) -> Issue:
-    """§4.5: a closed status needs a non-empty resolution; resolved_at / resolved_by come from the server. RESOLVED →
-    CLOSED is a resolve too (a new resolution text and stamp)."""
     lifecycle.check_live(issue, row_version)
     row = _status(db, issue.project_id, status_code)
     if row.behaviour_code != CLOSED:
@@ -257,7 +234,6 @@ def resolve_issue(db: Session, actor_id: int, issue: Issue, row_version: int, st
 
 
 def reopen_issue(db: Session, actor_id: int, issue: Issue, row_version: int) -> Issue:
-    """R3: back to OPEN; resolved_at / resolved_by clear; the resolution text stays until the next resolve."""
     lifecycle.check_live(issue, row_version)
     if issue.status_behaviour != CLOSED:
         raise HTTPException(409, f"{issue.issue_number} is not closed")
@@ -270,14 +246,12 @@ def reopen_issue(db: Session, actor_id: int, issue: Issue, row_version: int) -> 
 
 
 def restore_issue(db: Session, actor_id: int, issue: Issue) -> Issue:
-    """A retired raiser refuses through lifecycle.restore (restore them first); the number comes back with the row."""
     lifecycle.lock(db, issue)
     lifecycle.restore(db, actor_id, issue)
     db.refresh(issue)
     return issue
 
 
-# ---- links to BRs (§4.5 link_issue_br; spec §14 R1, R11; I-8) ------------------------------------------------------
 def links_of(db: Session, issue: Issue, include_retired: bool = False) -> list[IssueBr]:
     q = select(IssueBr).where(IssueBr.issue_id == issue.issue_id)
     if not include_retired:
@@ -305,10 +279,10 @@ def link_br(db: Session, actor_id: int, issue: Issue, br_id: int, commit: bool =
         db.add(row)
     elif row.is_active:
         raise HTTPException(409, f"{issue.issue_number} is already linked to {br.br_number}")
-    else:                                                     # re-link restores the same row (S1-7)
+    else:
         lifecycle.relink(db, actor_id, row)
     db.flush()
-    if not commit:                                            # slice 1e
+    if not commit:
         return row
     db.commit()
     db.refresh(row)
@@ -316,16 +290,13 @@ def link_br(db: Session, actor_id: int, issue: Issue, br_id: int, commit: bool =
 
 
 def unlink_br(db: Session, actor_id: int, row: IssueBr, row_version: int) -> None:
-    """R1: the caller fetched the link under its issue (lifecycle.child_of), so another issue's link is a 404."""
     lifecycle.unlink(db, actor_id, row, row_version)
 
 
-# ---- the dashboard (§4.5 issue_dashboard; R4 / I-12, R5, I-11, I-13) ------------------------------------------------
 NO_AREA = None
 
 
 def _areas(db: Session, project_id: int) -> tuple[dict[int, set[int]], dict[int, BfcNode]]:
-    """R4: issue id → the L1 areas it touches through a live link to a live BR of a live step; and the L1 nodes."""
     nodes = {n.bfc_node_id: n for n in db.scalars(select(BfcNode).where(BfcNode.project_id == project_id,
                                                                          BfcNode.is_active))}
     l1 = {(n.bfc_set_code, n.hier_code): n for n in nodes.values() if n.level_no == 1}
@@ -342,7 +313,6 @@ def _areas(db: Session, project_id: int) -> tuple[dict[int, set[int]], dict[int,
 
 
 def issues_in_area(db: Session, project_id: int, area: str) -> set[int]:
-    """The list's area filter, by the same rule (R4): an L1 node id, or "none" for issues with no area."""
     by_issue, _ = _areas(db, project_id)
     if area == "none":
         every = set(db.scalars(select(Issue.issue_id).where(Issue.project_id == project_id)))
@@ -355,17 +325,12 @@ def issues_in_area(db: Session, project_id: int, area: str) -> set[int]:
 
 
 def open_counts(open_: list[Issue]) -> dict:
-    """The one definition behind the dashboard's tiles and the M3 tile (sara C M3): open issues, of which severity
-    CRITICAL only (I-13), and overdue — target date passed in ICT, DEFERRED included (I-11, R5)."""
     today = local_today()
     return {"open": len(open_), "critical": sum(1 for i in open_ if i.severity_code == "CRITICAL"),
             "overdue": sum(1 for i in open_ if i.target_date is not None and i.target_date < today)}
 
 
 def dashboard(db: Session, project_id: int) -> dict:
-    """Open issues (every open-behaviour status, DEFERRED included — I-11) by severity × type, by area (rows do not
-    sum to the total — R4), by raiser, and overdue (target date passed, ICT — R5). `critical` is the M3 tile's figure:
-    open issues of severity CRITICAL only (I-13)."""
     open_ = list_issues(db, project_id, open_only=True)
     severities = [c.code for c in sorted(resolve(db, project_id, "ISSUE_SEVERITY"), key=lambda c: c.sort_order)]
     types = [c.code for c in sorted(resolve(db, project_id, "ISSUE_TYPE"), key=lambda c: c.sort_order)]

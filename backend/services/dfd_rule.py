@@ -1,19 +1,3 @@
-"""The project's DFD rule (D-70; slice13_spec §4.2, §7.2; slice13_schema §2; S13-1): which DFD elements every
-process of one chart must have before the scope can be frozen.
-
-One reader, `codes()`: readiness, the marks, the warnings, consistency_check, the preview and the freeze all call
-it. **It fails closed (DR13-D3):** a chart with no live rule row reads as the D-38 rule, never as "nothing
-required", and the must-be-empty line `project_without_dfd_rule` refuses the freeze until an admin saves one.
-
-The elements are a closed, code-defined vocabulary (each one is a predicate in services/process_flow), CHECK-listed
-on the table, labelled in the screen's i18n file [Q-17]. Option A (Q-3, §8a): order stays derived from data, so
-ORDER is only valid with DATA_IN and DATA_OUT; STARTED is always required (a process nothing starts cannot be
-placed, A-13-3). EXTERNAL is checked per diagram, never per process, and never changes a process's light (Q-6,
-Q-16). A trigger is not an element of its own: STARTED covers it (Q-14), and it stands in for DATA_IN (DF-1).
-
-Changed only by `set_rule` — project ADMIN (platform admin, Q-5), optimistic lock on the project's row_version,
-the preview digest the admin confirmed, audited PROJECT_DFD_RULE_CHANGED. A setting, not scope: not shadowed, not in
-FREEZE_SET; the freeze copies the rule onto the baseline header."""
 import hashlib
 import json
 
@@ -26,14 +10,12 @@ from models import AppUser, Project, ProjectDfdRule
 from services import audit, lifecycle
 
 STARTED, DATA_IN, DATA_OUT, EXTERNAL, ORDER = "STARTED", "DATA_IN", "DATA_OUT", "EXTERNAL", "ORDER"
-ELEMENTS = (STARTED, DATA_IN, DATA_OUT, EXTERNAL, ORDER)          # the catalogue, in its display order
+ELEMENTS = (STARTED, DATA_IN, DATA_OUT, EXTERNAL, ORDER)
 SETS = ("TO_BE", "AS_IS")
-FIXED_RULE = (STARTED, DATA_OUT)                                  # D-38; also what an empty rule reads as
-LOCKED = frozenset({STARTED})                                     # never droppable (ck_pdr_started_locked)
-REQUIRES = {ORDER: (DATA_IN, DATA_OUT)}                           # option A: order IS data
-PER_DIAGRAM = frozenset({EXTERNAL})                               # Q-6 / Q-16: a diagram-level check
-# Q-4 / [Q-18]: what a NEW project starts with. Code constants; Ben reviews them after two client projects (§1a).
-# Yellow (Q-13) = every rule element met, but a recommended one is missing.
+FIXED_RULE = (STARTED, DATA_OUT)
+LOCKED = frozenset({STARTED})
+REQUIRES = {ORDER: (DATA_IN, DATA_OUT)}
+PER_DIAGRAM = frozenset({EXTERNAL})
 RECOMMENDED = {"TO_BE": (STARTED, DATA_IN, DATA_OUT, ORDER), "AS_IS": (STARTED,)}
 
 
@@ -55,17 +37,14 @@ def _read(live: set[str]) -> tuple[str, ...]:
 
 
 def codes(db: Session, project_id: int, bfc_set: str) -> tuple[str, ...]:
-    """The chart's rule. No live row (a raw-SQL import, a restore from a dump) → the D-38 rule: never open."""
     return _read(_live_by_set(db, project_id)[bfc_set])
 
 
 def rules(db: Session, project_id: int) -> dict[str, tuple[str, ...]]:
-    """Both charts in one read."""
     return {s: _read(live) for s, live in _live_by_set(db, project_id).items()}
 
 
 def validate(raw) -> tuple[str, ...]:
-    """§7.2: a known element set, STARTED in it, ORDER only with both data elements. 422 otherwise."""
     unknown = sorted({c for c in raw if c not in ELEMENTS})
     if unknown:
         raise HTTPException(422, f"Unknown DFD element: {', '.join(unknown)}")
@@ -79,10 +58,7 @@ def validate(raw) -> tuple[str, ...]:
     return ordered(got)
 
 
-# ---- writing ---------------------------------------------------------------------------------------------
-
 def _apply(db: Session, project_id: int, bfc_set: str, want: tuple[str, ...], actor_id: int) -> None:
-    """Restore or insert the wanted rows, retire the rest (S1-7: a re-added element is the same row)."""
     rows = {r.element_code: r for r in db.scalars(select(ProjectDfdRule).where(
         ProjectDfdRule.project_id == project_id, ProjectDfdRule.bfc_set_code == bfc_set)
         .order_by(ProjectDfdRule.project_dfd_rule_id).with_for_update())}
@@ -101,7 +77,6 @@ def _apply(db: Session, project_id: int, bfc_set: str, want: tuple[str, ...], ac
 
 
 def initial_rows(db: Session, project_id: int, rule: dict | None, actor_id: int) -> dict[str, list[str]]:
-    """create_project, same transaction: each chart gets the body's set or RECOMMENDED (Q-4)."""
     rule = rule or {}
     unknown = sorted(set(rule) - set(SETS))
     if unknown:
@@ -114,11 +89,7 @@ def initial_rows(db: Session, project_id: int, rule: dict | None, actor_id: int)
     return out
 
 
-# ---- reading: the settings card -------------------------------------------------------------------------
-
 def describe(db: Session, project: Project) -> dict:
-    """GET /projects/{id}/dfd-rule: per chart its codes, whether it applies (its DFD on) and whether it fell back to
-    D-38 for want of rows; the catalogue with what is locked, what each needs and what is recommended."""
     from services import process_flow
     live = _live_by_set(db, project.project_id)
     on = process_flow.sets_with_dfd_on(db, project.project_id)
@@ -133,8 +104,6 @@ def describe(db: Session, project: Project) -> dict:
 
 
 def preview(db: Session, project: Project, bfc_set: str, raw) -> dict:
-    """What a proposed rule would do to one chart now: lights under it, and how many processes (and, for EXTERNAL,
-    diagrams) would block the next freeze. Writes nothing. The digest pins exactly what the admin saw (DR8-P2)."""
     from services import process_flow
     want = validate(raw)
     r = process_flow.readiness(db, project.project_id, bfc_set, rule=want)
@@ -155,9 +124,6 @@ def preview(db: Session, project: Project, bfc_set: str, raw) -> dict:
 
 def set_rule(db: Session, actor: AppUser, project: Project, bfc_set: str, raw, row_version: int,
              preview_digest: str) -> dict:
-    """PUT: one chart's rule. Serialised on the project row; 409 on a stale row_version or when the preview the admin
-    confirmed no longer holds; 422 on an invalid set. The project's row_version is bumped by the mapper, never the
-    body (law 6). Saving the same set again changes nothing and records nothing."""
     db.execute(select(Project.project_id).where(Project.project_id == project.project_id).with_for_update())
     db.refresh(project)
     if project.row_version != row_version:
@@ -183,11 +149,7 @@ def set_rule(db: Session, actor: AppUser, project: Project, bfc_set: str, raw, r
     return describe(db, project)
 
 
-# ---- consistency_check lines (must be empty) ---------------------------------------------------------------
-
 def without_rule(db: Session, project_id: int | None) -> list[dict]:
-    """DR13-D3: each (project, chart) with no live rule row — whatever the project's is_active. The readers apply
-    D-38 meanwhile; this line refuses the freeze until an admin saves a rule."""
     q = select(Project.project_id, Project.project_code).order_by(Project.project_id)
     if project_id is not None:
         q = q.where(Project.project_id == project_id)
@@ -199,7 +161,6 @@ def without_rule(db: Session, project_id: int | None) -> list[dict]:
 
 
 def invalid(db: Session, project_id: int | None) -> list[dict]:
-    """The cross-row rule a CHECK cannot see: a live element whose required elements are not live on that chart."""
     live: dict[tuple[int, str], set[str]] = {}
     q = select(ProjectDfdRule.project_id, ProjectDfdRule.bfc_set_code, ProjectDfdRule.element_code).where(
         ProjectDfdRule.is_active)

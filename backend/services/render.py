@@ -1,14 +1,3 @@
-"""THE ONE MERMAID LABEL PATH (design §7.12b, R2-S7; slice 3 spec §7 3c).
-
-Every label in every Mermaid export — step, lane, condition, store, external party, entity,
-field, relationship — goes through `escape_mermaid()`. There is no second label path.
-Node ids are generated from database ids (s12, d7, x2, e40, E7, l1, a_3), never from user
-text. `_guard()` is the last step of every exporter: an output line that begins with a
-directive Mermaid would act on is a renderer bug, so it is logged and refused with a 500
-rather than handed to a consultant to paste into a client's deck.
-
-The exporters render exactly the dicts `generate_process_flow`, `generate_dfd` and
-`generate_erd` return; they read nothing else."""
 import logging
 import re
 import unicodedata
@@ -23,8 +12,8 @@ MERMAID_ENTITY = {'#': '#35;', '"': '#quot;', '<': '#lt;', '>': '#gt;', '`': '#9
                   '}': '#125;', '|': '#124;', ';': '#59;'}
 
 LABEL_CAP = 200
-_BREAKING = {"Cc", "Zl", "Zp"}      # CR, LF, tab, \v, \f, U+0085, U+2028, U+2029 … → a space
-_INVISIBLE = "Cf"                    # U+202E right-to-left override, U+200B, U+FEFF … → removed (Ben, sara L3)
+_BREAKING = {"Cc", "Zl", "Zp"}
+_INVISIBLE = "Cf"
 BANNED_FIRST_TOKENS = ("click", "call", "href", "%%{init", "style", "classDef", "linkStyle", "class")
 _TYPE_CODE = re.compile(r"[A-Z_]+")
 
@@ -34,7 +23,6 @@ ENDS_HERE = "Ends here"
 
 
 def check_format(fmt: str) -> None:
-    """The export routes speak Mermaid only. The flow JSON file (D-25) belongs to the import slice."""
     if fmt == "json":
         raise HTTPException(422, "format=json (the flow JSON file) comes with the flow import slice; "
                                  "use format=mermaid")
@@ -43,9 +31,6 @@ def check_format(fmt: str) -> None:
 
 
 def escape_mermaid(text) -> str:
-    """Spec §7 3c, in this order: cap the RAW text (never cut an entity), break-like characters
-    to a space and invisible format characters dropped, drop `%%`, the entity map in ONE pass,
-    then wrap in quotes."""
     s = str(text or "")
     s = s[:LABEL_CAP]
     s = "".join(" " if unicodedata.category(c) in _BREAKING else c for c in s
@@ -56,15 +41,11 @@ def escape_mermaid(text) -> str:
 
 
 def _banned(token: str) -> bool:
-    """A directive word in any case, or anything that opens a comment, directive or YAML block."""
     low = token.lower()
     return low.startswith(("%%", "---")) or any(low.startswith(w.lower()) for w in BANNED_FIRST_TOKENS)
 
 
 def _guard(text: str) -> str:
-    """The last step of every exporter (§7.12b): any line whose first token is a directive → 500.
-    Case-insensitive, and any `%%` / `---` opener too (sara L1) — defence in depth behind the
-    escape, which already makes all of these unreachable from user text."""
     for n, line in enumerate(text.splitlines(), 1):
         token = (line.split() or [""])[0]
         if _banned(token):
@@ -81,8 +62,6 @@ def _ref(n: dict) -> str:
     return f"{n['hier_code']} {n['node_name']}"
 
 
-# ---- the DFD (§9.8: the one process diagram — lanes are performers, D-38/D-46/D-49) -----------
-
 def _lane_label(lane: dict) -> str:
     if lane["kind"] == "UNASSIGNED":
         return UNASSIGNED_LANE
@@ -91,10 +70,6 @@ def _lane_label(lane: dict) -> str:
 
 
 def export_dfd(g: dict, with_order: bool = False) -> str:
-    """flowchart LR; one subgraph per performer lane (unassigned last) holding its processes as
-    stadiums; stores as cylinders, parties as squares and triggers as circles at the top level; one
-    edge per flow in its direction (I = into the step), labelled; boundary stubs as dotted links to
-    an `outside` box. The derived order is drawn only when asked, dashed (§9.8)."""
     lines = ["flowchart LR"]
     drawn = {p["bfc_node_id"] for p in g["processes"]}
     for i, lane in enumerate(g["lanes"], 1):
@@ -114,7 +89,6 @@ def export_dfd(g: dict, with_order: bool = False) -> str:
         src, dst = (other, step) if f["direction"] == "I" else (step, other)
         label = f"|{escape_mermaid(f['label'])}|" if f["label"] and f["kind"] != "TRIGGER" else ""
         lines.append(f"    {src} -->{label} {dst}")
-    # CS-1: a diamond after the process; one labelled arrow per case. "Ends here" and a process outside get their own box.
     for d in g["decisions"]:
         q = f"q{d['bfc_node_id']}"
         lines += [f"    {q}{{{escape_mermaid(d['question'])}}}", f"    s{d['bfc_node_id']} --> {q}"]
@@ -135,15 +109,11 @@ def export_dfd(g: dict, with_order: bool = False) -> str:
     return _join(lines)
 
 
-# ---- the ERD (§7.4 generate_erd, D-29; glyph table spec §7 3b) -------------------------------
-
 PARENT_GLYPH = {"1": "||", "0..1": "|o"}
-CHILD_GLYPH = {"1": "o|", "many": "o{"}          # the child end never claims a minimum (A-S3-8)
+CHILD_GLYPH = {"1": "o|", "many": "o{"}
 
 
 def _type(code: str | None) -> str:
-    # A project may code a type CLASS or STYLE: plain upper case, but a directive word — refused
-    # here so the guard (case-insensitive, sara L1/L2) never has to stop a legitimate export.
     if not code or not _TYPE_CODE.fullmatch(code) or _banned(code):
         return "unknown"
     return code
@@ -151,7 +121,7 @@ def _type(code: str | None) -> str:
 
 def _keys(f: dict) -> str:
     keys = [k for k, on in (("PK", f["is_primary_key"]), ("FK", f["is_foreign_key"])) if on]
-    return (" " + ", ".join(keys)) if keys else ""      # R2-NEW-3: both → `PK, FK`
+    return (" " + ", ".join(keys)) if keys else ""
 
 
 def _rel(r: dict) -> str:
@@ -161,10 +131,6 @@ def _rel(r: dict) -> str:
 
 
 def export_erd(g: dict) -> str:
-    """erDiagram; each entity E{id} with the alias "DE-0007 name"; its fields as
-    `<type> a_<n> [PK|FK|PK, FK] "<real name>"` (erDiagram takes no quoted attribute names, so a
-    Japanese or spaced name lives in the comment and never collides); one line per relationship,
-    parent first; each out-of-area parent a declared stub entity with its relationships."""
     lines = ["erDiagram"]
     for e in g["entities"]:
         alias = f"    E{e['data_entity_id']}[{escape_mermaid(e['de_number'] + ' ' + e['de_name'])}]"

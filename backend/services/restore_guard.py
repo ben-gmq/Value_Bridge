@@ -1,14 +1,3 @@
-"""After a restore: has the database come back to before a removal? (slice16 spec §17 R4, §18 S3, Q-83, Q-85; schema §6,
-§12.6.) The archive store is not rolled back with the database, so it remembers what the database has forgotten:
-
-- a tombstone `<instance>/purged/<project_id>` whose project is in the database again: the removal was undone, and a
-  client whose data was destroyed is readable again;
-- an id in the store above the database's id counter: the next new project, baseline or removal request would take
-  the number, and so the file and key names, of an old one.
-
-Either way the server refuses to start until the owner has run scripts.repurge (Ben, 2026-12-04). On a database declared
-SHARED it also refuses when the archive folders are not set or not there, because then nobody can tell; elsewhere
-(local, dev) that is a warning. Reads only, as the app's login."""
 import json
 import logging
 import re
@@ -26,7 +15,7 @@ log = logging.getLogger(__name__)
 TOMBSTONE = re.compile(r"^([0-9]+)$")
 BASELINE_FILE = re.compile(r"^([0-9]+)(\.signoff)?(\.r[0-9]+)?\.json\.enc$")
 PROJECT_FILE = re.compile(r"^project-([0-9]+)\.json\.enc$")
-COUNTED = ("project", "baseline", "project_purge")          # the ids that appear in the store's names
+COUNTED = ("project", "baseline", "project_purge")
 
 
 class RestoreNotFinished(RuntimeError):
@@ -50,19 +39,18 @@ class Tombstone:
 class Counter:
     table: str
     next_id: int
-    highest_used: int                                        # the highest id the store has seen
+    highest_used: int
 
 
 @dataclass
 class Findings:
-    undone: list[Tombstone] = field(default_factory=list)    # removed once, in the database again
+    undone: list[Tombstone] = field(default_factory=list)
     behind: list[Counter] = field(default_factory=list)
-    unreadable: list[str] = field(default_factory=list)      # tombstones nobody can act on: IS looks at them
-    unrecorded: list[tuple[int, int]] = field(default_factory=list)   # (request, project) removed, but no tombstone
+    unreadable: list[str] = field(default_factory=list)
+    unrecorded: list[tuple[int, int]] = field(default_factory=list)
 
     @property
     def warning(self) -> str:
-        """M4: no reason to stop, but a later restore to before these removals would not be noticed."""
         return "; ".join(f"removal {i} of project {p} has no record in the archive store: run python -m "
                          f"scripts.purge_project {i} --keys-only" for i, p in self.unrecorded)
 
@@ -84,7 +72,7 @@ def _tombstones(store, ids: list[str]) -> tuple[list[Tombstone], list[str]]:
     for i in ids:
         for obj in store.names(f"{i}/purged/"):
             m = TOMBSTONE.match(obj.rsplit("/", 1)[1])
-            if m is None:                                    # `<project_id>.keys-destroyed`, a DELETE_ARCHIVE's marker
+            if m is None:
                 continue
             try:
                 t = json.loads(store.get(obj))
@@ -120,8 +108,6 @@ def next_id(c: Session | Connection, table: str) -> int:
 
 
 def find(c: Session | Connection, store, keys, ids: list[str]) -> Findings:
-    """`ids`: this database's instance id and every prior one (S6): a re-stamped copy still answers for the names its
-    data was written under."""
     tombs, bad = _tombstones(store, ids)
     alive = set(c.scalars(text("SELECT project_id FROM project WHERE project_id = ANY(:p)"),
                           {"p": [t.project_id for t in tombs]}))
@@ -135,7 +121,6 @@ def find(c: Session | Connection, store, keys, ids: list[str]) -> Findings:
 
 
 def not_there(c: Session | Connection, store, keys, ids: list[str]) -> str | None:
-    """Why the configured folders cannot be this database's store, or None."""
     for root in (store.root, keys.root):
         if not root.is_dir():
             return f"{root} is not a folder on this host"

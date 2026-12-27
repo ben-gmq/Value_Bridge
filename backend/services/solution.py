@@ -1,8 +1,3 @@
-"""Solutions and the BRs they answer (§7.5, §4.3 link_br_solution, D-7). Spec:
-docs/slice5_spec.md; schema: docs/slice5_schema.md. solution_number is minted at save.
-
-A pairing retires and restores with its BR's step (S5-1, step_retire.OWNED_BY_BR). Retiring a
-solution with live pairings is refused by lifecycle.retire, naming both ends (DR1-P1)."""
 import logging
 
 from fastapi import HTTPException
@@ -27,8 +22,6 @@ def _name(value: str) -> str:
 
 
 def _check_name_free(db: Session, project_id: int, name: str, solution_id: int | None = None) -> None:
-    """Q-1: unique among live solutions, as uq_solution_name_live normalises it. The index still
-    decides a race (generic 409); this names the clash in the ordinary case."""
     q = select(Solution).where(Solution.project_id == project_id, Solution.is_active,
                                func.lower(func.btrim(Solution.solution_name)) == name.strip().lower())
     if solution_id is not None:
@@ -39,7 +32,6 @@ def _check_name_free(db: Session, project_id: int, name: str, solution_id: int |
 
 
 def list_solutions(db: Session, project_id: int, include_retired: bool = False) -> list[tuple[Solution, int]]:
-    """Each solution with its count of live pairings."""
     counts = dict(db.execute(
         select(BrSolution.solution_id, func.count()).where(BrSolution.project_id == project_id,
                                                            BrSolution.is_active)
@@ -56,7 +48,7 @@ def create_solution(db: Session, actor_id: int, project_id: int, name: str, cate
     _check_name_free(db, project_id, name)
     category = validate_required_code(db, project_id, "SOLUTION_CATEGORY", category_code, "category_code")
     proposed = next((c for c in resolve(db, project_id, "SOLUTION_STATUS") if c.code == "PROPOSED"), None)
-    if proposed is None:                                       # L6: detail in the log only
+    if proposed is None:
         log.error("SOLUTION_STATUS/PROPOSED missing for project %s", project_id)
         raise HTTPException(500, "Something went wrong.")
     sol = Solution(project_id=project_id, solution_number=numbering.next_number(db, project_id, "SOL"),
@@ -86,12 +78,11 @@ def update_solution(db: Session, actor_id: int, sol: Solution, row_version: int,
                                                     status_code, "status_code").code_id
     sol.updated_by = actor_id
     db.commit()
-    db.refresh(sol)                 # reload the code relationships with the new ids
+    db.refresh(sol)
     return sol
 
 
 def restore_solution(db: Session, actor_id: int, sol: Solution) -> Solution:
-    """Q-1: a live solution may have taken the name meanwhile → 409 naming it."""
     lifecycle.lock(db, sol)
     if sol.is_active:
         raise HTTPException(409, f"{lifecycle.label(sol)} is not retired")
@@ -101,11 +92,8 @@ def restore_solution(db: Session, actor_id: int, sol: Solution) -> Solution:
     return sol
 
 
-# ---- pairings (§4.3) --------------------------------------------------------------------------
 def link(db: Session, actor_id: int, br: BusinessRequirement, solution_id: int,
          coverage_note: str | None) -> BrSolution:
-    # DR1-S1: scoped to the BR's project BEFORE any lock, liveness check or label, so another
-    # project's solution — live, retired or missing — is the same 404 and nothing of it leaks.
     sol = db.scalars(select(Solution).where(Solution.solution_id == solution_id,
                                             Solution.project_id == br.project_id)).one_or_none()
     if sol is None:
@@ -118,15 +106,15 @@ def link(db: Session, actor_id: int, br: BusinessRequirement, solution_id: int,
             raise HTTPException(409, f"{lifecycle.label(end)} is retired. Restore it first.")
     row = db.scalars(select(BrSolution).where(BrSolution.br_id == br.br_id,
                                               BrSolution.solution_id == sol.solution_id)
-                     .with_for_update(of=BrSolution)).one_or_none()      # DR1-P4
+                     .with_for_update(of=BrSolution)).one_or_none()
     if row is None:
         row = BrSolution(project_id=br.project_id, br_id=br.br_id, solution_id=sol.solution_id,
                          coverage_note=coverage_note, created_by=actor_id)
         db.add(row)
     elif row.is_active:
         raise HTTPException(409, f"{br.br_number} is already linked to {sol.solution_number}")
-    else:                                                     # re-link restores (S1-7)
-        lifecycle.relink(db, actor_id, row, detail={"previous_coverage_note": row.coverage_note})  # DR1-D2
+    else:
+        lifecycle.relink(db, actor_id, row, detail={"previous_coverage_note": row.coverage_note})
         row.coverage_note = coverage_note
     db.commit()
     db.refresh(row)
@@ -135,9 +123,8 @@ def link(db: Session, actor_id: int, br: BusinessRequirement, solution_id: int,
 
 def edit_note(db: Session, actor_id: int, row: BrSolution, row_version: int,
               coverage_note: str | None) -> BrSolution:
-    """S5-3: corrected in place; the statement it replaces stays in the audit trail."""
     lifecycle.check_live(row, row_version)
-    if coverage_note == row.coverage_note:                     # sara L-3: no event for no change
+    if coverage_note == row.coverage_note:
         return row
     previous = row.coverage_note
     row.coverage_note = coverage_note
@@ -192,8 +179,6 @@ def _link(row: BrSolution) -> dict:
 
 
 def brsol_under_inactive(db: Session, project_id: int | None) -> list[dict]:
-    """consistency_check line (DR1-D1, §5.4.15 use 3): live pairings whose BR or solution is
-    retired. Must be empty — the independent proof that link's lock order holds."""
     q = (select(BrSolution.br_solution_id, BusinessRequirement.br_number, Solution.solution_number)
          .join(BusinessRequirement, BusinessRequirement.br_id == BrSolution.br_id)
          .join(Solution, Solution.solution_id == BrSolution.solution_id)
@@ -205,7 +190,6 @@ def brsol_under_inactive(db: Session, project_id: int | None) -> list[dict]:
 
 
 def as_br_link(db: Session, row: BrSolution) -> dict:
-    """One link as links_of_br shows it — the shape the BR panel's POST and PATCH return."""
     s = db.get(Solution, row.solution_id)
     return {**_link(row), "solution_number": s.solution_number, "solution_name": s.solution_name,
             "category_code": s.category_code, "status_code": s.status_code, "is_rejected": s.is_rejected}

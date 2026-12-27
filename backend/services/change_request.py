@@ -1,21 +1,3 @@
-"""Change requests (§4.11, §7.13 change control, D-16; docs/slice_change_requests_spec.md; CR-1…CR-3, Ben 2026-11-03).
-The one owner of change_request and cr_impact writes.
-
-A change is raised against one agreed baseline (FROZEN, APPROVED, or the SUPERSEDED one carrying the client approval,
-SC-2) and drafted in the working set (CR-1): the team marks each BR / FR it touches ADD, MODIFY or REMOVE (the seeds).
-"Trace and price" walks the live links out from the seeds and records every object reached (computed, never typed,
-criterion 64). The price is working set minus agreed baseline, over the seed FRs only (Q3): ADD + live days, REMOVE −
-agreed days, MODIFY live − agreed. Exposure (agreed days of traced, unseeded FRs) sits beside it, never added. Benefit
-value is per unit, never one total (Q9, CR-2).
-
-Deciding writes one DECISION and the CR's status in one transaction (criterion 66). An approved increase is covered by
-one approved decrease on the same baseline (each used once) and/or a budget record for what the cut leaves (CR-3).
-A rejected or undecided edit left in the working set is listed and warned at the next freeze (`unagreed_edits`); the
-team undoes it, the app does not (CR-1).
-
-Statuses branch on their behaviour (law 5): OPEN (DRAFT / ANALYSED), PRICED, DEFERRED, APPROVED, REJECTED. The status
-and impact-type codes written by value are pinned and company-only. Audit events carry numbers, codes and day totals —
-never a title, rationale or budget text (R7)."""
 from collections import defaultdict
 from datetime import UTC, datetime
 from decimal import ROUND_HALF_UP, Decimal
@@ -35,19 +17,18 @@ from services import decision as decision_service, lifecycle, numbering
 from services.code_master import resolve, validate_required_code
 
 OPEN, PRICED, DEFERRED, APPROVED, REJECTED = "OPEN", "PRICED", "DEFERRED", "APPROVED", "REJECTED"
-UNDECIDED = (OPEN, PRICED, DEFERRED)            # may be seeded, traced, priced and decided
-OUTCOMES = (APPROVED, REJECTED, DEFERRED)       # CR_STATUS codes, pinned; each its own behaviour
-ADD, MODIFY, REMOVE = "ADD", "MODIFY", "REMOVE"  # CR_IMPACT_TYPE, pinned (CR-1)
+UNDECIDED = (OPEN, PRICED, DEFERRED)
+OUTCOMES = (APPROVED, REJECTED, DEFERRED)
+ADD, MODIFY, REMOVE = "ADD", "MODIFY", "REMOVE"
 DRAFT_CODE, ANALYSED_CODE, PRICED_CODE = "DRAFT", "ANALYSED", "PRICED"
-AGREEABLE = ("FROZEN", "APPROVED")              # BASELINE_STATUS, a system category
+AGREEABLE = ("FROZEN", "APPROVED")
 SUPERSEDED = "SUPERSEDED"
-SCOPE = "SCOPE"                                 # PM_DIMENSION
-PRICED_DIFF = "priced_diff"                     # DC-3: the analysis behind a CR decision, when the project has it
-BENEFIT_SPEC = 7                                # hash spec at which benefits joined the freeze set
+SCOPE = "SCOPE"
+PRICED_DIFF = "priced_diff"
+BENEFIT_SPEC = 7
 CENT, ZERO, HUNDRED = Decimal("0.01"), Decimal(0), Decimal(100)
 FR_TABLE, BR_TABLE = "function_requirement", "business_requirement"
 
-# column → (model, number column, name column, kind shown, component that must be on to reach it)
 KINDS = {
     "impacted_br_id": (BusinessRequirement, "br_number", "br_statement", "BR", None),
     "impacted_fr_id": (FunctionRequirement, "fr_number", "fr_name", "FR", None),
@@ -94,7 +75,7 @@ def _require_undecided(cr: ChangeRequest) -> None:
 def _status(db: Session, project_id: int, code: str) -> CodeMaster:
     row = next((c for c in resolve(db, project_id, "CR_STATUS") if c.code == code), None)
     if row is None:
-        raise HTTPException(500, "Something went wrong.")          # pinned and company-only: never reached
+        raise HTTPException(500, "Something went wrong.")
     return row
 
 
@@ -112,7 +93,6 @@ def _baseline_label(db: Session, baseline_id: int) -> str:
 
 
 def _shadow_rows(db: Session, target: Baseline, table: str, ids) -> dict[int, dict]:
-    """The target's frozen rows of one table, by source id (empty when the table was not frozen at its spec)."""
     ids = list(ids)
     if not ids:
         return {}
@@ -121,7 +101,6 @@ def _shadow_rows(db: Session, target: Baseline, table: str, ids) -> dict[int, di
         select(t).where(t.c.baseline_id == target.baseline_id, t.c.source_id.in_(ids))).mappings()}
 
 
-# ---- raise -----------------------------------------------------------------------------------------------------------
 def _target(db: Session, project_id: int, baseline_id: int) -> Baseline:
     """Criteria 63, 190: read scoped to the project FOR SHARE (a freeze's supersede takes FOR UPDATE, so they
     serialise); FROZEN, APPROVED or the agreed SUPERSEDED one; and it must carry prices."""
@@ -146,7 +125,7 @@ def raise_change_request(db: Session, actor_id: int, project_id: int, fields: di
                        rationale=_text(fields.get("rationale"), "rationale"), against_baseline_id=target.baseline_id,
                        origin_code_id=origin.code_id, status_code_id=status.code_id,
                        status_behaviour=status.behaviour_code, raised_by_user_id=actor_id, created_by=actor_id)
-    cr.cr_number = numbering.next_number(db, project_id, "CR")          # at save, after every check (§9.8)
+    cr.cr_number = numbering.next_number(db, project_id, "CR")
     db.add(cr)
     db.flush()
     audit.record(db, "CR_RAISED", actor_id=actor_id, project_id=project_id, target_table="change_request",
@@ -176,7 +155,6 @@ def update_change_request(db: Session, actor_id: int, cr: ChangeRequest, row_ver
     return cr
 
 
-# ---- seeds -----------------------------------------------------------------------------------------------------------
 def _seed_object(db: Session, project_id: int, seed: dict):
     """A live BR or FR of this project; another project's (or a missing) id is the same 404. An FR is locked FOR
     UPDATE, so two change requests seeding it at once serialise before the overlap check (R2 auditor L)."""
@@ -224,7 +202,7 @@ def set_seeds(db: Session, actor_id: int, cr: ChangeRequest, row_version: int, s
                 raise HTTPException(422, f"{_number(obj, c)} is not in {target.version_label}: mark it add")
     _refuse_overlap(db, cr, [i for c, i in chosen if c == "impacted_fr_id"])
     rows = {_key(r): r for r in db.scalars(select(CrImpact).where(CrImpact.change_request_id == cr.change_request_id))}
-    for key, row in rows.items():                       # the trace and every dropped seed go; re-tracing restores
+    for key, row in rows.items():
         if row.is_active and key not in chosen:
             lifecycle.soft_delete(row, actor_id)
             row.updated_by = actor_id
@@ -241,7 +219,7 @@ def set_seeds(db: Session, actor_id: int, cr: ChangeRequest, row_version: int, s
         row.effort_delta_days = row.agreed_effort_days = None
         row.value_unit = row.value_at_stake = row.value_change = None
     _clear_price(cr)
-    _set_status(db, cr, DRAFT_CODE)                     # a deferred CR keeps its decision: the next one supersedes it
+    _set_status(db, cr, DRAFT_CODE)
     cr.updated_by = actor_id
     db.flush()
     audit.record(db, "CR_SEEDS_SET", actor_id=actor_id, project_id=cr.project_id, target_table="change_request",
@@ -254,8 +232,6 @@ def set_seeds(db: Session, actor_id: int, cr: ChangeRequest, row_version: int, s
 
 
 def _refuse_overlap(db: Session, cr: ChangeRequest, fr_ids: list[int]) -> None:
-    """CR-1 (R1 auditor M): one FR is a seed of one undecided change at a time, and never of a change approved
-    against the same baseline — otherwise one live edit is priced twice."""
     if not fr_ids:
         return
     other = db.execute(
@@ -273,10 +249,7 @@ def _refuse_overlap(db: Session, cr: ChangeRequest, fr_ids: list[int]) -> None:
         raise HTTPException(409, f"{other.fr_number} is already a seed of {other.cr_number}: one change to it at a time")
 
 
-# ---- trace -----------------------------------------------------------------------------------------------------------
 def _trace(db: Session, project_id: int, seeds: list[CrImpact], on: frozenset) -> dict[tuple[str, int], str]:
-    """Every live object reached from the seeds over live links, with the first route that reached it (A8). Seeds are
-    not repeated as traced rows. A part whose component is off is not walked (its rows are not live work)."""
     reached: dict[tuple[str, int], str] = {}
 
     def reach(col: str, ids, route: str) -> None:
@@ -308,7 +281,7 @@ def _trace(db: Session, project_id: int, seeds: list[CrImpact], on: frozenset) -
                                           Solution.is_active)))
             reach("impacted_solution_id", found, "FR_SOLUTION")
             sols |= found
-    if brs:                                     # PS-8: the entities in the live I/O of each BR's own process step
+    if brs:
         reach("impacted_data_entity_id", db.scalars(
             select(BfcNodeDataEntity.data_entity_id)
             .join(BusinessRequirement, BusinessRequirement.bfc_node_id == BfcNodeDataEntity.bfc_node_id)
@@ -334,11 +307,7 @@ def _trace(db: Session, project_id: int, seeds: list[CrImpact], on: frozenset) -
     return {k: v for k, v in reached.items() if k not in seed_keys}
 
 
-# ---- price -----------------------------------------------------------------------------------------------------------
 class _Price:
-    """The figures of one change over the live working set and its target, computed without writing (analyse
-    stores them; decide and the CR page re-run them to see what moved)."""
-
     def __init__(self, db: Session, cr: ChangeRequest, target: Baseline):
         self.db, self.cr, self.target = db, cr, target
         self.on = components.enabled(db, cr.project_id)
@@ -377,7 +346,6 @@ class _Price:
         self.values = self._benefits()
 
     def _benefits(self) -> dict[int, tuple[str, Decimal, Decimal | None]]:
-        """benefit id → (unit, value at stake, value change or None when not measured against the target)."""
         sols = {i for c, i in self.reached if c == "impacted_solution_id"}
         bens = [i for c, i in self.reached if c == "impacted_benefit_id"]
         if not bens:
@@ -410,13 +378,11 @@ class _Price:
 
 
 def _measured(db: Session, target: Baseline) -> bool:
-    """A6: value change is measured only against a target that froze benefits (spec 7+, BENEFIT on)."""
     return (target.hash_spec_version >= BENEFIT_SPEC
             and "BENEFIT" in baseline_service.components_of(db, target.baseline_id))
 
 
 def analyse(db: Session, actor_id: int, cr: ChangeRequest, row_version: int) -> ChangeRequest:
-    """Trace and price, one action (spec §1). Rows reached before are restored; rows no longer reached retire."""
     lifecycle.lock(db, cr)
     lifecycle.check_live(cr, row_version)
     _require_undecided(cr)
@@ -467,7 +433,6 @@ def analyse(db: Session, actor_id: int, cr: ChangeRequest, row_version: int) -> 
     return cr
 
 
-# ---- decide ----------------------------------------------------------------------------------------------------------
 def _cut(db: Session, cr: ChangeRequest, cut_id: int) -> ChangeRequest:
     """CR-3: one approved decrease of this project, on the same baseline, not used before. Locked FOR UPDATE; a race
     between two increases claiming it is settled by uq_cr_displaces_once."""
@@ -489,7 +454,6 @@ def _cut(db: Session, cr: ChangeRequest, cut_id: int) -> ChangeRequest:
 
 
 def _cover(db: Session, cr: ChangeRequest, fields: dict) -> tuple[ChangeRequest | None, Decimal | None]:
-    """(cut, budget days). Criterion 65: an approved increase not covered by both together is a 422."""
     cut_id = fields.get("displaces_cr_id")
     ref = (fields.get("budget_reference") or "").strip() or None
     by = (fields.get("budget_approved_by") or "").strip() or None
@@ -499,7 +463,7 @@ def _cover(db: Session, cr: ChangeRequest, fields: dict) -> tuple[ChangeRequest 
             raise HTTPException(422, f"{cr.cr_number} does not add effort: it needs no cut or budget")
         return None, None
     cut = _cut(db, cr, cut_id) if cut_id is not None else None
-    left = delta + (cut.effort_delta_days if cut else ZERO)        # the cut's delta is negative
+    left = delta + (cut.effort_delta_days if cut else ZERO)
     if left <= 0:
         if ref or by:
             raise HTTPException(422, f"{cut.cr_number} covers the whole increase: no budget record is needed")
@@ -540,7 +504,7 @@ def decide(db: Session, actor_id: int, cr: ChangeRequest, row_version: int, fiel
         raise HTTPException(409, f"{cr.cr_number} is already deferred and nothing has changed")
     cut, budget = None, None
     if outcome.behaviour_code == APPROVED:
-        if cr.priced_at is None or cr.unrated_fr_count != 0:    # PRICED, or DEFERRED after a full price
+        if cr.priced_at is None or cr.unrated_fr_count != 0:
             raise HTTPException(409, f"{cr.cr_number} is not priced: trace and price it before approving")
         # seed FRs FOR SHARE until the decision commits; the overlap re-checked under them (sara H1)
         _refuse_overlap(db, cr, _seed_fr_ids(db, cr, share=True))
@@ -580,7 +544,6 @@ def decide(db: Session, actor_id: int, cr: ChangeRequest, row_version: int, fiel
 
 
 def correct_decision(db: Session, actor_id: int, cr: ChangeRequest, row_version: int, fields: dict) -> ChangeRequest:
-    """A decided CR's decision (wrong date, text or alternative) corrected: a superseding DEC, same outcome (R2 M)."""
     lifecycle.lock(db, cr)
     lifecycle.check_live(cr, row_version)
     if _state(cr) not in OUTCOMES or cr.decision_id is None:
@@ -597,9 +560,7 @@ def correct_decision(db: Session, actor_id: int, cr: ChangeRequest, row_version:
     return cr
 
 
-# ---- retire / restore ------------------------------------------------------------------------------------------------
 def retire(db: Session, actor_id: int, cr: ChangeRequest, row_version: int) -> None:
-    """Open only: a CR with a decision on record (deferred included) is evidence and stays (spec §1)."""
     lifecycle.lock(db, cr)
     if _state(cr) not in UNDECIDED or cr.decision_id is not None:
         raise HTTPException(409, f"{cr.cr_number} has a decision on record: it is kept as evidence")
@@ -615,7 +576,6 @@ def _seed_fr_ids(db: Session, cr: ChangeRequest, *, share: bool) -> list[int]:
 
 
 def restore(db: Session, actor_id: int, cr: ChangeRequest) -> ChangeRequest:
-    """sara H1: a retired CR's seeds stop blocking others (CR-1), so bringing it back re-checks the overlap."""
     lifecycle.lock(db, cr)
     if not cr.is_active:
         _refuse_overlap(db, cr, _seed_fr_ids(db, cr, share=False))
@@ -624,7 +584,6 @@ def restore(db: Session, actor_id: int, cr: ChangeRequest) -> ChangeRequest:
     return cr
 
 
-# ---- reads -----------------------------------------------------------------------------------------------------------
 def _names(db: Session, ids) -> dict[int, str]:
     ids = {i for i in ids if i}
     return dict(db.execute(select(AppUser.app_user_id, AppUser.display_name)
@@ -659,7 +618,6 @@ def cr_out(db: Session, cr: ChangeRequest, decisions: dict | None = None, names:
 
 def list_change_requests(db: Session, project_id: int, *, status: str | None = None, origin: str | None = None,
                          against: int | None = None, include_retired: bool = False) -> list[dict]:
-    """Newest first (spec §1 cr_register)."""
     q = select(ChangeRequest).where(ChangeRequest.project_id == project_id)
     if not include_retired:
         q = q.where(ChangeRequest.is_active)
@@ -691,8 +649,6 @@ def _objects(db: Session, rows: list[CrImpact]) -> dict[tuple[str, int], object]
 
 
 def detail(db: Session, cr: ChangeRequest) -> dict:
-    """The CR page: the CR, its seeds and trace by kind, the price, per-unit benefit lines, waves, dependency pairs,
-    displacement candidates, what moved since pricing and the parts a switched-off component kept out."""
     out = cr_out(db, cr)
     rows = list(db.scalars(select(CrImpact).where(CrImpact.change_request_id == cr.change_request_id,
                                                   CrImpact.is_active).order_by(CrImpact.cr_impact_id)).unique())
@@ -750,8 +706,6 @@ def _dependencies(db: Session, project_id: int, sols: set[int]) -> list[dict]:
 
 
 def _displacement(db: Session, project_id: int, unit_keys: set[str]) -> list[dict]:
-    """The value ranking's displacement candidates in each impacted unit (the bottom quartile, delivering nothing
-    elsewhere) — offered beside an increase, never chosen for it."""
     out = []
     for u in benefit_service.value_ranking(db, project_id)["units"]:
         if u["unit_key"] in unit_keys:
@@ -762,7 +716,6 @@ def _displacement(db: Session, project_id: int, unit_keys: set[str]) -> list[dic
 
 
 def _moved(db: Session, cr: ChangeRequest, target: Baseline, rows: list[CrImpact], objs: dict) -> list[str]:
-    """What changed since pricing (criterion 9). Only the seed figures block an approval; the rest is shown."""
     p = _Price(db, cr, target)
     out = []
     if p.delta != cr.effort_delta_days or len(p.unrated) != cr.unrated_fr_count or p.retired:
@@ -781,10 +734,7 @@ def _moved(db: Session, cr: ChangeRequest, target: Baseline, rows: list[CrImpact
     return out
 
 
-# ---- unagreed edits (spec §1, CR-1) ----------------------------------------------------------------------------------
 def unagreed_edits(db: Session, project_id: int) -> list[dict]:
-    """Every seed of an undecided, rejected or retired-undecided change whose live row differs from the target's
-    frozen row (content hash at the target's spec), or exists on one side only. The edit is the team's to undo."""
     crs = list(db.scalars(select(ChangeRequest).where(
         ChangeRequest.project_id == project_id, ChangeRequest.status_behaviour != APPROVED)).unique())
     if not crs:
@@ -831,14 +781,12 @@ def unagreed_edits(db: Session, project_id: int) -> list[dict]:
 
 
 def warning_lines(db: Session, project_id: int) -> list[dict]:
-    """The freeze preview's one warning (spec §5): CR-0003 was rejected; FR-0012 still carries its change."""
     return [{**e, "message": f"{e['cr_number']} is {e['status_code'].lower()}"
                              f"{' and retired' if e['retired'] else ''}; {e['number']} still carries its change"}
             for e in unagreed_edits(db, project_id)]
 
 
 def summary(db: Session, project_id: int) -> dict:
-    """The M2 tile (slice 12): open and decided counts, net approved effort."""
     rows = db.execute(select(ChangeRequest.status_behaviour, ChangeRequest.effort_delta_days).where(
         ChangeRequest.project_id == project_id, ChangeRequest.is_active)).all()
     return {"open": sum(1 for s, _ in rows if s in UNDECIDED),

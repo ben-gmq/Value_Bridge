@@ -1,5 +1,3 @@
-"""Slice 1f routes (docs/slice1f_spec.md §2): the client reports. Every read is project_ctx(VIEW) with no component —
-a part whose component is off comes back None (A1), so a project you cannot see is 404 and nothing is 409."""
 from fastapi import Depends, Request, Response
 from sqlalchemy.orm import Session
 

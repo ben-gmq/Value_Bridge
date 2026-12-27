@@ -1,8 +1,3 @@
-"""The `vb-process-flow/2.0` file (design §7.2b, slice 1e-b spec §4 rule 1). One strict definition: the import
-checks a file with it and the published JSON Schema is generated from it (`model_json_schema()`), so the two cannot
-disagree (spec §2). Every object refuses unknown keys, so `edges` and `lanes` (D-38) and a 1.0 file are refused.
-Performer and trigger kinds are code-defined vocabularies (services/bfc.PERFORMER_KINDS, services/trigger.KINDS),
-not code_master lists; a party's kind is an EXTERNAL_ENTITY_KIND code, checked against the project's list at import."""
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
@@ -10,13 +5,13 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from schemas.process_flow import TriggerKind
 
 FORMAT = "vb-process-flow/2.0"
-MAX_LIST = 100                     # triggers, inputs, outputs or external flows of one step
+MAX_LIST = 100
 MAX_PARTIES = 200
 
 Key = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9_-]{1,40}$")]
 Name = Annotated[str, StringConstraints(min_length=1, max_length=200)]
 Ref = Annotated[str, StringConstraints(max_length=200)]
-DeRef = Annotated[str, StringConstraints(min_length=1, max_length=200)]     # `DE-nnnn`, or a data entity's name
+DeRef = Annotated[str, StringConstraints(min_length=1, max_length=200)]
 
 
 class _Strict(BaseModel):

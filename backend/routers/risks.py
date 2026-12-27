@@ -1,6 +1,3 @@
-"""Slice Risks routes (§4.10; docs/slice_risks_spec.md §7). Reads are project_ctx / object_guard at VIEW; every write
-needs EDIT and component RISK, so a project with it off answers 409 COMPONENT_OFF; promote also needs ISSUE (the
-service checks it). A risk of a project you cannot see is a 404."""
 from fastapi import Depends
 from sqlalchemy.orm import Session
 

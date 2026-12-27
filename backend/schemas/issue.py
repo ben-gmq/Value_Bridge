@@ -1,4 +1,3 @@
-"""Slice 14 request / response shapes (§9; docs/slice14_issue_spec.md). Derived values never come in (law 6)."""
 from datetime import date, datetime
 
 from pydantic import BaseModel, Field
@@ -46,7 +45,7 @@ class IssueIn(BaseModel):
     severity_code: str = CodeIn
     issue_type_code: str = CodeIn
     raised_by_stakeholder_id: int
-    raised_date: date | None = None           # I-6: defaults to today (ICT)
+    raised_date: date | None = None
     target_date: date | None = None
 
 

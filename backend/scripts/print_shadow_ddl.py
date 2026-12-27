@@ -11,9 +11,9 @@ from sqlalchemy import CHAR, BigInteger, Boolean, Date, DateTime, Integer, Numer
 
 
 def render_type(t) -> str:
-    if isinstance(t, DateTime):                                   # slice 14: issue.resolved_at
+    if isinstance(t, DateTime):
         return f"sa.DateTime(timezone={bool(t.timezone)})"
-    if isinstance(t, Date):                                       # slice 14: issue.raised_date / target_date
+    if isinstance(t, Date):
         return "sa.Date()"
     if isinstance(t, CHAR):
         return f"sa.CHAR({t.length})"

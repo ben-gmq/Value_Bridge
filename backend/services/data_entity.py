@@ -1,5 +1,3 @@
-"""Data entities and their logical fields (§7.4, D-26, §5.4.17). de_number is minted at save;
-fk_group_no is assigned here from the relationship the request names (S1-7)."""
 from fastapi import HTTPException
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -10,7 +8,7 @@ from services.code_master import validate_required_code
 from services import lifecycle
 from services.process_flow import steps_under
 
-MAX_FIELDS = 999                  # S1-3 (fields have no hierarchy code)
+MAX_FIELDS = 999
 
 
 def list_entities(db: Session, project_id: int, include_retired: bool = False) -> list[DataEntity]:
@@ -25,7 +23,6 @@ ENTITY_COLUMNS = ("de_name", "description", "business_owner_note")
 
 def add_entity(db: Session, actor_id: int, project_id: int, name: str, description: str | None,
                business_owner_note: str | None) -> DataEntity:
-    """The no-commit form (the import's commit owns the transaction). The number is minted here."""
     de = DataEntity(project_id=project_id, de_number=numbering.next_number(db, project_id, "DE"),
                     de_name=name, description=description,
                     business_owner_note=business_owner_note, created_by=actor_id)
@@ -35,7 +32,6 @@ def add_entity(db: Session, actor_id: int, project_id: int, name: str, descripti
 
 
 def change_entity(db: Session, actor_id: int, de: DataEntity, row_version: int, fields: dict) -> DataEntity:
-    """The no-commit form: current version and live, then only the sent columns."""
     lifecycle.check_live(de, row_version)
     for k in ENTITY_COLUMNS:
         if k in fields:
@@ -66,7 +62,6 @@ def list_fields(db: Session, de: DataEntity, include_retired: bool = False) -> l
 
 
 def _apply(db: Session, de: DataEntity, f: DataField, spec: dict) -> None:
-    """Validate and set everything but the name and position. `spec` holds only sent keys."""
     if "data_type_code" in spec:
         code = spec["data_type_code"]
         f.data_type_code_id = (validate_required_code(db, de.project_id, "FIELD_DATA_TYPE", code,
@@ -80,7 +75,7 @@ def _apply(db: Session, de: DataEntity, f: DataField, spec: dict) -> None:
         if f.is_primary_key and f.pk_ordinal is None:
             raise HTTPException(422, "A primary-key field needs its position in the key (pk_ordinal)")
     if "ref_data_entity_id" not in spec and ({"ref_data_field_id", "fk_group"} & spec.keys()):
-        raise HTTPException(422, "Send ref_data_entity_id with ref_data_field_id or fk_group")   # L5
+        raise HTTPException(422, "Send ref_data_entity_id with ref_data_field_id or fk_group")
     if "ref_data_entity_id" in spec:
         target_id = spec["ref_data_entity_id"]
         if target_id is None:
@@ -94,7 +89,6 @@ def _apply(db: Session, de: DataEntity, f: DataField, spec: dict) -> None:
             rf = db.get(DataField, ref_field_id)
             if rf is None or rf.data_entity_id != target.data_entity_id or not rf.is_active:
                 raise HTTPException(422, "The referenced field must belong to the referenced entity")
-        # Same target: the field may keep its own relationship number, and does if none is sent.
         own = f.fk_group_no if f.data_field_id and f.ref_data_entity_id == target_id else None
         group = spec.get("fk_group", own if own is not None else "new")
         f.is_foreign_key, f.ref_data_entity_id, f.ref_data_field_id = True, target_id, ref_field_id
@@ -102,7 +96,6 @@ def _apply(db: Session, de: DataEntity, f: DataField, spec: dict) -> None:
 
 
 def _group_no(db: Session, de: DataEntity, target_id: int, group, field: DataField) -> int:
-    """§5.4.17: 'new' starts a relationship; an existing number extends a composite one."""
     used = set(db.scalars(select(DataField.fk_group_no).where(
         DataField.data_entity_id == de.data_entity_id, DataField.ref_data_entity_id == target_id,
         DataField.is_active, DataField.data_field_id != (field.data_field_id or 0))))
@@ -124,8 +117,6 @@ def _lock_entity(db: Session, data_entity_id: int) -> None:
 
 
 def add_field(db: Session, actor_id: int, de: DataEntity, name: str, spec: dict) -> DataField:
-    """The no-commit form (the import's commit owns the transaction): appended after the live
-    fields, so an import's new fields keep their sheet order."""
     _lock_entity(db, de.data_entity_id)
     if not de.is_active:
         raise HTTPException(409, f"{de.de_number} is retired. Restore it first.")
@@ -143,7 +134,6 @@ def add_field(db: Session, actor_id: int, de: DataEntity, name: str, spec: dict)
 
 def change_field(db: Session, actor_id: int, f: DataField, row_version: int, name: str | None,
                  spec: dict) -> DataField:
-    """The no-commit form: current version and live, then the name and the sent keys only."""
     _lock_entity(db, f.data_entity_id)
     lifecycle.check_live(f, row_version)
     de = db.get(DataEntity, f.data_entity_id)
@@ -165,19 +155,17 @@ def update_field(db: Session, actor_id: int, f: DataField, row_version: int, nam
                  spec: dict) -> DataField:
     change_field(db, actor_id, f, row_version, name, spec)
     db.commit()
-    db.refresh(f)                 # reload the code relationship with the new id
+    db.refresh(f)
     return f
 
 
 def live_field_counts(db: Session, project_id: int) -> dict[int, int]:
-    """Live fields per entity, for the Data page's "no fields yet" marker (4a-R10)."""
     return dict(db.execute(select(DataField.data_entity_id, func.count())
                            .where(DataField.project_id == project_id, DataField.is_active)
                            .group_by(DataField.data_entity_id)).all())
 
 
 def restore_field(db: Session, actor_id: int, f: DataField) -> DataField:
-    """sara M3: a retired field whose position was taken comes back at the end."""
     def _free(row: DataField) -> None:
         taken = db.scalar(select(func.count()).select_from(DataField).where(
             DataField.data_entity_id == row.data_entity_id, DataField.is_active,
@@ -190,8 +178,6 @@ def restore_field(db: Session, actor_id: int, f: DataField) -> DataField:
 
 
 def used_by(db: Session, de: DataEntity) -> list[dict]:
-    """The entity page's "Used by processes" (PS-8): one row per live process step whose live I/O names the entity,
-    in either chart, its direction codes merged ("I" before "O"). To-be first, then by hier code."""
     out: dict[int, dict] = {}
     for u in step_io.live_uses(db, de.project_id, de.data_entity_id):
         r = out.setdefault(u.bfc_node_id, {"bfc_node_id": u.bfc_node_id, "bfc_set_code": u.bfc_set_code,
@@ -203,17 +189,13 @@ def used_by(db: Session, de: DataEntity) -> list[dict]:
     return sorted(out.values(), key=order)
 
 
-# ---- the logical ERD (§7.4 generate_erd, D-29, §5.4.17; Slice 3 spec §7 3b) -----------------
-
 def _field_order(f: DataField) -> tuple:
-    """PK rows by pk_ordinal, then FK rows, then attributes, the last two by seq_no."""
     if f.is_primary_key:
         return (0, f.pk_ordinal or 0, f.seq_no)
     return (1 if f.is_foreign_key else 2, f.seq_no, 0)
 
 
 def _area_entity_ids(db: Session, project_id: int, node_id: int) -> set[int]:
-    """The entities in the active I/O of the processes under a node (A-S3-7: any active node)."""
     node = db.get(BfcNode, node_id)
     if node is None or node.project_id != project_id or not node.is_active:
         raise HTTPException(404, "Not found")
@@ -225,9 +207,6 @@ def _area_entity_ids(db: Session, project_id: int, node_id: int) -> set[int]:
 
 
 def generate_erd(db: Session, project_id: int, subject_area_node_id: int | None = None) -> dict:
-    """The project's (or one subject area's) entities, their ordered fields, one relationship per
-    FK group (data_entity, ref_data_entity, fk_group_no), stubs for groups leaving the area, and
-    the saved positions. Nothing is stored; the diagram is exactly as complete as the model."""
     entities = list_entities(db, project_id)
     if subject_area_node_id is not None:
         area = _area_entity_ids(db, project_id, subject_area_node_id)
@@ -255,7 +234,7 @@ def generate_erd(db: Session, project_id: int, subject_area_node_id: int | None 
                 "ref_data_field_id": f.ref_data_field_id, "fk_group_no": f.fk_group_no,
                 "ref_de_name": parent.de_name if parent else None, "description": f.description}
 
-    full = components.depth(db.get(Project, project_id)) == "FULL"      # D-39: FULL expects attributes
+    full = components.depth(db.get(Project, project_id)) == "FULL"
     out_entities, relationships, outside_refs = [], [], []
     for de in entities:
         own = sorted(by_de.get(de.data_entity_id, []), key=_field_order)

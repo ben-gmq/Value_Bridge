@@ -1,6 +1,3 @@
-"""Slice Benefits routes (docs/slice_benefits_spec.md §6). Reads are project_ctx / object_guard at VIEW; every write
-needs EDIT and component BENEFIT (409 COMPONENT_OFF when off); link writes need SOLUTION too (the service checks it —
-BENEFIT requires it, D-37). A benefit of a project you cannot see is a 404; so is a solution id of another project."""
 from fastapi import Depends
 from sqlalchemy.orm import Session
 

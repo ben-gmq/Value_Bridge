@@ -1,6 +1,3 @@
-"""Rate card (§5.3 EFFORT_RATE, D-13, R2-D7): one cell per (project × FR type × complexity) →
-standard man-days, with the reason for its current value. Schema: docs/slice6c_schema.md; spec
-docs/slice6c_spec.md. Read only through services/effort.rate_for. Frozen into baselines later."""
 from sqlalchemy import (
     BigInteger, CheckConstraint, Computed, ForeignKey, ForeignKeyConstraint, Identity, Index, Numeric, String, Text,
     UniqueConstraint,
@@ -11,10 +8,6 @@ from models.base import AuditMixin, Base
 
 
 class EffortRate(AuditMixin, Base):
-    """Surrogate PK, the design's natural key a full UNIQUE (apple Q-1). A change to standard_days must
-    bump row_version and carry a reason — a CHECK for the seeded state, a trigger for every UPDATE
-    (DR6c-D1). Never retired in 6c."""
-
     __tablename__ = "effort_rate"
 
     effort_rate_id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)

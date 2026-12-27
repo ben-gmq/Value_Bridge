@@ -1,7 +1,3 @@
-"""Time and event triggers (D-49, slice7_schema §9.5): a project catalogue ("Month-end close") and the
-links that say which processes it starts. The catalogue is shared by both charts and is writable while
-either DFD component is on; a link belongs to its step's chart and retires and restores with the step
-(step_retire.OWNED_BY_STEP)."""
 from fastapi import HTTPException
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -13,10 +9,9 @@ KINDS = ("TIME", "EVENT")
 
 
 def require_any_dfd(db: Session, project_id: int) -> None:
-    """The catalogue serves both charts: either DFD component on (DR7-D1 any-of)."""
     on = components.enabled(db, project_id, lock=True)
     if not {"TO_BE_DFD", "AS_IS"} & on:
-        components.require_on(db, project_id, "TO_BE_DFD")          # raises the standard 409
+        components.require_on(db, project_id, "TO_BE_DFD")
 
 
 def _clean(text: str | None) -> str | None:
@@ -48,7 +43,6 @@ def list_triggers(db: Session, project_id: int, include_retired: bool = False) -
 
 def create_trigger(db: Session, actor_id: int, project_id: int, name: str, kind: str,
                    schedule_note: str | None, description: str | None, commit: bool = True) -> ProcessTrigger:
-    """`commit=False` (slice 1e-b): the flow import's form — flush only, the pipeline owns the transaction."""
     require_any_dfd(db, project_id)
     name = (name or "").strip()
     if not name:
@@ -77,7 +71,7 @@ def update_trigger(db: Session, actor_id: int, row: ProcessTrigger, row_version:
     kind = fields.get("trigger_kind", row.trigger_kind)
     note = _clean(fields["schedule_note"]) if "schedule_note" in fields else row.schedule_note
     if kind == "EVENT" and "schedule_note" not in fields:
-        note = None                                   # turning a time trigger into an event drops its schedule
+        note = None
     _check(kind, note)
     row.trigger_kind, row.schedule_note = kind, note
     if "description" in fields:
@@ -88,13 +82,11 @@ def update_trigger(db: Session, actor_id: int, row: ProcessTrigger, row_version:
 
 
 def retire_trigger(db: Session, actor_id: int, row: ProcessTrigger, row_version: int) -> None:
-    """Refused while a live step names it (R2-D2): unlink it from those steps first."""
     require_any_dfd(db, row.project_id)
     lifecycle.retire(db, actor_id, row, row_version)
 
 
 def restore_trigger(db: Session, actor_id: int, row: ProcessTrigger) -> ProcessTrigger:
-    """sara 7c L6: refused with a clear 409 when a live trigger now holds its name."""
     require_any_dfd(db, row.project_id)
     lifecycle.restore(db, actor_id, row, before_activate=lambda r: _name_free(db, r.project_id, r.trigger_name,
                                                                                 except_id=r.process_trigger_id))
@@ -139,7 +131,6 @@ def link(db: Session, actor_id: int, node: BfcNode, process_trigger_id: int, not
 
 
 def unlink(db: Session, actor_id: int, row: BfcNodeTrigger, row_version: int, commit: bool = True) -> None:
-    """`commit=False` (slice 1e-b piece b): the flow import's replace mode — flush only."""
     lifecycle.unlink(db, actor_id, row, row_version, commit=commit)
     if not commit:
         db.flush()

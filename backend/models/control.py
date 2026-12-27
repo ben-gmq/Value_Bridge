@@ -1,8 +1,3 @@
-"""Control rules (D-19; design §5.3 CONTROL_RULE, §7.13; docs/slice_control_a_spec.md; CT-1…CT-4).
-
-One row per (project × analysis), or one FTC house default per analysis when project_id is NULL. A project's rules are
-COPIED from the house tier, never referenced: what FTC and the client agreed at mobilisation does not move when the house
-standard does. Not frozen (§5.10 row 40)."""
 from datetime import datetime
 from decimal import Decimal
 
@@ -14,13 +9,11 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from models.base import AuditMixin, Base
 
-# §7.13 ANALYSIS_REGISTRY — a rule naming any other analysis is refused (also ck_ctl_analysis, 0081;
-# fr_unlinked from 0082).
 REGISTRY = ("priced_diff", "requirement_volatility", "coverage", "solution_matrix", "application_gap",
             "interface_load", "org_impact_heatmap", "stakeholder_engagement", "value_ranking", "benefit_gap",
             "risk_register", "issue_dashboard", "data_migration_map", "master_data_candidates",
             "process_change_intensity", "phase_plan", "consistency_check", "fr_unlinked")
-COMPARISONS = ("GT", "LT", "PCT_GT", "GE")                    # GE: slice Risks (RK-2, migration 0083)
+COMPARISONS = ("GT", "LT", "PCT_GT", "GE")
 
 
 class ControlRule(AuditMixin, Base):
@@ -39,7 +32,6 @@ class ControlRule(AuditMixin, Base):
     is_house_default: Mapped[bool] = mapped_column(Boolean, nullable=False)
     change_rationale: Mapped[str | None] = mapped_column(Text)
     agreed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
-    # A house row is seeded by the CLI and has no author (deviation 7j, as code_master's library rows).
     created_by: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("app_user.app_user_id"))
 
     __table_args__ = (

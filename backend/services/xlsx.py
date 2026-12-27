@@ -1,20 +1,3 @@
-"""The one spreadsheet reader and writer of the import pipeline (design §7.12, slice 4a spec §4, §7).
-
-Reading an upload is three gates, in order, all before a business table is touched:
-1. `zip_prepass` decompresses every member in chunks and counts real bytes (100 MB in all,
-   20 MB for sharedStrings.xml), and refuses any XML part with a document type declaration or a
-   non-UTF-8 encoding — so a DTD or an external entity is refused, never resolved.
-2. openpyxl parses read-only, with defusedxml in place (checked at import below), so entity
-   declarations are refused a second time by the parser itself.
-3. `read_rows` streams the one sheet carrying the target's code (4a-R11) and stops at the
-   5,000-row / 200-column caps while streaming, never after materialising the sheet.
-Nothing is written to disk: the body is bytes in memory, and openpyxl reads it from BytesIO.
-
-Writing goes through ONE `write_cell` for every cell, the hidden lookup sheet included (4a-R9):
-text is forced to the string type, and a value starting with = + - @ tab or CR gets Excel's
-quotePrefix style, so it is shown and re-read as text with no apostrophe added to its content.
-Row 1 is hidden and locked: `sheet:<TARGET>` in A1, the column codes from B1 (4a-R5). Columns
-are matched by those codes, never by position or by the translated header in row 2."""
 import io
 import re
 import threading
@@ -37,25 +20,23 @@ if not openpyxl.DEFUSEDXML or openpyxl.LXML:
     raise RuntimeError("openpyxl must parse through defusedxml (install defusedxml, not lxml)")
 
 MB = 1024 * 1024
-MAX_DECOMPRESSED_BYTES = 100 * MB           # the zip-bomb cap (§7.12)
+MAX_DECOMPRESSED_BYTES = 100 * MB
 MAX_SHARED_STRINGS_BYTES = 20 * MB
-MAX_MEMBERS = 1_000                         # a real workbook has a few dozen parts
-MAX_ROWS, MAX_COLS = 5_000, 200             # data rows; columns (§7.12)
+MAX_MEMBERS = 1_000
+MAX_ROWS, MAX_COLS = 5_000, 200
 EXCEL_MAX_ROW = 1_048_576
 CHUNK = 64 * 1024
-SHEET_TAG = "sheet:"                        # A1 of hidden row 1 (4a-R11)
-FIRST_DATA_ROW = 3                          # row 1 codes (hidden), row 2 headers
-SHEET_NAME_CAP = 31                         # Excel's own limit; untrusted text in every message
-INLINE_LIST_CAP = 255                       # Excel's inline data-validation limit
+SHEET_TAG = "sheet:"
+FIRST_DATA_ROW = 3
+SHEET_NAME_CAP = 31
+INLINE_LIST_CAP = 255
 LOOKUP_SHEET = "_lists"
-ESCAPE_LEADS = ("=", "+", "-", "@", "\t", "\r")      # §7.12 escape_cell, the full set (4a-R9)
+ESCAPE_LEADS = ("=", "+", "-", "@", "\t", "\r")
 XLSX_MEDIA_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
 _XML_PART = re.compile(r"\.(xml|rels|vml)$", re.IGNORECASE)
 _DECLARED_ENCODING = re.compile(rb"""encoding\s*=\s*["']([A-Za-z0-9._-]+)["']""")
 _FORMULA_TAG = f"{{{SHEET_MAIN_NS}}}f"
-# clean_cell (4a-R15): str.strip() covers Unicode whitespace, NBSP included; these invisible
-# format characters are not whitespace to Python but are to a consultant.
 _INVISIBLE_EDGES = "​‌‍⁠﻿"
 
 
@@ -64,27 +45,20 @@ def refuse(message: str, status: int = 422) -> HTTPException:
 
 
 class HostileFile(HTTPException):
-    """A refusal no honest workbook meets: a document type or entity declaration, or a file that expands past the caps.
-    The same 422 to the caller; the route also records it (B6). `reason` is a fixed code, never text from the file."""
-
     def __init__(self, reason: str, message: str) -> None:
         super().__init__(422, message)
         self.reason = reason
 
 
 def sheet_label(name: str) -> str:
-    """A sheet name as it may appear in a message: untrusted, cut to 31 characters."""
     return "'" + str(name)[:SHEET_NAME_CAP] + "'"
 
-
-# ---- the parse semaphore -----------------------------------------------------------------
 
 _PARSE_SLOTS = threading.BoundedSemaphore(2)
 
 
 @contextmanager
 def parse_slot():
-    """At most two uploads parse at once (per process); a third is told to retry (429)."""
     if not _PARSE_SLOTS.acquire(blocking=False):
         raise refuse("Two uploads are already being checked. Try again in a moment.", 429)
     try:
@@ -92,8 +66,6 @@ def parse_slot():
     finally:
         _PARSE_SLOTS.release()
 
-
-# ---- gate 1: the zip pre-pass ------------------------------------------------------------
 
 def _check_xml_head(name: str, head: bytes) -> None:
     """An XML part must be UTF-8 (all Excel writes), so the DTD scan below sees plain bytes:
@@ -118,7 +90,6 @@ def _looks_xml(head: bytes) -> bool:
 
 
 def _shared_string_parts(archive: zipfile.ZipFile) -> set[str]:
-    """The parts [Content_Types].xml declares as shared strings (openpyxl finds them that way)."""
     try:
         info = archive.getinfo("[Content_Types].xml")
     except KeyError:
@@ -183,11 +154,9 @@ def zip_prepass(body: bytes) -> None:
                             tail = window[-16:]
             except HTTPException:
                 raise
-            except Exception:            # bad CRC, encryption, unknown compression, truncation
+            except Exception:
                 raise refuse("The file is not a readable .xlsx workbook.")
 
-
-# ---- gate 2 + 3: streaming the target's sheet ------------------------------------------------
 
 class _Marker:
     def __init__(self, name: str) -> None:
@@ -197,14 +166,11 @@ class _Marker:
         return self.name
 
 
-NO_CACHED_VALUE = _Marker("NO_CACHED_VALUE")     # a formula Excel never calculated
-CELL_ERROR = _Marker("CELL_ERROR")               # #N/A, #REF! …
+NO_CACHED_VALUE = _Marker("NO_CACHED_VALUE")
+CELL_ERROR = _Marker("CELL_ERROR")
 
 
 class _Parser(WorkSheetParser):
-    """openpyxl's streaming row parser (data_only: a formula reads as its cached value), told
-    apart from a blank: a formula with no cached value, or an error value, is marked."""
-
     def parse_cell(self, element):
         cell = super().parse_cell(element)
         if cell["data_type"] == "e":
@@ -215,8 +181,6 @@ class _Parser(WorkSheetParser):
 
 
 def clean_cell(value):
-    """Every text cell, before validation or lookup (4a-R15): Unicode whitespace (NBSP
-    included) and invisible format characters stripped at both ends; empty → None."""
     if isinstance(value, str):
         value = value.strip().strip(_INVISIBLE_EDGES).strip()
         return value or None
@@ -226,10 +190,9 @@ def clean_cell(value):
 @dataclass
 class SheetRead:
     sheet_name: str
-    rows: list[tuple[int, dict]]                 # (sheet row number, {column code: value})
+    rows: list[tuple[int, dict]]
     ignored_columns: list[str] = field(default_factory=list)
-    other_sheets: list[tuple[str, str]] = field(default_factory=list)   # (title, target code) of
-                                                 # the other sheets tagged sheet:<code> (4a-R17)
+    other_sheets: list[tuple[str, str]] = field(default_factory=list)
 
 
 def _rows(wb, ws):
@@ -255,7 +218,6 @@ def _first_cell(wb, ws):
 
 
 def _unreadable(exc: BaseException) -> HTTPException:
-    """openpyxl wraps a parser refusal in a ValueError; name the entity refusal if it is one."""
     seen = 0
     while exc is not None and seen < 10:
         if isinstance(exc, DefusedXmlException):
@@ -277,10 +239,6 @@ def _open(body: bytes):
 
 def read_rows(body: bytes, target_code: str, column_codes: tuple[str, ...],
               old_columns: dict[str, str] | None = None) -> SheetRead:
-    """The data rows of the one sheet tagged `sheet:<target_code>`, keyed by column code.
-    Blank rows are skipped; text is cleaned. File-level problems are a 422 with nothing read:
-    no tagged sheet or several, a mapped column missing or repeated, the caps. `old_columns`: a column code an
-    earlier version wrote → the message that refuses its file."""
     zip_prepass(body)
     wb = _open(body)
     try:
@@ -355,16 +313,14 @@ def _read_sheet(wb, ws, column_codes: tuple[str, ...], old_columns: dict[str, st
     return SheetRead(ws.title, rows, ignored)
 
 
-# ---- writing ---------------------------------------------------------------------------------
-
 @dataclass(frozen=True)
 class OutColumn:
     code: str
     header: str
     width: int = 20
-    locked: bool = False                         # a protected column (the row token)
-    choices: tuple[str, ...] | None = None       # a data-validation list (resolved codes)
-    text_format: bool = False                    # Excel text format, so a typed 01.10 stays 01.10 (BU-1)
+    locked: bool = False
+    choices: tuple[str, ...] | None = None
+    text_format: bool = False
 
 
 @dataclass(frozen=True)
@@ -372,7 +328,7 @@ class OutSheet:
     title: str
     target_code: str
     columns: tuple[OutColumn, ...]
-    rows: list[list] = field(default_factory=list)   # values in column order
+    rows: list[list] = field(default_factory=list)
 
 
 _UNLOCKED = Protection(locked=False)
@@ -385,7 +341,7 @@ def write_cell(ws, row: int, column: int, value, *, locked: bool = True, bold: b
     adding an apostrophe to the content, so the value reads back unchanged."""
     cell = ws.cell(row=row, column=column)
     if isinstance(value, str):
-        value = ILLEGAL_CHARACTERS_RE.sub("", value)     # control characters XML cannot carry
+        value = ILLEGAL_CHARACTERS_RE.sub("", value)
         cell.value = value
         cell.data_type = "s"
         if value.startswith(ESCAPE_LEADS):
@@ -400,7 +356,6 @@ def write_cell(ws, row: int, column: int, value, *, locked: bool = True, bold: b
 
 
 def _inline_list(choices: tuple[str, ...]) -> str | None:
-    """'"A,B,C"' when Excel can hold the list inline, else None (it goes on the lookup sheet)."""
     if any("," in c or '"' in c for c in choices):
         return None
     inline = '"' + ",".join(choices) + '"'
@@ -408,8 +363,6 @@ def _inline_list(choices: tuple[str, ...]) -> str | None:
 
 
 def write_book(sheets: list[OutSheet]) -> bytes:
-    """Template or export: one sheet per target, protected but editable where editing is meant,
-    plus one hidden lookup sheet when a list is too long to sit inline."""
     wb = openpyxl.Workbook()
     wb.remove(wb.active)
     lookup, lookup_cols = None, 0
@@ -425,9 +378,9 @@ def write_book(sheets: list[OutSheet]) -> bytes:
             dim = ws.column_dimensions[letter]
             dim.width = col.width
             if not col.locked:
-                dim.protection = _UNLOCKED            # cells typed later stay editable
+                dim.protection = _UNLOCKED
             if col.text_format:
-                dim.number_format = TEXT_FORMAT       # cells typed later stay text
+                dim.number_format = TEXT_FORMAT
             if col.choices:
                 formula = _inline_list(col.choices)
                 if formula is None:
@@ -450,8 +403,6 @@ def write_book(sheets: list[OutSheet]) -> bytes:
                     cell.number_format = TEXT_FORMAT
         ws.row_dimensions[1].hidden = True
         ws.freeze_panes = "B3"
-        # Protection keeps hands off row 1 and the token column; it is a guard rail, not
-        # security (the token's signature is). Sorting, filtering and adding rows stay allowed.
         p = ws.protection
         p.sheet = True
         p.sort = p.autoFilter = p.insertRows = p.deleteRows = False

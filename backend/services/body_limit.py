@@ -1,23 +1,11 @@
-"""Ingress body limits (R2-S8, design §7.12b BODY_LIMITS): refuse an oversized request BEFORE
-any handler, dependency or auth check runs.
-
-The cap is the first ROUTE_CAPS entry matching (method, path), else the default. A
-Content-Length over the cap is refused without reading a byte. Otherwise the body is read
-here, counting real bytes per chunk (a chunked body, or a Content-Length that lies), and only
-a body within the cap is replayed to the app — so on a 413 the app is never called at all.
-The body stays in memory: at most the route's cap, held once, and nothing is spooled to disk.
-A route whose cap is above the default (an upload) is buffered only for a request that carries
-a Bearer header; anything else gets 401 before a byte is read (sara M-1). This is a header
-check, not authentication: the route's guard still verifies the token."""
 import re
 
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 MB = 1024 * 1024
-# Ordered: the first match wins, so the narrower pattern comes first (§7.12b).
 ROUTE_CAPS: list[tuple[str, re.Pattern, int]] = [
-    ("POST", re.compile(r"^/api/v1/projects/[^/]+/bulk/process-flow/validate$"), 2 * MB),   # §7.12a
-    ("POST", re.compile(r"^/api/v1/projects/[^/]+/bulk/[^/]+/(validate|check)$"), 10 * MB),  # §7.12
+    ("POST", re.compile(r"^/api/v1/projects/[^/]+/bulk/process-flow/validate$"), 2 * MB),
+    ("POST", re.compile(r"^/api/v1/projects/[^/]+/bulk/[^/]+/(validate|check)$"), 10 * MB),
 ]
 
 
@@ -46,7 +34,7 @@ class BodyLimitMiddleware:
         chunks, seen = [], 0
         while True:
             message = await receive()
-            if message["type"] != "http.request":          # the client went away mid-body
+            if message["type"] != "http.request":
                 return
             body = message.get("body", b"")
             seen += len(body)
@@ -55,7 +43,7 @@ class BodyLimitMiddleware:
             chunks.append(body)
             if not message.get("more_body", False):
                 break
-        whole, chunks = b"".join(chunks), None               # one copy for the whole request
+        whole, chunks = b"".join(chunks), None
         replayed = False
 
         async def replay() -> Message:
@@ -63,7 +51,7 @@ class BodyLimitMiddleware:
             if not replayed:
                 replayed = True
                 return {"type": "http.request", "body": whole, "more_body": False}
-            return await receive()                        # disconnect, after the body
+            return await receive()
 
         await self.app(scope, replay, send)
 

@@ -1,14 +1,3 @@
-"""Code-list maintenance (wave 1g; docs/slice1g_spec.md, G-1…G-5, D-71). The one owner of writes to code_master and
-project_code_visibility. Reading a code for a record stays with services/code_master.resolve.
-
-The invariant (R1, G-3): every row of a project — live or retired (R11) — holds the code_master row `resolve` returns
-for its (category, code). Creating, retiring or restoring a project override therefore RE-POINTS the project's rows of
-that category in the same transaction, on every code column the catalog shows (R12), with Core UPDATEs that leave
-row_version alone (R13). Baseline shadows hold frozen text and are never touched (§7.7).
-
-Locks (N3): every write at EDIT or ADMIN takes the project row FOR SHARE in its guard (access.require_project); a
-code-list write on a project takes it FOR UPDATE first, so a save that picked a code waits for the re-point and then
-lands on the new row, and a re-point never starts while such a save is open."""
 import re
 
 from fastapi import HTTPException
@@ -25,48 +14,39 @@ from services import access, audit
 from services.code_master import resolve
 from services.lifecycle import soft_delete
 
-# ---- what may change ----------------------------------------------------------------------------------------------
-# §7.4 + R4: the codes the application looks up by value. Relabel allowed, never retired or hidden. Every code of a
-# system category is pinned too (is_system). tests/test_code_lists.py greps the services and the frontend for value
-# lookups and fails on one missing here.
 PINNED: frozenset[tuple[str, str]] = frozenset(
     {("BR_STATUS", c) for c in ("DRAFT", "CONFIRMED", "BASELINED", "SUPERSEDED")}
     | {("FR_FULFILMENT_STATUS", "SPECIFIED")}
     | {("SOLUTION_STATUS", c) for c in ("PROPOSED", "REJECTED")}
     | {("BR_LINE_KIND", c) for c in ("RULE", "OUTPUT")}
     | {("PROJECT_STATUS", "PLANNING")}
-    | {("ISSUE_STATUS", c) for c in ("OPEN", "IN_PROGRESS", "RESOLVED", "DEFERRED", "CLOSED")}   # I-1: pinned
-    | {("ISSUE_SEVERITY", "CRITICAL")}                              # I-13: the M3 tile counts it by code
-    | {("PHASE_STATUS", c) for c in ("IN_DELIVERY", "CANCELLED")}   # slice 15 R8: the plan reads them by code
-    | {("RISK_STATUS", c) for c in ("OPEN", "MITIGATING", "CLOSED", "MATERIALISED")}   # slice Risks R1-4
-    | {("BENEFIT_STATUS", c) for c in ("FORECAST", "COMMITTED", "IN_REALISATION", "REALISED",   # slice Benefits BN-3
+    | {("ISSUE_STATUS", c) for c in ("OPEN", "IN_PROGRESS", "RESOLVED", "DEFERRED", "CLOSED")}
+    | {("ISSUE_SEVERITY", "CRITICAL")}
+    | {("PHASE_STATUS", c) for c in ("IN_DELIVERY", "CANCELLED")}
+    | {("RISK_STATUS", c) for c in ("OPEN", "MITIGATING", "CLOSED", "MATERIALISED")}
+    | {("BENEFIT_STATUS", c) for c in ("FORECAST", "COMMITTED", "IN_REALISATION", "REALISED",
                                        "ABANDONED")}
-    | {("CR_STATUS", c) for c in ("DRAFT", "ANALYSED", "PRICED", "APPROVED", "REJECTED", "DEFERRED")}  # slice CR
-    | {("CR_IMPACT_TYPE", c) for c in ("ADD", "MODIFY", "REMOVE")}           # CR-1: pricing reads each by value
-    | {("PM_DIMENSION", "SCOPE")}                                  # sara M1: every CR decision is written under it
-    | {("FR_TYPE", t) for t, _ in FTC_DEFAULT_RATE_CARD}          # the rate card is keyed by them (R4)
+    | {("CR_STATUS", c) for c in ("DRAFT", "ANALYSED", "PRICED", "APPROVED", "REJECTED", "DEFERRED")}
+    | {("CR_IMPACT_TYPE", c) for c in ("ADD", "MODIFY", "REMOVE")}
+    | {("PM_DIMENSION", "SCOPE")}
+    | {("FR_TYPE", t) for t, _ in FTC_DEFAULT_RATE_CARD}
     | {("FR_COMPLEXITY", c) for _, c in FTC_DEFAULT_RATE_CARD}
 )
-# §7.2, G-2, I-1: never overridden or hidden per project
-COMPANY_ONLY = frozenset({"PROJECT_TEMPLATE", "PROJECT_STATUS", "ISSUE_STATUS", "PHASE_STATUS",   # + W-4
-                          "RISK_STATUS",                                                         # + slice Risks
-                          "BENEFIT_STATUS",                                                      # + slice Benefits
-                          "CR_STATUS", "CR_IMPACT_TYPE",                                         # + slice CR
-                          "PM_DIMENSION"})                      # + slice Decisions: a decision is never re-pointed
-BEHAVIOUR_CATEGORIES = frozenset({"FR_TYPE", "RACI_TYPE", "ISSUE_STATUS", "PROJECT_STATUS",       # + Q-89 b
-                                  "RISK_PROBABILITY", "RISK_IMPACT", "RISK_STATUS",               # + RK-1 (0083)
-                                  "BENEFIT_STATUS",                                              # + BN-3 (0085)
-                                  "CR_STATUS",                                                   # + slice CR (0087)
-                                  "SOLUTION_STATUS", "BR_STATUS", "INTERFACE_PATTERN",           # + B15 (0092)
-                                  "BR_SYSTEM_FIT"})                                              # + UF-4 (0095)
-# Status lists whose every pinned code keeps its behaviour: the application writes them by value (sara A M-2, R1-4).
+COMPANY_ONLY = frozenset({"PROJECT_TEMPLATE", "PROJECT_STATUS", "ISSUE_STATUS", "PHASE_STATUS",
+                          "RISK_STATUS",
+                          "BENEFIT_STATUS",
+                          "CR_STATUS", "CR_IMPACT_TYPE",
+                          "PM_DIMENSION"})
+BEHAVIOUR_CATEGORIES = frozenset({"FR_TYPE", "RACI_TYPE", "ISSUE_STATUS", "PROJECT_STATUS",
+                                  "RISK_PROBABILITY", "RISK_IMPACT", "RISK_STATUS",
+                                  "BENEFIT_STATUS",
+                                  "CR_STATUS",
+                                  "SOLUTION_STATUS", "BR_STATUS", "INTERFACE_PATTERN",
+                                  "BR_SYSTEM_FIT"})
 FIXED_BEHAVIOUR = frozenset({"ISSUE_STATUS", "RISK_STATUS", "BENEFIT_STATUS", "CR_STATUS", "SOLUTION_STATUS", "BR_STATUS"})
-# B15 (0092): the rows of these lists hold no copy of the behaviour; readers join code_master.
 READ_BY_JOIN = frozenset({"SOLUTION_STATUS", "BR_STATUS", "INTERFACE_PATTERN"})
-CODE_FORMAT = re.compile(r"^[A-Z][A-Z0-9_]{0,39}$")                # R7
+CODE_FORMAT = re.compile(r"^[A-Z][A-Z0-9_]{0,39}$")
 
-# R12: code columns the re-point never reaches, each with its reason. A code FK in neither this list nor the
-# re-point's discovered set fails tests/test_code_lists.py::test_every_code_column_is_repointed_or_excluded.
 EXCLUDED: dict[tuple[str, str], str] = {
     ("user_access_grant", "project_role_code_id"): "retired table, SELECT-only (D-40)",
     ("project", "status_code_id"): "PROJECT_STATUS is company-only (G-2)",
@@ -84,8 +64,6 @@ EXCLUDED: dict[tuple[str, str], str] = {
     ("project_template_component", "template_code_id"): "PROJECT_TEMPLATE is company-only (§7.2)",
     ("project_code_visibility", "code_id"): "names the company row a project hid — not a value a record holds",
 }
-# R2 protects the meaning of statuses: a project's wording of a pinned status is a platform admin's to give. FR types
-# and complexities are pinned only as rate-card keys, so a project admin may rename them for the project (G-6, Q-38).
 RELABEL_BY_PROJECT_ADMIN: frozenset[str] = frozenset({"FR_TYPE", "FR_COMPLEXITY"})
 
 
@@ -94,7 +72,6 @@ def is_pinned(row: CodeMaster) -> bool:
 
 
 def _admin_relabel_only(row: CodeMaster) -> bool:
-    """R2: a project's wording of this code is a platform admin's to give."""
     return is_pinned(row) and row.category not in RELABEL_BY_PROJECT_ADMIN
 
 
@@ -125,7 +102,7 @@ def _behaviour(category: str, behaviour: str | None) -> str | None:
                "CR_STATUS": CR_STATUS_BEHAVIOURS, "SOLUTION_STATUS": SOLUTION_STATUS_BEHAVIOURS,
                "BR_STATUS": BR_STATUS_BEHAVIOURS, "INTERFACE_PATTERN": INTERFACE_PATTERN_BEHAVIOURS,
                "BR_SYSTEM_FIT": BR_SYSTEM_FIT_BEHAVIOURS}.get(category)
-    if allowed and behaviour not in allowed:                        # sara 1g L7: a clear 422, not the CHECK's
+    if allowed and behaviour not in allowed:
         raise HTTPException(422, f"Behaviour must be one of {', '.join(allowed)}")
     if category not in BEHAVIOUR_CATEGORIES and behaviour:
         raise HTTPException(422, f"{category} codes carry no behaviour")
@@ -136,7 +113,6 @@ def _lock_project(db: Session, project_id: int) -> None:
     db.execute(select(Project.project_id).where(Project.project_id == project_id).with_for_update())
 
 
-# ---- the re-point (R1, R11–R13) -----------------------------------------------------------------------------------
 _IDENT = re.compile(r"^[a-z_][a-z0-9_]*$")
 _COLUMNS: dict[str, list[dict]] = {}          # per database; the catalog changes only with a migration (sara 1g L4)
 
@@ -186,8 +162,6 @@ def _target(db: Session, project_id: int, category: str, code: str) -> CodeMaste
 
 
 def repoint(db: Session, actor_id: int, project_id: int, category: str, code: str) -> dict:
-    """Move every row of the project holding any tier's row of (category, code) to the row resolve returns. No
-    commit. Audited once with per-table counts and ids (R13)."""
     target = _target(db, project_id, category, code)
     if target is None:
         return {}
@@ -213,8 +187,6 @@ def repoint(db: Session, actor_id: int, project_id: int, category: str, code: st
 
 
 def in_use(db: Session, code_ids: list[int], project_id: int | None = None, retired: bool = False) -> dict[int, int]:
-    """Live rows holding each code id — in one project, or in all (the company behaviour check, R9); `retired` counts
-    retired rows too."""
     if not code_ids:
         return {}
     counts: dict[int, int] = {}
@@ -232,10 +204,7 @@ def in_use(db: Session, code_ids: list[int], project_id: int | None = None, reti
     return counts
 
 
-# ---- rate cells for a new FR type (R6, G-4) ------------------------------------------------------------------------
 def _seed_type_cells(db: Session, actor_id: int, project_id: int, new_type: CodeMaster) -> int:
-    """Copy this project's cells of the first existing FR type with the same behaviour, unconfirmed (no rationale).
-    Behaviour OTHER has no source: no cells, so rating returns 422 until someone fills them (G-4)."""
     if new_type.behaviour_code == "OTHER":
         return 0
     source = next((t for t in resolve(db, project_id, "FR_TYPE")
@@ -260,7 +229,6 @@ def _seed_type_cells(db: Session, actor_id: int, project_id: int, new_type: Code
     return n
 
 
-# ---- reading ------------------------------------------------------------------------------------------------------
 def _row(r: CodeMaster | None) -> dict | None:
     if r is None:
         return None
@@ -312,7 +280,6 @@ def list_company(db: Session) -> list[dict]:
              "codes": sorted(by_cat[c], key=lambda i: (i["sort_order"], i["code"]))} for c in sorted(by_cat)]
 
 
-# ---- company library (platform admin, by route guard) --------------------------------------------------------------
 def add_company_code(db: Session, actor: AppUser, category: str, code: str, label: str, behaviour: str | None,
                      sort_order: int | None) -> CodeMaster:
     _known(db, category)
@@ -325,7 +292,7 @@ def add_company_code(db: Session, actor: AppUser, category: str, code: str, labe
                                           CodeMaster.code == code)) is not None:
         raise HTTPException(409, f"{code} already exists in {category} — restore or rename it instead")
     _refuse_project_owned(db, category, code)
-    if category == "FR_TYPE" and (pending := access.pending_project_ids(db)):    # slice 16 R17: it writes to each
+    if category == "FR_TYPE" and (pending := access.pending_project_ids(db)):
         codes = sorted(db.scalars(select(Project.project_code).where(Project.project_id.in_(pending))))
         raise HTTPException(409, f"A request to remove {', '.join(codes)} is open: a new FR type adds rate cells to "
                                  "every project, so it waits until that request is cancelled or carried out",
@@ -337,7 +304,7 @@ def add_company_code(db: Session, actor: AppUser, category: str, code: str, labe
     db.flush()
     audit.record(db, "CODE_ADDED", actor_id=actor.app_user_id, target_table="code_master", target_id=row.code_id,
                  detail={"category": category, "code": code, "label": label, "behaviour": behaviour, "tier": "company"})
-    if category == "FR_TYPE":                                       # R6/G-4: every live project can rate it at once
+    if category == "FR_TYPE":
         for pid in db.scalars(select(Project.project_id).where(Project.is_active).order_by(Project.project_id)):
             _seed_type_cells(db, actor.app_user_id, pid, _target(db, pid, "FR_TYPE", code) or row)
     db.commit()
@@ -345,7 +312,6 @@ def add_company_code(db: Session, actor: AppUser, category: str, code: str, labe
 
 
 def _refuse_project_owned(db: Session, category: str, code: str) -> None:
-    """R8/R14: a company code some project already owns as its own would silently become an override there."""
     owners = db.execute(select(Project.project_code).join(CodeMaster, CodeMaster.project_id == Project.project_id)
                         .where(CodeMaster.category == category, CodeMaster.code == code)
                         .order_by(Project.project_code)).scalars().all()
@@ -360,11 +326,8 @@ def _next_sort(db: Session, project_id: int | None, category: str) -> int:
     return db.scalar(q) + 10
 
 
-# ---- a project's lists (project admin, by route guard) ------------------------------------------------------------
 def add_project_code(db: Session, actor: AppUser, project: Project, category: str, code: str, label: str,
                      behaviour: str | None, sort_order: int | None) -> CodeMaster:
-    """A project row: an override of the company code (same code, new label — re-points the project's rows), or a
-    project-only code. A retired row is restored, never re-inserted (R1)."""
     _lock_project(db, project.project_id)
     _known(db, category)
     if _system(db, category):
@@ -386,7 +349,7 @@ def add_project_code(db: Session, actor: AppUser, project: Project, category: st
         if _admin_relabel_only(company) and not actor.is_platform_admin:
             raise HTTPException(403, f"{code} is one the application relies on: only a platform administrator "
                                      f"may rename it (R2)")
-        if behaviour and behaviour != company.behaviour_code:      # R10
+        if behaviour and behaviour != company.behaviour_code:
             raise HTTPException(409, f"A renamed {code} keeps its behaviour ({company.behaviour_code}) — add a new "
                                      f"code for a different behaviour")
         behaviour = company.behaviour_code
@@ -399,7 +362,7 @@ def add_project_code(db: Session, actor: AppUser, project: Project, category: st
             raise HTTPException(409, f"{code} keeps its behaviour ({mine.behaviour_code})")
         else:
             behaviour = mine.behaviour_code
-    if mine is not None:                                            # restore the same row (S1-7, R1)
+    if mine is not None:
         mine.is_active, mine.deleted_at, mine.deleted_by = True, None, None
         mine.label, mine.updated_by = label, actor.app_user_id
         if sort_order is not None:
@@ -417,7 +380,7 @@ def add_project_code(db: Session, actor: AppUser, project: Project, category: st
                  target_id=row.code_id, detail={"category": category, "code": code, "label": label,
                                                 "company_label": company.label if company else None})
     repoint(db, actor.app_user_id, project.project_id, category, code)
-    if category == "FR_TYPE" and company is None:                   # a project-only type: rate cells (G-4)
+    if category == "FR_TYPE" and company is None:
         _seed_type_cells(db, actor.app_user_id, project.project_id, row)
     db.commit()
     return row
@@ -444,7 +407,7 @@ def update_code(db: Session, actor: AppUser, row: CodeMaster, row_version: int, 
         row.sort_order = sort_order
     if behaviour is not None and behaviour != row.behaviour_code:
         _behaviour(row.category, behaviour)
-        if row.category in FIXED_BEHAVIOUR and is_pinned(row):        # sara A M-2: reopen writes OPEN by value
+        if row.category in FIXED_BEHAVIOUR and is_pinned(row):
             raise HTTPException(409, f"{row.code} is one the application relies on, so its behaviour is fixed")
         # apple L5, sara L3: a save, or a project's own wording, that holds this code finishes before the checks below
         db.execute(select(CodeMaster.code_id).where(CodeMaster.code_id == row.code_id).with_for_update())
@@ -477,8 +440,6 @@ def update_code(db: Session, actor: AppUser, row: CodeMaster, row_version: int, 
 
 
 def retire_code(db: Session, actor: AppUser, row: CodeMaster, row_version: int) -> None:
-    """Company or project-only: leaves the pickers; rows holding it keep it (§5.4.15). A project override: the
-    company label returns and the project's rows re-point to it (R1)."""
     if row.project_id is not None:
         _lock_project(db, row.project_id)
     db.refresh(row)
@@ -523,7 +484,6 @@ def restore_code(db: Session, actor: AppUser, row: CodeMaster, row_version: int)
     return row
 
 
-# ---- hide / unhide (A2, G-1) ---------------------------------------------------------------------------------------
 def hide(db: Session, actor: AppUser, project: Project, code_id: int) -> ProjectCodeVisibility:
     _lock_project(db, project.project_id)
     row = db.get(CodeMaster, code_id)

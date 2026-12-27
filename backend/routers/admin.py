@@ -1,4 +1,3 @@
-"""Platform administration: users and clients (§9). Every route is PLATFORM_ADMIN."""
 from fastapi import Depends, Response
 from sqlalchemy.orm import Session
 

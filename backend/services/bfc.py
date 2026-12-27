@@ -1,5 +1,3 @@
-"""The Business Function Chart (§7.2, D-23, S1-2). level_no, seq_no and hier_code are derived
-here and nowhere else; is_process is the only process test (VB law 4)."""
 import re
 import unicodedata
 
@@ -14,24 +12,21 @@ from services import lifecycle
 from services.lifecycle import restore
 
 MAX_LEVEL = 5
-MAX_SIBLINGS = 99                  # two-digit hier_code segments (S1-3)
-PROCESS_LEVELS = (3, 4, 5)         # A-47
-SETS = ("TO_BE", "AS_IS")          # D-47: the to-be chart (always) and the optional as-is chart
-DATA_PROCESSING_BLOCKER = "the data processing description"    # as step_blockers names it
-PERFORMER_KINDS = ("ORG_UNIT", "ORG_ROLE", "APPLICATION", "AI")           # D-46
+MAX_SIBLINGS = 99
+PROCESS_LEVELS = (3, 4, 5)
+SETS = ("TO_BE", "AS_IS")
+DATA_PROCESSING_BLOCKER = "the data processing description"
+PERFORMER_KINDS = ("ORG_UNIT", "ORG_ROLE", "APPLICATION", "AI")
 
 
-# D-67: the volume columns of a process (slice 13c), written only by services/process_volume.set_volume.
 VOLUME_FIELDS = ("runs_per_period", "volume_period_code", "transactions_per_run", "transaction_unit_code_id",
                  "seconds_per_transaction")
 
 def normalise_name(s: str) -> str:
-    """Q1 — one definition, shared with the flow import."""
     return re.sub(r"\s+", " ", unicodedata.normalize("NFKC", s)).strip().casefold()
 
 
 def _children(db: Session, project_id: int, parent_id: int | None, bfc_set: str = "TO_BE") -> list[BfcNode]:
-    """Live children; roots (parent None) are per set, so the two charts' L1 rows never mix (D-47)."""
     parent = (BfcNode.parent_bfc_node_id == parent_id) if parent_id is not None \
         else BfcNode.parent_bfc_node_id.is_(None) & (BfcNode.bfc_set_code == bfc_set)
     return list(db.scalars(select(BfcNode).where(BfcNode.project_id == project_id, parent,
@@ -71,7 +66,6 @@ def tree(db: Session, project_id: int, include_retired: bool = False, bfc_set: s
                                                BfcNode.bfc_set_code == check_set(bfc_set))
     if not include_retired:
         q = q.where(BfcNode.is_active)
-    # D-68 (slice 13a): each live process row carries its DFD light; None where the chart's DFD is off.
     from services import process_flow
     ready = process_flow.readiness(db, project_id, bfc_set)["processes"]
     return [{"node": n, "br_number": br, "dfd": ready.get(n.bfc_node_id)}
@@ -81,9 +75,6 @@ def tree(db: Session, project_id: int, include_retired: bool = False, bfc_set: s
 def create_node(db: Session, actor_id: int, project_id: int, parent_id: int | None, name: str,
                 is_process: bool = False, purpose_desc: str | None = None, bfc_set: str = "TO_BE",
                 commit: bool = True) -> BfcNode:
-    """A child takes its parent's set; a root names its set (D-47). Only a to-be process gets a BR
-    (S7-2); creating in the as-is chart needs the AS_IS component on (checked here, body-dependent).
-    `commit=False` (slice 1e-b): the flow import's form — flush only, the pipeline owns the transaction."""
     parent = _live_node(db, project_id, parent_id) if parent_id is not None else None
     if parent is not None:                 # SR-5: serialised with a retire, so no live child under a retired parent
         lifecycle.lock_for_share(db, parent)
@@ -106,13 +97,12 @@ def create_node(db: Session, actor_id: int, project_id: int, parent_id: int | No
         raise HTTPException(422, f"A node holds at most {MAX_SIBLINGS} children")
     node = BfcNode(project_id=project_id, parent_bfc_node_id=parent_id, level_no=level,
                    seq_no=seq_no, hier_code=_code(parent, seq_no), node_name=name,
-                   # A-54 default, mirroring ck_bfc_l5_is_process; never a process TEST (law 4)
                    is_process=is_process or level == MAX_LEVEL,
                    purpose_desc=purpose_desc, bfc_set_code=bfc_set, created_by=actor_id)
     db.add(node)
     db.flush()
     if node.is_process and node.bfc_set_code == "TO_BE":
-        business_requirement.create_br(db, actor_id, node)            # D-2 / S7-2, same transaction
+        business_requirement.create_br(db, actor_id, node)
     if commit:
         db.commit()
     return node
@@ -120,7 +110,6 @@ def create_node(db: Session, actor_id: int, project_id: int, parent_id: int | No
 
 def update_node(db: Session, actor_id: int, node: BfcNode, row_version: int, fields: dict,
                 commit: bool = True) -> BfcNode:
-    """`commit=False` (slice 1e-b): the flow import's form — flush only."""
     lifecycle.check_live(node, row_version)
     if "node_name" in fields:
         assert_name_free(db, node.project_id, node.parent_bfc_node_id, fields["node_name"],
@@ -141,7 +130,6 @@ def update_node(db: Session, actor_id: int, node: BfcNode, row_version: int, fie
 
 
 def _subtree(db: Session, root: BfcNode) -> list[BfcNode]:
-    """root and every descendant, live or retired, parents before children."""
     out, frontier = [root], [root]
     while frontier:
         ids = [n.bfc_node_id for n in frontier]
@@ -173,16 +161,16 @@ def reorder(db: Session, actor_id: int, node: BfcNode, row_version: int, new_seq
         return node
     old = node.seq_no
     live_subtrees = {s.bfc_node_id: [n for n in _subtree(db, s) if n.is_active] for s, _ in moved}
-    for s, _ in moved:                                              # phase 1: out of the way
+    for s, _ in moved:
         s.seq_no = -s.seq_no
         for n in live_subtrees[s.bfc_node_id]:
             n.hier_code = f"~{n.bfc_node_id}"
     db.flush()
     parent = db.get(BfcNode, node.parent_bfc_node_id) if node.parent_bfc_node_id else None
-    for s, target in moved:                                         # phase 2: into place
+    for s, target in moved:
         s.seq_no = target
         s.hier_code = _code(parent, target)
-        for n in live_subtrees[s.bfc_node_id][1:]:                  # parents precede children
+        for n in live_subtrees[s.bfc_node_id][1:]:
             n.hier_code = _code(db.get(BfcNode, n.parent_bfc_node_id), n.seq_no)
         s.updated_by = actor_id
     db.flush()
@@ -209,20 +197,18 @@ def step_blockers(db: Session, node: BfcNode) -> list[str]:
             out.append(f"{n} {what}")
     out += [f"case '{c.case_label}' of {c.node_row.hier_code} {c.node_row.node_name}" for c in db.scalars(
         select(BfcNodeCase).where(BfcNodeCase.next_bfc_node_id == node.bfc_node_id, BfcNodeCase.is_active)
-        .order_by(BfcNodeCase.bfc_node_case_id))]                 # CS-1: a case leads to a process only
-    if node.performer_kind:                                       # D-46: a column, ck_bfc_performer_process
+        .order_by(BfcNodeCase.bfc_node_case_id))]
+    if node.performer_kind:
         out.append("the performer")
     if node.data_processing_desc:
         out.append(DATA_PROCESSING_BLOCKER)
-    if any(getattr(node, f) is not None for f in VOLUME_FIELDS):  # D-67 [Q-24]: cleared on purpose, never dropped
+    if any(getattr(node, f) is not None for f in VOLUME_FIELDS):
         out.append("the volume figures")
     return out
 
 
 def mark_process(db: Session, actor_id: int, node: BfcNode, row_version: int,
                  is_process: bool, commit: bool = True) -> BusinessRequirement | None:
-    """D-23. Promote creates the BR; demote is refused, never cascaded, while step facts live. `commit=False` (BU-1):
-    the function upload's form — flush only."""
     lifecycle.check_live(node, row_version)
     if is_process == node.is_process:
         return None
@@ -251,8 +237,6 @@ def mark_process(db: Session, actor_id: int, node: BfcNode, row_version: int,
 
 
 def _free_slot(db: Session, n: BfcNode) -> None:
-    """§7.12: the name must be free, and a node whose code a live node now holds is renumbered
-    to the end of its parent (R2-D10)."""
     assert_name_free(db, n.project_id, n.parent_bfc_node_id, n.node_name, except_id=n.bfc_node_id,
                      bfc_set=n.bfc_set_code)
     siblings = _children(db, n.project_id, n.parent_bfc_node_id, n.bfc_set_code)
@@ -270,24 +254,17 @@ def _free_slot(db: Session, n: BfcNode) -> None:
 
 
 def restore_node(db: Session, actor_id: int, node: BfcNode) -> BfcNode:
-    """The plain restore (commits). A step retired with its dependents is restored through
-    step_retire instead (SR-1), which the route checks first."""
     restore(db, actor_id, node, before_activate=lambda n: _free_slot(db, n))
     return node
 
 
 def restore_node_row(db: Session, actor_id: int, node: BfcNode, detail: dict | None = None) -> None:
-    """The same restore with NO commit, for step_retire's one transaction (SR-2)."""
     lifecycle.restore_row(db, actor_id, node, before_activate=lambda n: _free_slot(db, n), detail=detail)
 
-
-# ---- external flows (D-24a, R2-D13) --------------------------------------------------------
 
 def link_external_flow(db: Session, actor_id: int, node: BfcNode, external_entity_id: int,
                        direction: str, data_entity_id: int | None, flow_label: str | None,
                        note: str | None, commit: bool = True, keep_text: bool = False) -> BfcNodeExternalFlow:
-    """`commit=False` (slice 1e-b piece b): the flow import's form — flush only. `keep_text`: a restored flow keeps
-    its old label and note (spec §4 rule 10); a new one has none."""
     if direction not in step_io.DIRECTIONS:
         raise HTTPException(422, "direction must be I (from the party) or O (to the party)")
     lifecycle.lock_for_share(db, node)                        # SR-5: serialised with a step retire
@@ -313,7 +290,7 @@ def link_external_flow(db: Session, actor_id: int, node: BfcNode, external_entit
         db.add(row)
     elif row.is_active:
         raise HTTPException(409, f"That flow with {ext.ext_number} already exists")
-    else:                                                     # re-link restores (S1-7)
+    else:
         lifecycle.relink(db, actor_id, row)
     if not keep_text:
         row.flow_label, row.note = flow_label, note
@@ -333,8 +310,6 @@ def list_external_flows(db: Session, node: BfcNode) -> list[BfcNodeExternalFlow]
 def unlink_external_flow(db: Session, actor_id: int, row: BfcNodeExternalFlow, row_version: int) -> None:
     lifecycle.unlink(db, actor_id, row, row_version)
 
-
-# ---- the performer (D-46, slice7_schema §9.4) --------------------------------------------------
 
 _PERFORMER_TARGET = {"ORG_UNIT": (OrgUnit, "org_unit_code", "performer_org_unit_id", "org_unit_id"),
                      "ORG_ROLE": (OrgRole, "org_role_code", "performer_org_role_id", "org_role_id"),
@@ -369,9 +344,6 @@ def performer_ref(row, kind: str) -> int:
 
 def set_performer(db: Session, actor_id: int, node: BfcNode, row_version: int, kind: str | None,
                   code: str | None, label: str | None, commit: bool = True) -> tuple[BfcNode, list[str]]:
-    """One performer per process: a department, a position, an IT system (sent by code, never id)
-    or AI (named by its label). None clears it. A to-be application on an as-is process warns
-    (mirrors S6b-4). Audited PERFORMER_SET. `commit=False` (slice 1e-b): the flow import's form."""
     lifecycle.lock_for_share(db, node)                      # sara 7c L11: serialised with a step retire
     lifecycle.check_live(node, row_version)
     if not node.is_process:

@@ -1,4 +1,3 @@
-"""Slice 6b-2 request / response shapes (§9). The interface list is generated, never typed (D-27)."""
 from pydantic import BaseModel, Field
 
 Note = Field(default=None, max_length=4000)

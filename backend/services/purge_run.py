@@ -1,16 +1,3 @@
-"""Carrying out an approved DELETE removal (slice16 spec §7 purge.execute, §10 criteria 6–8, 10–12; schema §4, §7, §8,
-§12.5; Q-69 b, Q-72, Q-75, S7, S8). Runs only on the owner connection (MIGRATION_DATABASE_URL), from
-scripts/purge_project.py — never from the app (design §6.6: no HTTP route deletes).
-
-One transaction: lock the request and the project, check every rule again, ask the operator to type
-`<client code>/<project code>`, name the project in `vb.purge_project_id` (the scoped bypass, migration 0074), classify
-every table, count, delete child before parent with each count checked, prove that nothing else moved, record the key
-names, mark the request executed (the 0072 guard re-checks four eyes, the 24 hours and two live admins at that moment)
-and write PROJECT_PURGED. Any failure rolls all of it back and leaves the request open.
-
-After the commit, `destroy_keys` writes the tombstone and destroys the project's keys (approved by Ben 2026-10-22);
-a key it could not destroy stays `destroyed_at IS NULL` — "keys outstanding", visible and retryable (schema §7 step 6).
-Not here yet: the ARCHIVE run (project file first) and the DELETE_ARCHIVE run."""
 import getpass
 import json
 import socket
@@ -23,16 +10,13 @@ from sqlalchemy.engine import Connection
 from services import instance
 from services.archive_store import REF, key_name
 
-# Tables that hold rows of a project which survive its removal (schema §8).
 KEEP = ("project_purge", "project_purge_key")
-# Tables with no project_id and no reference towards a project; the classifier proves the claim every run.
 NO_PROJECT_DATA = ("alembic_version", "app_user", "client", "platform_admin_grant", "program", "program_member",
                    "project_template_component", "vb_instance", "vb_instance_setting_log")
 LIBRARY = "code_master"
 
 
 def _library_refs_clear(c: Connection, fks, p: int) -> None:
-    """A table that holds no project data may point at the company code library, never at this project's overrides."""
     for child, parent, ccols, pcols in fks:
         if child in NO_PROJECT_DATA and parent == LIBRARY:
             hit = c.scalar(text(f"SELECT count(*) FROM {child} WHERE ({', '.join(ccols)}) IN "
@@ -42,7 +26,7 @@ def _library_refs_clear(c: Connection, fks, p: int) -> None:
 
 
 class Refused(Exception):
-    """A rule stopped the run before anything was deleted; the message says which."""
+    pass
 
 
 @dataclass
@@ -55,8 +39,8 @@ class Plan:
     project_name: str
     reason: str
     latest_baseline: str | None
-    counts: dict[str, int] = field(default_factory=dict)       # rows of this project, per table, before
-    totals: dict[str, int] = field(default_factory=dict)       # all rows, per table, before
+    counts: dict[str, int] = field(default_factory=dict)
+    totals: dict[str, int] = field(default_factory=dict)
 
     @property
     def expected(self) -> str:
@@ -73,7 +57,6 @@ def _live_admin(c: Connection, uid: int | None) -> bool:
 
 
 def _check_request(c: Connection, purge_id: int, executor_id: int):
-    """Criterion 6 and S7, read again inside the transaction; the 0072 guard checks the same at execution."""
     pp = _one(c, "SELECT project_purge_id, purge_kind, project_id, reason, requested_by_user_id, approved_by_user_id, "
                  "approved_single_owner, "
                  "approved_at, cancelled_at, executed_at, (approved_at <= now() - interval '24 hours' OR repurge_of_purge_id IS NOT NULL) AS aged "
@@ -86,8 +69,8 @@ def _check_request(c: Connection, purge_id: int, executor_id: int):
         raise Refused("The request has no second platform admin's approval.")
     if not pp.aged:
         raise Refused("The approval is less than 24 hours old.")
-    quorum = c.scalar(text("SELECT public.fn_approvers_required()"))     # 0079: 1 only on a single-owner install
-    if pp.approved_single_owner and quorum == 2:                            # A-Q5
+    quorum = c.scalar(text("SELECT public.fn_approvers_required()"))
+    if pp.approved_single_owner and quorum == 2:
         raise Refused("This request was approved alone under the single-owner setting, which is now off: a second "
                       "platform admin must approve it again.")
     if pp.approved_by_user_id == pp.requested_by_user_id and not pp.approved_single_owner:
@@ -98,19 +81,17 @@ def _check_request(c: Connection, purge_id: int, executor_id: int):
         raise Refused("Fewer than two live platform admins.")
     if not _live_admin(c, executor_id):
         raise Refused("The person running the removal is not a live platform admin.")
-    if executor_id == pp.requested_by_user_id and quorum == 2:             # A-Q2: a sole admin may run it under 1
+    if executor_id == pp.requested_by_user_id and quorum == 2:
         raise Refused("The requester cannot also run the removal.")
     return pp
 
 
-# ---- classifying every table (schema §7 step 2, §8) -----------------------------------------------------------
-
 @dataclass
 class Classified:
-    predicates: dict[str, str]           # DELETE table → SQL selecting this project's rows (:p is the project id)
-    steps: list[str | tuple[str, ...]]   # the delete order; a tuple is one strongly connected set, one statement
-    library_refs: list                   # NO_PROJECT_DATA references to code_master, checked on the data
-    own: dict[str, str]                  # the proof's rule, independent of `predicates` where a project_id exists
+    predicates: dict[str, str]
+    steps: list[str | tuple[str, ...]]
+    library_refs: list
+    own: dict[str, str]
 
 
 def _catalog(c: Connection):
@@ -133,10 +114,9 @@ def _catalog(c: Connection):
     return tables, cols, fks, shadows
 
 
-# The only DELETE triggers a deleted table may carry: the guards that ask fn_purge_allows (0074, 0075).
 DELETE_GUARDS = ("fn_reject_modification_purgeable", "fn_baseline_header_guard", "fn_baseline_archive_guard",
                  "fn_reject_modification_audit_purgeable",
-                 "fn_decision_reject")                                    # slice Decisions (0084): same purge gate
+                 "fn_decision_reject")
 
 
 def _no_side_effects(c: Connection, deleted: set[str]) -> None:
@@ -156,8 +136,6 @@ def _no_side_effects(c: Connection, deleted: set[str]) -> None:
 
 
 def classify(c: Connection) -> Classified:
-    """Every table in exactly one of DELETE, KEEP, NO_PROJECT_DATA, or the run stops. DELETE predicates come from a
-    small rule: project_id; a frozen shadow by its baseline; otherwise through a reference to a DELETE table."""
     tables, cols, fks, shadows = _catalog(c)
     unknown_lists = (set(KEEP) | set(NO_PROJECT_DATA)) - set(tables)
     if unknown_lists:
@@ -170,7 +148,6 @@ def classify(c: Connection) -> Classified:
             preds[t] = "baseline_id IN (SELECT baseline_id FROM baseline WHERE project_id = :p)"
         elif "project_id" in cols.get(t, ()):
             preds[t] = "project_id = :p"
-    # A table without project_id is deleted through its reference to a DELETE table (import_row → import_batch).
     changed = True
     while changed:
         changed = False
@@ -201,8 +178,7 @@ def classify(c: Connection) -> Classified:
 
 
 def _order(names: list[str], fks) -> list[str | tuple[str, ...]]:
-    """Children before parents; a strongly connected set (project ⇄ code_master) comes back as one group."""
-    edges = {t: set() for t in names}                    # t → the tables it references
+    edges = {t: set() for t in names}
     for child, parent, *_ in fks:
         if child in edges and parent in edges and child != parent:
             edges[child].add(parent)
@@ -251,8 +227,6 @@ def _scc(names, edges) -> list[list[str]]:
     return out
 
 
-# ---- the run ----------------------------------------------------------------------------------------------------
-
 def _count(c: Connection, t: str, where: str, p: int) -> int:
     return c.scalar(text(f"SELECT count(*) FROM {t} WHERE {where}"), {"p": p})
 
@@ -268,8 +242,6 @@ def _delete(c: Connection, step, preds: dict[str, str], p: int) -> dict[str, int
 
 
 def _instance(c: Connection) -> str:
-    """sara H2: the database's stamp must equal this host's VB_INSTANCE_ID (as the server and the writer require), so
-    a restored copy still stamped as production can never destroy production's keys."""
     from config import get_settings
     configured = get_settings().vb_instance_id
     row = c.execute(text("SELECT instance_id, installation_kind FROM vb_instance")).first()
@@ -279,7 +251,7 @@ def _instance(c: Connection) -> str:
     if stamped != configured:
         raise Refused(f"VB_INSTANCE_ID is {configured!r} but this database is stamped {stamped!r}: "
                       "re-stamp it deliberately first.")
-    why = instance.kind_mismatch(row[1], get_settings().vb_installation_kind)       # sara M2: A-Q3 here too
+    why = instance.kind_mismatch(row[1], get_settings().vb_installation_kind)
     if why:
         raise Refused(why)
     return stamped
@@ -303,8 +275,6 @@ def _key_names(c: Connection, p: int, instance: str) -> dict[str, list[str]]:
 
 
 def execute(c: Connection, purge_id: int, executor_email: str, confirm: Callable[[Plan], str]) -> Plan:
-    """The whole removal in the caller's open transaction on the owner connection; the caller commits. `confirm`
-    shows the plan to the operator and returns what they typed."""
     if c.scalar(text("SELECT session_user")) != "vb_owner":
         raise Refused("Run this as the owner role (MIGRATION_DATABASE_URL), never as the app.")
     c.execute(text("SET LOCAL search_path = pg_catalog, public"))                      # sara L-b: bare table names
@@ -330,7 +300,7 @@ def execute(c: Connection, purge_id: int, executor_email: str, confirm: Callable
         plan.counts[t] = _count(c, t, preds[t], p)
         plan.totals[t] = c.scalar(text(f"SELECT count(*) FROM {t}"))
         own_before[t] = _count(c, t, tables.own[t], p)
-    if (confirm(plan) or "").strip() != plan.expected:                                 # R3: the client's code too
+    if (confirm(plan) or "").strip() != plan.expected:
         raise Refused(f"The typed code did not match {plan.expected}; nothing was deleted.")
     c.execute(text("SELECT set_config('vb.purge_project_id', :p, true)"), {"p": str(p)})
     keys = _key_names(c, p, instance)
@@ -339,7 +309,7 @@ def execute(c: Connection, purge_id: int, executor_email: str, confirm: Callable
         for t, n in got.items():
             if n != plan.counts[t]:
                 raise Refused(f"{t}: deleted {n} rows, counted {plan.counts[t]} — rolled back.")
-    for t in preds:                                     # step 5: prove, by the independent rule where there is one
+    for t in preds:
         if _count(c, t, tables.own[t], p) != 0:
             raise Refused(f"{t} still holds rows of the project — rolled back.")
         total = c.scalar(text(f"SELECT count(*) FROM {t}"))
@@ -361,8 +331,6 @@ def execute(c: Connection, purge_id: int, executor_email: str, confirm: Callable
     return plan
 
 
-# ---- after the commit: the tombstone, then the keys (schema §6, §7 step 6; spec §10 criterion 9; Q-71, S2) --------
-
 @dataclass
 class KeyResult:
     key_name: str
@@ -373,7 +341,6 @@ class KeyResult:
 
 
 def _envelope_key(store, obj: str) -> str | None:
-    """The key name an envelope names, or None for anything that is not one (sara M1: never raise on a stray object)."""
     try:
         env = json.loads(store.get(obj))
         m = REF.match(env.get("key_ref", "")) if isinstance(env, dict) else None
@@ -422,7 +389,7 @@ def destroy_keys(eng, purge_id: int, executor_email: str, store, keys, key_alrea
             raise Refused("Another run is destroying this request's keys right now.")
         try:
             with eng.begin() as c:
-                instance = _instance(c)                                  # sara H2: this host's id, checked
+                instance = _instance(c)
                 _keys_there(c, store, keys)
                 pp = _one(c, "SELECT project_purge_id, purge_kind, project_id, executed_at, repurge_of_purge_id "
                              "FROM project_purge WHERE project_purge_id = :i", i=purge_id)
@@ -435,11 +402,11 @@ def destroy_keys(eng, purge_id: int, executor_email: str, store, keys, key_alrea
                 refs = dict(c.execute(text("SELECT key_name, key_refs FROM project_purge_key WHERE project_purge_id = :i "
                                            "AND destroyed_at IS NULL ORDER BY key_name"), {"i": purge_id}).tuples().all())
                 rows = list(refs)
-            own = key_name(instance, pp.project_id)                      # sara H1: exactly this project's key
+            own = key_name(instance, pp.project_id)
             tomb = f"{instance}/purged/{pp.project_id}"
             if store.exists(tomb):
                 named = json.loads(store.get(tomb)).get("project_purge_id")
-                if named not in (purge_id, pp.repurge_of_purge_id):        # sara L4: a re-purge's old tombstone
+                if named not in (purge_id, pp.repurge_of_purge_id):
                     raise Refused(f"A tombstone for this project names another removal: {tomb}")
             else:
                 # The tombstone is written before any key goes, so with none yet nobody has destroyed this key: files
@@ -455,7 +422,7 @@ def destroy_keys(eng, purge_id: int, executor_email: str, store, keys, key_alrea
             files = store.names(f"{instance}/{pp.project_id}/")
             out = []
             for name in rows:
-                if name != own:                                          # S2 and H1: never another key
+                if name != own:
                     out.append(KeyResult(name, False, note="not destroyed: not this project's key on this instance "
                                                            "— for the operator"))
                     continue
@@ -506,7 +473,6 @@ def destroy_keys(eng, purge_id: int, executor_email: str, store, keys, key_alrea
 
 
 def _keys_destroyed_event(eng, purge_id: int, project_id: int, executor: int) -> None:
-    """sara L1: once no key of the request is outstanding, one PURGE_KEYS_DESTROYED event, written from the records."""
     with eng.begin() as c:
         left = c.scalar(text("SELECT count(*) FROM project_purge_key WHERE project_purge_id = :i "
                              "AND destroyed_at IS NULL"), {"i": purge_id})
@@ -526,9 +492,6 @@ def _keys_destroyed_event(eng, purge_id: int, project_id: int, executor: int) ->
 
 def remove(eng, purge_id: int, executor_email: str, confirm: Callable[[Plan], str], store, keys,
            on_removed: Callable[[Plan], None] | None = None):
-    """The whole operator run: the removal in one transaction, then — only once it has committed — the keys. Nothing
-    is destroyed when the removal is refused or fails. `on_removed` hears of the commit before the key phase starts
-    (the script prints it, so an operator never mistakes a key failure for "nothing happened" — sara L3, N1)."""
     if store is None or keys is None:
         raise Refused("VB_ARCHIVE_DIR and VB_ARCHIVE_KEY_DIR must be set: the run ends by destroying the project's keys.")
     with eng.begin() as c:
@@ -537,5 +500,3 @@ def remove(eng, purge_id: int, executor_email: str, confirm: Callable[[Plan], st
     if on_removed:
         on_removed(plan)
     return plan, destroy_keys(eng, purge_id, executor_email, store, keys)
-
-

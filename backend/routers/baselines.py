@@ -1,6 +1,3 @@
-"""Baselines (§4.6, §9; slice8_schema §5.4). Read-only apart from freeze and approve: no PATCH, PUT or DELETE
-exists on a baseline or a shadow, and the database refuses them anyway. Baselines are always on (no
-component gate, [Q-18])."""
 from typing import Literal
 
 from fastapi import Depends, Query
@@ -63,4 +60,4 @@ def approve(id: int, body: ApproveIn, b: Baseline = Depends(_b_editor.dep), user
             db: Session = Depends(get_db)):
     out = svc.approve(db, user, b, body.client_approver_name, body.client_approved_on, body.approval_note,
                       body.approval_reference, body.row_version)
-    return {**out, "is_agreed": svc.agreed_id(svc.list_baselines(db, b.project_id)) == b.baseline_id}   # sara L3
+    return {**out, "is_agreed": svc.agreed_id(svc.list_baselines(db, b.project_id)) == b.baseline_id}

@@ -1,7 +1,3 @@
-"""The web server runs on the limited database login and never holds the owner's (VB-011). A compromised server process
-that could read the owner login would defeat every database guard: the purge and admin-grant triggers, the append-only
-audit trail, the missing DELETE grant. So the server refuses to start when the owner login is in its environment or its
-.env, when its own login has the owner's rights, or — on a database declared SHARED — when it can read .env.owner."""
 import os
 from collections.abc import Mapping
 from pathlib import Path
@@ -19,10 +15,8 @@ class OwnerLoginReachable(RuntimeError):
     pass
 
 
-# Every setting that carries vb_owner's login: the test one has the same password on a developer's machine.
-OWNER_KEYS = (owner_config.KEY, f"TEST_{owner_config.KEY}", "VB_ALEMBIC_URL")      # the last: environment only
+OWNER_KEYS = (owner_config.KEY, f"TEST_{owner_config.KEY}", "VB_ALEMBIC_URL")
 
-# True for the tables' owner, any member of that role, and a superuser.
 HAS_OWNER_RIGHTS = text("SELECT pg_has_role(session_user, relowner, 'MEMBER') FROM pg_class "
                         "WHERE oid = 'public.vb_instance'::regclass")
 

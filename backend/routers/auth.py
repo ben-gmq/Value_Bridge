@@ -1,4 +1,3 @@
-"""/auth — at the root, not under /api/v1 (FTC-PC landmine 6: the frontend depends on it)."""
 from fastapi import Depends, Request
 from sqlalchemy.orm import Session
 
@@ -11,7 +10,7 @@ from services import auth_service, passwords
 
 router = GuardedRouter(prefix="/auth", tags=["auth"])
 _public = public()
-_session = authenticated(temporary_password_ok=True)     # G1: the two routes a temporary password reaches
+_session = authenticated(temporary_password_ok=True)
 
 
 @router.post("/login", response_model=TokenOut, **_public.route)
@@ -33,8 +32,6 @@ def setup(body: SetupIn, db: Session = Depends(get_db)):
 
 @router.get("/me", response_model=MeOut, **_session.route)
 def me(session: tuple = Depends(session_user), db: Session = Depends(get_db)):
-    # D-40: no grant to describe — the admin flag and the kind decide; a project's own level comes
-    # with GET /projects/{id} (my_access_level), since a restricted project may cap it.
     user, claims = session
     return MeOut(user=UserOut.model_validate(user), user_kind=user.user_kind,
                  scope="PLATFORM_ADMIN" if user.is_platform_admin else "STAFF",

@@ -1,10 +1,3 @@
-"""Slice 1 and 5 routes (§9): the function chart, business requirements, solutions, data entities and fields,
-external parties, the client organisation, and the links between them.
-
-Every route declares one guard. Project-scoped collections use project_ctx; everything under
-/<things>/{id} uses object_guard, so a row in a project you cannot see is a 404. There is no
-"create a requirement" route: a BR appears with its process step (D-2, §7.3).
-"""
 from fastapi import Depends, Request, Response
 from fastapi.responses import PlainTextResponse
 from sqlalchemy.orm import Session
@@ -50,7 +43,6 @@ def _og(model, min_level, component=None):
     return object_guard(model, min_level, component=component)
 
 
-# D-37: the project component each family of writes needs on (slice7_schema §5.2 table).
 _edit_sol = project_ctx("EDIT", "SOLUTION")
 _edit_fr = project_ctx("EDIT", "FUNCTION_REQUIREMENT")
 _edit_app = project_ctx("EDIT", "APPLICATION")
@@ -65,7 +57,6 @@ _child = lifecycle.child_of
 
 
 def _retire_and_restore(prefix: str, model, out, on_restore=None, component=None):
-    """DELETE (soft, refuse-with-dependents) and PATCH …/restore for one RESTORABLE entity."""
     g = _og(model, "EDIT", component)
 
     @router.delete(f"/{prefix}/{{id}}", status_code=204, name=f"retire_{model.__tablename__}", **g.route)
@@ -83,9 +74,8 @@ def _retire_and_restore(prefix: str, model, out, on_restore=None, component=None
         return obj
 
 
-# ---- the function chart (§7.2) ------------------------------------------------------------
-node_set_component = components.node_set_component      # the chart's own component (D-47)
-node_dfd_component = components.node_dfd_component      # one resolver (sara 7c L4)
+node_set_component = components.node_set_component
+node_dfd_component = components.node_dfd_component
 
 
 _node_r, _node_w = _og(BfcNode, "VIEW"), _og(BfcNode, "EDIT", node_set_component)
@@ -137,7 +127,6 @@ _retire_and_restore("bfc-nodes", BfcNode, BfcNodeOut, on_restore=step_retire.res
                     component=node_set_component)
 
 
-# retire a step with its requirement and flows (docs/step_retire_spec.md §9, design §1a S3-SR)
 @router.get("/bfc-nodes/{id}/retire-preview", response_model=RetirePreviewOut, **_node_w.route)
 def retire_preview(id: int, node: BfcNode = Depends(_node_w.dep), db: Session = Depends(get_db)):
     return step_retire.preview(db, node)
@@ -155,7 +144,6 @@ def restore_with_dependents(id: int, node: BfcNode = Depends(_node_w.dep),
     return step_retire.restore(db, _uid(user), node)
 
 
-# step I/O — written only through step_io (R2-D13)
 @router.get("/bfc-nodes/{id}/data-entities", response_model=list[StepIoOut], **_node_r.route)
 def list_step_io(id: int, node: BfcNode = Depends(_node_r.dep), db: Session = Depends(get_db)):
     return step_io.list_links(db, node)
@@ -174,14 +162,12 @@ def unlink_step_io(id: int, link_id: int, row_version: int, node: BfcNode = Depe
                    row_version)
 
 
-# D-65 (13d): a hand-off drawn from one process to another on the DFD — A's output and B's input in
-# one transaction, through the same writer. The chart's DFD component, as the canvas's other writes.
 @router.post("/bfc-nodes/{id}/hand-offs", response_model=HandOffOut, status_code=201, **_node_dfd_w.route)
 def hand_off(id: int, body: HandOffIn, response: Response, node: BfcNode = Depends(_node_dfd_w.dep),
              user: AppUser = Depends(current_user), db: Session = Depends(get_db)):
     out = step_io.hand_off(db, _uid(user), node, body.to_bfc_node_id, body.data_entity_id)
     if out["already"]:
-        response.status_code = 200                            # nothing written: "Already on the diagram"
+        response.status_code = 200
     return out
 
 
@@ -223,7 +209,6 @@ def unlink_step_role(id: int, link_id: int, row_version: int, node: BfcNode = De
                 row_version)
 
 
-# ---- business requirements (§7.3) ---------------------------------------------------------
 _br_r, _br_w = _og(BusinessRequirement, "VIEW"), _og(BusinessRequirement, "EDIT")
 
 
@@ -269,7 +254,6 @@ def unlink_br_data(id: int, link_id: int, row_version: int, br: BusinessRequirem
                                   row_version)
 
 
-# ---- system-to-system flows on a BR (D-61, docs/slice11_schema.md §3) — component APPLICATION ---------------
 _br_app_w = _og(BusinessRequirement, "EDIT", "APPLICATION")
 _br_fr_app_w = _og(BusinessRequirement, "EDIT", ("FUNCTION_REQUIREMENT", "APPLICATION"))
 
@@ -318,7 +302,6 @@ def flows_to_interface_fr(id: int, body: BrFlowsToFrIn, br: BusinessRequirement 
     return {"fr_id": fr.fr_id, "fr_number": fr.fr_number, "warnings": warnings}
 
 
-# ---- the systems a BR names, with a verdict (UF-3, UF-4) — component APPLICATION ----------------------------
 @router.get("/business-requirements/{id}/applications", response_model=list[BrSystemOut], **_br_r.route)
 def list_br_systems(id: int, br: BusinessRequirement = Depends(_br_r.dep), db: Session = Depends(get_db)):
     return br_systems.systems_of_br(db, br)
@@ -381,7 +364,6 @@ def unlink_br_role(id: int, link_id: int, row_version: int, br: BusinessRequirem
     raci.unlink(db, _uid(user), _child(db, BrOrgRole, link_id, "br_id", br.br_id), row_version)
 
 
-# ---- requirement lines (D-59, docs/slice11_schema.md §1) — no component: a BR always exists -------------
 @router.get("/business-requirements/{id}/lines", response_model=list[BrLineOut], **_br_r.route)
 def list_br_lines(id: int, include_retired: bool = False, br: BusinessRequirement = Depends(_br_r.dep),
                   db: Session = Depends(get_db)):
@@ -419,7 +401,6 @@ def restore_br_line(id: int, line_id: int, br: BusinessRequirement = Depends(_br
     return br_lines.restore_line(db, _uid(user), _child(db, BrRequirementLine, line_id, "br_id", br.br_id))
 
 
-# ---- solutions and the BRs they answer (§7.5, §4.3, docs/slice5_spec.md) -----------------
 _sol_r, _sol_w = _og(Solution, "VIEW"), _og(Solution, "EDIT", "SOLUTION")
 _br_sol_w = _og(BusinessRequirement, "EDIT", "SOLUTION")
 _sol_app_w = _og(Solution, "EDIT", ("SOLUTION", "APPLICATION"))
@@ -492,7 +473,6 @@ def unlink_br_solution(id: int, link_id: int, row_version: int, br: BusinessRequ
                                            row_version)}
 
 
-# ---- function requirements (§7.5, D-27/D-28, docs/slice6a_spec.md) -------------------------
 _fr_r, _fr_w = _og(FunctionRequirement, "VIEW"), _og(FunctionRequirement, "EDIT", "FUNCTION_REQUIREMENT")
 _fr_effort_w = _og(FunctionRequirement, "EDIT", ("FUNCTION_REQUIREMENT", "EFFORT"))
 _fr_iface_w = _og(FunctionRequirement, "EDIT", ("FUNCTION_REQUIREMENT", "APPLICATION"))
@@ -512,7 +492,6 @@ def list_frs(project_id: int, include_retired: bool = False, unlinked: bool = Fa
 @router.post("/projects/{project_id}/function-requirements", response_model=FrOut, status_code=201,
              **_edit_fr.route)
 def create_fr(project_id: int, body: FrIn, user: AppUser = Depends(current_user), db: Session = Depends(get_db)):
-    # the SOLUTION check (after the BR's 404) lives in the service, shared with the import (slice 1e, S1)
     fr, warnings = fr_service.create_fr(db, _uid(user), project_id, body.fr_name, body.fr_type_code,
                                         body.solution_id, body.model_dump(include={"description", "acceptance_note"}),
                                         br_id=body.br_id, application_id=body.application_id)
@@ -536,10 +515,8 @@ def update_fr(id: int, body: FrPatch, fr: FunctionRequirement = Depends(_fr_w.de
 
 
 def _restore_fr(db: Session, actor_id: int, fr: FunctionRequirement) -> FunctionRequirement:
-    """DR7-P2: a rated FR needs EFFORT on, a linked one SOLUTION, before it comes back live."""
     components.require_on(db, fr.project_id, components.needed_for_rows([fr]))
     lifecycle.restore(db, actor_id, fr, before_activate=lambda r: br_systems.refuse_as_is_restore(db, [r]))
-    # slice10b §2.2 case 5: the tag comes back as it was; say so if it answers none of the FR's BRs
     return _fr_out(fr_service.with_br_count(db, fr), fr_service.drift_warnings(db, [fr.fr_id], include_no_br=True))
 
 
@@ -554,8 +531,6 @@ def list_solution_frs(id: int, sol: Solution = Depends(_sol_r.dep), db: Session 
             for f in fr_service.frs_of_solution(db, sol)]
 
 
-# ---- BR ↔ FR, the direct mapping (D-52, docs/slice10b_schema.md §1.2, §2, §4.1) --------------------------
-# Link writes need FUNCTION_REQUIREMENT only (Q-11): a project with SOLUTION off can still map BR → FR.
 _br_fr_w = _og(BusinessRequirement, "EDIT", "FUNCTION_REQUIREMENT")
 
 
@@ -596,7 +571,7 @@ def tag_br_fr(id: int, link_id: int, body: BrFrSolutionIn, br: BusinessRequireme
               user: AppUser = Depends(current_user), db: Session = Depends(get_db)):
     """The FR's solution tag, from this BR's row: one of THIS BR's live solutions, or none (422 otherwise).
     Setting one needs SOLUTION on too; clearing needs only FUNCTION_REQUIREMENT (Q-11)."""
-    link = _child(db, BrFunctionRequirement, link_id, "br_id", br.br_id)        # 404 before 409
+    link = _child(db, BrFunctionRequirement, link_id, "br_id", br.br_id)
     if body.solution_id is not None:
         components.require_on(db, br.project_id, "SOLUTION")
     row, warnings = fr_service.set_solution_from_br(db, _uid(user), br, link, body.solution_id, body.fr_row_version)
@@ -608,13 +583,12 @@ def list_fr_brs(id: int, fr: FunctionRequirement = Depends(_fr_r.dep), db: Sessi
     return fr_service.brs_of_fr(db, fr)
 
 
-# ---- rate card and effort days (§4.8, §7.13, D-13, docs/slice6c_spec.md) ----------------------
 @router.get("/projects/{project_id}/rate-card", response_model=RateCardOut, **_read.route)
 def read_rate_card(project_id: int, db: Session = Depends(get_db)):
     return effort_service.read_card(db, project_id)
 
 
-@router.put("/projects/{project_id}/rate-card", response_model=RateCardChangeOut, **_edit_effort.route)   # S6c-3: any User (EDIT)
+@router.put("/projects/{project_id}/rate-card", response_model=RateCardChangeOut, **_edit_effort.route)
 def maintain_rate_card(project_id: int, body: RateCardIn, user: AppUser = Depends(current_user),
                        db: Session = Depends(get_db)):
     return effort_service.maintain_card(db, _uid(user), project_id, body.change_rationale, body.cells, body.confirm_high)
@@ -636,7 +610,6 @@ def effort_summary(project_id: int, db: Session = Depends(get_db)):
     return effort_service.summary(db, project_id)
 
 
-# ---- interface detail and the generated interface list (§7.5, D-27, docs/slice6b2_spec.md) ---
 @router.get("/function-requirements/{id}/interface", response_model=InterfaceOut, **_fr_r.route)
 def read_interface(id: int, fr: FunctionRequirement = Depends(_fr_r.dep), db: Session = Depends(get_db)):
     return iface_service.read_interface(db, fr)
@@ -660,7 +633,6 @@ def interface_list(project_id: int, source: int | None = None, target: int | Non
     return iface_service.interface_list(db, project_id, source, target, status)
 
 
-# ---- applications: catalogue, to-be allocation, as-is support (§7.5, D-8, docs/slice6b1_spec.md)
 _app_r, _app_w = _og(Application, "VIEW"), _og(Application, "EDIT", "APPLICATION")
 
 
@@ -769,7 +741,6 @@ def unlink_step_application(id: int, link_id: int, row_version: int, node: BfcNo
                        row_version)
 
 
-# ---- data entities and fields (§7.4) ------------------------------------------------------
 _de_r, _de_w = _og(DataEntity, "VIEW"), _og(DataEntity, "EDIT")
 _df_w = _og(DataField, "EDIT")
 
@@ -851,7 +822,6 @@ def erd_export(project_id: int, request: Request, format: str = "mermaid", subje
     return PlainTextResponse(text)
 
 
-# ---- external parties (D-24a) -------------------------------------------------------------
 _ext_w = _og(ExternalEntity, "EDIT")
 
 
@@ -879,7 +849,6 @@ def update_party(id: int, body: ExternalEntityPatch, ext: ExternalEntity = Depen
 _retire_and_restore("external-entities", ExternalEntity, ExternalEntityOut)
 
 
-# ---- client organisation ------------------------------------------------------------------
 _unit_w, _role_w = _og(OrgUnit, "EDIT"), _og(OrgRole, "EDIT")
 
 

@@ -1,11 +1,3 @@
-"""Waves (D-18; docs/slice15_phasing_spec.md, slice15_phasing_schema.md; W-1…W-9).
-
-Shown as "Wave" on every screen (W-1); the code keeps `phase`. This module is the one owner of waves, a solution's
-split across them and solution dependencies.
-
-consistency_check lines (spec R1, T6), each must be empty — the independent proof that the service rules hold:
-`solution_phase_split_not_100`, `solution_dependency_cycle`, `solution_phase_under_inactive`,
-`solution_dependency_under_inactive`."""
 from datetime import date
 from decimal import ROUND_FLOOR, ROUND_HALF_UP, Decimal, InvalidOperation
 
@@ -18,9 +10,7 @@ from services import audit, effort, lifecycle
 from services.code_master import validate_required_code
 
 
-# ---- consistency_check proofs ----------------------------------------------------------------------------------------
 def split_not_100(db: Session, project_id: int | None) -> list[dict]:
-    """W-5: a live split totals exactly 100 or has no rows. Must be empty."""
     total = func.sum(SolutionPhase.portion_pct)
     q = (select(Solution.solution_id, Solution.solution_number, total)
          .join(Solution, Solution.solution_id == SolutionPhase.solution_id)
@@ -55,7 +45,6 @@ def dependency_cycle(db: Session, project_id: int | None) -> list[dict]:
 
 
 def split_under_inactive(db: Session, project_id: int | None) -> list[dict]:
-    """R1: a live split row whose solution or wave is retired. Must be empty."""
     q = (select(SolutionPhase.solution_phase_id, Solution.solution_number, Phase.phase_code)
          .join(Solution, Solution.solution_id == SolutionPhase.solution_id)
          .join(Phase, Phase.phase_id == SolutionPhase.phase_id)
@@ -67,7 +56,6 @@ def split_under_inactive(db: Session, project_id: int | None) -> list[dict]:
 
 
 def dependency_under_inactive(db: Session, project_id: int | None) -> list[dict]:
-    """R1: a live dependency whose either solution is retired. Must be empty."""
     need, prereq = aliased(Solution), aliased(Solution)
     q = (select(SolutionDependency.solution_dependency_id, need.solution_number, prereq.solution_number)
          .join(need, need.solution_id == SolutionDependency.solution_id)
@@ -81,9 +69,9 @@ def dependency_under_inactive(db: Session, project_id: int | None) -> list[dict]
 
 # ---- shared ----------------------------------------------------------------------------------------------------------
 # Two-key advisory locks (schema §4): never collide with bfc_set.py's single-key pg_advisory_xact_lock(project_id).
-WAVE_ORDER_LOCK = 1501      # wave codes and order: create, edit, reorder, restore
-DEPENDENCY_LOCK = 1502      # dependency writes: the no-cycle rule
-CANCELLED, IN_DELIVERY = "CANCELLED", "IN_DELIVERY"     # R8: pinned (code_lists.PINNED), read by code here only
+WAVE_ORDER_LOCK = 1501
+DEPENDENCY_LOCK = 1502
+CANCELLED, IN_DELIVERY = "CANCELLED", "IN_DELIVERY"
 HUNDRED = Decimal("100")
 CENT = Decimal("0.01")
 
@@ -93,7 +81,6 @@ def _xlock(db: Session, key: int, project_id: int) -> None:
 
 
 def _status(db: Session, project_id: int, code: str | None) -> CodeMaster:
-    """W-1 (sara L2): the refusal names a wave status, never the PHASE_STATUS category."""
     try:
         return validate_required_code(db, project_id, "PHASE_STATUS", code, "status_code")
     except HTTPException as e:
@@ -115,7 +102,6 @@ def _dates(start: date | None, end: date | None) -> None:
 
 
 def _code_free(db: Session, project_id: int, code: str, phase_id: int | None = None) -> None:
-    """uq_phase_code_live normalises as lower(btrim()); this names the clash, the index decides a race."""
     q = select(Phase.phase_id).where(Phase.project_id == project_id, Phase.is_active,
                                      func.lower(func.btrim(Phase.phase_code)) == code.strip().lower())
     if phase_id is not None:
@@ -141,7 +127,6 @@ def _live_solution(solution: Solution) -> None:
         raise HTTPException(409, f"{lifecycle.label(solution)} is retired. Restore it first.")
 
 
-# ---- waves (§3: add / edit / reorder / retire / restore) -------------------------------------------------------------
 def list_phases(db: Session, project_id: int, include_retired: bool = False) -> list[Phase]:
     q = select(Phase).where(Phase.project_id == project_id)
     if not include_retired:
@@ -150,7 +135,6 @@ def list_phases(db: Session, project_id: int, include_retired: bool = False) -> 
 
 
 def create_phase(db: Session, actor_id: int, project_id: int, fields: dict) -> Phase:
-    """The new wave goes to the end of the order. Codes are typed (no series) and unique among live waves."""
     _xlock(db, WAVE_ORDER_LOCK, project_id)
     code = _clean(fields.get("phase_code"), "Wave code", 20)
     name = _clean(fields.get("phase_name"), "Wave name", 200)
@@ -167,7 +151,6 @@ def create_phase(db: Session, actor_id: int, project_id: int, fields: dict) -> P
 
 
 def update_phase(db: Session, actor_id: int, row: Phase, row_version: int, fields: dict) -> Phase:
-    """A status change is free (Q-57); a CANCELLED wave keeps its splits as its own plan line (Q-64)."""
     _xlock(db, WAVE_ORDER_LOCK, row.project_id)
     lifecycle.lock(db, row)
     lifecycle.check_live(row, row_version)
@@ -213,8 +196,6 @@ def reorder_phases(db: Session, actor_id: int, project_id: int, order: list[tupl
 
 
 def restore_phase(db: Session, actor_id: int, row: Phase) -> Phase:
-    """409 while a live wave holds its code. A restored wave goes to the end of the order (its old position may be
-    taken), as a restored requirement line does."""
     _xlock(db, WAVE_ORDER_LOCK, row.project_id)
     lifecycle.lock(db, row)
     if row.is_active:
@@ -228,9 +209,7 @@ def restore_phase(db: Session, actor_id: int, row: Phase) -> Phase:
     return row
 
 
-# ---- a solution's split across waves (§3, W-5; spec §10 T1–T4, R1, R2, R7) -----------------------------------------
 def _pct(value) -> Decimal:
-    """T3: exact Decimal, at most two decimals, never a float sum; 0 % refused (a row means a share)."""
     try:
         d = Decimal(str(value))
     except (InvalidOperation, ValueError):
@@ -270,7 +249,7 @@ def save_split(db: Session, actor_id: int, solution: Solution, based_on: list[tu
     mine = {r.solution_phase_id: r for r in db.scalars(select(SolutionPhase).where(
         SolutionPhase.solution_id == solution.solution_id))}
     basis_ids = [i for i, _ in based_on]
-    if any(i not in mine for i in basis_ids):                               # T2: never another solution's row
+    if any(i not in mine for i in basis_ids):
         raise HTTPException(404, "Not found")
     live = {i: r for i, r in mine.items() if r.is_active}
     if sorted(basis_ids) != sorted(live) or len(set(basis_ids)) != len(basis_ids):
@@ -295,7 +274,7 @@ def save_split(db: Session, actor_id: int, solution: Solution, based_on: list[tu
             raise HTTPException(404, "Not found")
         phases[phase_id] = ph
     by_phase = {r.phase_id: r for r in mine.values()}
-    for phase_id, pct in wanted.items():                                    # T4: no new effort into a cancelled wave
+    for phase_id, pct in wanted.items():
         if phases[phase_id].status_code == CANCELLED:
             kept = by_phase.get(phase_id)
             if kept is None or not kept.is_active or pct > kept.portion_pct:
@@ -323,7 +302,6 @@ def save_split(db: Session, actor_id: int, solution: Solution, based_on: list[tu
     return split_out(db, solution)
 
 
-# ---- dependencies (§3, schema §4; R1, R5) -----------------------------------------------------------------------------
 _REACH = """
 WITH RECURSIVE reach(s) AS (
     SELECT CAST(:b AS bigint)
@@ -335,8 +313,6 @@ SELECT 1 FROM reach WHERE s = :a LIMIT 1
 
 
 def _path(db: Session, project_id: int, start: int, goal: int) -> list[int]:
-    """One live path start → … → goal, by breadth-first search over the project's live edges. Called only after
-    _REACH found goal reachable, so the cost of naming the cycle is paid only when refusing (sara M1)."""
     edges: dict[int, list[int]] = {}
     for a, b in db.execute(select(SolutionDependency.solution_id, SolutionDependency.depends_on_solution_id).where(
             SolutionDependency.project_id == project_id, SolutionDependency.is_active)
@@ -383,7 +359,7 @@ def link_solution_dependency(db: Session, actor_id: int, solution: Solution, dep
     that would close a cycle serialise and the second is refused (criterion 3)."""
     _xlock(db, DEPENDENCY_LOCK, solution.project_id)
     if db.scalar(text("SHOW transaction_isolation")) != "read committed":       # R5: the lock is the guarantee
-        raise RuntimeError("a dependency link needs READ COMMITTED (schema §4)")   # logged, 500 (sara L4)
+        raise RuntimeError("a dependency link needs READ COMMITTED (schema §4)")
     prereq = db.scalars(select(Solution).where(Solution.solution_id == depends_on_id,
                                                Solution.project_id == solution.project_id)).unique().one_or_none()
     if prereq is None:
@@ -411,9 +387,9 @@ def link_solution_dependency(db: Session, actor_id: int, solution: Solution, dep
         db.add(row)
     elif row.is_active:
         raise HTTPException(409, f"{solution.solution_number} already depends on {prereq.solution_number}")
-    else:                                                                   # re-link restores the same row (S1-7)
+    else:
         previous, row.note = row.note, text_note
-        lifecycle.relink(db, actor_id, row, detail={"previous_note": previous})   # sara L3, as DR1-D2
+        lifecycle.relink(db, actor_id, row, detail={"previous_note": previous})
     db.commit()
     db.refresh(row)
     return _dep_out(row)
@@ -424,10 +400,7 @@ def unlink_solution_dependency(db: Session, actor_id: int, row: SolutionDependen
     lifecycle.unlink(db, actor_id, row, row_version)
 
 
-# ---- the wave plan (§3; spec R3, R6, Q-61, Q-64, Q-65, Q-66: live only) ----------------------------------------------
 def _largest_remainder(values: list[Decimal], target: Decimal) -> list[Decimal]:
-    """R6: round each value to cents so the displayed figures add up to `target` (already in cents): floor every
-    value, then give the cents left over to the largest remainders (ties by position)."""
     floors = [(v / CENT).to_integral_value(ROUND_FLOOR) for v in values]
     left = int((target / CENT) - sum(floors, Decimal(0)))
     order = sorted(range(len(values)), key=lambda i: (-(values[i] / CENT - floors[i]), i))
@@ -437,10 +410,6 @@ def _largest_remainder(values: list[Decimal], target: Decimal) -> list[Decimal]:
 
 
 def plan(db: Session, project_id: int) -> dict:
-    """Effort per wave from current FR effort × each solution's share (W-2: through the solution only), plus UNPHASED
-    (solutions in no wave) and UNASSIGNED (rated FRs with no solution), adding up to the effort headline exactly
-    (R3: effort.solution_basis; the effort page itself reads systems since UF-3). Displayed figures are rounded so they
-    add up too (R6): the lines to the headline, each line's solutions to the line."""
     headline, days_of, unrated = effort.solution_basis(db, project_id)
     phases = _live_phases(db, project_id)
     sols = {s.solution_id: s for s in db.scalars(select(Solution).where(Solution.project_id == project_id,
@@ -455,7 +424,7 @@ def plan(db: Session, project_id: int) -> dict:
     unphased: list[tuple[Solution, Decimal]] = []
     for sid, s in sorted(sols.items(), key=lambda kv: kv[1].solution_number):
         if sid in rejected:
-            continue                                                       # S6c-8: outside the headline
+            continue
         days = days_of.get(sid, Decimal(0))
         if sid in splits:
             for sp in splits[sid]:
@@ -498,14 +467,14 @@ def plan(db: Session, project_id: int) -> dict:
         first_need = min(waves_of[need.solution_id])
         pre_waves = waves_of.get(pre.solution_id)
         kind = ("PREREQ_UNSCHEDULED" if not pre_waves else "PREREQ_LATER" if max(pre_waves) > first_need
-                else "PREREQ_SAME_WAVE" if max(pre_waves) == first_need else None)          # Q-61
+                else "PREREQ_SAME_WAVE" if max(pre_waves) == first_need else None)
         if kind:
             warnings.append({"kind": kind, "solution_number": need.solution_number,
                              "depends_on_solution_number": pre.solution_number})
-    for sid in sorted(rejected & set(splits), key=lambda i: sols[i].solution_number):          # Q-65
+    for sid in sorted(rejected & set(splits), key=lambda i: sols[i].solution_number):
         warnings.append({"kind": "REJECTED_WITH_SPLIT", "solution_number": sols[sid].solution_number,
                          "depends_on_solution_number": None})
-    current = next((p.phase_id for p in phases if p.status_code == IN_DELIVERY), None)          # Q-57
+    current = next((p.phase_id for p in phases if p.status_code == IN_DELIVERY), None)
     return {"total_days": headline, "total_shown": headline.quantize(CENT, ROUND_HALF_UP),
             "unrated_count": unrated, "current_phase_id": current, "lines": lines,
             "warnings": warnings}

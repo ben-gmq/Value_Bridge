@@ -1,16 +1,3 @@
-"""Benefit (§4.9, §5 BENEFIT / BENEFIT_SOLUTION, D-14; docs/slice_benefits_spec.md, BN-1…BN-6).
-
-BENEFIT — one row per quantified benefit in one project. A benefit with no accountable org role is not a benefit, it
-is a hope: the role is NOT NULL (criterion 59). The status carries its behaviour (LIVE / ABANDONED, BN-3) through a
-composite FK into code_master, as `risk.status_behaviour` does, so code branches on the behaviour (law 5). Target ≠
-baseline (BN-1): a benefit that changes nothing is refused by the database too.
-
-BENEFIT_SOLUTION — one row per (benefit × solution), ever: unlinking retires it, linking again restores it and its
-frozen source_id (solution_phase's S1-7). `link_live` is TRUE while live, so the two live-guard FKs refuse a live link
-under a retired benefit or solution whatever the timing (R1-M1, issue_br's pattern). The ≤ 100 % total across a
-benefit's live links is services/benefit.py's, under a lock on the benefit (a CHECK sees one row).
-
-Both are frozen with each baseline while BENEFIT is on (hash spec 7, services/freeze_set.py)."""
 from decimal import Decimal
 
 from sqlalchemy import (
@@ -70,7 +57,7 @@ class Benefit(AuditMixin, Base):
         CheckConstraint("btrim(benefit_name) <> ''", name="ck_benefit_name_not_blank"),
         CheckConstraint("btrim(measure_name) <> ''", name="ck_benefit_measure_not_blank"),
         CheckConstraint("btrim(measure_unit) <> ''", name="ck_benefit_unit_not_blank"),
-        CheckConstraint("target_value <> baseline_value", name="ck_benefit_changes_something"),     # BN-1
+        CheckConstraint("target_value <> baseline_value", name="ck_benefit_changes_something"),
         CheckConstraint("status_behaviour IN ('LIVE', 'ABANDONED')", name="ck_benefit_status_behaviour"),
         Index("ix_benefit_type", "benefit_type_code_id"),
         Index("ix_benefit_status", "status_code_id"),

@@ -1,12 +1,3 @@
-"""Requests to take a project out of VB, or to delete its archive (slice16 spec §7, §9, §15a, §17 R2/R3, §19, §20;
-schema §3.2, §12.5). The app requests, approves, cancels and lists; executing a removal is the owner-run job's alone
-(design §6.6) and is not here.
-
-The database guard on `project_purge` (0072) is the control: two live platform admins, four eyes, the approver's
-independence (AR-13, AR-15), the approval time and every order of steps. This service adds what needs the request's
-words — the reason, the typed `<client code>/<project code>` (R3), "an ARCHIVE only when due" (AR-11) — and turns the
-guard's refusals into plain 409s. Audit rows carry ids and codes, never project content, and no project_id (Q-69 b:
-the purge removes the project's own audit rows; these must outlive it)."""
 from datetime import date, timedelta
 
 from fastapi import HTTPException
@@ -19,28 +10,26 @@ from services import access, audit, instance
 from services.baseline import local_today
 
 KINDS = ProjectPurge.KINDS
-ARCHIVE_AFTER_YEARS = 2                                     # AR-1
-_DAY = timedelta(hours=24)                                  # Q-72: the wait between approval and execution
+ARCHIVE_AFTER_YEARS = 2
+_DAY = timedelta(hours=24)
 
 
 def due_on(closed_on: date | None) -> date | None:
-    """The day a closed project comes due for archiving: two years after it closed (AR-1, AR-8)."""
     if closed_on is None:
         return None
     try:
         return closed_on.replace(year=closed_on.year + ARCHIVE_AFTER_YEARS)
-    except ValueError:                                      # 29 February → 1 March
+    except ValueError:
         return date(closed_on.year + ARCHIVE_AFTER_YEARS, 3, 1)
 
 
 def _guarded(db: Session, step) -> None:
-    """Run a write the database guard decides; its refusal (fixed text, no data) becomes a 409."""
     try:
         step()
         db.flush()
     except DBAPIError as exc:                               # IntegrityError included: restrict_violation is class 23
         db.rollback()
-        if getattr(exc.orig, "sqlstate", None) == "23001":                    # the guard's refusal, fixed text
+        if getattr(exc.orig, "sqlstate", None) == "23001":
             raise HTTPException(409, exc.orig.diag.message_primary) from exc
         if "uq_pp_open" in str(exc.orig):
             raise HTTPException(409, "A removal request for this project is already open") from exc
@@ -61,8 +50,6 @@ def _event(db: Session, kind: str, actor: AppUser, p: ProjectPurge, **more) -> N
 
 def request(db: Session, actor: AppUser, project_id: int | None, kind: str, reason: str | None,
             confirm_text: str | None, archive_purge_id: int | None = None) -> ProjectPurge:
-    """ARCHIVE / DELETE name a live project; DELETE_ARCHIVE names the executed ARCHIVE (the project is gone, AR-9) and
-    is requested only from that ARCHIVE (`archive_purge_id`)."""
     if kind not in KINDS:
         raise HTTPException(422, f"kind must be one of {', '.join(KINDS)}")
     if (kind == "DELETE_ARCHIVE") != (archive_purge_id is not None):
@@ -84,7 +71,7 @@ def request(db: Session, actor: AppUser, project_id: int | None, kind: str, reas
         client, code = db.get(Client, project.client_id), project.project_code
         if kind == "ARCHIVE":
             due = due_on(project.closed_on)
-            if due is None or due > local_today():          # AR-11: earlier removal is a contract DELETE
+            if due is None or due > local_today():
                 raise HTTPException(409, "This project is not due for archiving yet"
                                     + (f" (due {due.isoformat()})" if due else ": it is not closed"))
     _confirm(client.client_code, code, confirm_text)
@@ -112,10 +99,10 @@ def approve(db: Session, actor: AppUser, purge_id: int, confirm_text: str | None
     _confirm(db.get(Client, p.client_id).client_code, p.project_code, confirm_text)
 
     def step():
-        p.approved_by_user_id, p.approved_at = actor.app_user_id, func.now()     # the guard sets the time
+        p.approved_by_user_id, p.approved_at = actor.app_user_id, func.now()
         p.updated_by, p.row_version = actor.app_user_id, p.row_version + 1
     _guarded(db, step)
-    db.refresh(p, ["approved_single_owner"])                                # 0079: set by the guard, read back
+    db.refresh(p, ["approved_single_owner"])
     _event(db, "PURGE_APPROVED", actor, p, approved_alone=p.approved_single_owner)
     db.commit()
     db.refresh(p)
@@ -126,7 +113,7 @@ def cancel(db: Session, actor: AppUser, purge_id: int, row_version: int) -> Proj
     p = _open(db, purge_id, row_version)
 
     def step():
-        p.cancelled_by_user_id, p.cancelled_at = actor.app_user_id, func.now()   # the guard sets the time
+        p.cancelled_by_user_id, p.cancelled_at = actor.app_user_id, func.now()
         p.updated_by, p.row_version = actor.app_user_id, p.row_version + 1
     _guarded(db, step)
     _event(db, "PURGE_CANCELLED", actor, p)
@@ -136,7 +123,6 @@ def cancel(db: Session, actor: AppUser, purge_id: int, row_version: int) -> Proj
 
 
 def state(p: ProjectPurge) -> str:
-    """Derived, never stored (Q-67): OPEN → APPROVED → EXECUTED, or CANCELLED."""
     if p.cancelled_at is not None:
         return "CANCELLED"
     if p.executed_at is not None:
@@ -154,7 +140,6 @@ def list_requests(db: Session) -> list[dict]:
 
 
 def request_row(db: Session, p: ProjectPurge) -> dict:
-    """One request as the list shows it (sara L7: a write returns its own row, not the whole list)."""
     return _rows(db, [p])[0]
 
 
@@ -169,7 +154,7 @@ def _rows(db: Session, rows: list[ProjectPurge]) -> list[dict]:
              "requested_at": p.requested_at, "requested_by": names.get(p.requested_by_user_id),
              "requested_by_user_id": p.requested_by_user_id,
              "approved_at": p.approved_at, "approved_by": names.get(p.approved_by_user_id),
-             "approved_alone": p.approved_single_owner,                                      # 0079
+             "approved_alone": p.approved_single_owner,
              "runnable_from": p.approved_at and p.approved_at.replace(microsecond=0) + _DAY,
              "waiting": bool(p.approved_at and p.executed_at is None and p.cancelled_at is None
                              and p.approved_at + _DAY > now),
@@ -179,13 +164,11 @@ def _rows(db: Session, rows: list[ProjectPurge]) -> list[dict]:
 
 
 def overview(db: Session) -> dict:
-    """The removals card: live platform admins (AR-5 warning below two), projects due for archiving (AR-1), and
-    archive files still owed across projects (the backlog, R11)."""
     today = local_today()
     admins = db.scalar(select(func.count()).select_from(AppUser).where(AppUser.is_active, AppUser.is_platform_admin))
     removed = set(db.scalars(select(ProjectPurge.project_id).where(ProjectPurge.executed_at.is_not(None),
                                                                      ProjectPurge.purge_kind.in_(("ARCHIVE", "DELETE")))))
-    removed |= access.pending_project_ids(db)              # sara L8: a project with an open request is not offered
+    removed |= access.pending_project_ids(db)
     clients = {c.client_id: c.client_code for c in db.scalars(select(Client))}
     due = []
     for p in db.scalars(select(Project).where(Project.closed_on.is_not(None)).order_by(Project.closed_on)):
@@ -197,14 +180,13 @@ def overview(db: Session) -> dict:
                       .where(BaselineArchive.written_at.is_(None)).group_by(BaselineArchive.project_id)).all()
     codes = dict(db.execute(select(Project.project_id, Project.project_code)
                             .where(Project.project_id.in_([o[0] for o in owed] or [-1]))).all())
-    return {"live_platform_admins": admins, "approvers_required": instance.approvers_required(db),   # 0079
+    return {"live_platform_admins": admins, "approvers_required": instance.approvers_required(db),
             "due_for_archiving": due,
             "archive_backlog": [{"project_id": pid, "project_code": codes.get(pid), "owed_files": n,
                                  "last_error": err} for pid, n, err in owed]}
 
 
 def archive_status(db: Session, baseline_id: int) -> list[dict]:
-    """One baseline's archive files, the current one per part (highest file_seq) — never the file itself."""
     rows = db.scalars(select(BaselineArchive).where(BaselineArchive.baseline_id == baseline_id)
                       .order_by(BaselineArchive.archive_part, BaselineArchive.file_seq.desc()))
     seen, out = set(), []

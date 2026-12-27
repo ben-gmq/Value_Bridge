@@ -1,9 +1,3 @@
-"""Slice 15 routes (docs/slice15_phasing_spec.md §4): waves, a solution's split across them, solution dependencies and
-the wave plan. Shown as "Wave" on every screen (W-1); the paths keep `phase`.
-
-Reads are project_ctx / object_guard at VIEW; every write needs EDIT and component PHASING (W-3), named in
-ROUTE_COMPONENTS; a write under /solutions names SOLUTION too, which PHASING needs anyway (OR-2). A row of a project
-you cannot see is a 404."""
 from fastapi import Depends
 from sqlalchemy.orm import Session
 
@@ -26,7 +20,6 @@ def _uid(user: AppUser) -> int:
     return user.app_user_id
 
 
-# ---- waves -----------------------------------------------------------------------------------------------------------
 @router.get("/projects/{project_id}/phases", response_model=list[PhaseOut], **_read.route)
 def list_phases(project_id: int, include_retired: bool = False, db: Session = Depends(get_db)):
     return phasing.list_phases(db, project_id, include_retired)
@@ -70,7 +63,6 @@ def restore_phase(id: int, phase: Phase = Depends(_ph_w.dep), user: AppUser = De
     return phasing.restore_phase(db, _uid(user), phase)
 
 
-# ---- a solution's split (W-5, T1) ------------------------------------------------------------------------------------
 @router.get("/solutions/{id}/phase-split", response_model=SplitOut, **_sol_r.route)
 def read_split(id: int, solution: Solution = Depends(_sol_r.dep), db: Session = Depends(get_db)):
     return phasing.split_out(db, solution)
@@ -83,7 +75,6 @@ def save_split(id: int, body: SplitIn, solution: Solution = Depends(_sol_w.dep),
                               [(r.phase_id, r.portion_pct) for r in body.rows])
 
 
-# ---- dependencies (schema §4) ----------------------------------------------------------------------------------------
 @router.get("/solutions/{id}/dependencies", response_model=DependenciesOut, **_sol_r.route)
 def list_dependencies(id: int, solution: Solution = Depends(_sol_r.dep), db: Session = Depends(get_db)):
     return phasing.dependencies_of(db, solution)
@@ -103,7 +94,6 @@ def unlink_dependency(id: int, link_id: int, row_version: int, solution: Solutio
     phasing.unlink_solution_dependency(db, _uid(user), row, row_version)
 
 
-# ---- the wave plan ---------------------------------------------------------------------------------------------------
 @router.get("/projects/{project_id}/phase-plan", response_model=PlanOut, **_read.route)
 def phase_plan(project_id: int, db: Session = Depends(get_db)):
     return phasing.plan(db, project_id)

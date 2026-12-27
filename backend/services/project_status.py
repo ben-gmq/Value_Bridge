@@ -1,15 +1,3 @@
-"""A project's status, the two-year archive clock and retiring a project (slice16 spec §15a, §19 U2; history AR-8, AR-10,
-Q-90). The status is a company code list (PROJECT_STATUS, company-only) whose every code carries an OPEN or CLOSED
-behaviour (0070); the database holds `closed_on` to it (`ck_project_closed_on`) — branch on the behaviour, never the
-code (law 5).
-
-- Entering a closed status records today (ICT) as `closed_on`: the two years start (AR-8). A closed status to another
-  closed one keeps the date. Leaving a closed status clears it; closing again restarts the clock.
-- Leaving a closed status is a platform admin's act (U2, D-71 (6)) — it is the archive reminder's only off-switch.
-  Closing, and moving between open statuses, stays an editor's.
-- Retiring a project first moves it to a closed status (closed_on set) in the same transaction, so a retired project
-  comes due like any other; refused when no live closed status exists (AR-10, Q-90).
-Every change is audited; the weekly check (not built) reads PROJECT_REOPENED for "reopened since the last run"."""
 from fastapi import HTTPException
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -39,11 +27,10 @@ def _live(db: Session, project: Project) -> None:
 
 
 def _move(project: Project, new: CodeMaster) -> None:
-    """The one place the status and its clock change together."""
     if new.behaviour_code == "CLOSED" and project.status_behaviour != "CLOSED":
-        project.closed_on = local_today()                  # AR-8: the two years start today (ICT)
+        project.closed_on = local_today()
     elif new.behaviour_code != "CLOSED":
-        project.closed_on = None                           # reopened: the clock stops; closing again restarts it
+        project.closed_on = None
     project.status_code_id, project.status_behaviour = new.code_id, new.behaviour_code
 
 
@@ -60,10 +47,9 @@ def _current(db: Session, project: Project) -> CodeMaster:
 
 
 def set_status(db: Session, actor: AppUser, project: Project, code: str | None, row_version: int) -> Project:
-    """An editor's status change. Leaving a closed status is refused here (403): that is `reopen`, a platform admin's."""
     _live(db, project)
     new = validate_required_code(db, None, CATEGORY, code, "status_code")
-    if project.status_behaviour == "CLOSED" and new.behaviour_code != "CLOSED":       # sara LOW-1: 403 before 409
+    if project.status_behaviour == "CLOSED" and new.behaviour_code != "CLOSED":
         raise HTTPException(403, "Reopening a closed project is for a platform admin: it stops the archive clock")
     _fresh(project, row_version)
     if new.code_id == project.status_code_id:
@@ -77,7 +63,6 @@ def set_status(db: Session, actor: AppUser, project: Project, code: str | None, 
 
 
 def reopen(db: Session, actor: AppUser, project: Project, code: str | None, row_version: int) -> Project:
-    """U2: a platform admin moves a closed project back to an open status; `closed_on` is cleared."""
     _live(db, project)
     _fresh(project, row_version)
     new = validate_required_code(db, None, CATEGORY, code, "status_code")
@@ -95,9 +80,6 @@ def reopen(db: Session, actor: AppUser, project: Project, code: str | None, row_
 
 
 def retire(db: Session, actor: AppUser, project: Project, confirm_text: str | None, row_version: int) -> Project:
-    """AR-10 / Q-90: closed first (the clock starts), then retired, in one transaction. sara HIGH-1: refused, by name,
-    while the project still has live members or legacy access grants — the database holds those to a live project
-    (fk_pm_live_project, fk_grant_live_project), and ending them with the retire would be a design change (Ben's)."""
     _live(db, project)
     _fresh(project, row_version)
     if (confirm_text or "").strip() != project.project_code:

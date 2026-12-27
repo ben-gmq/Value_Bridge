@@ -1,9 +1,3 @@
-"""Saved diagram positions (D-29, D-30, S2-6) — the ONLY writer of DIAGRAM_LAYOUT (§13).
-
-Presentation, not scope: last write wins per object, no row_version, never baselined (A-52).
-A PUT upserts only the objects it lists; reset is its own audited hard delete (Q-13). The
-request names an object by type + id; the type picks the one typed FK and is never stored.
-"""
 from fastapi import HTTPException
 from sqlalchemy import delete, select
 from sqlalchemy.dialects.postgresql import insert
@@ -13,15 +7,15 @@ from models import BfcNode, BfcNodeFlow, DataEntity, DiagramLayout, ExternalEnti
 from models.diagram import DIAGRAM_TYPES
 from services import audit
 
-OBJECTS = {                    # request object_type → (typed column, model)
+OBJECTS = {
     "STEP": ("bfc_node_id", BfcNode),
     "ENTITY": ("data_entity_id", DataEntity),
     "EXTERNAL": ("external_entity_id", ExternalEntity),
-    "EVENT": ("bfc_node_flow_id", BfcNodeFlow),          # read-only history: the retired process flow
-    "TRIGGER": ("process_trigger_id", ProcessTrigger),     # D-49, on a DFD
+    "EVENT": ("bfc_node_flow_id", BfcNodeFlow),
+    "TRIGGER": ("process_trigger_id", ProcessTrigger),
 }
-RETIRED_TYPES = ("PROCESS_FLOW",)   # S7-5: kept as history, never written again (D-38)
-PROJECT_SCOPE = "project"      # the ERD's whole-project scope key → NULL scope
+RETIRED_TYPES = ("PROCESS_FLOW",)
+PROJECT_SCOPE = "project"
 
 
 def _scope(db: Session, project_id: int, diagram_type: str, scope_key: str) -> int | None:
@@ -36,7 +30,7 @@ def _scope(db: Session, project_id: int, diagram_type: str, scope_key: str) -> i
     node = db.get(BfcNode, int(scope_key))
     if node is None or node.project_id != project_id or not node.is_active:
         raise HTTPException(404, "Not found")
-    if diagram_type != "ERD" and node.is_process:           # Q-14: scope validated here, not by FK
+    if diagram_type != "ERD" and node.is_process:
         raise HTTPException(422, "A DFD is drawn for a parent node, not a step")
     return node.bfc_node_id
 
@@ -82,7 +76,6 @@ def _writable(diagram_type: str) -> None:
 
 def save(db: Session, actor_id: int, project_id: int, diagram_type: str, scope_key: str,
          items: list[dict]) -> list[dict]:
-    """Upsert the listed positions; untouched objects keep theirs (S2-6)."""
     scope_id = _scope(db, project_id, diagram_type, scope_key)
     _writable(diagram_type)
     seen = set()
@@ -101,18 +94,17 @@ def save(db: Session, actor_id: int, project_id: int, diagram_type: str, scope_k
         db.execute(stmt.on_conflict_do_update(constraint="uq_dl_object", set_={
             "x": stmt.excluded.x, "y": stmt.excluded.y, "width": stmt.excluded.width,
             "height": stmt.excluded.height, "is_collapsed": stmt.excluded.is_collapsed,
-            "updated_by": stmt.excluded.updated_by}))              # created_by keeps the first placer
+            "updated_by": stmt.excluded.updated_by}))
     db.commit()
     return positions(db, project_id, diagram_type, scope_id)
 
 
 def reset(db: Session, actor_id: int, project_id: int, diagram_type: str, scope_key: str) -> int:
-    """The one hard delete the app role may run (D-30, §6.6). Audited as a single event."""
     scope_id = _scope(db, project_id, diagram_type, scope_key)
     _writable(diagram_type)
     n = db.execute(delete(DiagramLayout).where(*_where(project_id, diagram_type, scope_id))).rowcount
     audit.record(db, "LAYOUT_RESET", actor_id=actor_id, project_id=project_id,
-                 target_table="bfc_node", target_id=scope_id,           # the scope node (sara L3)
+                 target_table="bfc_node", target_id=scope_id,
                  detail={"diagram_type": diagram_type, "scope_key": scope_key, "positions": n})
     db.commit()
     return n

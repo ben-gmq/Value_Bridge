@@ -1,7 +1,3 @@
-"""Waves (D-18; docs/slice15_phasing_spec.md, slice15_phasing_schema.md; W-1…W-9).
-
-A PHASE is a delivery wave within one project, shown as "Wave" on every screen (W-1); inside the code the names stay
-`phase`. Frozen from hash spec 6 (schema §7)."""
 from sqlalchemy import (
     BigInteger, CheckConstraint, Computed, Date, ForeignKey, ForeignKeyConstraint, Identity, Index, Numeric,
     SmallInteger, String, Text, UniqueConstraint, func, text,
@@ -12,9 +8,6 @@ from models.base import AuditMixin, Base
 
 
 class Phase(AuditMixin, Base):
-    """One wave of one project. The code is typed ("P1", "Wave 2"), no number series. `seq_no` is the order (dates are
-    information and may overlap); negatives only mid-reorder (S1-2/S1-3). The status is company-only (W-4)."""
-
     __tablename__ = "phase"
 
     phase_id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
@@ -53,10 +46,6 @@ class Phase(AuditMixin, Base):
 
 
 class SolutionPhase(AuditMixin, Base):
-    """The share of one solution's current effort that lands in one wave (D-18, W-5). A solution's live rows total
-    exactly 100 or there are none — a cross-row rule kept by the whole-split PUT under a lock (schema §5). The grain is
-    unique in full, so re-assigning a wave restores its row and keeps its source_id (S1-7)."""
-
     __tablename__ = "solution_phase"
 
     solution_phase_id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
@@ -85,10 +74,6 @@ class SolutionPhase(AuditMixin, Base):
 
 
 class SolutionDependency(AuditMixin, Base):
-    """One edge: solution_id needs depends_on_solution_id (D-18). Never self (the one cycle a CHECK sees); every
-    other cycle is refused by services/phasing.link_solution_dependency under a per-project advisory lock (schema §4)
-    — the only writer of live edges, restores included. Composite FKs keep the graph inside one project."""
-
     __tablename__ = "solution_dependency"
 
     solution_dependency_id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)

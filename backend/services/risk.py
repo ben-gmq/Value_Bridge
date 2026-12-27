@@ -1,17 +1,3 @@
-"""Risks (§4.10, D-15; docs/slice_risks_spec.md; RK-1…RK-6, review R1 / R2). The one owner of risk writes.
-
-A risk might happen and needs mitigation; an issue has happened and needs resolution — never merged. The score is
-the database's (generated from the two weights the codes carry, law 6); this service only copies each code's
-behaviour beside its id, which the composite FK then verifies. Every branch reads a behaviour, never a code (law 5);
-OPEN and MATERIALISED are the codes looked up by value (pinned, R1-4).
-
-Which route sets which status: raise starts OPEN; PATCH moves between OPEN- and CLOSED-behaviour codes; only
-`materialise` sets MATERIALISED, inside the transaction that raises the issue. A materialised risk keeps its score,
-codes, dates and text (the evidence it was foreseen, criterion 62) and cannot be retired (R1-2); its owner, node,
-solution and wave may still be re-pointed so a restructure is never locked (RK-7, Ben 2026-11-02).
-
-Audit (R1-3): RISK_RAISED / RISK_UPDATED / RISK_MATERIALISED carry codes, ids, numbers and the score — never title
-or text (R7)."""
 from datetime import date
 
 from fastapi import HTTPException
@@ -25,7 +11,6 @@ from services.baseline import local_today
 from services.code_master import resolve, validate_required_code
 
 OPEN, CLOSED, MATERIALISED = RISK_STATUS_BEHAVIOURS
-# What a PATCH may set, and the part of it a materialised risk still allows (R2 NEW-1).
 FIELDS = ("title", "description", "probability_code", "impact_code", "mitigation", "owner_org_role_id",
           "status_code", "raised_date", "target_date", "bfc_node_id", "solution_id", "phase_id")
 REPOINTABLE = frozenset({"owner_org_role_id", "bfc_node_id", "solution_id", "phase_id"})
@@ -33,7 +18,6 @@ LINKS = (("owner_org_role_id", OrgRole, "owner"), ("bfc_node_id", BfcNode, "node
          ("solution_id", Solution, "solution"), ("phase_id", Phase, "wave"))
 
 
-# ---- checks ----------------------------------------------------------------------------------------------------------
 def _text(value, field: str, required: bool = False) -> str | None:
     out = (value or "").strip() or None
     if required and out is None:
@@ -42,7 +26,6 @@ def _text(value, field: str, required: bool = False) -> str | None:
 
 
 def _dates(raised: date, target: date | None) -> None:
-    """R2 NEW-2: refused here with 422, so ck_risk_target_after_raised never surfaces as a 500."""
     if raised > local_today():
         raise HTTPException(422, "The raised date cannot be in the future")
     if target is not None and target < raised:
@@ -68,12 +51,11 @@ def _linked(db: Session, project_id: int, model, row_id: int | None, what: str, 
 def _pinned_status(db: Session, project_id: int, code: str, behaviour: str) -> CodeMaster:
     row = next((c for c in resolve(db, project_id, "RISK_STATUS") if c.code == code), None)
     if row is None or row.behaviour_code != behaviour:
-        raise HTTPException(500, "Something went wrong.")        # pinned and behaviour-fixed (R1-4): never reached
+        raise HTTPException(500, "Something went wrong.")
     return row
 
 
 def _snapshot(risk: Risk) -> dict:
-    """What the audit keeps of a score: codes and the number, no text (R1-3, R7)."""
     return {"probability": risk.probability_code_row.code if risk.probability_code_row else None,
             "impact": risk.impact_code_row.code if risk.impact_code_row else None,
             "status": risk.status_code_row.code if risk.status_code_row else None,
@@ -95,15 +77,13 @@ def _finish(db: Session, risk: Risk) -> Risk:
     return risk
 
 
-# ---- reads -----------------------------------------------------------------------------------------------------------
 def list_risks(db: Session, project_id: int, include_retired: bool = False, *, status: str | None = None,
                owner_org_role_id: int | None = None, phase_id: int | None = None,
                issue_id: int | None = None) -> list[Risk]:
-    """The register (§4.10 risk_register): open first, highest exposure, then oldest raised."""
     q = select(Risk).where(Risk.project_id == project_id)
     if not include_retired:
         q = q.where(Risk.is_active)
-    if status:                                   # by code, so a project's wording of it matches too (G-3)
+    if status:
         q = q.where(Risk.status_code_id.in_(select(CodeMaster.code_id).where(
             CodeMaster.category == "RISK_STATUS", CodeMaster.code == status)))
     if owner_org_role_id is not None:
@@ -117,7 +97,6 @@ def list_risks(db: Session, project_id: int, include_retired: bool = False, *, s
     return list(db.scalars(q).unique())
 
 
-# ---- writes ----------------------------------------------------------------------------------------------------------
 def raise_risk(db: Session, actor_id: int, project_id: int, fields: dict) -> Risk:
     raised = fields.get("raised_date") or local_today()
     _dates(raised, fields.get("target_date"))
@@ -132,10 +111,10 @@ def raise_risk(db: Session, actor_id: int, project_id: int, fields: dict) -> Ris
     for field, model, what in LINKS:
         setattr(risk, field, _linked(db, project_id, model, fields.get(field), what,
                                      required=field == "owner_org_role_id"))
-    risk.risk_number = numbering.next_number(db, project_id, "RSK")      # at save, after every check (§9.8)
+    risk.risk_number = numbering.next_number(db, project_id, "RSK")
     db.add(risk)
     db.flush()
-    db.refresh(risk)                                                     # the generated score
+    db.refresh(risk)
     audit.record(db, "RISK_RAISED", actor_id=actor_id, project_id=project_id, target_table="risk",
                  target_id=risk.risk_id, detail={"risk_number": risk.risk_number, **_snapshot(risk)})
     return _finish(db, risk)
@@ -182,9 +161,7 @@ def update_risk(db: Session, actor_id: int, risk: Risk, row_version: int, fields
 
 
 def materialise(db: Session, actor_id: int, risk: Risk, row_version: int, fields: dict) -> tuple[Risk, object]:
-    """§4.10 promote_risk_to_issue: one transaction — the issue raised (title and description copied, raised today,
-    its own optional target date, R1-1), the link set, the status MATERIALISED. The risk row stays (criterion 62)."""
-    components.require_on(db, risk.project_id, "ISSUE")             # RISK: the route guard
+    components.require_on(db, risk.project_id, "ISSUE")
     lifecycle.lock(db, risk)
     lifecycle.check_live(risk, row_version)
     if risk.status_behaviour == MATERIALISED:
@@ -211,14 +188,12 @@ def materialise(db: Session, actor_id: int, risk: Risk, row_version: int, fields
 
 
 def retire_risk(db: Session, actor_id: int, risk: Risk, row_version: int) -> None:
-    """RK-7: a materialised risk is the record it was foreseen — never retired."""
     if risk.status_behaviour == MATERIALISED:
         raise HTTPException(409, f"{risk.risk_number} has materialised: it stays as the record it was foreseen")
     lifecycle.retire(db, actor_id, risk, row_version)
 
 
 def restore_risk(db: Session, actor_id: int, risk: Risk) -> Risk:
-    """A retired owner, node, solution or wave refuses through lifecycle.restore; the number comes back with it."""
     lifecycle.lock(db, risk)
     lifecycle.restore(db, actor_id, risk)
     db.refresh(risk)
@@ -232,5 +207,4 @@ def issue_number_of(db: Session, risk: Risk) -> str | None:
 
 
 def risk_of_issue(db: Session, issue_id: int) -> Risk | None:
-    """The issue page's "materialised from" (there is at most one, uq_risk_issue)."""
     return db.scalars(select(Risk).where(Risk.materialised_issue_id == issue_id)).first()

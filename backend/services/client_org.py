@@ -1,5 +1,3 @@
-"""Client organisation (§5.3 ORG_UNIT / ORG_ROLE, S1-7). level_no and seq_no are derived here;
-the level code defaults from the level and may be overridden per unit."""
 from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -62,7 +60,7 @@ def update_unit(db: Session, actor_id: int, unit: OrgUnit, row_version: int, fie
         unit.level_code_id = _level_code(db, unit.project_id, unit.level_no, level_code)
     unit.updated_by = actor_id
     db.commit()
-    db.refresh(unit)                 # reload the code relationship with the new id
+    db.refresh(unit)
     return unit
 
 
@@ -100,7 +98,6 @@ def update_role(db: Session, actor_id: int, role: OrgRole, row_version: int, fie
 
 
 def restore_unit(db: Session, actor_id: int, unit: OrgUnit) -> OrgUnit:
-    """sara M3: a retired unit whose position was taken comes back at the end of its parent."""
     def _free(row: OrgUnit) -> None:
         parent = (OrgUnit.parent_org_unit_id == row.parent_org_unit_id) if row.parent_org_unit_id \
             else OrgUnit.parent_org_unit_id.is_(None)

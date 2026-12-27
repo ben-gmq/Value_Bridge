@@ -1,5 +1,3 @@
-"""Control rules and the control panel (docs/slice_control_a_spec.md §4; design §7.13, D-19, SC-7). Control is not a
-project component — it is always on — so the write names none; its path matches no ROUTE_COMPONENTS fragment."""
 from fastapi import Depends
 from sqlalchemy.orm import Session
 
@@ -35,7 +33,6 @@ def maintain_control_rule(project_id: int, analysis_code: str, body: ControlRule
     return control.update_rule(db, user, project_id, analysis_code, values, body.change_rationale, body.row_version)
 
 
-# ---- Control-B report tabs (docs/slice_control_b_spec.md §4): read-only, VIEW, no component ------------------------
 @router.get("/projects/{project_id}/requirement-volatility", response_model=VolatilityOut, **_read.route)
 def requirement_volatility(project_id: int, db: Session = Depends(get_db)):
     return control_reports.requirement_volatility(db, project_id)
@@ -56,7 +53,6 @@ def data_migration(project_id: int, db: Session = Depends(get_db)):
     return control_reports.data_migration_map(db, project_id)
 
 
-# ---- Control-C report tabs (docs/slice_control_c_spec.md §5) -------------------------------------------------------
 @router.get("/projects/{project_id}/change-intensity", response_model=ChangeIntensityOut, **_read.route)
 def change_intensity(project_id: int, db: Session = Depends(get_db)):
     return control_reports.process_change_intensity(db, project_id)
@@ -67,7 +63,6 @@ def master_data(project_id: int, db: Session = Depends(get_db)):
     return control_reports.master_data_candidates(db, project_id)
 
 
-# ---- Control-C: FTC company defaults (platform admins) and reset (EDIT) — spec §3–§5 -------------------------------
 @router.get("/control-rules/defaults", response_model=list[HouseRuleOut], **_ftc.route)
 def list_house_defaults(db: Session = Depends(get_db)):
     return control.list_house(db)

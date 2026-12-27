@@ -43,7 +43,7 @@ def change(owner_url: str, kind: str | None, approvers: int | None, operator: st
             if approvers is not None:
                 c.execute(text("UPDATE vb_instance SET approvers_required = :n"), {"n": approvers})
             return show(c)
-    except DBAPIError as exc:                                  # the guard's or a CHECK's refusal, said plainly
+    except DBAPIError as exc:
         raise SystemExit(f"Refused by the database: {exc.orig}") from exc
     finally:
         eng.dispose()
@@ -65,7 +65,7 @@ def main() -> None:
         return
     if not (a.operator or "").strip():
         raise SystemExit("--operator is required: every change names who made it")
-    if a.declare_kind == "LOCAL_SINGLE_OWNER" or a.approvers == 1:            # Ben 2026-10-28: this computer only
+    if a.declare_kind == "LOCAL_SINGLE_OWNER" or a.approvers == 1:
         why = instance.not_this_computer()
         if why:
             raise SystemExit(why)

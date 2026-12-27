@@ -1,5 +1,3 @@
-"""DFD, completeness, performer, trigger and chart-copy shapes (D-38, D-46, D-47, D-49;
-slice7_schema §9). project_id comes from the route, never the body."""
 from decimal import Decimal
 from typing import Literal
 
@@ -23,19 +21,19 @@ class TableRow(BaseModel):
 
 
 Light = Literal["READY", "PARTIAL", "NOT_READY"]
-RuleElement = Literal["STARTED", "DATA_IN", "DATA_OUT", "EXTERNAL", "ORDER"]     # D-70 (services/dfd_rule.ELEMENTS)
+RuleElement = Literal["STARTED", "DATA_IN", "DATA_OUT", "EXTERNAL", "ORDER"]
 
 
 class ProcessReadiness(BaseModel):
     light: Light
-    missing: list[RuleElement]                  # rule elements the process misses: red, blocks the freeze (Q-13)
-    advised: list[RuleElement] = []             # recommended elements outside the rule it misses: yellow only
+    missing: list[RuleElement]
+    advised: list[RuleElement] = []
 
 
 class ReadinessOut(BaseModel):
     """D-68 / D-70: the light per live process of one chart, against the chart's rule."""
     bfc_set_code: str
-    rule_applies: bool                  # false → the chart's DFD is off: no light anywhere (S7-3)
+    rule_applies: bool
     rule: list[RuleElement]
     recommended: list[RuleElement] = []
     processes: dict[int, ProcessReadiness]
@@ -43,23 +41,21 @@ class ReadinessOut(BaseModel):
 
 class ProcessCompletenessOut(BaseModel):
     bfc_set_code: str
-    rule_applies: bool                  # the chart's DFD component is on (S7-3)
-    # freeze-blocking while the rule applies, one list per element of the chart's rule (D-38, D-70)
-    missing_input: list[StepRef]        # STARTED
-    missing_output: list[StepRef]       # DATA_OUT
-    missing_data_in: list[StepRef] = []     # DATA_IN
-    missing_order: list[StepRef] = []       # ORDER
-    diagram_missing_external: list[StepRef] = []   # EXTERNAL: diagrams (D-54 parents) with no outside party (Q-6, Q-16)
-    no_performer: list[StepRef]         # a warning only (D-46)
-    step_without_br: list[StepRef]      # to-be only; a warning (SR-3)
-    crud_without_io: list[int]          # br_data_entity ids — must be empty
-    ext_without_io: list[int]           # bfc_node_external_flow ids — must be empty
-    live_link_on_retired_step: list[TableRow]   # must be empty (docs/step_retire_spec.md §4)
-    readiness: ReadinessOut             # D-68: the same predicates as missing_input / missing_output
+    rule_applies: bool
+    missing_input: list[StepRef]
+    missing_output: list[StepRef]
+    missing_data_in: list[StepRef] = []
+    missing_order: list[StepRef] = []
+    diagram_missing_external: list[StepRef] = []
+    no_performer: list[StepRef]
+    step_without_br: list[StepRef]
+    crud_without_io: list[int]
+    ext_without_io: list[int]
+    live_link_on_retired_step: list[TableRow]
+    readiness: ReadinessOut
 
 
-# ---- the graph (D-21) and saved positions (D-30) ----
-ObjectType = Literal["STEP", "ENTITY", "EXTERNAL", "EVENT", "TRIGGER"]   # EVENT: read-only history
+ObjectType = Literal["STEP", "ENTITY", "EXTERNAL", "EVENT", "TRIGGER"]
 
 
 class LayoutItem(BaseModel):
@@ -72,9 +68,8 @@ class LayoutItem(BaseModel):
     collapsed: bool = False
 
 
-# ---- the DFD (§9.8) ----
 class DfdLane(BaseModel):
-    lane_key: str                          # ORG_UNIT:12 / ORG_ROLE:7 / APPLICATION:3 / AI:<label> / UNASSIGNED
+    lane_key: str
     kind: str
     ref_id: int | None
     code: str | None
@@ -118,13 +113,11 @@ class DfdTrigger(BaseModel):
 class DfdFlow(BaseModel):
     kind: Literal["STORE", "EXTERNAL", "TRIGGER"]
     bfc_node_id: int
-    direction: Literal["I", "O"]           # the step's point of view: I = into the step
+    direction: Literal["I", "O"]
     data_entity_id: int | None
     external_entity_id: int | None
     process_trigger_id: int | None
-    label: str | None                      # DE name, else flow_label, else the trigger's name
-    # D-65 (13d): the ONE row behind the flow — step I/O, external flow or trigger link — so the canvas
-    # can remove it through that row's existing unlink route (DR13-P3). Derived order has none.
+    label: str | None
     link_id: int
     row_version: int
 
@@ -138,7 +131,7 @@ class DfdOrder(BaseModel):
 class CaseOut(BaseModel):
     bfc_node_case_id: int
     case_label: str
-    next_node: StepRef | None              # null = the work ends here (CS-2)
+    next_node: StepRef | None
 
 
 class CaseArrival(BaseModel):
@@ -158,17 +151,17 @@ class DfdDecision(BaseModel):
 
 class DecisionOut(BaseModel):
     bfc_node_id: int
-    row_version: int                       # the process's: a decision has no version of its own
-    question: str | None                   # null = always the same way on
+    row_version: int
+    question: str | None
     cases: list[CaseOut]
     comes_from: list[CaseArrival]
 
 
 class CaseIn(BaseModel):
     model_config = {"extra": "forbid"}
-    bfc_node_case_id: int | None = None    # the case being renamed; a case is otherwise known by its label
+    bfc_node_case_id: int | None = None
     case_label: str = Field(max_length=200)
-    next_bfc_node_id: int | None           # always sent: null says "ends here"
+    next_bfc_node_id: int | None
 
 
 class DecisionIn(BaseModel):
@@ -196,7 +189,7 @@ class DfdCompleteness(BaseModel):
     missing_data_in: list[StepRef] = []
     missing_order: list[StepRef] = []
     no_performer: list[StepRef]
-    advised: dict[int, list[RuleElement]] = {}     # recommended elements outside the rule it misses: information only
+    advised: dict[int, list[RuleElement]] = {}
 
 
 class DfdGraphOut(BaseModel):
@@ -207,25 +200,24 @@ class DfdGraphOut(BaseModel):
     externals: list[DfdExternal]
     triggers: list[DfdTrigger]
     flows: list[DfdFlow]
-    order: list[DfdOrder]                  # derived from data, never stored (D-38)
-    order_source: Literal["DERIVED", "CHART"] = "DERIVED"   # CHART: no derived order, ranked in chart order (DR13-P4)
-    decisions: list[DfdDecision] = []      # stored, unlike the order (CS-1)
-    arrivals: list[CaseArrival] = []       # the cases that lead in from processes outside this diagram
+    order: list[DfdOrder]
+    order_source: Literal["DERIVED", "CHART"] = "DERIVED"
+    decisions: list[DfdDecision] = []
+    arrivals: list[CaseArrival] = []
     boundary: DfdBoundary
     completeness: DfdCompleteness
-    cross_area: list[int]                  # data_entity_ids, within the chart
+    cross_area: list[int]
     layout: list[LayoutItem]
 
 
-# ---- the performer (D-46) and triggers (D-49) ----
 PerformerKind = Literal["ORG_UNIT", "ORG_ROLE", "APPLICATION", "AI"]
 
 
 class PerformerIn(BaseModel):
     row_version: int
-    performer_kind: PerformerKind | None = None    # None clears it
-    code: str | None = Field(default=None, max_length=40)       # org unit / org role / application code
-    performer_label: str | None = Field(default=None, max_length=200)   # names an AI performer
+    performer_kind: PerformerKind | None = None
+    code: str | None = Field(default=None, max_length=40)
+    performer_label: str | None = Field(default=None, max_length=200)
 
 
 class PerformerOut(BaseModel):
@@ -279,7 +271,7 @@ class StepTriggerOut(Orm):
 
 
 class SetCopyIn(BaseModel):
-    confirm_hash: str | None = None        # omit for the preview
+    confirm_hash: str | None = None
 
 
 class SetCopyOut(BaseModel):
@@ -301,7 +293,6 @@ class SetCopyOut(BaseModel):
 
 
 
-# ---- process volume (D-67, slice 13c) ------------------------------------------------------------------------
 class VolumeIn(BaseModel):
     """PATCH /bfc-nodes/{id}/volume: a figure sent as null clears it, a figure left out keeps its value. Hours and
     FTE are derived, so a body naming them is refused (extra="forbid" → 422, law 6). Ranges, decimals and the
@@ -311,7 +302,7 @@ class VolumeIn(BaseModel):
     runs_per_period: Decimal | None = None
     volume_period_code: str | None = Field(default=None, max_length=10)
     transactions_per_run: Decimal | None = None
-    transaction_unit_code: str | None = Field(default=None, max_length=40)    # a code, never a label (C8)
+    transaction_unit_code: str | None = Field(default=None, max_length=40)
     seconds_per_transaction: Decimal | None = None
 
 
@@ -327,7 +318,7 @@ class VolumeOut(BaseModel):
     seconds_per_transaction: Decimal | None
     working_days_per_year: int
     hours_per_working_day: Decimal
-    annual_hours: Decimal | None          # derived on read, never stored (law 6)
+    annual_hours: Decimal | None
     fte: Decimal | None
     incomplete: list[str]
 

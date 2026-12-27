@@ -1,5 +1,3 @@
-"""Business requirements (§7.3, D-2, D-24). A BR is never created from a route: it appears with
-its process step (create_node / mark_process) and the consultant edits it."""
 import logging
 
 from fastapi import HTTPException
@@ -14,19 +12,15 @@ from services import lifecycle
 log = logging.getLogger("vb")
 
 CRUD = ("C", "R", "U", "D")
-# D-59 (slice11_schema §1.2): business_logic / output_expectation are read-only legacy, copied once into lines by
-# seeds.backfill_br_lines; the bodies refuse them (BrPatch forbids extra fields).
 EDITABLE = ("br_statement",)
-# Set only by the baseline freeze, never chosen by a person (Ben, 2026-09-29, S1-8).
 SYSTEM_SET_STATUSES = frozenset({"BASELINED", "SUPERSEDED"})
 
 
 def create_br(db: Session, actor_id: int, node: BfcNode) -> BusinessRequirement:
-    """Same transaction as the node change; never commits. Exactly one live BR per node (D-2)."""
     if not node.is_process:
         raise HTTPException(422, "A business requirement attaches to a process step")
     draft = next((c for c in resolve(db, node.project_id, "BR_STATUS") if c.code == "DRAFT"), None)
-    if draft is None:                                          # L6: detail in the log only
+    if draft is None:
         log.error("BR_STATUS/DRAFT missing for project %s", node.project_id)
         raise HTTPException(500, "Something went wrong.")
     br = BusinessRequirement(project_id=node.project_id, bfc_node_id=node.bfc_node_id,
@@ -45,7 +39,6 @@ def list_brs(db: Session, project_id: int, include_retired: bool = False) -> lis
 
 
 def status_refusal(status_code: str) -> errors.Refusal | None:
-    """S1-8: the freeze alone sets these. One rule for the screen's save and the import's preview (B19)."""
     if status_code in SYSTEM_SET_STATUSES:
         return errors.Refusal("SYSTEM_SET", f"{status_code.title()} is set by the baseline freeze, not by hand")
     return None
@@ -53,7 +46,6 @@ def status_refusal(status_code: str) -> errors.Refusal | None:
 
 def update_br(db: Session, actor_id: int, br: BusinessRequirement, row_version: int,
               fields: dict, status_code: str | None, commit: bool = True) -> BusinessRequirement:
-    """`commit=False` (slice 1e): the import's form — flush only, the pipeline owns the transaction."""
     if "no_system_needed" in fields:
         lifecycle.lock(db, br)                                 # FOR UPDATE: serialises with br_systems.add (UF-4)
     lifecycle.check_live(br, row_version)
@@ -72,18 +64,16 @@ def update_br(db: Session, actor_id: int, br: BusinessRequirement, row_version: 
         db.flush()
         return br
     db.commit()
-    db.refresh(br)                 # reload the code relationship with the new id
+    db.refresh(br)
     return br
 
 
 def _set_no_system(db: Session, actor_id: int, br: BusinessRequirement, value: bool | None) -> None:
-    """UF-4: "no system needed" and a system in use exclude each other (fk_brapp_br_needs_system); a NOT_USED one may
-    stay, as the record of what was ruled out."""
     if value is None:
         raise HTTPException(422, "no_system_needed is true or false")
     if value == br.no_system_needed:
         return
-    if value:                                                  # clearing stays possible with the component off
+    if value:
         components.require_on(db, br.project_id, "APPLICATION")
     if value and (held := br_systems.in_use(db, br.br_id)):
         names = ", ".join(sorted(r.application_row.application_code for r in held))
@@ -118,9 +108,9 @@ def _link(db: Session, actor_id: int, br: BusinessRequirement, data_entity_id: i
         db.add(row)
     elif row.is_active:
         raise HTTPException(409, f"{br.br_number} already has {crud_code} on that entity")
-    else:                                                     # re-link restores (S1-7)
+    else:
         lifecycle.relink(db, actor_id, row)
-        if usage_note is not None:                            # sara L1: re-ticking keeps the note it had
+        if usage_note is not None:
             row.usage_note = usage_note
     db.flush()
     return row
@@ -128,7 +118,6 @@ def _link(db: Session, actor_id: int, br: BusinessRequirement, data_entity_id: i
 
 def link_data_entity(db: Session, actor_id: int, br: BusinessRequirement, data_entity_id: int,
                      crud_code: str, usage_note: str | None) -> BrDataEntity:
-    """D-24: the step I/O that licenses the CRUD is created in the same transaction."""
     _lock_live(db, br)
     row = _link(db, actor_id, br, data_entity_id, crud_code, usage_note)
     db.commit()
@@ -146,8 +135,6 @@ def _live_ticks(db: Session, br_id: int) -> list[BrDataField]:
 
 
 def unlink_data_entity(db: Session, actor_id: int, row: BrDataEntity, row_version: int) -> None:
-    """The step I/O stays: it is a fact about the step, removed on its own (§7.3). An entity action whose attribute
-    ticks are still live is refused, naming them (D-60b): the CRUD grid removes both in one save."""
     held = [t for t in _live_ticks(db, row.br_id)
             if (t.data_entity_id, t.crud_code) == (row.data_entity_id, row.crud_code)]
     if held:
@@ -156,13 +143,10 @@ def unlink_data_entity(db: Session, actor_id: int, row: BrDataEntity, row_versio
     lifecycle.unlink(db, actor_id, row, row_version)
 
 
-# ---- the CRUD grid: entity and attribute ticks in one save (D-60b, slice11_schema §2) ------------------------
-ATTRIBUTE_CRUD = ("C", "R", "U")          # Delete stays entity-level (Q-8)
+ATTRIBUTE_CRUD = ("C", "R", "U")
 
 
 def grid(db: Session, br: BusinessRequirement) -> dict:
-    """The live entity and attribute ticks, and the information lines: under FULL depth an entity action with no
-    attribute ticked (`br_entity_without_attributes`); never a warning, nothing under KEYS_ONLY (Q-9)."""
     entities, ticks = list_data_links(db, br), _live_ticks(db, br.br_id)
     info = []
     project = db.get(Project, br.project_id)
@@ -226,7 +210,7 @@ def save_grid(db: Session, actor_id: int, br: BusinessRequirement, entity_ticks:
         if row is None:
             db.add(BrDataField(project_id=br.project_id, br_id=br.br_id, data_entity_id=fields[field_id].data_entity_id,
                                crud_code=crud, data_field_id=field_id, usage_note=note, created_by=actor_id))
-        else:                                                 # re-ticking restores the same row (S1-7)
+        else:
             lifecycle.relink(db, actor_id, row)
             row.usage_note = note
     db.commit()

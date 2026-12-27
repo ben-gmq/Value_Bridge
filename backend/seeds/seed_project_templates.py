@@ -25,7 +25,6 @@ def _code(db, category: str, code: str) -> CodeMaster:
 
 
 def seed(db) -> int:
-    """Returns the number of rows added, restored or retired."""
     changed = 0
     for template, components in TEMPLATES.items():
         t = _code(db, "PROJECT_TEMPLATE", template)

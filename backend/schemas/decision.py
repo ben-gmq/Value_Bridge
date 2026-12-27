@@ -1,5 +1,3 @@
-"""Slice Decisions request / response shapes (docs/slice_decisions_spec.md §7). Derived values never come in (law 6):
-no number, recorder or created time — a `created_by` or `decision_number` sent in a body is dropped by the model."""
 from datetime import date, datetime
 
 from pydantic import BaseModel, Field
@@ -38,6 +36,6 @@ class DecisionOut(Orm):
     supersedes_number: str | None = None
     superseded_by_id: int | None = None
     superseded_by_number: str | None = None
-    change_request_id: int | None = None            # slice CR: corrected only on that change request
+    change_request_id: int | None = None
     cr_number: str | None = None
     created_at: datetime

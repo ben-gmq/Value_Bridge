@@ -1,9 +1,3 @@
-"""Code-list maintenance (wave 1g; docs/slice1g_spec.md §9). HTTP in and out only: services/code_lists owns the rules.
-
-A project's lists: project ADMIN (G-5, D-71) — a project member at Admin or a platform admin. The company library:
-platform admins. A code_master row's own routes take the tier of the row: a company row is platform-admin only (404 to
-anyone else, R9), a project row needs that project's ADMIN. Writes skip the guard's share lock because the service takes
-the project row FOR UPDATE first (N3)."""
 from fastapi import Depends
 from sqlalchemy.orm import Session
 
