@@ -8178,8 +8178,8 @@ target is confirmed.
   both approve inside the app and act on the database. **Temporary exception (AR-31):** Ben, the one platform admin, is
   operator of the app and of its database, including administrator rights on the database server, until admins 2 to 4
   exist or before the first contract that promises data removal. The independent safeguard is IS's daily Azure Backup.
-- **What the first server holds**: made-up demo projects only, as the installation `ftc-demo-1` (AR-34). Client data starts
-  in a new, empty database with its own identity.
+- **What the server holds**: one installation and one database, opened with made-up demo projects; client data goes in
+  beside them (AR-34).
 - **First admins**: first-run setup is switched off (`ALLOW_FIRST_RUN_SETUP=false`); the first two platform admins are
   created with `python -m seeds.create_admin` as the owner, recorded with who ran it (AR-16). Every later admin comes
   through a request another admin approves, or a recorded owner grant; a production installation is SHARED and so always

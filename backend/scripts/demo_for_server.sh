@@ -3,7 +3,8 @@
 # server's empty database, before its first install: docs/DEPLOY.md §2, "Starting with the demo data". Sends nothing.
 #   ./backend/scripts/demo_for_server.sh       writes ~/vb-demo.tgz
 # It works on a copy; the demo environment itself is only read. In the copy: the present version, the server's own identity,
-# the first admin of scripts/deploy.env (who types the password here), and every demo account switched off.
+# the demo's admin turned into the first admin of scripts/deploy.env (who types a new password here), and every other demo
+# account switched off.
 set -euo pipefail
 umask 077
 BACKEND="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -25,7 +26,6 @@ die() { echo "STOPPED: $*" >&2; exit 1; }
 for v in VB_DB_HOST VB_DB_PORT VB_DB_NAME VB_INSTANCE_ID VB_EMAIL_DOMAINS VB_ADMIN_EMAIL VB_ADMIN_NAME VB_OPERATOR; do
   [[ -n "${!v:-}" ]] || die "$v is empty in $SETTINGS."
 done
-[[ "$VB_INSTANCE_ID" == *demo* ]] || die "Set VB_INSTANCE_ID=ftc-demo-1 in $SETTINGS (docs/DEPLOY.md §2)."
 
 WORK="$(mktemp -d "$HOME/.vb-demo-copy.XXXXXX")"
 finished() {
@@ -55,24 +55,9 @@ set +a
 unset VB_INSTALLATION_KIND VB_ALEMBIC_URL
 cd "$BACKEND"
 "$BACKEND/venv/bin/alembic" upgrade head
+"$PY" -m scripts.demo_admin --email "$VB_ADMIN_EMAIL" --name "$VB_ADMIN_NAME" --operator "$VB_OPERATOR"
 echo "Type the password $VB_ADMIN_EMAIL will sign in with on the server, twice."
-"$PY" -m seeds.create_admin --email "$VB_ADMIN_EMAIL" --name "$VB_ADMIN_NAME" --operator "$VB_OPERATOR" \
-  --actor-email uat.admin@example.test
-"$PY" - "$VB_ADMIN_EMAIL" <<'PYTHON'
-import sys
-
-from sqlalchemy import func, select
-
-from database import SessionLocal
-from models import AppUser
-from services.user_admin import deactivate_user
-
-with SessionLocal() as db:
-    admin = db.scalars(select(AppUser).where(func.lower(AppUser.email) == sys.argv[1].lower())).one()
-    for user_id in db.scalars(select(AppUser.app_user_id).where(AppUser.is_active,
-                                                                AppUser.app_user_id != admin.app_user_id)).all():
-        print(f"switched off: {deactivate_user(db, admin, user_id).email}")
-PYTHON
+"$PY" -m scripts.reset_admin_password --email "$VB_ADMIN_EMAIL" --operator "$VB_OPERATOR"
 "$PY" -m scripts.stamp_instance "$VB_INSTANCE_ID" --operator "$VB_OPERATOR" --restamp
 
 # Text, not pg_dump's own format: this computer's PostgreSQL may be newer than the server's, whose pg_restore then

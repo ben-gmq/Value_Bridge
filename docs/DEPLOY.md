@@ -86,16 +86,17 @@ sudo runuser -u vbops -- ./venv/bin/python -m <the command>
 **Starting with the demo data (AR-34).** To open the server with the made-up projects of the demo environment
 (`backend/scripts/local_demo.sh`) instead of an empty app, between `db_setup.sql` and step 4, with the demo stopped:
 
-1. In `scripts/deploy.env`, `VB_INSTANCE_ID=ftc-demo-1`: the permanent name is kept for the installation with client data.
-2. `./backend/scripts/demo_for_server.sh`. It lists every client and project and asks whether all are made up, asks for
-   the password Ben will sign in with, switches the demo accounts off, and writes `~/vb-demo.tgz`. It sends nothing.
-3. `ssh <VB_SSH_TARGET> 'umask 077; cat > vb-demo.tgz' < ~/vb-demo.tgz`
-4. On the web server: `tar -xzf vb-demo.tgz`, then `sudo bash vb-demo/load.sh` (it asks for the password of `vb_owner`),
+1. `./backend/scripts/demo_for_server.sh`. It lists every client and project and asks whether all are made up, turns the
+   demo's admin account into Ben's, asks for the password Ben will sign in with, switches the other demo accounts off,
+   and writes `~/vb-demo.tgz`. It sends nothing.
+2. `ssh <VB_SSH_TARGET> 'umask 077; cat > vb-demo.tgz' < ~/vb-demo.tgz`
+3. On the web server: `tar -xzf vb-demo.tgz`, then `sudo bash vb-demo/load.sh` (it asks for the password of `vb_owner`),
    then `rm -r vb-demo vb-demo.tgz`.
-5. Step 4 above. It finds the admin there already and asks for no sign-in password.
+4. Step 4 above. It finds the admin there already and asks for no sign-in password.
 
-**This installation never takes client data.** The demo projects cannot be removed (below), so client data starts in a new,
-empty database with its own `VB_INSTANCE_ID`.
+**Client data goes into the same database later.** The demo clients and projects stay beside it, visible to all staff.
+Removing a demo project takes the same four admins and waits as any other (below, and section 6); a client entry, like
+all other records, is never deleted.
 
 **If it stops,** it says at which step and why. Correct that and run the same command again: what is done is kept, and only
 what is missing is asked. It refuses once the install is finished. If the new site would take over another app's address

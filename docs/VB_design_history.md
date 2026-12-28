@@ -884,12 +884,14 @@ Ren: 「すべて推奨通りでいきましょう」 (let us go with everything
 IS let app owners create their own databases; their daily backup is of whole servers. Ben, via Ren, about 08:10, on the
 backup, the AR-31 wording and running the install: 「それでもいいし」「それでいいです」「いいよ」 (fine; good; yes). About 08:15,
 on the data: 「12月30日に載せるデータは、今私が入れたデータ、デモデータを入れてください。」 (load the data I have entered now, the demo data).
+Later the same day, on a separate demo installation: no; the demo data goes into the environment and database that client
+data will use.
 
 | # | Decision | Supersedes / answers |
 |---|---|---|
 | AR-31 | **Ben is operator of the app and of its database, including administrator rights on the database server, until admins 2 to 4 exist or before the first contract that promises data removal.** The independent safeguard is IS's daily Azure Backup, which Ben must not be able to change or delete. At the hand-over IS also remove Ben's administrator rights on the database server | AR-31 of 2026-12-23, where IS kept the database administrator login and nightly backups |
 | AR-33 | **The web server backs up the database every night** (`vb-backup-db`, 02:30): read back first, then the newest 14 kept, older ones deleted | The nightly backups AR-31 expected from IS |
-| AR-34 | **The server opens on 2026-12-30 with the demo data of Ben's demo environment**, made-up clients only. Lilly's reading, to confirm: as its own installation `ftc-demo-1`, because demo projects cannot be removed later; client data starts in a new database | — |
+| AR-34 | **The server opens on 2026-12-30 with the demo data of Ben's demo environment**, made-up clients only, **in the same installation and database that client data will use.** The demo's admin account becomes Ben's, so that admins 2 to 4 can still be made. Not taken: a separate demo installation, proposed because a demo project can be removed only once there are four admins | — |
 
 ### Ben's ruling, 2026-12-23 — a trigger stands in for input data (DF-1)
 
