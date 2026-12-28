@@ -68,12 +68,15 @@ sudo runuser -u vbops -- ./venv/bin/python -m <the command>
 
 1. `cp scripts/deploy.env.example scripts/deploy.env`, and fill in what IS gave. No password goes in it.
    `VB_INSTANCE_ID` is permanent.
-2. `./scripts/deploy.sh --check` — is the server reached? It changes nothing.
-3. `./scripts/deploy.sh --first-install`. It asks, in this order: `yes` to send the version; the password of the server
+2. The server takes no password: the login is Entra ID and lasts about an hour. Before each `deploy.sh`, VPN on:
+   `az login`, then `az ssh config --ip <server> --file ~/.ssh/azure_vm_config --overwrite`. Once, put the line
+   `Include ~/.ssh/azure_vm_config` at the top of `~/.ssh/config`. `VB_SSH_TARGET` is `name@fortience.com@<server>`.
+3. `./scripts/deploy.sh --check` — is the server reached? It changes nothing.
+4. `./scripts/deploy.sh --first-install`. It asks, in this order: `yes` to send the version; the password of the server
    login, if sudo wants it; the passwords of `vb_owner` and `vb_app`; the word `SHARED`; and twice the password Ben will
    sign in with. Nothing appears while a password is typed.
-4. Open the web address, sign in, and create one project.
-5. Rehearse one restore (section 7) with IS **before any client data goes in.** A removal cannot be rehearsed on this
+5. Open the web address, sign in, and create one project.
+6. Rehearse one restore (section 7) with IS **before any client data goes in.** A removal cannot be rehearsed on this
    server yet (below).
 
 **If it stops,** it says at which step and why. Correct that and run the same command again: what is done is kept, and only

@@ -27,7 +27,9 @@ esac
 git check-ignore -q "$SETTINGS" || die "$SETTINGS is not ignored by git."
 # shellcheck disable=SC1090
 . "$SETTINGS"
-[[ "${VB_SSH_TARGET:-}" =~ ^[A-Za-z0-9._-]+@[A-Za-z0-9.-]+$ ]] || die "VB_SSH_TARGET must be login@server."
+# An Entra ID login is itself an address, so there may be two @: ssh takes what follows the last one as the server.
+[[ "${VB_SSH_TARGET:-}" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*(@[A-Za-z0-9.-]+)?@[A-Za-z0-9][A-Za-z0-9.-]*$ ]] \
+  || die "VB_SSH_TARGET must be login@server, or name@company.com@server for an Entra ID login."
 
 TMP="$(mktemp -d)"
 SSH=(-o ConnectTimeout=10 -o ControlMaster=auto -o "ControlPath=$TMP/ssh" -o ControlPersist=900)
@@ -37,7 +39,7 @@ on_server() { ssh "${SSH[@]}" "$VB_SSH_TARGET" "$@"; }
 as_root()   { ssh -t "${SSH[@]}" "$VB_SSH_TARGET" "sudo bash $*"; }     # -t: sudo and the installer ask questions
 
 step "The server"
-on_server true || die "$VB_SSH_TARGET cannot be reached." "Is the VPN connected?"
+on_server true || die "$VB_SSH_TARGET cannot be reached." "Is the VPN connected? Has the Entra ID login run out (docs/DEPLOY.md §2)?"
 ok "$VB_SSH_TARGET answers"
 running="$(on_server 'cat /opt/vb/DEPLOYED 2>/dev/null || true')"
 ok "running there: ${running:-nothing yet}"

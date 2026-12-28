@@ -1,4 +1,6 @@
 """The deploy scripts (docs/DEPLOY.md): what can be checked without a server. No database."""
+import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -61,3 +63,35 @@ def test_the_settings_file_is_never_committed():
     assert "/scripts/deploy.env" in (REPO / ".gitignore").read_text().splitlines()
     example = (REPO / "scripts/deploy.env.example").read_text()
     assert "PASSWORD=" not in example.upper()
+
+
+def check_with(tmp_path: Path, target: str) -> tuple[subprocess.CompletedProcess, str]:
+    """deploy.sh --check in a folder of its own, with a stand-in for ssh that only notes what it was called with."""
+    (tmp_path / "scripts").mkdir()
+    shutil.copy(REPO / "scripts/deploy.sh", tmp_path / "scripts/deploy.sh")
+    (tmp_path / "scripts/deploy.env").write_text(f"VB_SSH_TARGET='{target}'\nVB_API_PORT=8003\n")
+    (tmp_path / ".gitignore").write_text("/scripts/deploy.env\n")
+    subprocess.run(["git", "init", "-q", tmp_path], check=True)
+    calls = tmp_path / "calls"
+    (tmp_path / "bin").mkdir()
+    ssh = tmp_path / "bin/ssh"
+    ssh.write_text(f'#!/bin/sh\nprintf "%s\\n" "$@" >> "{calls}"\n')
+    ssh.chmod(0o755)
+    out = subprocess.run(["bash", tmp_path / "scripts/deploy.sh", "--check"], capture_output=True, text=True,
+                         env={**os.environ, "PATH": f"{tmp_path / 'bin'}:{os.environ['PATH']}"})
+    return out, calls.read_text() if calls.exists() else ""
+
+
+@pytest.mark.parametrize("target", ["ben@10.0.0.4", "ben.o@company.com@10.0.0.4", "ben@company.com@web01.company.com"])
+def test_a_plain_and_an_entra_id_login_reach_ssh_unchanged(tmp_path, target):
+    out, calls = check_with(tmp_path, target)
+    assert out.returncode == 0, out.stdout + out.stderr
+    assert target in calls.splitlines()
+
+
+@pytest.mark.parametrize("target", ["", "10.0.0.4", "a@b@c@10.0.0.4", "-F@10.0.0.4", "ben@company.com@", "ben@-x",
+                                    "ben@10.0.0.4;id"])
+def test_anything_else_is_refused_before_ssh(tmp_path, target):
+    out, calls = check_with(tmp_path, target)
+    assert out.returncode == 1 and "VB_SSH_TARGET must be" in out.stdout
+    assert calls == ""
