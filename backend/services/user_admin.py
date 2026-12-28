@@ -13,6 +13,7 @@ from services import access, audit
 from services.lifecycle import soft_delete
 
 MIN_PASSWORD, MAX_PASSWORD = 10, 200
+PASSWORD_LENGTH = f"{MIN_PASSWORD} to {MAX_PASSWORD} characters"     # said before asking, and when refusing
 SET_AT_CREATION = "PASSWORD_SET_AT_CREATION"     # PW-5: the admin knows it, so the user changes it at first sign-in
 
 
@@ -27,7 +28,7 @@ def check_ftc_address(email: str) -> None:
 def check_password(password: str, what: str = "The password") -> None:
     """The one password rule, for every account and every way a person sets a password."""
     if not MIN_PASSWORD <= len(password) <= MAX_PASSWORD:
-        raise HTTPException(422, f"{what} must be {MIN_PASSWORD} to {MAX_PASSWORD} characters")
+        raise HTTPException(422, f"{what} must be {PASSWORD_LENGTH}")
 
 
 def clean_name(display_name: str) -> str:

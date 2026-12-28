@@ -183,5 +183,5 @@ record INSTALLED
 
 step "Installed. Still to do by hand (docs/DEPLOY.md §2)"
 info "1. Open $SITE on your own computer and sign in."
-info "2. Ask IS to confirm: you cannot change or delete their daily Azure Backup, and how it leaves out $KEY_DIR."
-info "3. Rehearse one restore before any client data goes in (docs/DEPLOY.md §7)."
+info "2. Before any client data goes in, ask IS to confirm: you cannot change or delete their daily Azure Backup, and"
+info "   how it leaves out $KEY_DIR (docs/DEPLOY.md §5)."

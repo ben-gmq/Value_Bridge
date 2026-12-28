@@ -18,7 +18,6 @@ PG_BIN="${VB_PG_BIN:-$(find /usr/lib/postgresql -mindepth 2 -maxdepth 2 -name bi
 die() { echo "STOPPED: $*" >&2; exit 1; }
 [[ -f "$DEMO/ready" ]] || die "There is no finished demo environment in $DEMO."
 [[ ! -e "$DEMO/pgdata/postmaster.pid" ]] || die "The demo is running. Stop it first (Ctrl+C in its window)."
-[[ -x "$PY" ]] || die "Start the demo once with backend/scripts/local_demo.sh: it installs the packages."
 [[ ! -e "$OUT" ]] || die "$OUT exists already. Move it away first."
 [[ -f "$SETTINGS" ]] || die "$SETTINGS does not exist (docs/DEPLOY.md §2)."
 # shellcheck disable=SC1090
@@ -26,6 +25,9 @@ die() { echo "STOPPED: $*" >&2; exit 1; }
 for v in VB_DB_HOST VB_DB_PORT VB_DB_NAME VB_INSTANCE_ID VB_EMAIL_DOMAINS VB_ADMIN_EMAIL VB_ADMIN_NAME VB_OPERATOR; do
   [[ -n "${!v:-}" ]] || die "$v is empty in $SETTINGS."
 done
+[[ -x "$PY" ]] || { echo "Installing the Python packages (first run)…"; python3 -m venv "$BACKEND/venv"; }
+"$PY" -c 'import fastapi, psycopg' 2>/dev/null || "$PY" -m pip install -q -r "$BACKEND/requirements.txt" \
+  || die "The Python packages could not be installed."
 
 WORK="$(mktemp -d "$HOME/.vb-demo-copy.XXXXXX")"
 finished() {

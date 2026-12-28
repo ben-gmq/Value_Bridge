@@ -892,6 +892,7 @@ data will use.
 | AR-31 | **Ben is operator of the app and of its database, including administrator rights on the database server, until admins 2 to 4 exist or before the first contract that promises data removal.** The independent safeguard is IS's daily Azure Backup, which Ben must not be able to change or delete. At the hand-over IS also remove Ben's administrator rights on the database server | AR-31 of 2026-12-23, where IS kept the database administrator login and nightly backups |
 | AR-33 | **The web server backs up the database every night** (`vb-backup-db`, 02:30): read back first, then the newest 14 kept, older ones deleted | The nightly backups AR-31 expected from IS |
 | AR-34 | **The server opens on 2026-12-30 with the demo data of Ben's demo environment**, made-up clients only, **in the same installation and database that client data will use.** The demo's admin account becomes Ben's, so that admins 2 to 4 can still be made. Not taken: a separate demo installation, proposed because a demo project can be removed only once there are four admins | — |
+| AR-35 | **No restore is rehearsed** (Ben, via Ren, 2026-12-27). How IS's Azure Backup leaves out the key folder stays open, to be settled before client data goes in (K26W-30) | The rehearsal step in `docs/DEPLOY.md` §2 |
 
 ### Ben's ruling, 2026-12-23 — a trigger stands in for input data (DF-1)
 

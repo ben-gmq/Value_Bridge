@@ -71,6 +71,16 @@ def test_the_command_says_why_in_one_line_and_makes_nothing(client, db, monkeypa
     assert db.scalar(text("SELECT count(*) FROM app_user")) == 0
 
 
+def test_both_commands_say_the_length_before_they_ask(world, monkeypatch):
+    asked = []
+    monkeypatch.setattr(create_admin.getpass, "getpass", lambda prompt="": asked.append(prompt) or "short")
+    with pytest.raises(SystemExit):
+        script(monkeypatch, create_admin, "--email", "b@example.test", "--name", "B", "--operator", "IS test")
+    with pytest.raises(SystemExit):
+        script(monkeypatch, reset_admin_password, "--email", "admin@example.test", "--operator", "IS test")
+    assert len(asked) == 2 and all("10 to 200 characters" in prompt for prompt in asked)
+
+
 def test_the_command_refuses_a_blank_name_before_asking_for_a_password(client, db, monkeypatch):
     monkeypatch.setattr(create_admin.getpass, "getpass", lambda prompt="": pytest.fail("asked for a password"))
     with pytest.raises(SystemExit, match="Enter a name"):

@@ -18,7 +18,8 @@ from sqlalchemy import create_engine, text  # noqa: E402
 from sqlalchemy.orm import Session  # noqa: E402
 
 from owner_config import owner_url  # noqa: E402
-from services.user_admin import check_ftc_address, check_password, clean_name, create_platform_admin # noqa: E402
+from services.user_admin import (PASSWORD_LENGTH, check_ftc_address, check_password, clean_name,  # noqa: E402
+                                 create_platform_admin)
 
 GRANTED = ("SELECT GREATEST((SELECT count(DISTINCT target_user_id) FROM platform_admin_grant "
            "WHERE approved_at IS NOT NULL), (SELECT count(*) FROM app_user WHERE is_active AND is_platform_admin))")
@@ -47,7 +48,7 @@ def main() -> None:
             if c.scalar(text(GRANTED)) >= 2:                           # the database refuses too; say it first
                 raise SystemExit("Two admins have already been granted: ask a platform admin to request admin rights, "
                                  "or record an IS grant with seeds.owner_grant.")
-        pw = getpass.getpass("Password: ")
+        pw = getpass.getpass(f"Password ({PASSWORD_LENGTH}): ")
         _say(check_password, pw)
         if pw != getpass.getpass("Repeat: "):
             raise SystemExit("The two passwords are not the same.")

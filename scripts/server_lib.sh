@@ -27,11 +27,11 @@ ok()   { printf '  %s✓ %s%s\n' "$GRN" "$*" "$OFF"; }
 warn() { printf '  %s! %s%s\n' "$YEL" "$*" "$OFF"; }
 die()  { printf '\n%sSTOPPED: %s%s\n' "$RED" "$1" "$OFF"; [[ $# -lt 2 ]] || printf '  → %s\n' "$2"; exit 1; }
 
-confirm() {                         # confirm <question> <word to type>
+confirm() {                         # confirm <question> <word to type>; in capitals or not
   local answer=""
   printf '%s%s%s ' "$BOLD" "$1" "$OFF"
   read -r answer || true
-  [[ "$answer" == "$2" ]]
+  [[ "${answer^^}" == "${2^^}" ]]
 }
 
 load_conf() {

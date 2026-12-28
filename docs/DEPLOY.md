@@ -78,17 +78,17 @@ sudo runuser -u vbops -- ./venv/bin/python -m <the command>
 3. `./scripts/deploy.sh --check` — is the server reached? It changes nothing.
 4. `./scripts/deploy.sh --first-install`. It asks, in this order: `yes` to send the version; the password of the server
    login, if sudo wants it; the passwords of `vb_owner` and `vb_app`; the word `SHARED`; and twice the password Ben will
-   sign in with. Nothing appears while a password is typed.
+   sign in with (10 to 200 characters). Nothing appears while a password is typed.
 5. Open the web address, sign in, and create one project.
-6. Rehearse one restore (section 7) with IS **before any client data goes in.** A removal cannot be rehearsed on this
-   server yet (below).
+6. **Before any client data goes in,** settle with IS how their Azure Backup leaves out the key folder `/var/lib/vb/keys`
+   (section 5, K26W-30).
 
 **Starting with the demo data (AR-34).** To open the server with the made-up projects of the demo environment
 (`backend/scripts/local_demo.sh`) instead of an empty app, between `db_setup.sql` and step 4, with the demo stopped:
 
 1. `./backend/scripts/demo_for_server.sh`. It lists every client and project and asks whether all are made up, turns the
-   demo's admin account into Ben's, asks for the password Ben will sign in with, switches the other demo accounts off,
-   and writes `~/vb-demo.tgz`. It sends nothing.
+   demo's admin account into Ben's, switches the other demo accounts off, asks for the password Ben will sign in with
+   (10 to 200 characters), and writes `~/vb-demo.tgz`. It sends nothing.
 2. `ssh <VB_SSH_TARGET> 'umask 077; cat > vb-demo.tgz' < ~/vb-demo.tgz`
 3. On the web server: `tar -xzf vb-demo.tgz`, then `sudo bash vb-demo/load.sh` (it asks for the password of `vb_owner`),
    then `rm -r vb-demo vb-demo.tgz`.

@@ -60,6 +60,18 @@ def test_the_scripts_parse(name):
     assert out.returncode == 0, out.stderr
 
 
+@pytest.mark.parametrize("name", ["scripts/deploy.sh", "backend/scripts/demo_for_server.sh"])
+def test_what_the_guide_starts_by_name_is_executable(name):
+    assert os.access(REPO / name, os.X_OK)
+
+
+@pytest.mark.parametrize("typed,accepted", [("SHARED", True), ("shared", True), ("yes", False), ("", False)])
+def test_a_typed_word_counts_in_capitals_or_not(typed, accepted):
+    out = subprocess.run(["bash", "-c", '. "$1"; confirm "Type SHARED:" SHARED', "-", REPO / "scripts/server_lib.sh"],
+                         input=f"{typed}\n", capture_output=True, text=True)
+    assert (out.returncode == 0) is accepted and not out.stderr
+
+
 def test_the_settings_file_is_never_committed():
     assert "/scripts/deploy.env" in (REPO / ".gitignore").read_text().splitlines()
     example = (REPO / "scripts/deploy.env.example").read_text()

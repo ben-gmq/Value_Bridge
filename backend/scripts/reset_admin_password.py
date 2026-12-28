@@ -19,7 +19,7 @@ from sqlalchemy import create_engine, text  # noqa: E402
 from auth.security import hash_password  # noqa: E402
 from owner_config import owner_url  # noqa: E402
 from services.passwords import RESET_BY_CLI  # noqa: E402
-from services.user_admin import check_password  # noqa: E402
+from services.user_admin import PASSWORD_LENGTH, check_password  # noqa: E402
 
 
 def main() -> None:
@@ -39,7 +39,7 @@ def main() -> None:
         if not row.is_active or not row.is_platform_admin:
             raise SystemExit("Only an active administrator is reset here; reset anyone else in the app "
                              "(Administration → Users → Reset password).")
-        pw = getpass.getpass("New password: ")
+        pw = getpass.getpass(f"New password ({PASSWORD_LENGTH}): ")
         try:
             check_password(pw)
         except HTTPException as e:
