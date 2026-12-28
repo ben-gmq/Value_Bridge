@@ -44,8 +44,8 @@ finished() {
   info "1. Send Lilly the lines above."
   info "2. If the cause can be fixed, run scripts/deploy.sh again: every step is safe to repeat."
   info "3. To go back instead (docs/DEPLOY.md §3, Going back): scripts/deploy.sh --rollback $(basename "$GOOD")"
-  info "   If it answers that the version does not fit the database, IS restores this backup first:"
-  info "   ${backup:-none on this server fits that version: IS have the nightly ones}"
+  info "   If it answers that the version does not fit the database, restore this backup first:"
+  info "   ${backup:-none from an update fits that version: look in nightly/, or ask IS for the daily Azure Backup}"
   exit "$rc"
 }
 trap finished EXIT
@@ -86,7 +86,10 @@ fi
 no_job_running() {
   local job
   for job in "${JOBS[@]}"; do
-    ! systemctl is-active -q "$job.service" || die "The scheduled job $job is running." "Wait a few minutes and run this again."
+    case "$(systemctl is-active "$job.service" || true)" in      # these jobs are "activating" as long as they run
+      active|activating|deactivating)
+        die "The scheduled job $job is running." "Wait a few minutes and run this again.";;
+    esac
   done
 }
 

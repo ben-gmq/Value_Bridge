@@ -8168,13 +8168,18 @@ target is confirmed.
 - **A new version** is sent by `scripts/deploy.sh` from Ben's computer, always GitHub's `main`; Ben runs it and types the
   passwords (AR-32). A backup is taken and read back first; a failure goes back by itself when
   the version from before still fits the database, and otherwise leaves the app stopped.
-- **Scheduled jobs**: import clean-up and archive files daily, the archive check weekly (systemd timers).
-- **Backups**: nightly by Fortience IS, where the operator cannot change them, never with the archive keys.
+- **Scheduled jobs**: the database backup, import clean-up and archive files daily, the archive check weekly (systemd
+  timers).
+- **Backups**: every night the web server writes a `pg_dump` as `vbops`, reads it back, and only then keeps the newest 14
+  (AR-33). Fortience IS back up both servers daily with Azure Backup, which the operator cannot change or delete. No
+  backup may hold the archive keys; Azure Backup's whole disk does, which is settled before any client data (K26W-30).
 - **Who holds production server access**: the **Fortience IS department** — the owner role, the operator jobs (migrations,
   purge, LEGACY grants) and the database admin. Platform admins hold none of it (AR-22), so no single platform admin can
   both approve inside the app and act on the database. **Temporary exception (AR-31):** Ben, the one platform admin, is
-  the operator until admins 2 to 4 are made or until just before the first contract that promises data removal, whichever
-  is first. IS keep the database administrator login and the backups throughout.
+  operator of the app and of its database, including administrator rights on the database server, until admins 2 to 4
+  exist or before the first contract that promises data removal. The independent safeguard is IS's daily Azure Backup.
+- **What the first server holds**: made-up demo projects only, as the installation `ftc-demo-1` (AR-34). Client data starts
+  in a new, empty database with its own identity.
 - **First admins**: first-run setup is switched off (`ALLOW_FIRST_RUN_SETUP=false`); the first two platform admins are
   created with `python -m seeds.create_admin` as the owner, recorded with who ran it (AR-16). Every later admin comes
   through a request another admin approves, or a recorded owner grant; a production installation is SHARED and so always

@@ -4,7 +4,7 @@
 # /opt/vb/current              points at the version that runs
 # /opt/vb/shared/              .env (web server's account) and .env.owner (operator's account)
 # /var/lib/vb/archive|keys     baseline files and their keys, shared by the two accounts
-# /var/backups/vb/             database backups taken before an update, operator only
+# /var/backups/vb/             database backups taken before an update, operator only; in nightly/ the nightly ones
 STAGE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 APP=/opt/vb
 SHARED=$APP/shared
@@ -16,7 +16,7 @@ WEB_USER=vbweb
 OPS_USER=vbops
 GROUP=vb
 SERVICE=vb-api
-JOBS=(vb-purge-imports vb-write-archives vb-weekly-check)
+JOBS=(vb-backup-db vb-purge-imports vb-write-archives vb-weekly-check)
 KEEP=5                              # backups, and versions, kept on the server
 
 BOLD=$'\033[1m'; RED=$'\033[31m'; YEL=$'\033[33m'; GRN=$'\033[32m'; OFF=$'\033[0m'

@@ -1,0 +1,18 @@
+[Unit]
+Description=Value Bridge: nightly database backup, the newest 14 kept
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+# the operator's account: the web server's may read neither the owner login nor the backups
+User=vbops
+Group=vb
+ExecStart=/opt/vb/current/backend/venv/bin/python -I /opt/vb/current/scripts/server_db.py nightly /opt/vb/shared/.env.owner MIGRATION_DATABASE_URL /var/backups/vb/nightly
+TimeoutStartSec=1h
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/var/backups/vb/nightly

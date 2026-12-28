@@ -1,7 +1,8 @@
--- Value Bridge: make room for a restored backup (docs/DEPLOY.md §3, Going back, and §7). By the database administrator,
--- with the app and its scheduled jobs stopped:
---     psql -h <database server> -U <administrator> -d postgres -f db_restore.sql
---     pg_restore -h <database server> -U <administrator> -d vb_prod_db --exit-on-error --single-transaction <backup file>
+-- Value Bridge: make room for a restored backup (docs/DEPLOY.md §3, Going back, and §7), with the app and its scheduled
+-- jobs stopped. The first command on the database server, the second (one line) on the web server:
+--     sudo -u postgres psql -d postgres < db_restore.sql
+--     sudo runuser -u vbops -- /opt/vb/current/backend/venv/bin/python -I /opt/vb/current/scripts/server_db.py restore
+--          /opt/vb/shared/.env.owner MIGRATION_DATABASE_URL <backup file>
 -- The present database is kept under another name; delete it only when the restored one has been checked. It holds
 -- client data: do not keep it longer than a week.
 \set ON_ERROR_STOP on

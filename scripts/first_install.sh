@@ -76,7 +76,7 @@ done
 install -d -m 755 "$APP" /etc/vb /var/lib/vb
 install -d -m 750 -g "$GROUP" "$SHARED"
 install -d -m 2770 -g "$GROUP" "$ARCHIVE_DIR" "$KEY_DIR"
-install -d -m 700 -o "$OPS_USER" -g "$GROUP" "$BACKUP_DIR"
+install -d -m 700 -o "$OPS_USER" -g "$GROUP" "$BACKUP_DIR" "$BACKUP_DIR/nightly"
 install -m 644 "$STAGE/deploy.conf" "$CONF"
 ok "$WEB_USER (web server) and $OPS_USER (operator), group $GROUP"
 
@@ -175,11 +175,13 @@ ok "$SITE answers"
 
 step "Scheduled jobs"
 timers enable -q --now
-ok "daily: import clean-up, archive files; weekly: the archive check"
+systemctl start vb-backup-db.service \
+  || { journalctl -u vb-backup-db -n 10 --no-pager -o cat | sed 's/^/      /'; die "The nightly backup does not work."; }
+ok "daily: backup (the first is in $BACKUP_DIR/nightly), import clean-up, archive files; weekly: the archive check"
 printf 'OK %s %s\n' "$RELEASE" "$(date -u +%FT%TZ)" > "$APP/DEPLOYED"
 record INSTALLED
 
 step "Installed. Still to do by hand (docs/DEPLOY.md §2)"
 info "1. Open $SITE on your own computer and sign in."
-info "2. Ask IS to confirm: nightly backups run, WITHOUT the folder $KEY_DIR."
+info "2. Ask IS to confirm: you cannot change or delete their daily Azure Backup, and how it leaves out $KEY_DIR."
 info "3. Rehearse one restore before any client data goes in (docs/DEPLOY.md §7)."

@@ -53,7 +53,8 @@ def test_two_migrations_after_the_same_one_are_refused(tmp_path):
     assert pending(tmp_path, "0001").returncode != 0
 
 
-@pytest.mark.parametrize("name", ["deploy.sh", "first_install.sh", "server_update.sh", "server_lib.sh"])
+@pytest.mark.parametrize("name", ["deploy.sh", "first_install.sh", "server_update.sh", "server_lib.sh", "server_load_demo.sh",
+                                  "../backend/scripts/demo_for_server.sh"])
 def test_the_scripts_parse(name):
     out = subprocess.run(["bash", "-n", REPO / "scripts" / name], capture_output=True, text=True)
     assert out.returncode == 0, out.stderr

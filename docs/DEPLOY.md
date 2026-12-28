@@ -1,7 +1,7 @@
 # Value Bridge — deploy and restore guide
 
-**For:** Ben, who runs the server for now (AR-31); Fortience IS, who hold the database administrator login and the
-backups; and the platform admins, who approve.
+**For:** Ben, who runs the server and its database for now (AR-31); Fortience IS, who hold the servers and their daily
+backup; and the platform admins, who approve.
 **Covers:** first install, updates, going back, scheduled jobs, backups, removing a project, and what to do after a restore.
 **Not here:** why the rules exist (design §6.6 and §15; `docs/slice16_archive_purge_spec.md`). One-off steps of past
 slices for a database that already holds projects are in `CLAUDE.md`, "First time on a machine".
@@ -21,18 +21,20 @@ sudo runuser -u vbops -- ./venv/bin/python -m <the command>
 
 | Login or file | Who has it | Used for |
 |---|---|---|
-| Database administrator | IS only | creating the database, restoring a backup |
+| Database administrator (`sudo -u postgres psql` on the database server) | Ben for now (AR-31), and IS | creating the database, making room for a restored backup |
 | `vb_app` (`DATABASE_URL` in `/opt/vb/shared/.env`) | the web server's account, `vbweb` | everything the app does; it cannot delete business data |
 | `vb_owner` (`MIGRATION_DATABASE_URL` in `/opt/vb/shared/.env.owner`) | the operator's account, `vbops`, only | migrations and the operator jobs |
 | Archive files (`/var/lib/vb/archive`) | both accounts | one encrypted file per baseline, and the record of each removed project |
 | Archive keys (`/var/lib/vb/keys`) | both accounts | one key per project; destroying it makes the project's files unreadable for good |
 | Backups before an update (`/var/backups/vb`) | the operator's account only | going back; the newest five, none older than 90 days |
-| Nightly backups | IS only; Ben cannot change them | everything else |
+| Nightly database backups (`/var/backups/vb/nightly`) | the operator's account only | a restore; the newest 14 |
+| Daily Azure Backup of both servers | IS only; Ben cannot change or delete it | the independent safeguard; losing a whole server |
 
-- **The operator is Ben, as a temporary, written exception (AR-31).** It ends when admins 2 to 4 are made, or before the
-  first contract that promises removal of the client's data is signed, whichever comes first. Until then nobody checks
-  Ben independently: he is the platform admin and can also reach the database. The nightly backups he cannot change are
-  the one safeguard. Nobody else can update or repair the server while he is away.
+- **Ben is operator of the app and of its database, including administrator rights on the database server, as a
+  temporary, written exception (AR-31).** It ends when admins 2 to 4 exist, or before the first contract that promises
+  data removal, whichever comes first. Until then nobody checks Ben independently: the one platform admin can also reach
+  the database. The independent safeguard is IS's daily Azure Backup, which Ben must not be able to change or delete; the
+  nightly backups are Ben's own and are no safeguard against Ben. Nobody else can update or repair the server meanwhile.
 - **The owner login must be named exactly `vb_owner`.** The database guards check that name. Under any other name every
   removal fails with "the row is immutable".
 - **The web server must not be able to read `.env.owner`.** The install gives that file to `vbops` alone, mode 600. The
@@ -43,7 +45,8 @@ sudo runuser -u vbops -- ./venv/bin/python -m <the command>
 
 **When the exception ends,** the same day:
 
-1. IS name the new operator, who gets a server login with admin rights; Ben's is taken away.
+1. IS name the new operator, who gets a server login with admin rights; Ben's is taken away, and so are Ben's
+   administrator rights on the database server.
 2. IS give `vb_owner` a new password, and the new operator writes it into `/opt/vb/shared/.env.owner`. Ben knew the old one.
 3. The new operator puts their name in `VB_OPERATOR`: in `/etc/vb/deploy.conf`, and in the `ExecStart` line of
    `/etc/systemd/system/vb-weekly-check.service`, followed by `sudo systemctl daemon-reload`.
@@ -60,11 +63,12 @@ sudo runuser -u vbops -- ./venv/bin/python -m <the command>
 - The web name, its certificate with the chain, and its key, as files on the server. Value Bridge gets its own name; the
   same name as another app, on another port, is the fallback.
 - A free internal port (8003 is proposed) and an open HTTPS port.
-- PostgreSQL 16 or newer. The database administrator runs `deploy/db_setup.sql` once, which creates the two logins and the
-  database, and gives the two passwords to Ben directly, not by mail or chat.
-- Nightly backups as in section 5.
+- PostgreSQL 16 or newer. Ben runs `deploy/db_setup.sql` once on the database server: copied there with
+  `ssh <login@database server> 'cat > db_setup.sql' < deploy/db_setup.sql`, then the command at its top. It creates the two
+  logins and the database, and asks for the two passwords. Other apps' databases are there too: touch only our own.
+- The daily Azure Backup of section 5.
 
-**Then Ben, on his own computer** (it needs git, ssh and Node.js):
+**Then Ben, on their own computer** (it needs git, ssh and Node.js):
 
 1. `cp scripts/deploy.env.example scripts/deploy.env`, and fill in what IS gave. No password goes in it.
    `VB_INSTANCE_ID` is permanent.
@@ -78,6 +82,20 @@ sudo runuser -u vbops -- ./venv/bin/python -m <the command>
 5. Open the web address, sign in, and create one project.
 6. Rehearse one restore (section 7) with IS **before any client data goes in.** A removal cannot be rehearsed on this
    server yet (below).
+
+**Starting with the demo data (AR-34).** To open the server with the made-up projects of the demo environment
+(`backend/scripts/local_demo.sh`) instead of an empty app, between `db_setup.sql` and step 4, with the demo stopped:
+
+1. In `scripts/deploy.env`, `VB_INSTANCE_ID=ftc-demo-1`: the permanent name is kept for the installation with client data.
+2. `./backend/scripts/demo_for_server.sh`. It lists every client and project and asks whether all are made up, asks for
+   the password Ben will sign in with, switches the demo accounts off, and writes `~/vb-demo.tgz`. It sends nothing.
+3. `ssh <VB_SSH_TARGET> 'umask 077; cat > vb-demo.tgz' < ~/vb-demo.tgz`
+4. On the web server: `tar -xzf vb-demo.tgz`, then `sudo bash vb-demo/load.sh` (it asks for the password of `vb_owner`),
+   then `rm -r vb-demo vb-demo.tgz`.
+5. Step 4 above. It finds the admin there already and asks for no sign-in password.
+
+**This installation never takes client data.** The demo projects cannot be removed (below), so client data starts in a new,
+empty database with its own `VB_INSTANCE_ID`.
 
 **If it stops,** it says at which step and why. Correct that and run the same command again: what is done is kept, and only
 what is missing is asked. It refuses once the install is finished. If the new site would take over another app's address
@@ -159,9 +177,9 @@ end, also when it fails. The five newest versions, and the five newest backups, 
 - **A database change in between:** it refuses, "This version does not fit the database". A backup must be restored
   first, and **everything typed since that backup is lost,** so correcting the new version is usually better. If it has to
   be done:
-  1. On the server: `sudo systemctl disable --now vb-api vb-purge-imports.timer vb-write-archives.timer vb-weekly-check.timer`
+  1. On the server: `sudo systemctl disable --now vb-api vb-backup-db.timer vb-purge-imports.timer vb-write-archives.timer vb-weekly-check.timer`
      (`disable`, so that a restart of the machine does not start the app in the middle)
-  2. IS restore the backup the update named (`/var/backups/vb/…`) with the two commands at the top of
+  2. Restore the backup the update named (`/var/backups/vb/…`) with the two commands at the top of
      `deploy/db_restore.sql`. The present database is kept under another name.
   3. Compare the user list with what it should be (section 7, step 4).
   4. `./scripts/deploy.sh --rollback <commit>`. It starts the app and the jobs again. If the app stops with "This database
@@ -175,10 +193,11 @@ mode 2770, files 440.
 
 ## 4. Scheduled jobs
 
-The install sets them up; they run as the web server's account.
+The install sets them up. They run as the web server's account, the backup as the operator's.
 
 | Job | When (server time) | What it does |
 |---|---|---|
+| `vb-backup-db` | daily, 02:30 | backs up the database, reads it back, then keeps the newest 14 |
 | `vb-purge-imports` | daily, 03:10 | deletes uploaded import rows older than 90 days |
 | `vb-write-archives` | daily, 03:30 | writes any baseline file still owed |
 | `vb-weekly-check` | Mondays, 04:00 | checks the archive; the Removals page warns after 8 days without one |
@@ -191,8 +210,13 @@ The install sets them up; they run as the web server's account.
 
 ## 5. Backups
 
-- **IS back up the database every night, and the archive file folder** `/var/lib/vb/archive`, to a place Ben cannot change
-  (AR-31). The backups before an update are extra, on the same machine: they do not replace these.
+- **Every night the web server backs up the database** to `/var/backups/vb/nightly` (AR-33). The new backup is read back
+  first; only then do those beyond the newest 14 go, so nights that fail never use up the good ones. A failed night shows
+  as `vb-backup-db` "failed" in `./scripts/deploy.sh --check`. `sudo systemctl start vb-backup-db` makes one now.
+- **IS back up both servers every day, whole (Azure Backup),** where Ben can change or delete nothing (AR-31). It is what
+  is left when the web server is lost, and it covers the archive files. The backups on the web server do not replace it.
+- **Open with IS before any client data goes in:** how long Azure Backup is kept, whether one database can be restored from
+  it, and the key folder, which a whole-disk backup includes against the next rule.
 - **Never back up the key folder** `/var/lib/vb/keys`. Exclude it from every backup, snapshot and sync, whole-machine
   snapshots included. Destroying a project's key is what makes a removed client's data unreadable; a copy of the key in a
   backup would undo that. The other side of the rule: if the key folder is lost, the archive files cannot be read again.
@@ -218,12 +242,13 @@ The install sets them up; they run as the web server's account.
 A restored database may be from before a removal. The removed client's data is then back, although its contract said it
 must be gone. The archive folder remembers, so the server compares the two and refuses to start until this is settled.
 
-1. **Restore the database only. Never roll the archive file or key folder back with it.** They are what remembers the
+1. Stop the web server, and pause the scheduled jobs:
+   `sudo systemctl disable --now vb-api vb-backup-db.timer vb-purge-imports.timer vb-write-archives.timer vb-weekly-check.timer`
+2. **Restore the database only. Never roll the archive file or key folder back with it.** They are what remembers the
    removals.
    Restore a full backup, never the data alone into a ready-made database: a data-only restore gives every audit record
-   today's time. IS do it with the two commands at the top of `deploy/db_restore.sql`.
-2. Leave the web server stopped, and pause the scheduled jobs:
-   `sudo systemctl disable --now vb-api vb-purge-imports.timer vb-write-archives.timer vb-weekly-check.timer`
+   today's time. The two commands are at the top of `deploy/db_restore.sql`; the nightly backups are in
+   `/var/backups/vb/nightly`.
 3. If the backup is from an older version: `./venv/bin/alembic upgrade head`, and read what it prints.
 4. **Compare the user list with what it should be.** A restore also brings back old passwords, people who had left, and
    admin rights that had been taken away. Nobody whose rights were taken away may act in step 6.
@@ -240,7 +265,7 @@ must be gone. The archive folder remembers, so the server compares the two and r
    - The database still requires two different, independent admins, the approver an admin for at least 30 days. Only the
      24-hour wait is skipped, because the removal was already approved once.
 7. Run `--check` again. It must say "Nothing to do".
-8. Correct what step 4 found. Start the web server and the scheduled jobs (step 2's command, with `enable`). Tell Ben,
+8. Correct what step 4 found. Start the web server and the scheduled jobs (step 1's command, with `enable`). Tell Ben,
    and the client contact of any project that was removed again.
 
 If `--check` names a removed project that is back, and no pair of admins, the restore point is from before the admins were made or before

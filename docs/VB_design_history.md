@@ -83,6 +83,8 @@ Nothing here is in the spec yet.
   (`CR_STATUS` behaviours, `CR_IMPACT_TYPE`), criteria 64–66 and 66a–66c, and §12.1 (change requests built).
 - **2026-12-22** — SB-2 folded into §4 `export_dfd` and `export_erd`: exports are recorded and go only into
   approved tools.
+- **2026-12-28** — AR-31 (new wording), AR-33 and AR-34 folded into §15.2: Ben also administers the database server; the
+  web server backs up the database every night; the first server holds the demo projects.
 - **2026-12-24** — HR-4…HR-6 folded into §4.1a, §7.14 and §14.6: the DFD's layout, its parts and connectors.
 - **2026-12-24** — HR-1…HR-3 folded into §14.3: the process panel's row of facts and its description.
 - **2026-12-24** — L5-5 folded into §14.3: the function tree's width.
@@ -876,6 +878,18 @@ Ren: 「すべて推奨通りでいきましょう」 (let us go with everything
 |---|---|---|
 | AR-31 | **Ben is the server operator for now: a temporary, written exception to AR-22.** It ends when admins 2 to 4 are made, or before the first contract that promises removal of the client's data is signed, whichever is first. Fortience IS keep the database administrator login and hold nightly backups Ben cannot change. **What is lost until then:** the independent check on Ben (the platform admin can also reach the database), and cover while he is away. The hand-over is `docs/DEPLOY.md` §1 | AR-22 for that time; its rule stands and returns |
 | AR-32 | **Lilly prepares the script and the steps; Ben runs them and types the passwords** (`scripts/deploy.sh`, `docs/DEPLOY.md` §2, §3). Not taken: Lilly deploying from a session | — |
+
+### Ben's rulings, 2026-12-28 — backups, the database administrator and the demo data (AR-31, AR-33, AR-34)
+
+IS let app owners create their own databases; their daily backup is of whole servers. Ben, via Ren, about 08:10, on the
+backup, the AR-31 wording and running the install: 「それでもいいし」「それでいいです」「いいよ」 (fine; good; yes). About 08:15,
+on the data: 「12月30日に載せるデータは、今私が入れたデータ、デモデータを入れてください。」 (load the data I have entered now, the demo data).
+
+| # | Decision | Supersedes / answers |
+|---|---|---|
+| AR-31 | **Ben is operator of the app and of its database, including administrator rights on the database server, until admins 2 to 4 exist or before the first contract that promises data removal.** The independent safeguard is IS's daily Azure Backup, which Ben must not be able to change or delete. At the hand-over IS also remove Ben's administrator rights on the database server | AR-31 of 2026-12-23, where IS kept the database administrator login and nightly backups |
+| AR-33 | **The web server backs up the database every night** (`vb-backup-db`, 02:30): read back first, then the newest 14 kept, older ones deleted | The nightly backups AR-31 expected from IS |
+| AR-34 | **The server opens on 2026-12-30 with the demo data of Ben's demo environment**, made-up clients only. Lilly's reading, to confirm: as its own installation `ftc-demo-1`, because demo projects cannot be removed later; client data starts in a new database | — |
 
 ### Ben's ruling, 2026-12-23 — a trigger stands in for input data (DF-1)
 
