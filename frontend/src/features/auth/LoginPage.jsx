@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { Alert, Box, Button, Checkbox, FormControlLabel, Stack, TextField } from '@mui/material';
+import { Link as RouterLink, useNavigate } from 'react-router-dom';
+import { Alert, Box, Button, Checkbox, FormControlLabel, Link, Stack, TextField } from '@mui/material';
 import { StorageBlockedError, useAuth } from '../../app/AuthContext';
+import { links } from '../../app/links';
 import { errorText } from '../../api/client';
 import { BareShell } from '../../components/AppShell';
 import { t } from '../../i18n/t';
@@ -43,6 +44,8 @@ export default function LoginPage() {
             <FormControlLabel control={<Checkbox id="login-remember" checked={remember} onChange={(e) => setRemember(e.target.checked)} />}
               label={t('login.remember')} />
             <Button type="submit" variant="contained" size="large" disabled={busy || !email || !password}>{t('login.submit')}</Button>
+            <Link id="login-forgot" component={RouterLink} to={links.resetPassword()} state={{ email }}
+              sx={{ alignSelf: 'center', fontSize: 14 }}>{t('login.forgot')}</Link>
           </Stack>
         </Box>
       </AuthCard>

@@ -810,6 +810,16 @@ and merge."* Built on `ren/2026-11-27_lilly-value-bridge-pw4-pw5`.
 | PW-4 | **A password reset holds admin rights.** An admin-rights request or approval is refused for a user reset in the app (`PASSWORD_RESET`) in the last 30 days, and always when the requester or approver did that reset; the pending request shows the last in-app reset (who, when). Ren's call (Ben may reverse it): a new account's first password does not start the 30 days — else no new user could be made an admin for a month. Sara's HIGH on the build, added and told to Ben: whatever its age, a password someone else set (a reset or a first password) holds admin rights until the user changes it. Under the single-owner setting (0079) the "you did the reset" rule stands aside, as AR-24 does; the 30 days and the unchanged-password rule stand. App-only: the grant guard and `seeds.owner_grant` do not read it (no migration) | AR-24 (extended to resets) |
 | PW-5 | **An account an admin creates changes its password at first sign-in,** as after a reset (PW-2): `create_user` records `PASSWORD_SET_AT_CREATION`. The first-run setup admin and owner-script admins are not forced | A-14, PW-2 |
 
+### Ben's request, 2026-12-30 — a reset screen from the login screen (PW-6)
+
+Ben, through Ren, 2026-12-30: the login screen should lead to a reset screen when a password has to be reset. Plan
+approved with option (a): the user still asks an admin for the temporary password. Rejected: (b) reset by e-mail (the
+2026-11-27 ruling stands). Built on `ren/2026-12-30_lilly-vb-login-reset-link`.
+
+| # | Decision | Supersedes / answers |
+|---|---|---|
+| PW-6 | **The login screen has "Forgot your password?", opening Reset your password** (`/reset-password`): who to ask for a temporary password, then e-mail, temporary password and the new one twice, done in one step. No new route: `/auth/login` and `/auth/password`, with their limits. Signing in with the temporary password on the login screen still works (PW-2) | A-14 (how the user gets there) |
+
 ### Ben's rulings, 2026-12-22 — the review backlog before go-live (go-live G3, SB-1…SB-10)
 
 Ben, through Ren, 2026-12-22, on Lilly's ten-line list: *"I'll follow the recommendation for #2 to #10."* Line 1 (is the

@@ -1,6 +1,7 @@
 // The page addresses every screen links to (§14.1: a URL names its scope). Screens link to
 // each other only through these, so the three Slice 1 screens agree without knowing each other.
 export const links = {
+  resetPassword: () => '/reset-password',  // PW-6: from the login screen, with a temporary password
   password: () => '/account/password',    // G1: change your own password
   processes: (p, bfcSet) => (bfcSet === 'AS_IS' ? `/p/${p}/processes?set=AS_IS` : `/p/${p}/processes`),
   notReady: (p) => `/p/${p}/processes?view=notready`,            // the chart with only the processes that are not ready

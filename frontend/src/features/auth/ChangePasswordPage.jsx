@@ -6,8 +6,7 @@ import { errorText } from '../../api/client';
 import { BareShell } from '../../components/AppShell';
 import { t } from '../../i18n/t';
 import { AuthCard } from './AuthCard';
-
-const MIN = 10;
+import { NewPasswordFields, newPasswordOk } from './NewPasswordFields';
 
 // G1: every user changes their own password here. `forced` — signed in with a temporary password an admin set: the
 // page stands alone (no rail, nothing else reachable; the server refuses everything else too) until it is changed.
@@ -21,9 +20,7 @@ export default function ChangePasswordPage({ forced = false }) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
-  const tooShort = next.length > 0 && next.length < MIN;
-  const mismatch = repeat.length > 0 && repeat !== next;
-  const ready = current && next.length >= MIN && repeat === next && !busy;
+  const ready = current && newPasswordOk(next, repeat) && !busy;
 
   const submit = async (e) => {
     e.preventDefault();
@@ -56,12 +53,7 @@ export default function ChangePasswordPage({ forced = false }) {
           <TextField id="password-current" type="password" autoComplete="current-password" autoFocus required
             label={t(forced ? 'password.temporary' : 'password.current')}
             value={current} onChange={(e) => setCurrent(e.target.value)} />
-          <TextField id="password-new" type="password" autoComplete="new-password" required label={t('password.new')}
-            value={next} onChange={(e) => setNext(e.target.value)}
-            error={tooShort} helperText={t('password.rule', { n: MIN })} />
-          <TextField id="password-repeat" type="password" autoComplete="new-password" required label={t('password.repeat')}
-            value={repeat} onChange={(e) => setRepeat(e.target.value)}
-            error={mismatch} helperText={mismatch ? t('password.mismatch') : ' '} />
+          <NewPasswordFields next={next} setNext={setNext} repeat={repeat} setRepeat={setRepeat} />
           <Button type="submit" variant="contained" size="large" disabled={!ready}>{t('password.submit')}</Button>
           {forced
             ? <Button onClick={signOut}>{t('signout')}</Button>

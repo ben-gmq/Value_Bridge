@@ -8,7 +8,8 @@ export const api = {
   setup: (body) => d(http.post('/auth/setup', body)),
   login: (body) => d(http.post('/auth/login', body)),
   me: () => d(http.get('/auth/me')),
-  changePassword: (body) => d(http.post('/auth/password', body)),                          // G1
+  // G1; `token`: a session not stored yet (the reset screen)
+  changePassword: (body, token) => d(http.post('/auth/password', body, token && { headers: { Authorization: `Bearer ${token}` } })),
   resetPassword: (id) => d(http.post(`/api/v1/users/${id}/password-reset`)),               // G1: never an admin
 
   users: () => d(http.get('/api/v1/users')),

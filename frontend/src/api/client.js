@@ -16,7 +16,8 @@ export const http = axios.create({ baseURL: '/' });
 
 http.interceptors.request.use((cfg) => {
   const token = tokenStore.get();
-  if (token) cfg.headers.Authorization = `Bearer ${token}`;
+  // A call that names its own token keeps it (the reset screen: signed in only once the password is changed).
+  if (token && !cfg.headers.Authorization) cfg.headers.Authorization = `Bearer ${token}`;
   return cfg;
 });
 

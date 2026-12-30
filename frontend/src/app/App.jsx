@@ -7,6 +7,7 @@ import { links } from './links';
 import { AppShell } from '../components/AppShell';
 import LoginPage from '../features/auth/LoginPage';
 import SetupPage from '../features/auth/SetupPage';
+import ResetPasswordPage from '../features/auth/ResetPasswordPage';
 import ChangePasswordPage from '../features/auth/ChangePasswordPage';
 import HomePage from '../features/projects/HomePage';
 import ProjectHome from '../features/projects/ProjectHome';
@@ -159,6 +160,7 @@ export default function App() {
     <Routes>
       <Route path="/login" element={<LoginOrSetup />} />
       <Route path="/setup" element={<SetupPage />} />
+      <Route path={links.resetPassword()} element={<ResetPasswordPage />} />
       <Route path="/" element={<RequireAuth><HomePage /></RequireAuth>} />
       <Route path="/admin" element={<RequireAuth admin><AdminPage /></RequireAuth>} />
       <Route path={links.password()} element={<RequireAuth><ChangePasswordPage /></RequireAuth>} />

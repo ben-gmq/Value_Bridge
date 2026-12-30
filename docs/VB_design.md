@@ -7495,7 +7495,9 @@ decision are recorded in the design history, not here.
 - `ASSUMPTION A-14` — Password reset is admin-initiated in MVP; no self-service email flow. A platform admin resets
   any active non-admin but themselves (a temporary password shown once); an admin is reset only by the server owner's
   script (PW-1). Every user changes their own password (§7.10 `change_password`), and must at the first sign-in
-  after a reset or on an account an admin created (PW-2, PW-5). A reset holds the user's admin rights (PW-4).
+  after a reset or on an account an admin created (PW-2, PW-5). A reset holds the user's admin rights (PW-4). The
+  login screen links to **Reset your password** (`/reset-password`, PW-6): e-mail, the temporary password and the
+  new one twice; it signs in and changes the password in one step, through `POST /auth/login` and `/auth/password`.
 
 ### Solutions, function requirements and applications
 
